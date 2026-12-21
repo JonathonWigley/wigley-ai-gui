@@ -84,6 +84,9 @@ export const TITLE_SOURCES = ['user', 'agent', 'firstMessage'] as const;
 
 export type TitleSource = (typeof TITLE_SOURCES)[number];
 
+// The tool an agent names its own session with, setting the `agent` title.
+export const SET_SESSION_TITLE_TOOL_NAME = 'set_session_title';
+
 // A session's title from each source, each normalized; null where that source
 // set none.
 export type SessionTitles = Record<TitleSource, string | null>;
@@ -216,6 +219,9 @@ export interface AgentSession {
   id: string;
   info: SessionInfo;
 }
+
+// The bare tool names `session` loads up front; see `addToolPreload`.
+export type ToolPreloadSource = (session: AgentSession) => readonly string[];
 
 export interface ConnectedSession extends ToolSession {
   session: AgentSession;
@@ -423,6 +429,18 @@ export interface SessionsMainExports {
   // registration, so one function added twice is asked twice until both
   // handles are disposed; a second `dispose` does nothing.
   addToolCallGuard(guard: ToolCallGuard): Disposable;
+  // Adds a source naming, for one session, the bare names of contributed tools
+  // its harness loads up front. At each `tools/list` a session's relay asks,
+  // every source is asked and the names they give are joined; each listed tool
+  // so named carries the session's harness's `preloadToolMeta()` as `_meta`. A
+  // session whose harness has no `preloadToolMeta`, or no source names, gets
+  // the list unmarked. A source that throws is logged and counts as naming
+  // none; a name no listed tool has is logged and ignored. The offline tool
+  // list stays unmarked. Each call is its own registration; a second `dispose`
+  // does nothing.
+  addToolPreload(source: ToolPreloadSource): Disposable;
+  // Why `title` breaks the session-title rule at the current `titleMaxLength` setting, in that rule's text; null when it fits.
+  titleProblem(title: string): string | null;
   // Stores the source's title, normalized, or clears it for null or a string
   // that normalizes to empty; checks no limit, which callers own. A changed
   // value writes the session's row when it has one and emits `titleChanged`

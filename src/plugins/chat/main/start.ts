@@ -84,6 +84,7 @@ import {
   SET_HEADLESS_TOOL,
   setHeadlessToolSession,
 } from './set-headless-tool';
+import { launchTitleGuard } from './launch-title-guard';
 import { callerGuard, createToolCallers } from './tool-callers';
 import {
   createLaunchChecks,
@@ -102,7 +103,8 @@ type ChatApi = MainApi<
 // home.
 const DRIVE_PROJECT_FOLDER = path.join('dev', 'drive-project');
 
-// Every session chat starts carries it, so the agent names the session's row.
+// Every session chat starts carries it, so the agent names the session's row,
+// except a row its launch titled.
 const SESSION_TITLE_INSTRUCTION =
   'This session shows as a row in the Auri app\'s side bar. As the first thing you do in your first turn, before any other work, call the set_session_title tool with a title of 2 to 4 words, at most 30 characters, that names the topic of the user\'s prompt like a heading ("Agent Status Line", "Forms Crash on Resume"), not a sentence describing the request. Call it again only when the work\'s focus clearly changes.';
 
@@ -379,7 +381,8 @@ export function createHarnessFollower(
 // launch checks `start_session` asks before it launches, one of the idle
 // compaction threshold a start passes, one of the resume sections the start
 // prompt lists, and one of the pool provider a pool project's clones come from.
-// It names each row's project from the `projects` setting for the side bar, and
+// It names each held row's role's `preloadTools` to sessions for its tool list,
+// names each row's project from the `projects` setting for the side bar, and
 // lists the projects and a project's saved sessions for the start prompt.
 export const chatMainPart: MainPart<typeof chatManifest> = {
   manifest: chatManifest,
@@ -492,6 +495,12 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.activeTimeOf(sessionId) !== null;
     sessions.addToolCallGuard(
       callerGuard({ callers: toolCallers, owns: readsStreamOf }),
+    );
+    sessions.addToolCallGuard(
+      launchTitleGuard({
+        isTitledAtLaunch: (sessionId) => chat.isTitledAtLaunch(sessionId),
+        titles: (sessionId) => sessions.titles(sessionId),
+      }),
     );
     const preview = createChatPreview({
       sessions,
@@ -642,9 +651,22 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.titleChanged(sessionId),
     );
     // The registration lives and dies with the part.
-    chat.addInstructions(SESSION_TITLE_INSTRUCTION);
+    chat.addInstructions(SESSION_TITLE_INSTRUCTION, {
+      omittedWhenTitled: true,
+    });
     const holds = (sessionId: string) =>
       chat.sessions().some((held) => held.sessionId === sessionId);
+    // A held row's role's tools to load up front, from the catalog's last
+    // read; a row saved without a role takes the default role's.
+    sessions.addToolPreload((session) => {
+      if (!holds(session.id)) {
+        return [];
+      }
+      const roleName = chat.roleOf(session.id) ?? roles.defaultRole();
+      return (
+        roles.list().find((role) => role.name === roleName)?.preloadTools ?? []
+      );
+    });
     const profileOf = (sessionId: string) =>
       chat.sessions().find((held) => held.sessionId === sessionId)?.profile ??
       null;
@@ -675,6 +697,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         defaultProfile,
         profileNames,
         projects: () => projects,
+        titleProblem: (title) => sessions.titleProblem(title),
         isAbsolute: (folder) => services.paths.isAbsolute(folder),
         stat: (folder) => services.files.stat(folder),
         extraFolderOwner: (folder) =>

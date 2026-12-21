@@ -21,7 +21,7 @@ import type {
 export const START_SESSION_TOOL: ToolDefinition = {
   name: 'start_session',
   description:
-    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. The folder it starts in, named or this session's, must not be one of a project's extra working folders (a folder a project's own agent settings add to its sessions, such as an app clone a repo works beside) unless it also lies inside a project of its own: such a folder is refused, naming the project to start in. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. `cards` names the cards the session works on; the app links the session to them. Returns the new session's id, with the profile it starts under and the model and effort the call named.",
+    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. The folder it starts in, named or this session's, must not be one of a project's extra working folders (a folder a project's own agent settings add to its sessions, such as an app clone a repo works beside) unless it also lies inside a project of its own: such a folder is refused, naming the project to start in. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. `cards` names the cards the session works on; the app links the session to them. `title` names the session's row; given, the session starts with it, keeps it, and is not told to name itself. Returns the new session's id, with the profile it starts under and the model and effort the call named.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -65,6 +65,11 @@ export const START_SESSION_TOOL: ToolDefinition = {
         description:
           "Ids of the Initiatives cards the new session works on, each `<ledger>/I<n>` (managers/I29), `<ledger>` being the ledger name `intake ledgers` lists, not an alias; a manager's worker is linked to them, and a manager starting a session other than a manager must name at least one.",
       },
+      title: {
+        type: 'string',
+        description:
+          "A 2 to 4 word heading for the new session's row, under the session-title length setting. Given, the session starts with that title, keeps it, and is not told to name itself.",
+      },
     },
     required: ['prompt'],
     additionalProperties: false,
@@ -88,6 +93,8 @@ export interface StartSessionToolDeps {
   projects(): readonly ChatProject[];
   // The roles folder's roles, read afresh, by name.
   roles(): Promise<RoleEntry[]>;
+  // The session-title rule's problem with `title` at the current setting; null when it fits.
+  titleProblem(title: string): string | null;
   isAbsolute(path: string): boolean;
   stat(path: string): Promise<FileStat | null>;
   // The project whose extra working folders hold `folder` while no project
@@ -142,6 +149,7 @@ interface StartSessionArgs {
   model?: unknown;
   effort?: unknown;
   cards?: unknown;
+  title?: unknown;
 }
 
 // The arguments that name a start control, each with the control role it names.
@@ -282,6 +290,22 @@ function chooseCards(
   return { cards: named };
 }
 
+// The launch title the call names, null when absent; a title the title rule
+// refuses is the problem, in that rule's text.
+function chooseTitle(
+  deps: StartSessionToolDeps,
+  named: unknown,
+): { title: string | null } | { problem: string } {
+  if (isAbsent(named)) {
+    return { title: null };
+  }
+  if (typeof named !== 'string') {
+    return { problem: 'title must be a string.' };
+  }
+  const problem = deps.titleProblem(named);
+  return problem === null ? { title: named } : { problem };
+}
+
 function chooseProject(named: StartSessionArgs): ProjectChoice {
   const isFolderNamed = !isAbsent(named.folder);
   const isProjectNamed = !isAbsent(named.project);
@@ -342,7 +366,8 @@ async function chooseFolder(
 // a rejected extra-folder read also writes a log line, and the read's failure
 // lets the start go on. A call naming a project checks no folder. The
 // request names the caller's row as its `startedBy`, and the call's cards
-// when it names one or more.
+// and title when it names them; a title the title rule refuses is a bad
+// argument.
 async function startSession(
   deps: StartSessionToolDeps,
   session: AgentSession,
@@ -369,6 +394,10 @@ async function startSession(
   if ('problem' in cards) {
     return errorResult(cards.problem);
   }
+  const title = chooseTitle(deps, named.title);
+  if ('problem' in title) {
+    return errorResult(title.problem);
+  }
   const role = await chooseRole(deps, named.role);
   if ('problem' in role) {
     return errorResult(role.problem);
@@ -382,6 +411,7 @@ async function startSession(
     headless: deps.isHeadless(session.id),
     startedBy: session.id,
     ...(cards.cards.length === 0 ? {} : { cards: cards.cards }),
+    ...(title.title === null ? {} : { title: title.title }),
   };
   const startsOn = controlsText(named);
   let request: LaunchRequest;

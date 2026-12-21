@@ -339,6 +339,11 @@ domain's aliases, so the sync knows where every card it holds stands:
   `CARDS_REFUSAL` (`domain-status.ts`). A launch naming another role, such as `artifact-publisher`, needs no cards, but
   the session is still linked as the manager's worker (`launched` in `managers-state.ts` links every non-manager row a
   manager starts), so it may start tied to no card.
+- **The worker's note names its cards**: the note's `Your cards:` line lists each card of the worker as `<id> —
+  <label>`, the label being the card's title from the last good initiatives list, else its request cut to 80 code
+  points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards link to its row only once the row
+  opens, after its first start, so chat hands the launch's named cards to the row readers (`cards` on the row) and that
+  first start names them.
 - **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
   read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
   each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
@@ -1050,21 +1055,21 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   counts once and a refused line not at all; a Bash lookup and a Read-family lookup both count from the start. Refused in every folder: a git run that writes
   history or moves a branch (commit, push, merge, rebase, pull, cherry-pick, reset, revert, am, checkout, switch),
   `wigley-push` and transport, read by the shared command matcher; the one exception is a `git commit` whose `--`
-  pathspecs all lie in the manager's domain folders, so the manager can commit its worker brief and rules. The
-  exemption is withheld when a word before `--` is neither a flag nor a flag's value, when a flag stages more or
-  rewrites the last commit (`-i`, `-p`, `--amend`, `--pathspec-from-file`, a short one inside a cluster included),
-  when the run points git at another repo, and for a folder or pathspec only the shell spells out (`~user`, `$`); a
-  leading `~/` reads as the home folder, and redirections and heredocs are no pathspecs. Refused
-  too: a write inside a git working tree (a folder above holding `.git`, a folder or a worktree's file) outside the
-  manager's domain folders, both sides resolved through symlinks; a scratch file in no work tree passes. The domain
-  folders are the folders of the ledger paths `intake ledgers` lists, kept in the initiatives snapshot's `folders`;
-  `AgentGuardDeps` hands the handler `isManager`, `domainFoldersOf`, `files`, `paths` and `homeDir`. Until the first
-  ledger scan has run, listed or failed, every commit and edit passes, since no domain folder is known yet; after it,
-  a manager whose domains no good list names has no domain folder. A failing file lookup or a malformed request passes
-  the call (fail open), and a worker, a demo manager and an unlinked session are never refused. Known limits: a program
-  word split by quotes (`g''it push`), a wrapper (`env`, `command`, `sh -c`), a repo change made through a Bash file
-  write (`sed -i`, a redirect, `cp`) and a git subcommand outside the list (`branch -f`, `tag`, `stash`) are not
-  caught; the manager rules still say every repo change goes to a worker.
+  pathspecs all lie in the manager's domain folders, so the manager can commit its worker rules and any worker brief.
+  The exemption is withheld when a word before `--` is neither a flag nor a flag's value, when a flag stages more or
+  rewrites the last commit (`-i`, `-p`, `--amend`, `--pathspec-from-file`, a short one inside a cluster included), when
+  the run points git at another repo, and for a folder or pathspec only the shell spells out (`~user`, `$`); a leading
+  `~/` reads as the home folder, and redirections and heredocs are no pathspecs. Refused too: a write inside a git
+  working tree (a folder above holding `.git`, a folder or a worktree's file) outside the manager's domain folders, both
+  sides resolved through symlinks; a scratch file in no work tree passes. The domain folders are the folders of the
+  ledger paths `intake ledgers` lists, kept in the initiatives snapshot's `folders`; `AgentGuardDeps` hands the handler
+  `isManager`, `domainFoldersOf`, `files`, `paths` and `homeDir`. Until the first ledger scan has run, listed or failed,
+  every commit and edit passes, since no domain folder is known yet; after it, a manager whose domains no good list
+  names has no domain folder. A failing file lookup or a malformed request passes the call (fail open), and a worker, a
+  demo manager and an unlinked session are never refused. Known limits: a program word split by quotes (`g''it push`), a
+  wrapper (`env`, `command`, `sh -c`), a repo change made through a Bash file write (`sed -i`, a redirect, `cp`) and a
+  git subcommand outside the list (`branch -f`, `tag`, `stash`) are not caught; the manager rules still say every repo
+  change goes to a worker.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 
@@ -1084,15 +1089,28 @@ goes through. The close is the user's own close: it ends the link and queues the
 
 ## Worker rules and messages
 
-- **The worker note** names the worker's manager by title and row id, then carries the app's worker rules,
-  `agent-plugin/rules/worker-of-manager.md`, for forms, messages and subagents. A worker carries it at every process
-  start (chat's row instructions), so it holds through `/clear` and compaction. When the file was read, the note
-  holds only the naming line before it; when it was not, the note carries its own short form of those rules instead.
-  Main reads the file at start and again at each tag; an unreadable file is logged and leaves the rules out. The
-  worker rules of every node on the manager's domains' chains follow it, root first, each headed `Rules from <node>:`.
-  A node's rules are the text of its `worker-rules.md`, set with `decision worker-rules <node> --set <file>` and read
-  with `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules
-  live in the domain's folder, so a successor and every manager of a domain read the same file.
+- **The worker note** names the worker's manager by title and row id, then its cards line, then carries the app's worker
+  rules, `agent-plugin/rules/worker-of-manager.md`, for forms, messages and subagents. A worker carries it at every
+  process start (chat's row instructions), so it holds through `/clear` and compaction. When the file was read, the note
+  holds only the naming line and the cards line before it; when it was not, the note carries its own short form of those
+  rules instead. Main reads the file at start and again at each tag; an unreadable file is logged and leaves the rules
+  out. The worker rules of every node on the manager's domains' chains follow it, root first, each headed `Rules from
+  <node>:`, and followed by that node's `Brief from <node>:` block when its folder holds a `worker-brief.md`
+  (`createWorkerBriefs` in `worker-rules.ts`: read like the rules, the last good read kept when a read fails). A node's
+  rules are the text of its `worker-rules.md`, set with `decision worker-rules <node> --set <file>` and read with
+  `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules live in
+  the domain's folder, so a successor and every manager of a domain read the same file.
+- **The note's order**: the head line naming the manager, the cards line, the pinned worker rules, the research index,
+  each node's `Rules from <node>:` block followed by its `Brief from <node>:` block (root first), then the decisions
+  blocks.
+- **The decisions blocks**: one `Decisions in force (<domain>):` block per distinct domain of the worker's cards, the
+  output of `decision show <domain> --brief --qualified`, so inherited records show under qualified ids
+  (`worker-decisions.ts`). A record shows once across the blocks, in the first block that prints it, and a block left
+  with no lines is dropped. Main reads the decisions of every real manager's owned domains and of its workers' card
+  domains ahead of a start, and again at each change the initiatives watch hears; a launch the launch check lets through
+  starts the read of each card domain it names, so its first start rarely meets that read in flight. A failed read
+  keeps the last good one, and a domain never read, or last read with no `decision` program, gives the line `Not read:
+  run decision show <domain> --brief`. A domain `decision` knows nothing of gives no block.
 - **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)` and
   the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker searches
   what is on file before a question goes out (managers/D18). Past a cap of 16,000 characters the block keeps the newest
@@ -1102,30 +1120,33 @@ goes through. The close is the user's own close: it ends the link and queues the
   manager's domain; a worker start pins the last good read. A filed report is heard through the store's ledger,
   `research.jsonl` at the store's root as `research root` prints it, watched read only: with no `research` program, a
   failed `research root` or no store folder there is no watch, and main looks for the root and the folder again each
-  minute. The manager's brief adds the specific findings it judged relevant (`agent-plugin/rules/manager.md` § The
-  worker brief).
-- **A domain block source**: the research index, the worker rules and the manager's pinned standing instructions
-  (Handoff) are adapters over one seam. Each names its program and args, its run name, a predicate over the run's
-  result that says the program knows no such domain (`knowsNoDomain`), how its block is built from the output and the
-  line logged when the block changes. For `decision` that is exit 2 with a `decision: unknown domain` stderr line, and
-  holds no block; a tree error exits 2 too and keeps the last good block. The research index knows no unknown-domain
-  result. The standing instructions have two adapters, one for a node the manager owns (`--own`) and one for an
-  ancestor (`--own --passed-down`). `start.ts` decides where each block is pinned: the standing instructions after
-  the manager rules at a manager-role row's process start, the research index and the worker rules in a worker's note
-  at each worker process start and in the `link-changed` event a running worker gets. The seam runs the program per
-  domain, one run at a time, and keeps the last good read, so the row-instructions reader stays synchronous.
-- **A change reaches a worker once**: a new link, or a changed `worker-rules.md` on its manager's chains once every
-  node has been read, sends the worker a `link-changed` event from `app:managers` through the mailbox, carrying the
-  whole note again; a dropped link sends one carrying the release line. The kind
-  is `next-turn`: it leads the worker's next turn, whatever starts it, so its first reply already runs under the new
-  rules, and it never starts a turn, since a new turn would end in a stop event that wakes the manager. A turn Claude
-  starts on its own takes the event too. The worker that a launch just linked gets nothing extra, since its start
-  carried the note. A resting worker gets none, since its next process carries the note in its row instructions, and
-  a closed worker hears no link note. A note the mailbox refuses is not what the worker was told: the note before it
-  is, and the next managers change sends the worker what it is still owed, the refused link or release included. A
-  worker whose process outlived an app restart, which chat attaches to without a `chat.processStarted`, carried rules
-  not read yet in its attach's note, so the first settled read sends it the note again, headed `Current worker rules,
-  re-read after an app restart` rather than as a change; later changes go as above.
+  minute. The manager's start message adds the specific findings it judged relevant
+  (`agent-plugin/rules/manager.md` § The worker brief).
+- **A domain block source**: the research index, the worker rules, the worker decisions and the manager's pinned
+  standing instructions (Handoff) are adapters over one seam. Each names its program and args, its run name, a predicate
+  over the run's result that says the program knows no such domain (`knowsNoDomain`), how its block is built from the
+  output and the line logged when the block changes. For `decision` that is exit 2 with a `decision: unknown domain`
+  stderr line, and holds no block; a tree error exits 2 too and keeps the last good block. The research index knows no
+  unknown-domain result. The standing instructions have two adapters, one for a node the manager owns (`--own`) and one
+  for an ancestor (`--own --passed-down`). `start.ts` decides where each block is pinned: the standing instructions
+  after the manager rules at a manager-role row's process start, the research index, the worker rules and the decisions
+  in a worker's note at each worker process start and in the `link-changed` event a running worker gets. The seam runs
+  the program per domain and keeps the last good read, so the row-instructions reader stays synchronous. It holds its
+  reads through `createHeldReads` (`held-reads.ts`), which the worker briefs share: one read per key at a time and one
+  more after it when asked during it, a failed first read tried again by the next `ensure`, and nothing held after
+  `dispose`.
+- **A change reaches a worker once**: a new link, a changed `worker-rules.md` or `worker-brief.md` on its manager's
+  chains, or a changed cards line or decisions block, once every read it comes from has ended, sends the worker a
+  `link-changed` event from `app:managers` through the mailbox, carrying the whole note again; a dropped link sends one carrying the release line. The kind is `next-turn`:
+  it leads the worker's next turn, whatever starts it, so its first reply already runs under the new rules, and it never
+  starts a turn, since a new turn would end in a stop event that wakes the manager. A turn Claude starts on its own
+  takes the event too. The worker that a launch just linked gets nothing extra, since its start carried the note. A
+  resting worker gets none, since its next process carries the note in its row instructions, and a closed worker hears
+  no link note. A note the mailbox refuses is not what the worker was told: the note before it is, and the next managers
+  change sends the worker what it is still owed, the refused link or release included. A worker whose process outlived
+  an app restart, which chat attaches to without a `chat.processStarted`, carried rules not read yet in its attach's
+  note, so the first settled read sends it the note again, headed `Current worker rules, re-read after an app restart`
+  rather than as a change; later changes go as above.
 - **Messages along a reporting line**: a worker writes to its manager and to the other workers of its manager, and a
   manager to its workers and to other managers, with `send_message`. Each message between two workers of one manager
   is copied to the manager: a copy of a `question`, `blocker` or `decision`, or of a message the sender marks
@@ -1140,10 +1161,9 @@ A manager is replaced when its profile cannot run, and reset when it needs a fre
 and pinned rules. Both are one handoff: a new manager session (the successor) takes the old one's domain, workers
 and app state, and the old row closes. A reset is a handoff to the same profile. The memory a successor needs lives
 in stores the manager writes as it goes (standing instructions as `process` decisions, duties and relays as intake
-items, each worker's resume note on its intake item, the worker brief in the `managers` domain's folder, worker rules
-in each domain's folder), and the `handoff` tool gathers them with the old manager's user messages and open forms,
-one set of sections per domain the manager owns. The agent's steps are the
-`auri:manager-handoff` skill.
+items, each worker's resume note on its intake item, worker rules and a domain's worker brief in each domain's folder),
+and the `handoff` tool gathers them with the old manager's user messages and open forms, one set of sections per domain
+the manager owns. The agent's steps are the `auri:manager-handoff` skill.
 
 The user starts a handoff in plain words, with no key or button, by one of three routes:
 

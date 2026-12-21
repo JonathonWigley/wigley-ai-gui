@@ -26,7 +26,8 @@ pane always match the work in hand.
 
 Call the `auri` server's `set_session_title` tool as the first thing in the first turn, with a title of 2 to 4 words
 and at most 30 characters that names the topic like a heading ("Forms Crash on Resume"). Call it again only when the
-work's focus clearly changes.
+work's focus clearly changes. A session its launcher titled (`start_session`'s `title`) keeps that title: the tool
+changes nothing and says so.
 
 That tool sets the agent's own title, which a title the user typed hides. When the user asks you to rename the
 session, run the `auri` server's `run_command` with command `sessions.setTitle` and the new title as `arg`: it

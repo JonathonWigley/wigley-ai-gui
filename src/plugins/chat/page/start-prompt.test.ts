@@ -448,8 +448,8 @@ const aiDev: ChatProject = {
 };
 const NEW_GAMES_LABEL = 'New Games · new-games-prototypes';
 
-const WORKER_ROLE: RoleEntry = { name: 'worker' };
-const MANAGER_ROLE: RoleEntry = { name: 'manager' };
+const WORKER_ROLE: RoleEntry = { name: 'worker', preloadTools: [] };
+const MANAGER_ROLE: RoleEntry = { name: 'manager', preloadTools: [] };
 const AI_DEV_LABEL = 'Wigley AI Dev · ~/Documents/ai-dev';
 
 // The prompt opened with New Games and Wigley AI Dev in the settings.
@@ -1931,7 +1931,11 @@ describe('start prompt', () => {
     const run = setUp({
       answers: {
         roles: () =>
-          Promise.resolve([MANAGER_ROLE, { name: 'game_worker' }, WORKER_ROLE]),
+          Promise.resolve([
+            MANAGER_ROLE,
+            { name: 'game_worker', preloadTools: [] },
+            WORKER_ROLE,
+          ]),
       },
     });
     await flush();

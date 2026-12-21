@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import { deferred } from '../../../shared/plugin-part-harness.test-support';
+import { createHeldReads, type ReadOutcome } from './held-reads';
+
+const settled = () => new Promise((settle) => setImmediate(settle));
+
+const held = (value: string): ReadOutcome<string> => ({
+  kind: 'held',
+  value,
+  line: null,
+});
+
+// Reads answered by deferred promises, in start order.
+function startReads() {
+  const reads: ReturnType<typeof deferred<ReadOutcome<string>>>[] = [];
+  const signals: AbortSignal[] = [];
+  const changes: [string, string | undefined, string][] = [];
+  const heldReads = createHeldReads<string>({
+    read: (_key, signal) => {
+      const read = deferred<ReadOutcome<string>>();
+      reads.push(read);
+      signals.push(signal);
+      return read.promise;
+    },
+    name: (key) => `read ${key}`,
+    isSame: (before, after) => before === after,
+    log: () => undefined,
+    changed: (key, before, after) => changes.push([key, before, after]),
+  });
+  return { heldReads, reads, signals, changes };
+}
+
+describe('createHeldReads', () => {
+  // Breaks if a burst of requests starts a read each, or a request during a read is lost or repeated.
+  it('request_DuringARead_ReadsOnceMoreAfter', async () => {
+    const started = startReads();
+    started.heldReads.refresh(['a']);
+    started.heldReads.refresh(['a']);
+    started.heldReads.ensure(['a']);
+    started.heldReads.refresh(['a']);
+    expect(started.reads).toHaveLength(1);
+
+    started.reads[0].resolve(held('first'));
+    await settled();
+    expect({
+      reads: started.reads.length,
+      value: started.heldReads.valueOf('a'),
+    }).toEqual({ reads: 2, value: 'first' });
+
+    started.reads[1].resolve(held('second'));
+    await settled();
+
+    expect({
+      reads: started.reads.length,
+      value: started.heldReads.valueOf('a'),
+    }).toEqual({ reads: 2, value: 'second' });
+  });
+
+  // Breaks if a failed first read counts as read or `ensure` never retries it, or a failed read after a good one
+  // drops its value.
+  it.each<{
+    case: string;
+    first: ReadOutcome<string> | Error;
+    second: ReadOutcome<string> | Error;
+    value: string | undefined;
+  }>([
+    {
+      case: 'rejected first, then good',
+      first: new Error('boom'),
+      second: held('v2'),
+      value: 'v2',
+    },
+    {
+      case: 'kept first, then good',
+      first: { kind: 'kept', line: 'kept' },
+      second: held('v2'),
+      value: 'v2',
+    },
+    {
+      case: 'rejected first, then rejected',
+      first: new Error('boom'),
+      second: new Error('boom again'),
+      value: undefined,
+    },
+    {
+      case: 'good, then rejected',
+      first: held('v1'),
+      second: new Error('boom'),
+      value: 'v1',
+    },
+    {
+      case: 'good, then kept',
+      first: held('v1'),
+      second: { kind: 'kept', line: 'kept' },
+      value: 'v1',
+    },
+  ])('failedRead_FirstRetriedAndLastGoodKept ($case)', async (row) => {
+    const started = startReads();
+    const answer = (
+      read: (typeof started.reads)[number],
+      outcome: ReadOutcome<string> | Error,
+    ) => {
+      if (outcome instanceof Error) {
+        read.reject(outcome);
+      } else {
+        read.resolve(outcome);
+      }
+    };
+    const firstFailed = row.first instanceof Error || row.first.kind === 'kept';
+    started.heldReads.ensure(['a']);
+    answer(started.reads[0], row.first);
+    await settled();
+
+    // `ensure` reads again only a key whose every read failed; `refresh` reads any listed key.
+    if (firstFailed) {
+      started.heldReads.ensure(['a']);
+    } else {
+      started.heldReads.ensure(['a']);
+      expect(started.reads).toHaveLength(1);
+      started.heldReads.refresh(['a']);
+    }
+    answer(started.reads[1], row.second);
+    await settled();
+
+    expect({
+      reads: started.reads.length,
+      value: started.heldReads.valueOf('a'),
+      isSettled: started.heldReads.isSettled('a'),
+    }).toEqual({ reads: 2, value: row.value, isSettled: true });
+  });
+
+  // Breaks if a refresh that forgets a key mid-read still reads it again after, or holds what that read found.
+  it('refresh_ForgettingAKeyMidRead_DropsItsRepeatAndHoldsNothing', async () => {
+    const started = startReads();
+    started.heldReads.refresh(['a']);
+    started.heldReads.refresh(['a']);
+
+    started.heldReads.refresh([]);
+    started.reads[0].resolve(held('late'));
+    await settled();
+
+    expect({
+      reads: started.reads.length,
+      value: started.heldReads.valueOf('a'),
+      isSettled: started.heldReads.isSettled('a'),
+      changes: started.changes,
+    }).toEqual({ reads: 1, value: undefined, isSettled: false, changes: [] });
+  });
+
+  // Breaks if dispose leaves a read's signal live, or a read settling after it is held or reads again.
+  it('dispose_AbortsTheReadAndHoldsNothingAfter', async () => {
+    const started = startReads();
+    started.heldReads.refresh(['a']);
+    started.heldReads.refresh(['a']);
+
+    started.heldReads.dispose();
+    started.reads[0].resolve(held('late'));
+    await settled();
+    started.heldReads.refresh(['a']);
+
+    expect({
+      aborted: started.signals[0].aborted,
+      reads: started.reads.length,
+      value: started.heldReads.valueOf('a'),
+      changes: started.changes,
+    }).toEqual({ aborted: true, reads: 1, value: undefined, changes: [] });
+  });
+});

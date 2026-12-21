@@ -67,6 +67,8 @@ export interface SessionList extends Omit<
   | 'offlineEnv'
   | 'replayCalls'
   | 'addHookHandler'
+  | 'addToolPreload'
+  | 'titleProblem'
   | 'addPresenterRoute'
   | 'presenterOf'
   | 'onPresenterChanged'

@@ -69,9 +69,9 @@ async function refreshedCatalog(
   return { catalog, logged };
 }
 
-const WORKER = { name: 'worker' };
-const MANAGER = { name: 'manager' };
-const REVIEWER = { name: 'reviewer' };
+const WORKER = { name: 'worker', preloadTools: [] };
+const MANAGER = { name: 'manager', preloadTools: [] };
+const REVIEWER = { name: 'reviewer', preloadTools: [] };
 
 describe('createRoleCatalog', () => {
   it.each([
@@ -201,8 +201,79 @@ describe('createRoleCatalog', () => {
       defaultRole: 'alpha',
     });
 
-    expect(run.catalog.list()).toEqual([{ name: 'alpha' }, { name: 'Zed' }]);
+    expect(run.catalog.list()).toEqual([
+      { name: 'alpha', preloadTools: [] },
+      { name: 'Zed', preloadTools: [] },
+    ]);
   });
+
+  it.each([
+    { given: 'no role.json', roleFile: null, preloadTools: [], logged: [] },
+    { given: 'an empty object', roleFile: '{}', preloadTools: [], logged: [] },
+    {
+      given: 'an empty name among names',
+      roleFile: '{"preloadTools": ["", "ask_round"]}',
+      preloadTools: ['ask_round'],
+      logged: [],
+    },
+    {
+      given: 'a file that cannot be read',
+      roleFile: '{"preloadTools": ["ask_round"]}',
+      isUnreadable: true,
+      preloadTools: [],
+      logged: [
+        expect.stringMatching(
+          /^\/roles\/worker\/role\.json not read: .*EACCES/,
+        ),
+      ],
+    },
+    {
+      given: 'a list of names',
+      roleFile: '{"preloadTools": ["ask_round", "read_board"]}',
+      preloadTools: ['ask_round', 'read_board'],
+      logged: [],
+    },
+    {
+      given: 'a name that is no list',
+      roleFile: '{"preloadTools": "ask_round"}',
+      preloadTools: [],
+      logged: [expect.stringMatching(/^\/roles\/worker\/role\.json ignored/)],
+    },
+    {
+      given: 'malformed JSON',
+      roleFile: '{"preloadTools": [',
+      preloadTools: [],
+      logged: [expect.stringMatching(/^\/roles\/worker\/role\.json ignored/)],
+    },
+  ])(
+    'list_RoleFileHolds$given_PreloadToolsRead',
+    async ({ roleFile, isUnreadable, preloadTools, logged }) => {
+      const files = createMemoryFiles();
+      await files.write('/roles/worker/rules.md', 'Work.\n');
+      if (roleFile !== null) {
+        await files.write('/roles/worker/role.json', roleFile);
+      }
+
+      const readable: Pick<Files, 'list' | 'stat' | 'read'> =
+        isUnreadable === true
+          ? {
+              ...files,
+              read: (path) =>
+                path === '/roles/worker/role.json'
+                  ? Promise.reject(new Error('EACCES: permission denied'))
+                  : files.read(path),
+            }
+          : files;
+
+      const run = await refreshedCatalog(readable, {
+        rolesFolder: '/roles',
+        defaultRole: 'worker',
+      });
+
+      expect(run.catalog.list()).toEqual([{ name: 'worker', preloadTools }]);
+      expect(run.logged).toEqual(logged);
+    },
+  );
 
   it('refresh_OneRoleUnreadable_LogsAndSkipsThatRole', async () => {
     const files = await rolesFolderFiles();

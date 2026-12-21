@@ -236,8 +236,8 @@ Settings worth setting first:
   starts with every model's window and keeps it through a model switch; a change applies to sessions started after it.
 - `chat.projects` — the projects the start prompt offers: a name and a folder or a `unity-pool` pool each, and an
   optional profile every session of the project runs under.
-- `chat.rolesFolder` — the folder of role folders a new session can start as, each holding an optional `rules.md`
-  and harness settings files; empty, the start prompt shows no Role step. `chat.defaultRole` names the role a session
+- `chat.rolesFolder` — the folder of role folders a new session can start as, each holding an optional `rules.md`,
+  harness settings files and an optional `role.json` whose `preloadTools` the role's sessions load up front; empty, the start prompt shows no Role step. `chat.defaultRole` names the role a session
   takes when nothing picks one.
 - `auto-retro.strategy`, `backlog.strategy`, `factory.strategy`, `labels.strategy` — `''` picks the one installed strategy, or shows a
   choice when several are installed.

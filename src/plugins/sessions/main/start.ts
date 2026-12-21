@@ -28,13 +28,14 @@ import {
   type SessionsChannel,
   type SessionsMainEvents,
   type SessionsMainExports,
+  type ToolPreloadSource,
   sessionsClaimedSlot,
   sessionsRowsSlot,
   sessionsSelectionSlot,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { sessionsManifest } from '../manifest';
-import { titleLimit } from '../session-title';
+import { titleLimit, titleProblem } from '../session-title';
 import { sessionsMainView } from './consumer-view';
 import { registerDemoSteps } from './demo-steps';
 import { serveMcp } from './mcp/mcp-server';
@@ -109,6 +110,17 @@ export function harnessToolUseId(
   return harness?.toolUseIdOf(meta) ?? null;
 }
 
+// The `_meta` the session's harness loads a listed tool up front for, looked up
+// at each list; null when the session names no harness, the app runs no such
+// harness, or the harness has no such mark.
+export function harnessPreloadToolMeta(
+  harnesses: Pick<AgentHarnessRegistry, 'get'>,
+  info: SessionInfo,
+): Readonly<Record<string, unknown>> | null {
+  const harness = info.harness === null ? null : harnesses.get(info.harness);
+  return harness?.preloadToolMeta?.() ?? null;
+}
+
 function createList(api: SessionsApi): SessionList {
   const claimed = api.state.read(sessionsClaimedSlot);
   const list = createSessionList({
@@ -142,8 +154,9 @@ function createList(api: SessionsApi): SessionList {
 }
 
 // Opens the channel relay.py connects to, each relay connecting one session
-// served the live tool list under the platform's relay server name, its calls'
-// tool-use ids read by its harness, and each hook call answered by `routes`. A
+// served the live tool list under the platform's relay server name, the tools
+// `preloads` name for it marked by its harness, its calls' tool-use ids read
+// by its harness, and each hook call answered by `routes`. A
 // relay that finds the app gone starts it again, except a drive run's, which
 // stays ended and names the run's home.
 function openRelay(
@@ -151,6 +164,7 @@ function openRelay(
   list: SessionList,
   hold: ConnectHold,
   routes: HookRoutes,
+  preloads: ReadonlySet<{ source: ToolPreloadSource }>,
 ) {
   const channel = channelPath(
     api.services.platform.os,
@@ -172,6 +186,14 @@ function openRelay(
             session.session.info,
             meta,
           ),
+        preloadToolMeta: () =>
+          harnessPreloadToolMeta(
+            api.services.agentHarnesses,
+            session.session.info,
+          ),
+        preloadSources: () =>
+          [...preloads].map((registration) => registration.source),
+        log: api.services.log,
       }),
     hook: (name, info, request) => routes.answer(name, info, request),
     log: api.services.log,
@@ -299,7 +321,8 @@ export function addDriveActions(
 
 // Owns agent sessions: the relay they connect through, the hook calls it
 // answers with the handlers other plugins register, the tools other
-// plugins contribute for them and its own `set_session_title`, their sidebar
+// plugins contribute for them and its own `set_session_title`, the tools
+// other plugins name for a session to load up front, their sidebar
 // rows and the project each row groups under, from the namers other plugins
 // register, the presenter routes other plugins register, and the sessions
 // layouts.
@@ -324,10 +347,12 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
       (info) => list.sessionOf(info),
       api.services.log,
     );
+    // One entry per `addToolPreload` call, so one source added twice is two.
+    const preloads = new Set<{ source: ToolPreloadSource }>();
     const opened =
       api.services.runMode === 'selfTest'
         ? null
-        : openRelay(api, list, hold, routes);
+        : openRelay(api, list, hold, routes, preloads);
     const { files, paths, log } = api.services;
     const endpointDir = appEndpointDir(
       paths,
@@ -360,6 +385,13 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
         list.addCloseGuard(mayClose, cancelHold),
       closeRefusal: (sessionId) => list.closeRefusal(sessionId),
       addToolCallGuard: (guard) => list.addToolCallGuard(guard),
+      titleProblem: (title) =>
+        titleProblem(title, titleLimit(api.settings().titleMaxLength)),
+      addToolPreload(source) {
+        const registration = { source };
+        preloads.add(registration);
+        return { dispose: () => preloads.delete(registration) };
+      },
       addHookHandler: (name, handler) => routes.add(name, handler),
       setTitle: (sessionId, source, title) =>
         list.setTitle(sessionId, source, title),

@@ -3,10 +3,12 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createListeners } from '../../../../shared/listeners';
 import type {
+  AgentSession,
+  ConnectedSession,
   ToolCallContext,
   ToolDefinition,
+  ToolPreloadSource,
   ToolResult,
-  ToolSession,
 } from '../../contract';
 import { type LiveTools, serveMcp } from './mcp-server';
 
@@ -64,11 +66,29 @@ const INITIALIZE = {
 
 const INITIALIZED = { jsonrpc: '2.0', method: 'notifications/initialized' };
 
+const ROW_SESSION: AgentSession = {
+  id: 'row-1',
+  info: { sessionId: 'host-1', projectDir: '/p', harness: 'fake', rowId: null },
+};
+
+// A made-up harness mark, so the test holds no real harness's key.
+const FAKE_PRELOAD_META = { 'fake/preload': true };
+
+// The session's harness's preload mark, null for a harness with none, and the
+// registered preload sources.
+interface Preload {
+  meta: Readonly<Record<string, unknown>> | null;
+  sources: ToolPreloadSource[];
+}
+
+const NO_PRELOAD: Preload = { meta: null, sources: [] };
+
 function fakeSession(
   answer: (call: ToolCall) => Promise<ToolResult> = async () => DONE,
 ) {
   const calls: ToolCall[] = [];
-  const session: ToolSession = {
+  const session: ConnectedSession = {
+    session: ROW_SESSION,
     call: (name, args, context) => {
       const call = { name, args, context };
       calls.push(call);
@@ -116,8 +136,13 @@ afterEach(async () => {
 // `before` is written to a paused input ahead of the server, as the relay
 // hands over a socket holding bytes sent with the hello. The server is named
 // `'test-forms'`, and its tool-use id reader records each `_meta` it is handed
-// and answers `'toolu_01'` for a `_meta`, null for none.
-function connect(session: ToolSession, before: object[] = []) {
+// and answers `'toolu_01'` for a `_meta`, null for none. Its log lines land in
+// `logged`.
+function connect(
+  session: ConnectedSession,
+  before: object[] = [],
+  preload: Preload = NO_PRELOAD,
+) {
   const input = new PassThrough();
   const output = new PassThrough();
   const answered = new Map<number, (response: RpcResponse) => void>();
@@ -140,15 +165,19 @@ function connect(session: ToolSession, before: object[] = []) {
   }
   const liveTools = fakeLiveTools();
   const metas: (Readonly<Record<string, unknown>> | null)[] = [];
+  const logged: string[] = [];
   const server = serveMcp({ input, output }, session, liveTools.live, {
     serverName: 'test-forms',
     toolUseIdOf(meta) {
       metas.push(meta);
       return meta === null ? null : 'toolu_01';
     },
+    preloadToolMeta: () => preload.meta,
+    preloadSources: () => preload.sources,
+    log: (line) => logged.push(line),
   });
   servers.push(server);
-  return { send, response, notified, liveTools, server, metas };
+  return { send, response, notified, liveTools, server, metas, logged };
 }
 
 async function initialized(client: ReturnType<typeof connect>) {
@@ -184,6 +213,93 @@ describe('serveMcp', () => {
 
     expect((await listTools(client, 2)).result?.tools).toEqual(TOOLS);
   });
+
+  it.each<{
+    text: string;
+    meta: Readonly<Record<string, unknown>> | null;
+    sources: ToolPreloadSource[];
+    marked: string[];
+    logged: RegExp[];
+    lists?: number;
+  }>([
+    {
+      text: 'a named tool on a harness with a mark is marked',
+      meta: FAKE_PRELOAD_META,
+      sources: [() => ['ask_round']],
+      marked: ['ask_round'],
+      logged: [],
+    },
+    {
+      text: 'a harness with no mark leaves the list unmarked',
+      meta: null,
+      sources: [() => ['ask_round']],
+      marked: [],
+      logged: [],
+    },
+    {
+      text: 'a name no listed tool has is ignored and logged',
+      meta: FAKE_PRELOAD_META,
+      sources: [() => ['ask_round', 'no_such_tool']],
+      marked: ['ask_round'],
+      logged: [
+        /^tool preload for session row-1 names no listed tool: no_such_tool$/,
+      ],
+    },
+    {
+      text: 'a source that throws counts as naming none',
+      meta: FAKE_PRELOAD_META,
+      sources: [
+        () => {
+          throw new Error('roles unread');
+        },
+        () => ['collect_last_round'],
+      ],
+      marked: ['collect_last_round'],
+      logged: [/^tool preload for session row-1 failed: roles unread$/],
+    },
+    {
+      text: 'a name no listed tool has is logged once across lists',
+      meta: FAKE_PRELOAD_META,
+      sources: [() => ['no_such_tool']],
+      marked: [],
+      logged: [
+        /^tool preload for session row-1 names no listed tool: no_such_tool$/,
+      ],
+      lists: 3,
+    },
+  ])(
+    'toolsList_Preload_$text',
+    async ({ meta, sources, marked, logged, lists = 1 }) => {
+      const asked: AgentSession[] = [];
+      const askingSources = sources.map(
+        (source): ToolPreloadSource =>
+          (session) => {
+            asked.push(session);
+            return source(session);
+          },
+      );
+      const client = connect(fakeSession().session, [], {
+        meta,
+        sources: askingSources,
+      });
+      await initialized(client);
+
+      let listed: unknown[] = [];
+      for (let id = 2; id < 2 + lists; id++) {
+        listed = (await listTools(client, id)).result?.tools ?? [];
+      }
+
+      expect(listed).toEqual(
+        TOOLS.map((tool) =>
+          marked.includes(tool.name) ? { ...tool, _meta: meta } : tool,
+        ),
+      );
+      expect(client.logged).toEqual(
+        logged.map((line) => expect.stringMatching(line)),
+      );
+      expect(asked.every((session) => session === ROW_SESSION)).toBe(true);
+    },
+  );
 
   it('advertises tools.listChanged when the client initializes', async () => {
     const client = connect(fakeSession().session);

@@ -669,6 +669,9 @@ export interface AgentHarness {
   controls(profileDir: string | null): SessionControl[];
   // The tool-use id the harness put in an MCP call's `_meta`; null when `meta` is null or holds none.
   toolUseIdOf(meta: Readonly<Record<string, unknown>> | null): string | null;
+  // The `_meta` an MCP `tools/list` entry carries to make the harness load that tool up front; absent when the
+  // harness has no such mark.
+  preloadToolMeta?(): Readonly<Record<string, unknown>>;
   // `profileDir`'s (as `AgentStart` holds it) config and plugin-cache folders; `configDir` is `configFolder`'s.
   configRoots(profileDir: string | null): HarnessConfigRoots;
   // Every plugin install `profileDir` (as `AgentStart` holds it) lists, in the harness's file order; [] when none or

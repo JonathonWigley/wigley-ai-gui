@@ -115,6 +115,12 @@ export const CLAUDE_HARNESS_ID = 'claude';
 // The `_meta` key Claude Code puts a tool call's id under in an MCP call.
 export const CLAUDE_TOOL_USE_ID_META_KEY = 'claudecode/toolUseId';
 
+// A `tools/list` entry's `_meta` that makes Claude Code load the tool up front
+// rather than behind tool search (Claude Code MCP docs, "Per-tool alwaysLoad").
+const CLAUDE_PRELOAD_TOOL_META: Readonly<Record<string, unknown>> = {
+  'anthropic/alwaysLoad': true,
+};
+
 // The other names of Claude's built-in `clear` command.
 export const CLAUDE_CLEAR_ALIASES: readonly string[] = ['reset', 'new'];
 
@@ -1502,6 +1508,7 @@ export function createClaudeCodeHarness(
     }),
     controls: () => startingControls({ controls: {}, permissions: 'default' }),
     toolUseIdOf,
+    preloadToolMeta: () => CLAUDE_PRELOAD_TOOL_META,
     configRoots: (profileDir) => configRoots(deps, profileDir),
     installedPlugins: (profileDir) => listInstalledPlugins(deps, profileDir),
     start: (request, events) => startClaudeProcess(deps, request, events),

@@ -102,9 +102,11 @@ export type StartRequest = StartTarget & {
 };
 
 // A role folder under chat's `rolesFolder` setting, as the Role step lists
-// it.
+// it. `preloadTools` is its `role.json`'s bare tool names a session of the
+// role loads up front; [] when the file is missing or unreadable.
 export interface RoleEntry {
   name: string;
+  preloadTools: readonly string[];
 }
 
 // `unattended`: true for a session nobody answers: chat denies each permission
@@ -132,6 +134,11 @@ export interface RoleEntry {
 // mode, so the agent acts with no permission prompt. Left out, the harness's
 // normal launch. Kept with the row across a clear, a process restart and a
 // relaunch.
+// `title`: the row's title, set with source `agent` before the first process
+// start. The row's instructions then leave out the global name-yourself text
+// at every process start, since the row is named. Left out, the row is titled
+// as before: by the agent's own `set_session_title` or the first message. A
+// prepared launch (`prepareLaunch`) ignores it.
 // `role`: the name of the role folder the session runs as. Left out, the
 // session runs as the `defaultRole` setting, saved under that name. Kept with
 // the row across a clear and a relaunch.
@@ -146,6 +153,7 @@ export type LaunchRequest = StartTarget & {
   owner?: string;
   startedBy?: string;
   cards?: readonly string[];
+  title?: string;
   ephemeral?: true;
   // The first process's controls, by control id; the row keeps them as its
   // picks. Left out, the harness defaults.
@@ -1103,12 +1111,14 @@ export interface ChatMainExports {
   // or compacted row's changed-pins note is read, which compares the blocks one by one; such a read must change
   // no record of what the row was given. Undefined means what the reader pins is not read yet: the note waits
   // for it, and a start counts it as none. `startedBy` is the launching row during a launch's first start, else
-  // null. A reader that throws is logged and counts as null. A running process keeps what it started with.
+  // null. `cards` is the launch's named cards during its first start, `[]` once the row has opened. A reader that
+  // throws is logged and counts as null. A running process keeps what it started with.
   // Disposing it leaves later reads without it.
   addRowInstructions(
     read: (row: {
       rowId: string;
       startedBy: string | null;
+      cards: readonly string[];
       start: boolean;
     }) => string | readonly string[] | null | undefined,
   ): Disposable;

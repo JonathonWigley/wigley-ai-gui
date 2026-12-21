@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { SendResult } from '../../mailbox/contract';
 import type { ManagersState } from '../contract';
 import { createLinkNotes } from './link-notes';
-import { releaseLine, workerNote, workerRereadNote } from './worker-note';
+import {
+  NO_PACKET,
+  releaseLine,
+  type WorkerPacket,
+  workerNote,
+  workerRereadNote,
+} from './worker-note';
 
 const TITLES: Record<string, string> = {
   m: 'Docs',
@@ -50,6 +56,12 @@ const INDEX =
 
 const RULES = 'Rules from managers:\nPost to Docs first.';
 const NEW_RULES = 'Rules from managers:\nPost to Docs first.\nRun the tests.';
+
+const CARDS_PACKET: WorkerPacket = {
+  cards: 'Your cards: docs/I3 — Fix the login',
+  decisions:
+    'Decisions in force (docs):\ndocs/D4 [push] Push only when the user asks',
+};
 
 // The note of manager `managerId` carrying `rules`.
 function noteWith(managerId: string, rules: string): string {
@@ -99,13 +111,15 @@ interface Change {
 
 // Link notes over a fake mailbox that records each `link-changed` send, and refuses each when `refuses` is set. Every
 // manager's rules are `''` and settled unless `rules` gives others; no manager has a research index unless
-// `researchIndex` gives one; the real state is `state`, `ATTACHED` unless given. Every running process is one this app
-// run started unless `attached` lists its row.
+// `researchIndex` gives one; every worker's packet is empty and settled unless `packetOf` gives another; the real state
+// is `state`, `ATTACHED` unless given. Every running process is one this app run started unless `attached` lists its
+// row.
 function linkNotesOver(options: {
   resting: () => readonly string[];
   attached?: readonly string[];
   refuses?: boolean;
   researchIndex?: (managerId: string) => string | null;
+  packetOf?: () => { packet: WorkerPacket; settled: boolean };
   rules?: () => Readonly<Record<string, Rules>>;
   // Rules that depend on the state they are composed over; wins over `rules`.
   rulesOver?: (state: ManagersState, managerId: string) => Rules;
@@ -139,6 +153,8 @@ function linkNotesOver(options: {
       options.rulesOver?.(state, managerId) ??
       options.rules?.()[managerId] ?? { text: '', settled: true },
     researchIndex: options.researchIndex ?? (() => null),
+    packetOf:
+      options.packetOf ?? (() => ({ packet: NO_PACKET, settled: true })),
     log: (line) => {
       lines.push(line);
     },
@@ -358,7 +374,7 @@ describe('createLinkNotes', () => {
         n: { text: NEW_RULES, settled: true },
       }),
     });
-    notes.pinned('w', 'm', RULES);
+    notes.pinned('w', 'm', RULES, NO_PACKET);
 
     notes.changed(ATTACHED, MOVED, null);
     await settle();
@@ -376,7 +392,7 @@ describe('createLinkNotes', () => {
         settled: true,
       }),
     });
-    notes.pinned('w', 'm', RULES);
+    notes.pinned('w', 'm', RULES, NO_PACKET);
 
     notes.changed(ATTACHED, MOVED, null);
     await settle();
@@ -390,7 +406,7 @@ describe('createLinkNotes', () => {
       resting: () => [],
       rules: () => ({ m: { text: '', settled: false } }),
     });
-    notes.pinned('w', 'm', RULES);
+    notes.pinned('w', 'm', RULES, NO_PACKET);
 
     notes.changed(ATTACHED, ATTACHED_N_ANSWERS, null);
     await settle();
@@ -510,7 +526,7 @@ describe('createLinkNotes', () => {
       state: () => row.state ?? ATTACHED,
     });
     if (row.pinned !== null) {
-      notes.pinned('w', row.pinnedTo ?? 'm', row.pinned);
+      notes.pinned('w', row.pinnedTo ?? 'm', row.pinned, NO_PACKET);
     }
 
     notes.checkRules();
@@ -534,7 +550,7 @@ describe('createLinkNotes', () => {
       resting: () => [],
       rules: () => ({ m: { text: NEW_RULES, settled: true } }),
     });
-    notes.pinned('w', 'm', RULES);
+    notes.pinned('w', 'm', RULES, NO_PACKET);
 
     notes.checkRules();
     await settle();
@@ -544,6 +560,45 @@ describe('createLinkNotes', () => {
     expect(sent).toEqual([W_NEW_RULES]);
   });
 
+  // Breaks if a change to the worker's own cards line or decisions blocks never reaches the running worker, or goes
+  // out while a decisions read has not ended.
+  it.each<{ given: string; settled: boolean; sent: Note[] }>([
+    {
+      given: 'settled',
+      settled: true,
+      sent: [
+        [
+          'w',
+          workerNote(
+            { title: 'Docs', rowId: 'm', rules: '' },
+            PINNED,
+            null,
+            CARDS_PACKET,
+          ),
+          'm',
+          'Docs',
+        ],
+      ],
+    },
+    { given: 'a decisions read not ended', settled: false, sent: [] },
+  ])(
+    'checkRules_PacketChanged_SendsTheNoteOnceSettled ($given)',
+    async ({ settled, sent: expected }) => {
+      let packet = { packet: NO_PACKET, settled: true };
+      const { notes, sent } = linkNotesOver({
+        resting: () => [],
+        packetOf: () => packet,
+      });
+      notes.pinned('w', 'm', '', NO_PACKET);
+      packet = { packet: CARDS_PACKET, settled };
+
+      notes.checkRules();
+      await settle();
+
+      expect(sent).toEqual(expected);
+    },
+  );
+
   // Breaks if a refused rules note counts as told, so the worker never gets its rules, or is not logged.
   it('checkRules_Refused_LogsAndSendsAgainAtTheNextCheck', async () => {
     const { notes, sent, notSent } = linkNotesOver({
@@ -551,7 +606,7 @@ describe('createLinkNotes', () => {
       refuses: true,
       rules: () => ({ m: { text: NEW_RULES, settled: true } }),
     });
-    notes.pinned('w', 'm', RULES);
+    notes.pinned('w', 'm', RULES, NO_PACKET);
 
     notes.checkRules();
     await settle();

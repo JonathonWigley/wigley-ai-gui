@@ -2,7 +2,12 @@ import type { PluginLog } from '../../../contracts/log';
 import type { MailboxMainExports } from '../../mailbox/contract';
 import type { ManagersState } from '../contract';
 import { sendEvent } from './send-event';
-import { releaseLine, workerNote, workerRereadNote } from './worker-note';
+import {
+  releaseLine,
+  type WorkerPacket,
+  workerNote,
+  workerRereadNote,
+} from './worker-note';
 
 export interface LinkNotesDeps {
   mailbox: Pick<MailboxMainExports, 'send'>;
@@ -24,14 +29,22 @@ export interface LinkNotesDeps {
   ): { text: string; settled: boolean };
   // The research index blocks of the manager's domains as last read, root first, null for none; the note carries it.
   researchIndex(managerId: string): string | null;
+  // The worker's cards line and decisions blocks as last read, and whether every read they come from has ended; the
+  // note carries the packet.
+  packetOf(workerId: string): { packet: WorkerPacket; settled: boolean };
   log: PluginLog;
 }
 
-// What a worker was told of its link: its manager, that manager's title then, and its rules.
+// What a worker was told of its link: its manager, that manager's title then, its rules, and its own packet.
 interface Told {
   managerId: string;
   title: string;
   rules: string;
+  packet: WorkerPacket;
+}
+
+function isSamePacket(a: WorkerPacket, b: WorkerPacket): boolean {
+  return a.cards === b.cards && a.decisions === b.decisions;
 }
 
 // A note a worker is owed: its text, and the manager it names, null with the old manager's title for a release.
@@ -67,15 +80,15 @@ function newestTold(record: WorkerRecord): Told | null {
 
 // Tells each worker whose process runs of a change to its link once, as a `link-changed` event through the mailbox,
 // which leads the worker's next turn and never wakes it: the new manager's note on a new link or a move, the old
-// manager's release line on a dropped link, and the note again when its manager's composed rules changed and every node
-// they come from has been read. Each note is worked out from what the worker was last told, its newest note the mailbox
+// manager's release line on a dropped link, and the note again when its manager's composed rules or its own packet
+// changed and every read they come from has ended. Each note is worked out from what the worker was last told, its newest note the mailbox
 // has not refused, else what its process start carried (`pinned`), else its link in the state before the change, so a
 // link that goes back to what the worker was last told sends nothing. A note the mailbox refuses or a send that fails
 // is not what the worker was told: the note before it is, and the next change, to any row, sends the worker what it is
 // still owed. A resting worker is sent nothing, and what it was told is forgotten, since its next process start
 // carries its current note in its row instructions; a note still owed at that start the mailbox drops. The row
 // `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed row. `checkRules`
-// sends the note to each running worker whose recorded rules differ from its manager's settled rules now, leaving
+// sends the note to each running worker whose recorded rules or packet differ from the settled ones now, leaving
 // link moves to `changed`; the first settled read after the pin of an `attached` worker is worded as its current
 // rules re-read after an app restart, since that pin holds rules not read yet, and still sent, so a change made while
 // the app was down reaches the worker. `forget` drops what a row was told: a closed row, or one whose process ended
@@ -86,7 +99,12 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     after: ManagersState,
     quietRowId: string | null,
   ): void;
-  pinned(workerId: string, managerId: string, rules: string): void;
+  pinned(
+    workerId: string,
+    managerId: string,
+    rules: string,
+    packet: WorkerPacket,
+  ): void;
   checkRules(): void;
   forget(rowId: string): void;
 } {
@@ -96,7 +114,8 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   const records = new Map<string, WorkerRecord>();
   let nextSeq = 1;
 
-  // What `state` links the worker to, as it would be told, with whether its rules are settled; null for no link.
+  // What `state` links the worker to, as it would be told, with whether its rules and packet are settled; null for no
+  // link.
   const toldOf = (
     state: ManagersState,
     workerId: string,
@@ -106,14 +125,20 @@ export function createLinkNotes(deps: LinkNotesDeps): {
       return null;
     }
     const rules = deps.rulesOf(state, managerId);
+    const packet = deps.packetOf(workerId);
     return {
-      told: { managerId, title: deps.title(managerId), rules: rules.text },
-      settled: rules.settled,
+      told: {
+        managerId,
+        title: deps.title(managerId),
+        rules: rules.text,
+        packet: packet.packet,
+      },
+      settled: rules.settled && packet.settled,
     };
   };
 
-  // The note a worker last told `prior` is owed for `now`, or null for none. A rules change alone is owed only once
-  // the rules are settled, so a note never goes out with a node's rules missing.
+  // The note a worker last told `prior` is owed for `now`, or null for none. A rules or packet change alone is owed
+  // only once both are settled, so a note never goes out with a node's rules or a domain's decisions missing.
   const noteOf = (
     prior: Told | null,
     now: { told: Told; settled: boolean } | null,
@@ -129,8 +154,11 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     }
     const { told } = now;
     const isSameManager = prior !== null && prior.managerId === told.managerId;
-    const isToldAlready =
-      isSameManager && (prior.rules === told.rules || !now.settled);
+    const isSameText =
+      isSameManager &&
+      prior.rules === told.rules &&
+      isSamePacket(prior.packet, told.packet);
+    const isToldAlready = isSameManager && (isSameText || !now.settled);
     if (isToldAlready) {
       return null;
     }
@@ -139,6 +167,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         { title: told.title, rowId: told.managerId, rules: told.rules },
         deps.pinnedRules(),
         deps.researchIndex(told.managerId),
+        told.packet,
       ),
       managerRowId: told.managerId,
       managerTitle: told.title,
@@ -260,11 +289,11 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         sendOwed(workerId, lastTold(before, workerId), after);
       }
     },
-    pinned(workerId, managerId, rules) {
+    pinned(workerId, managerId, rules, packet) {
       records.set(workerId, {
         known: {
           seq: 0,
-          told: { managerId, title: deps.title(managerId), rules },
+          told: { managerId, title: deps.title(managerId), rules, packet },
         },
         pending: new Map(),
         isPinUnread: true,

@@ -27,7 +27,7 @@ A session holds up to three titles, one per source (`TitleSource`, `src/plugins/
 | Source | Set by | When |
 |---|---|---|
 | `user` | the rename dialog (`<Leader>br`); the `sessions.setTitle` command | the user submits a name, or an agent the user asked to rename the session runs the command; an empty title clears it |
-| `agent` | the `set_session_title` MCP tool | the agent calls it |
+| `agent` | the `set_session_title` MCP tool; chat's launch (`start_session`'s `title`) | the agent calls it; the launch opens the row |
 | `firstMessage` | chat main; sessions main for a connected session | the first message with text sent in a row that has none yet (leading whitespace dropped, then kept to 200 code points), once the harness reports it reached the model (or at once from a harness that reports no delivery), and a local command such as `/effort auto` sets none; or the resumed session's title on resume; a connected session's name in its harness (`AgentHarness.sessionName`), read each time a form opens or its row is activated |
 
 The row shows `user`, else `agent`, else `firstMessage` cut to the limit with `…`, else no title.
@@ -51,6 +51,11 @@ Sessions contributes `set_session_title` (`{ title: string }`) to every session.
 empty or over-long title with an error naming the limit, so the agent shortens it itself. Over a
 user title it saves the agent title, says the user's title shows, and names `sessions.setTitle` for
 a rename the user asked for.
+
+A row its launch titled (`LaunchRequest.title`, which `start_session`'s `title` sets) keeps that title. Its starts
+leave out the name-yourself instruction (`addInstructions`' `omittedWhenTitled`), and chat's tool-call guard
+(`launch-title-guard.ts`) answers the row's `set_session_title` with a text saying the title was set at launch and
+stays, storing nothing: a skill listing can still cue the agent to call the tool. The user's own rename is untouched.
 
 Claude Code defers MCP tools: an agent sees only the tool's name until it loads it with ToolSearch, so
 the tool's description alone does not prompt a rename. Chat registers one instruction

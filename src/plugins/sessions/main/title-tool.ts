@@ -3,6 +3,7 @@ import {
   errorResult,
   normalizedTitle,
   type OfflineAnswer,
+  SET_SESSION_TITLE_TOOL_NAME,
   type SessionsMainExports,
   textResult,
   type ToolDefinition,
@@ -13,7 +14,7 @@ import { titleProblem } from '../session-title';
 import { SET_TITLE_COMMAND } from './title-command';
 
 export const SET_SESSION_TITLE_TOOL: ToolDefinition = {
-  name: 'set_session_title',
+  name: SET_SESSION_TITLE_TOOL_NAME,
   description:
     'Name this session in the Auri side bar so the user can tell it apart from their other sessions. Give a title of 2 to 4 words, at most 30 characters, that names the topic of the work like a heading ("Agent Status Line", "Forms Crash on Resume"), not a sentence describing the request. Call it as the first thing you do in your first turn, before any other work, and again only when the work\'s focus clearly changes. A title over the length limit is refused with the limit; send a shorter one.',
   inputSchema: {

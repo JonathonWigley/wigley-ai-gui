@@ -782,17 +782,18 @@ interview on 2026-10-23; this file is the record of both.
   prompt offers no headless line.
 - **Starting a session from an agent**: the `start_session` MCP tool opens a chat session through the same background
   launch Notes and Workflow use, so the row appears without taking focus. It takes `prompt`, then `folder` or
-  `project` (not both), `profile`, `role` and an optional `cards` list of Initiatives card ids (`<ledger>/I<n>`, such
-  as `managers/I29`; chat checks only that it is a list of strings, and the managers plugin links the new row, as a
-  worker of the caller, to those cards)
-  (`docs/features/projects/design.md` § Starting from an agent, which also covers the refusal of a folder that is
-  another project's extra working folder). A session started before `role` landed keeps the old
-  schema, without it (`AGENTS.md`'s MCP tool paragraph). The tool is the only route from outside
-  the window. A command-line route was rejected because it returns nothing to the caller, needs its own check of who
-  is calling, and has no caller that lacks the relay. The app adds no approval and no cap: the calling session's
-  permission mode gates the call, which has been checked on Claude only since a Codex caller's gate has had no live
-  run, and the new row keeps every start visible. The relay re-sends a pending call after a dropped channel, so an app
-  quit between the launch and the flushed answer can start a second session on return. This is accepted: the window is
+  `project` (not both), `profile`, `role`, an optional `title` (a 2 to 4 word row heading, checked through sessions'
+  `titleProblem` against the session-title length setting: the row opens with it, and its starts leave out the
+  name-yourself text, also after an app restart) and an optional `cards` list of Initiatives card ids (`<ledger>/I<n>`, such as `managers/I29`;
+  chat checks only that it is a list of strings, and the managers plugin links the new row, as a worker of the caller,
+  to those cards) (`docs/features/projects/design.md` § Starting from an agent, which also covers the refusal of a
+  folder that is another project's extra working folder). A session started before `role` landed keeps the old schema,
+  without it (`AGENTS.md`'s MCP tool paragraph). The tool is the only route from
+  outside the window. A command-line route was rejected because it returns nothing to the caller, needs its own check of
+  who is calling, and has no caller that lacks the relay. The app adds no approval and no cap: the calling session's
+  permission mode gates the call, which has been checked on Claude only since a Codex caller's gate has had no live run,
+  and the new row keeps every start visible. The relay re-sends a pending call after a dropped channel, so an app quit
+  between the launch and the flushed answer can start a second session on return. This is accepted: the window is
   milliseconds, the extra row is visible, and de-duplicating would need the call id saved across a restart.
 
 ## Layouts

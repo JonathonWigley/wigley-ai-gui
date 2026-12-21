@@ -125,6 +125,34 @@ const ROWS: Row[] = [
     statCalled: false,
   },
   {
+    name: 'a valid title is passed to the launch',
+    args: { prompt: 'go', title: 'Worker Start Packet' },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+      title: 'Worker Start Packet',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'a title past the length setting names the limit and launches nothing',
+    args: {
+      prompt: 'go',
+      title: 'A heading well past the thirty character limit',
+    },
+    errors: ['the limit is 30'],
+    checkCalled: false,
+  },
+  {
+    name: 'a non-string title',
+    args: { prompt: 'go', title: 4 },
+    errors: ['title must be a string.'],
+  },
+  {
     name: 'a null model and effort take the profile’s defaults',
     args: { prompt: 'go', model: null, effort: null },
     launched: {
@@ -621,7 +649,7 @@ function toolSession(row: Row) {
     const answer = row.roles ?? [];
     return answer instanceof Error
       ? Promise.reject(answer)
-      : Promise.resolve(answer.map((name) => ({ name })));
+      : Promise.resolve(answer.map((name) => ({ name, preloadTools: [] })));
   });
   const stat = vi.fn<(path: string) => Promise<FileStat | null>>(() => {
     const answer = row.stat === undefined ? FOLDER : row.stat;
@@ -656,6 +684,10 @@ function toolSession(row: Row) {
         profile
       ] ?? [],
     projects: () => row.projects ?? [AI_DEV_TOOL, NEW_GAMES_TOOL],
+    titleProblem: (title) =>
+      title.length > 30
+        ? `The title is ${title.length} characters; the limit is 30.`
+        : null,
     isAbsolute: (path) => path.startsWith('/'),
     stat,
     extraFolderOwner,

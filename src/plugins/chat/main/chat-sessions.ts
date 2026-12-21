@@ -182,10 +182,12 @@ export interface ChatSessionsDeps {
 }
 
 // The row each `addRowInstructions` reader is asked about; `start` is false
-// for a changed-pins read, which no process start follows.
+// for a changed-pins read, which no process start follows. `cards` is the
+// launch's named cards until the row has opened, then [].
 export interface InstructionsRow {
   rowId: string;
   startedBy: string | null;
+  cards: readonly string[];
   start: boolean;
 }
 
@@ -251,6 +253,9 @@ export interface ChatSessions {
   // The held session's saved role; null for a row saved without one and for a
   // row chat does not hold.
   roleOf(sessionId: string): string | null;
+  // Whether the held session's launch gave it its title; false for a row chat
+  // does not hold.
+  isTitledAtLaunch(sessionId: string): boolean;
   // The role a session takes when nothing picks one.
   defaultRole(): string;
   // The role's rules, read again from disk; null for none or an unknown role.
@@ -630,9 +635,14 @@ export interface ChatSessions {
   // The profile was signed in to: nothing blocks its rows now.
   signedIn(profile: string): void;
   // Registers `text` for every process start from now on, in registration
-  // order; a running process keeps what it started with. Disposing the
-  // registration drops it from later starts; a second dispose does nothing.
-  addInstructions(text: string): Disposable;
+  // order; a running process keeps what it started with. With
+  // `omittedWhenTitled`, a row whose launch gave it a title leaves the text out
+  // of its starts. Disposing the registration drops it from later starts; a
+  // second dispose does nothing.
+  addInstructions(
+    text: string,
+    options?: { omittedWhenTitled?: boolean },
+  ): Disposable;
   // Registers `read`, asked at every process start from now on for the
   // starting row's text, in registration order after the `addInstructions`
   // texts and before the row's own; `startedBy` is the launching row while the
@@ -806,6 +816,9 @@ interface HeldSession {
   // moves the row or a new process starts; `hostSessionIdSettled` rejects with
   // it instead of waiting.
   hostIdRefusal: string | null;
+  // The launch gave the row its title, so its starts carry no registration
+  // marked `omittedWhenTitled`. Saved with the row, so a restored row keeps it.
+  isTitledAtLaunch: boolean;
   process: AgentProcess | null;
   // A message was ever sent, so a start resumes the conversation.
   sent: boolean;
@@ -1018,6 +1031,9 @@ interface StartFlags {
   // Each reaches only the row's pending `sessionOpened`, never saved.
   startedBy: string | null;
   cards: readonly string[];
+  // The title a launch gives the row with source `agent`, before its first
+  // process start; left out for a row with none.
+  launchTitle?: string;
 }
 
 // What one guard step on an unheld process leaves its caller to do: whether a
@@ -1276,6 +1292,7 @@ function adoptedRecordOf(
     rowId: run.rowId,
     unattended: run.unattended,
     permissions: 'default',
+    isTitledAtLaunch: false,
     role: run.role,
     headless: run.headless,
     instructions: [...run.instructions],
@@ -1433,6 +1450,7 @@ function savedSessionOf(
     rowId: session.sessionId,
     unattended: session.unattended,
     permissions: session.permissions,
+    isTitledAtLaunch: session.isTitledAtLaunch,
     role: session.role,
     headless: session.headless,
     instructions: [...session.instructions],
@@ -1581,7 +1599,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // would stay in them.
   deps.slots.dropKept();
   // One object per `addInstructions` call, in registration order.
-  const instructionRegistrations = new Set<{ text: string }>();
+  const instructionRegistrations = new Set<{
+    text: string;
+    omittedWhenTitled: boolean;
+  }>();
   // One object per `addRowInstructions` call, in registration order.
   const rowInstructionReaders = new Set<{ read: RowInstructionsReader }>();
   const instructionListeners = createListeners<void>();
@@ -3132,6 +3153,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       pins: RowPins;
       recordsRecentFolder: boolean;
       ephemeral: boolean;
+      isTitledAtLaunch: boolean;
     },
     options: OpenOptions,
   ): HeldSession {
@@ -3213,6 +3235,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       pendingClear: null,
       hostIdWaiters: [],
       hostIdRefusal: null,
+      isTitledAtLaunch: opening.isTitledAtLaunch,
       process: null,
       sent: opening.sent,
       historyPending: opening.historyPending,
@@ -3709,19 +3732,23 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // In order: the global texts in registration order, then the role's `rules`
   // when it has any, then each row reader's non-null text for `row` in
   // registration order, then `own`, then the headless note when `headless`.
+  // A global text registered `omittedWhenTitled` is left out when `isTitled`.
   // `unread` when a reader has not read what it pins yet.
   function instructionsOf(
     row: InstructionsRow,
     role: ResolvedRole | null,
     own: readonly string[],
     headless: boolean,
+    isTitled: boolean,
   ): { texts: string[]; unread: boolean } {
     const rules = role?.rules ?? null;
     const read = [...rowInstructionReaders].map(({ read: readInstructions }) =>
       readRowInstructions(readInstructions, row),
     );
     const texts = [
-      ...[...instructionRegistrations].map((registration) => registration.text),
+      ...[...instructionRegistrations]
+        .filter((registration) => !(isTitled && registration.omittedWhenTitled))
+        .map((registration) => registration.text),
       ...(rules === null ? [] : [rules]),
       ...read.flatMap(blocksOf),
       ...own,
@@ -3756,11 +3783,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       {
         rowId: session.sessionId,
         startedBy: session.pendingOpened?.startedBy ?? null,
+        cards: session.pendingOpened?.cards ?? [],
         start,
       },
       role,
       session.instructions,
       session.headless,
+      session.isTitledAtLaunch,
     );
   }
 
@@ -4326,6 +4355,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       controls: Readonly<Record<string, string>>;
       recordsRecentFolder: boolean;
       ephemeral: boolean;
+      // The title the launch gave the row, already in `titles`; left out for a
+      // row its launch did not title.
+      launchTitle?: string;
     },
     options: OpenOptions,
   ): HeldSession {
@@ -4367,6 +4399,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         pins: NO_PINS,
         recordsRecentFolder: opening.recordsRecentFolder,
         ephemeral: opening.ephemeral,
+        isTitledAtLaunch: opening.launchTitle !== undefined,
       },
       options,
     );
@@ -4438,6 +4471,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         cards: [],
         unattended: false,
         permissions: 'default',
+        isTitledAtLaunch: false,
         role: opening.role,
         headless: opening.headless,
         instructions: opening.instructions,
@@ -4541,7 +4575,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         hostId: null,
         resume: false,
         entries: [],
-        titles: NO_TITLES,
+        titles:
+          flags.launchTitle === undefined
+            ? NO_TITLES
+            : { ...NO_TITLES, agent: flags.launchTitle },
         origin,
         ...flags,
         recordsRecentFolder: !target.isProject && !flags.ephemeral,
@@ -5400,6 +5437,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         ephemeral: request.ephemeral === true,
         startedBy: request.startedBy ?? null,
         cards: request.cards ?? [],
+        ...(request.title === undefined ? {} : { launchTitle: request.title }),
       },
       request.message,
     );
@@ -5455,10 +5493,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       profileDir: profileDirOf(profile),
       controls,
       instructions: instructionsOf(
-        { rowId, startedBy: null, start: true },
+        { rowId, startedBy: null, cards: [], start: true },
         role,
         instructions,
         headless,
+        false,
       ).texts,
       idleCompactMinTokens: currentIdleCompactMinTokens(rowId),
       rowId,
@@ -5614,6 +5653,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           cards: [],
           unattended: record.unattended,
           permissions: record.permissions,
+          isTitledAtLaunch: record.isTitledAtLaunch,
           role: record.role,
           headless: record.headless,
           instructions: record.instructions,
@@ -6886,6 +6926,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     },
     setRole,
     roleOf: (sessionId) => held.get(sessionId)?.role ?? null,
+    isTitledAtLaunch: (sessionId) =>
+      held.get(sessionId)?.isTitledAtLaunch ?? false,
     defaultRole: () => deps.roles.defaultRole(),
     async roleRules(role) {
       await deps.roles.refresh();
@@ -7182,8 +7224,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
       }
     },
-    addInstructions(text) {
-      const registration = { text };
+    addInstructions(text, options) {
+      const registration = {
+        text,
+        omittedWhenTitled: options?.omittedWhenTitled === true,
+      };
       instructionRegistrations.add(registration);
       instructionListeners.tell();
       return {
