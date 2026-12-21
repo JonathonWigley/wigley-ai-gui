@@ -15,10 +15,14 @@ export function keepAwake(
   if (deps.platform !== 'darwin') {
     return;
   }
-  const child = deps.spawn('/usr/bin/caffeinate', ['-i', '-s', '-w', String(pid)], {
-    stdio: 'ignore',
-    detached: true,
-  });
+  const child = deps.spawn(
+    '/usr/bin/caffeinate',
+    ['-i', '-s', '-w', String(pid)],
+    {
+      stdio: 'ignore',
+      detached: true,
+    },
+  );
   // A missing `caffeinate` must not crash the caller.
   child.once('error', () => {});
   child.unref();
