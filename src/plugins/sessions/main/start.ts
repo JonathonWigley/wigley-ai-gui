@@ -35,7 +35,7 @@ import {
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { sessionsManifest } from '../manifest';
-import { titleLimit } from '../session-title';
+import { titleLimit, titleProblem } from '../session-title';
 import { sessionsMainView } from './consumer-view';
 import { registerDemoSteps } from './demo-steps';
 import { serveMcp } from './mcp/mcp-server';
@@ -385,7 +385,8 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
         list.addCloseGuard(mayClose, cancelHold),
       closeRefusal: (sessionId) => list.closeRefusal(sessionId),
       addToolCallGuard: (guard) => list.addToolCallGuard(guard),
-      titleMaxLength: () => titleLimit(api.settings().titleMaxLength),
+      titleProblem: (title) =>
+        titleProblem(title, titleLimit(api.settings().titleMaxLength)),
       addToolPreload(source) {
         const registration = { source };
         preloads.add(registration);

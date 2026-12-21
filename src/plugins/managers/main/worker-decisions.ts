@@ -63,9 +63,7 @@ export function decisionsBlocks(
       return !isPrinted;
     });
     if (unprinted.length > 0) {
-      blocks.push(
-        [`Decisions in force (${domain}):`, ...unprinted].join('\n'),
-      );
+      blocks.push([`Decisions in force (${domain}):`, ...unprinted].join('\n'));
     }
   }
   return blocks.length === 0 ? null : blocks.join('\n\n');

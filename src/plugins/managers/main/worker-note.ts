@@ -30,8 +30,7 @@ export function workerNote(
   const pinnedLines = pinnedRules === null ? fallbackLines : ['', pinnedRules];
   const indexLines = researchIndex === null ? [] : ['', researchIndex];
   const ruleLines = rules === '' ? [] : ['', rules];
-  const decisionLines =
-    packet.decisions === null ? [] : ['', packet.decisions];
+  const decisionLines = packet.decisions === null ? [] : ['', packet.decisions];
   return [
     headLine,
     ...cardsLines,

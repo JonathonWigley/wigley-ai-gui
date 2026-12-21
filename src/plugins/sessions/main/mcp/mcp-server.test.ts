@@ -240,7 +240,9 @@ describe('serveMcp', () => {
       meta: FAKE_PRELOAD_META,
       sources: [() => ['ask_round', 'no_such_tool']],
       marked: ['ask_round'],
-      logged: [/^tool preload for session row-1 names no listed tool: no_such_tool$/],
+      logged: [
+        /^tool preload for session row-1 names no listed tool: no_such_tool$/,
+      ],
     },
     {
       text: 'a source that throws counts as naming none',
@@ -276,7 +278,9 @@ describe('serveMcp', () => {
         marked.includes(tool.name) ? { ...tool, _meta: meta } : tool,
       ),
     );
-    expect(client.logged).toEqual(logged.map((line) => expect.stringMatching(line)));
+    expect(client.logged).toEqual(
+      logged.map((line) => expect.stringMatching(line)),
+    );
     expect(asked.every((session) => session === ROW_SESSION)).toBe(true);
   });
 

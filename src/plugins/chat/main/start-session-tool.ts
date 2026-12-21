@@ -10,7 +10,6 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
-import { titleProblem } from '../../sessions/session-title';
 import type {
   ChatProject,
   LaunchCheck,
@@ -94,9 +93,8 @@ export interface StartSessionToolDeps {
   projects(): readonly ChatProject[];
   // The roles folder's roles, read afresh, by name.
   roles(): Promise<RoleEntry[]>;
-  // The session-title length limit, read at each call so a settings change
-  // applies to the next one.
-  titleMaxLength(): number;
+  // The session-title rule's problem with `title` at the current setting; null when it fits.
+  titleProblem(title: string): string | null;
   isAbsolute(path: string): boolean;
   stat(path: string): Promise<FileStat | null>;
   // The project whose extra working folders hold `folder` while no project
@@ -304,7 +302,7 @@ function chooseTitle(
   if (typeof named !== 'string') {
     return { problem: 'title must be a string.' };
   }
-  const problem = titleProblem(named, deps.titleMaxLength());
+  const problem = deps.titleProblem(named);
   return problem === null ? { title: named } : { problem };
 }
 

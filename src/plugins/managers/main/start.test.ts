@@ -964,7 +964,9 @@ async function startPart(options: PartOptions = {}) {
     },
     // Each live row reader's value for the row as chat's changed-pins read asks it.
     noteRead: (rowId: string) =>
-      readers.map((read) => read({ rowId, startedBy: null, cards: [], start: false })),
+      readers.map((read) =>
+        read({ rowId, startedBy: null, cards: [], start: false }),
+      ),
     callTool: (rowId: string, name: string, args: unknown) => {
       const contribution = contributed.findLast(({ tools }) =>
         tools.some((tool) => tool.name === name),

@@ -68,7 +68,7 @@ export interface SessionList extends Omit<
   | 'replayCalls'
   | 'addHookHandler'
   | 'addToolPreload'
-  | 'titleMaxLength'
+  | 'titleProblem'
   | 'addPresenterRoute'
   | 'presenterOf'
   | 'onPresenterChanged'

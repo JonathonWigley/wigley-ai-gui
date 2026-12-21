@@ -657,8 +657,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       }
       const roleName = chat.roleOf(session.id) ?? roles.defaultRole();
       return (
-        roles.list().find((role) => role.name === roleName)?.preloadTools ??
-        []
+        roles.list().find((role) => role.name === roleName)?.preloadTools ?? []
       );
     });
     const profileOf = (sessionId: string) =>
@@ -691,7 +690,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         defaultProfile,
         profileNames,
         projects: () => projects,
-        titleMaxLength: () => sessions.titleMaxLength(),
+        titleProblem: (title) => sessions.titleProblem(title),
         isAbsolute: (folder) => services.paths.isAbsolute(folder),
         stat: (folder) => services.files.stat(folder),
         extraFolderOwner: (folder) =>

@@ -684,7 +684,10 @@ function toolSession(row: Row) {
         profile
       ] ?? [],
     projects: () => row.projects ?? [AI_DEV_TOOL, NEW_GAMES_TOOL],
-    titleMaxLength: () => 30,
+    titleProblem: (title) =>
+      title.length > 30
+        ? `The title is ${title.length} characters; the limit is 30.`
+        : null,
     isAbsolute: (path) => path.startsWith('/'),
     stat,
     extraFolderOwner,
