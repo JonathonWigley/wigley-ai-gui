@@ -129,7 +129,7 @@ export const manifests: readonly PluginManifest[] = builtInManifests;
 // harness leaves out.
 export const realHarnessPluginIds: readonly string[] = [claudeCodeManifest.id];
 
-// `manifests` and `mainParts` without the plugins in `realHarnessPluginIds`
+// `manifestList` and `mainParts` without the plugins in `realHarnessPluginIds`
 // when `isFake`, each in its input order; both unchanged otherwise.
 export function withoutRealHarnessPlugins(
   manifestList: readonly PluginManifest[],

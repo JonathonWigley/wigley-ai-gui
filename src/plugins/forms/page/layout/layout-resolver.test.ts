@@ -252,7 +252,7 @@ describe('changedPicks', () => {
   // The picks with `name` loaded as `layout`.
   const reload = (name: string, layout: Layout) => (): RoundPicks =>
     pickRoundLayouts(named, 'u', new Map([...loaded, [name, layout]]));
-  // The first picks with `pane` picked from a layout of its own.
+  // The first picks with `paneName` picked from a layout of its own.
   const repick =
     (paneName: LayoutPaneName) =>
     (picks: RoundPicks): RoundPicks => ({

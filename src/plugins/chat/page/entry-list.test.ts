@@ -547,7 +547,7 @@ function defaultShown(): ShownLayouts<ChatLayout> {
   };
 }
 
-// The user layout `user`, named `name`, with activity in the transcript.
+// The user layout `userLayout`, named `name`, with activity in the transcript.
 function activityShown(
   userLayout: ChatLayout = {},
   name = 'activity',
@@ -1094,7 +1094,7 @@ describe('entry list', () => {
   });
 
   // Draws `div.fancy` holding the entry parts, with an update that does
-  // nothing, or throws when `updateThrows`.
+  // nothing, or throws when `isThrowing`.
   const placesParts =
     (isThrowing: boolean): AnyBuilder =>
     (parent, _input, kit) => {

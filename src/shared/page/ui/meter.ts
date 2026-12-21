@@ -14,7 +14,7 @@ export function meter(percent: number, tone: MeterTone): HTMLElement {
   return node;
 }
 
-// Fills a bar `bar` built to `percent` in `tone`.
+// Fills `bar`, a meter `meter` built, to `percent` in `tone`.
 export function setMeter(
   bar: HTMLElement,
   percent: number,

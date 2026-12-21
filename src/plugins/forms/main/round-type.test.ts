@@ -913,7 +913,7 @@ describe('withProbes', () => {
     });
   }
 
-  // `savedById` over `files`.
+  // `savedById` over `saved`.
   function byId(saved: Record<string, unknown>[]): ProbeTypeDeps['savedById'] {
     return (id) => saved.find((file) => file.id === id) ?? null;
   }

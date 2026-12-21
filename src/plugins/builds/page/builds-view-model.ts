@@ -117,7 +117,7 @@ export function sideBarEntries(snapshot: BuildsSnapshot): SideBarEntry[] {
   return entries;
 }
 
-// One build's row as a game's list draws it. `queuedBy` is the linking session's label, null to fall back to the
+// One build's row as a game's list draws it. `queuer` is the linking session's label, null to fall back to the
 // backend's `triggeredBy`; `now` is epoch ms.
 export function buildRowInput(
   record: BuildRecord,

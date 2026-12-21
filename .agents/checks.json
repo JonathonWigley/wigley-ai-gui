@@ -7,7 +7,8 @@
         "src/**/*.ts",
         "src/**/*.mts",
         "scripts/**/*.mts",
-        "agent-plugin/**/*.mts"
+        "src/**/*.js",
+        "*.mts"
       ],
       "check": "node_modules/.bin/oxlint --deny-warnings --format json {files}",
       "fix": "node_modules/.bin/oxlint --fix {files}",
@@ -20,7 +21,8 @@
         "src/**/*.mts",
         "src/**/*.css",
         "scripts/**/*.mts",
-        "agent-plugin/**/*.mts"
+        "src/**/*.js",
+        "*.mts"
       ],
       "check": "node_modules/.bin/oxfmt --list-different {files}",
       "fix": "node_modules/.bin/oxfmt --write {files}",

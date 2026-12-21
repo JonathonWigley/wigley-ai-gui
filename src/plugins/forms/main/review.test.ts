@@ -1496,7 +1496,7 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-// A section headed `heading` that answers each call with `answer()`;
+// A section headed `heading` that answers each call with `readAnswers()`;
 // `calls` records each call's event, items and signal.
 function sectionOf(
   heading: string,

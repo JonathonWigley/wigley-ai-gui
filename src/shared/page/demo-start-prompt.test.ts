@@ -16,7 +16,7 @@ function setUp(initialScope: ViewScope = IDLE) {
   const listeners = new Set<(value: ViewScope | undefined) => void>();
   const setScope = (value: ViewScope) => {
     scope = value;
-    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a listener that unsubscribes mid-loop does not skip the next one
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a listener added during the loop is not called this round
     for (const listener of [...listeners]) {
       listener(value);
     }
@@ -56,7 +56,7 @@ function setUp(initialScope: ViewScope = IDLE) {
     setScope,
     // Runs every timer due by `ms`.
     elapse(ms: number) {
-      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so deleting a due timer inside the loop does not skip the next one
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a timer a due timer sets waits for the next elapse
       for (const [handle, timer] of [...due]) {
         if (timer.ms <= ms) {
           due.delete(handle);

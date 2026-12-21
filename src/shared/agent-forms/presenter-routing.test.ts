@@ -22,7 +22,7 @@ function fakeRoutes(route: PresenterRoute | null) {
       },
     },
     changed() {
-      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a listener that unsubscribes mid-loop does not skip the next one
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a listener added during the loop is not called this round
       for (const listener of [...listeners]) {
         listener();
       }
@@ -123,7 +123,7 @@ describe('presenterRouting', () => {
     });
     const heard: string[] = [];
     const holdChanged = () => {
-      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a listener that unsubscribes mid-loop does not skip the next one
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a listener added during the loop is not called this round
       for (const listener of [...holdListeners]) {
         listener();
       }
