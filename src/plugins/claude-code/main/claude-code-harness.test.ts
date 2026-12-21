@@ -621,6 +621,12 @@ describe('createClaudeCodeHarness declarations', () => {
     expect(idleHarness().toolUseIdOf(meta)).toBe(expected);
   });
 
+  it('preloadToolMeta_MarksClaudesAlwaysLoad', () => {
+    expect(idleHarness().preloadToolMeta?.()).toEqual({
+      'anthropic/alwaysLoad': true,
+    });
+  });
+
   it.each([
     { profileDir: '~/work-claude', configDir: '/home/u/work-claude' },
     { profileDir: '/abs/dir', configDir: '/abs/dir' },

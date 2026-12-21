@@ -492,6 +492,7 @@ function startChatPart(
       toolCallGuards.push(guard);
       return { dispose: () => undefined };
     },
+    addToolPreload: () => ({ dispose: () => undefined }),
     contributeTools: (
       tools: ToolDefinition[],
       start: (session: AgentSession) => ToolSession,
@@ -2139,7 +2140,10 @@ describe('chat main part', () => {
 
     const roles = await chat.invoke('roles');
 
-    expect(roles).toEqual([{ name: 'manager' }, { name: 'worker' }]);
+    expect(roles).toEqual([
+      { name: 'manager', preloadTools: [] },
+      { name: 'worker', preloadTools: [] },
+    ]);
   });
 
   // Breaks if a launch or a clear starts its process before reading the roles
@@ -2546,6 +2550,7 @@ function startChatOnHarness() {
           ({
             contributeTools: () => consumer.track({ dispose() {} }),
             addToolCallGuard: () => consumer.track({ dispose() {} }),
+            addToolPreload: () => consumer.track({ dispose() {} }),
             holdConnects() {},
             addProjectNamer: () =>
               consumer.track({ changed() {}, dispose() {} }),

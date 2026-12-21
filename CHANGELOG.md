@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A role folder's `role.json` can list `preloadTools`: the app's tools a session of that role loads up front, so a worker or manager calls its forms, messages and board tools without first searching for them.
+
 ## 1.118.0 — 2026-12-20
 
 ### Changed

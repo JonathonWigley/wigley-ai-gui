@@ -379,7 +379,8 @@ export function createHarnessFollower(
 // launch checks `start_session` asks before it launches, one of the idle
 // compaction threshold a start passes, one of the resume sections the start
 // prompt lists, and one of the pool provider a pool project's clones come from.
-// It names each row's project from the `projects` setting for the side bar, and
+// It names each held row's role's `preloadTools` to sessions for its tool list,
+// names each row's project from the `projects` setting for the side bar, and
 // lists the projects and a project's saved sessions for the start prompt.
 export const chatMainPart: MainPart<typeof chatManifest> = {
   manifest: chatManifest,
@@ -645,6 +646,18 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     chat.addInstructions(SESSION_TITLE_INSTRUCTION);
     const holds = (sessionId: string) =>
       chat.sessions().some((held) => held.sessionId === sessionId);
+    // A held row's role's tools to load up front, from the catalog's last
+    // read; a row saved without a role takes the default role's.
+    sessions.addToolPreload((session) => {
+      if (!holds(session.id)) {
+        return [];
+      }
+      const roleName = chat.roleOf(session.id) ?? roles.defaultRole();
+      return (
+        roles.list().find((role) => role.name === roleName)?.preloadTools ??
+        []
+      );
+    });
     const profileOf = (sessionId: string) =>
       chat.sessions().find((held) => held.sessionId === sessionId)?.profile ??
       null;

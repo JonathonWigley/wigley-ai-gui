@@ -621,7 +621,7 @@ function toolSession(row: Row) {
     const answer = row.roles ?? [];
     return answer instanceof Error
       ? Promise.reject(answer)
-      : Promise.resolve(answer.map((name) => ({ name })));
+      : Promise.resolve(answer.map((name) => ({ name, preloadTools: [] })));
   });
   const stat = vi.fn<(path: string) => Promise<FileStat | null>>(() => {
     const answer = row.stat === undefined ? FOLDER : row.stat;

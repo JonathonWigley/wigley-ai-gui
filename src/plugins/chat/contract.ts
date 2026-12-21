@@ -102,9 +102,11 @@ export type StartRequest = StartTarget & {
 };
 
 // A role folder under chat's `rolesFolder` setting, as the Role step lists
-// it.
+// it. `preloadTools` is its `role.json`'s bare tool names a session of the
+// role loads up front; [] when the file is missing or unreadable.
 export interface RoleEntry {
   name: string;
+  preloadTools: readonly string[];
 }
 
 // `unattended`: true for a session nobody answers: chat denies each permission

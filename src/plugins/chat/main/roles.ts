@@ -5,9 +5,11 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
 import type { Paths } from '../../../contracts/paths';
 import { errorText } from '../../../shared/error-text';
+import { isStringArray, parsedObject } from '../../../shared/json';
 import type { RoleEntry } from '../contract';
 
 const RULES_FILE = 'rules.md';
+const ROLE_FILE = 'role.json';
 
 // `folder` is the role's folder, `~` expanded; `rules` is its `rules.md` body,
 // the frontmatter stripped, or null when the file is missing or holds none.
@@ -44,6 +46,7 @@ export interface RoleCatalogDeps {
 interface ReadRole {
   name: string;
   rules: string | null;
+  preloadTools: readonly string[];
 }
 
 // The folder one refresh read and the roles it found there.
@@ -102,7 +105,7 @@ export function createRoleCatalog(deps: RoleCatalogDeps): RoleCatalog {
     list() {
       return [...snapshot.roles.values()]
         .sort((a, b) => a.name.localeCompare(b.name))
-        .map((role) => ({ name: role.name }));
+        .map((role) => ({ name: role.name, preloadTools: role.preloadTools }));
     },
     resolve(name) {
       if (name === null || !isPlainFolderName(name)) {
@@ -161,8 +164,26 @@ async function readRoles(
   }
 }
 
-// The role `name` under `rolesFolder`; null when it is not a folder, and
-// after logging when it cannot be read.
+// `role.json`'s `preloadTools`, a list of bare tool names; [] after logging
+// when the text is no JSON object or that key is no list of strings.
+function parsePreloadTools(
+  text: string,
+  path: string,
+  log: PluginLog,
+): readonly string[] {
+  const preloadTools = parsedObject(text)?.preloadTools;
+  if (!isStringArray(preloadTools)) {
+    log(
+      `${path} ignored: it must be a JSON object whose preloadTools is a list of tool names`,
+    );
+    return [];
+  }
+  return preloadTools;
+}
+
+// The role `name` under `rolesFolder`, its `role.json` read beside its
+// `rules.md`; null when it is not a folder, and after logging when it cannot
+// be read.
 async function readRole(
   rolesFolder: string,
   name: string,
@@ -180,9 +201,13 @@ async function readRole(
       files,
       paths.join(roleFolder, RULES_FILE),
     );
+    const roleFile = paths.join(roleFolder, ROLE_FILE);
+    const roleText = await readIfPresent(files, roleFile);
     return {
       name,
       rules: rulesText === null ? null : parseRulesFile(rulesText),
+      preloadTools:
+        roleText === null ? [] : parsePreloadTools(roleText, roleFile, log),
     };
   } catch (error) {
     log(`role ${name} not read from ${rolesFolder}: ${errorText(error)}`);

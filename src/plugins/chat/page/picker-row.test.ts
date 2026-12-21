@@ -113,7 +113,7 @@ describe('picker row inputs', () => {
     },
     {
       row: 'a role',
-      input: roleRowInput({ name: 'game-worker' }),
+      input: roleRowInput({ name: 'game-worker', preloadTools: [] }),
       expected: { list: 'role', name: 'game-worker' },
     },
     {

@@ -2,9 +2,14 @@ import type { Readable, Writable } from 'node:stream';
 import { Server } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import type { Disposable } from '../../../../contracts/disposable';
+import type { PluginLog } from '../../../../contracts/log';
+import { errorText } from '../../../../shared/error-text';
 import {
+  type AgentSession,
+  type ConnectedSession,
   errorResult,
   type ToolDefinition,
+  type ToolPreloadSource,
   type ToolResult,
   type ToolSession,
 } from '../../contract';
@@ -19,9 +24,65 @@ export interface LiveTools {
 
 // What a connection's server says its name is, and how it reads the calling
 // tool-use id from a call's raw `_meta`, null when the call carries none.
+// `preloadToolMeta` is the `_meta` the session's harness loads a tool up front
+// for, null when its harness has none; it and `preloadSources` are read at
+// each `tools/list`.
 export interface McpServeOptions {
   serverName: string;
   toolUseIdOf(meta: Readonly<Record<string, unknown>> | null): string | null;
+  preloadToolMeta(): Readonly<Record<string, unknown>> | null;
+  preloadSources(): Iterable<ToolPreloadSource>;
+  log: PluginLog;
+}
+
+// Every name the sources give `session`; a source that throws is logged and
+// gives none.
+function preloadedNames(
+  session: AgentSession,
+  sources: Iterable<ToolPreloadSource>,
+  log: PluginLog,
+): Set<string> {
+  const names = new Set<string>();
+  for (const source of sources) {
+    try {
+      for (const name of source(session)) {
+        names.add(name);
+      }
+    } catch (error) {
+      log(`tool preload for session ${session.id} failed: ${errorText(error)}`);
+    }
+  }
+  return names;
+}
+
+// The live tools as `tools/list` answers them for `session`: each one a source
+// names carries the harness's preload mark as `_meta`, and a named tool the
+// list lacks is logged once per list.
+function listedTools(
+  tools: readonly ToolDefinition[],
+  session: AgentSession,
+  options: McpServeOptions,
+) {
+  const preloadMeta = options.preloadToolMeta();
+  const preloaded =
+    preloadMeta === null
+      ? new Set<string>()
+      : preloadedNames(session, options.preloadSources(), options.log);
+  const listedNames = new Set(tools.map((tool) => tool.name));
+  const unknownNames = [...preloaded].filter((name) => !listedNames.has(name));
+  if (unknownNames.length > 0) {
+    options.log(
+      `tool preload for session ${session.id} names no listed tool: ${unknownNames.join(', ')}`,
+    );
+  }
+  // MCP's tool type requires the literal `type: 'object'` on every schema.
+  return tools.map((tool) => ({
+    ...tool,
+    inputSchema: { ...tool.inputSchema, type: 'object' as const },
+    ...(preloadMeta !== null && preloaded.has(tool.name)
+      ? { _meta: { ...preloadMeta } }
+      : {}),
+  }));
 }
 
 // A thrown Error becomes an error result naming its type.
@@ -47,13 +108,14 @@ async function callTool(
 }
 
 // One MCP server for one connection, named `options.serverName`, listing the
-// live `tools`, telling the client when they change, and sending every call to
-// `session`, which rejects an unknown name, with the tool-use id
-// `options.toolUseIdOf` reads from the call's `_meta`; `input` may arrive
-// paused, holding bytes sent before the server existed.
+// live `tools`, each tool the preload sources name for `session.session`
+// marked with `options.preloadToolMeta()`, telling the client when they
+// change, and sending every call to `session`, which rejects an unknown name,
+// with the tool-use id `options.toolUseIdOf` reads from the call's `_meta`;
+// `input` may arrive paused, holding bytes sent before the server existed.
 export function serveMcp(
   streams: { input: Readable; output: Writable },
-  session: ToolSession,
+  session: ConnectedSession,
   tools: LiveTools,
   options: McpServeOptions,
 ): { close(): Promise<void> } {
@@ -62,11 +124,7 @@ export function serveMcp(
     { capabilities: { tools: { listChanged: true } } },
   );
   server.setRequestHandler('tools/list', async () => ({
-    // MCP's tool type requires the literal `type: 'object'` on every schema.
-    tools: tools.tools().map((tool) => ({
-      ...tool,
-      inputSchema: { ...tool.inputSchema, type: 'object' as const },
-    })),
+    tools: listedTools(tools.tools(), session.session, options),
   }));
   server.setRequestHandler('tools/call', async (request, ctx) => {
     const { name, arguments: args, _meta: meta } = request.params;
