@@ -1289,6 +1289,7 @@ function adoptedRecordOf(
     rowId: run.rowId,
     unattended: run.unattended,
     permissions: 'default',
+    isTitledAtLaunch: false,
     role: run.role,
     headless: run.headless,
     instructions: [...run.instructions],
