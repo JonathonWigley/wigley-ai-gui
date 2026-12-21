@@ -43,7 +43,12 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../contract';
-import { addDriveActions, harnessToolUseId, sessionsMainPart } from './start';
+import {
+  addDriveActions,
+  harnessPreloadToolMeta,
+  harnessToolUseId,
+  sessionsMainPart,
+} from './start';
 import { SET_SESSION_TITLE_TOOL, startTitleTool } from './title-tool';
 
 // `connect` joins the opened row its info's `rowId` names, as the session list would for a row with no host id.
@@ -238,6 +243,32 @@ describe('harnessToolUseId', () => {
   );
 });
 
+describe('harnessPreloadToolMeta', () => {
+  it.each([
+    { harness: 'claude', withMethod: true, expected: { mark: true } },
+    { harness: null, withMethod: true, expected: null },
+    { harness: 'claude', withMethod: false, expected: null },
+  ])(
+    'harnessPreloadToolMeta_ByHelloHarness_AsksThatAdapter: $harness with method $withMethod',
+    ({ harness, withMethod, expected }) => {
+      const claude = {
+        id: 'claude',
+        ...(withMethod ? { preloadToolMeta: () => ({ mark: true }) } : {}),
+      } as unknown as AgentHarness;
+      const info: SessionInfo = {
+        sessionId: 'host-1',
+        projectDir: null,
+        harness,
+        rowId: null,
+      };
+
+      expect(harnessPreloadToolMeta(harnessRegistryOf([claude]), info)).toEqual(
+        expected,
+      );
+    },
+  );
+});
+
 const CONTEXT = { toolUseId: null, signal: new AbortController().signal };
 
 const ASK_TOOL = { name: 'ask', description: 'Ask.', inputSchema: {} };
@@ -291,6 +322,7 @@ function startSessionsPart(
       info(): AgentHarnessInfo;
       sessionName: unknown;
       configFolder: unknown;
+      preloadToolMeta?: unknown;
     }[];
     state?: SlotStore;
   } = {},
@@ -754,6 +786,92 @@ describe('sessions main part', () => {
         });
       });
     } finally {
+      await started.dispose?.('end');
+      remove();
+    }
+  });
+
+  it.each([
+    { title: 'x'.repeat(10), problem: false },
+    { title: 'x'.repeat(11), problem: true },
+  ])(
+    'titleProblem_AgainstTitleMaxLengthSetting_NamesTheLimit: $title',
+    ({ title, problem }) => {
+      const exports = viewOf(startSessionsPart(10));
+
+      expect(exports.titleProblem(title)).toEqual(
+        problem ? expect.stringContaining('limit is 10') : null,
+      );
+    },
+  );
+
+  it('addToolPreload_RegisterAndDispose_MarksTheListedToolPerRegistration', async () => {
+    const { homeDir, remove } = relayHome();
+    const started = startSessionsPart(10, {
+      runMode: 'live',
+      homeDir,
+      agentHarnesses: [
+        {
+          id: 'claude',
+          info: () => harnessInfo(),
+          sessionName: undefined,
+          configFolder: () => null,
+          preloadToolMeta: () => ({ mark: true }),
+        },
+      ],
+    });
+    const socket = connectSocket(
+      channelPath(platform.os, homeDir, platform.relay.username, 'app', ''),
+    );
+    socket.on('error', () => undefined);
+    try {
+      const view = viewOf(started);
+      view.contributeTools([ASK_TOOL], fakeAskStart().start);
+      const asked: string[] = [];
+      const source = (session: { id: string }) => {
+        asked.push(session.id);
+        return ['ask'];
+      };
+      const first = view.addToolPreload(source);
+      const second = view.addToolPreload(source);
+      await once(socket, 'connect');
+      const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+      socket.write(`${JSON.stringify(RELAY_HELLO)}\n`);
+      await lines.next();
+      socket.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } })}\n`,
+      );
+      await lines.next();
+      socket.write(
+        `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
+      );
+      let id = 1;
+      const listedMark = async () => {
+        id += 1;
+        socket.write(
+          `${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list', params: {} })}\n`,
+        );
+        const { value } = await lines.next();
+        const tools = (
+          JSON.parse(value as string) as {
+            result: { tools: { name: string; _meta?: unknown }[] };
+          }
+        ).result.tools;
+        return tools.find((tool) => tool.name === 'ask')?._meta;
+      };
+
+      expect(await listedMark()).toEqual({ mark: true });
+      expect(asked).toHaveLength(2);
+
+      first.dispose();
+      asked.length = 0;
+      expect(await listedMark()).toEqual({ mark: true });
+      expect(asked).toHaveLength(1);
+
+      second.dispose();
+      expect(await listedMark()).toBeUndefined();
+    } finally {
+      socket.destroy();
       await started.dispose?.('end');
       remove();
     }

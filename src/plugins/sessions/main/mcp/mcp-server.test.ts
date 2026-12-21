@@ -220,6 +220,7 @@ describe('serveMcp', () => {
     sources: ToolPreloadSource[];
     marked: string[];
     logged: RegExp[];
+    lists?: number;
   }>([
     {
       text: 'a named tool on a harness with a mark is marked',
@@ -256,33 +257,49 @@ describe('serveMcp', () => {
       marked: ['collect_last_round'],
       logged: [/^tool preload for session row-1 failed: roles unread$/],
     },
-  ])('toolsList_Preload_$text', async ({ meta, sources, marked, logged }) => {
-    const asked: AgentSession[] = [];
-    const askingSources = sources.map(
-      (source): ToolPreloadSource =>
-        (session) => {
-          asked.push(session);
-          return source(session);
-        },
-    );
-    const client = connect(fakeSession().session, [], {
-      meta,
-      sources: askingSources,
-    });
-    await initialized(client);
+    {
+      text: 'a name no listed tool has is logged once across lists',
+      meta: FAKE_PRELOAD_META,
+      sources: [() => ['no_such_tool']],
+      marked: [],
+      logged: [
+        /^tool preload for session row-1 names no listed tool: no_such_tool$/,
+      ],
+      lists: 3,
+    },
+  ])(
+    'toolsList_Preload_$text',
+    async ({ meta, sources, marked, logged, lists = 1 }) => {
+      const asked: AgentSession[] = [];
+      const askingSources = sources.map(
+        (source): ToolPreloadSource =>
+          (session) => {
+            asked.push(session);
+            return source(session);
+          },
+      );
+      const client = connect(fakeSession().session, [], {
+        meta,
+        sources: askingSources,
+      });
+      await initialized(client);
 
-    const listed = (await listTools(client, 2)).result?.tools ?? [];
+      let listed: unknown[] = [];
+      for (let id = 2; id < 2 + lists; id++) {
+        listed = (await listTools(client, id)).result?.tools ?? [];
+      }
 
-    expect(listed).toEqual(
-      TOOLS.map((tool) =>
-        marked.includes(tool.name) ? { ...tool, _meta: meta } : tool,
-      ),
-    );
-    expect(client.logged).toEqual(
-      logged.map((line) => expect.stringMatching(line)),
-    );
-    expect(asked.every((session) => session === ROW_SESSION)).toBe(true);
-  });
+      expect(listed).toEqual(
+        TOOLS.map((tool) =>
+          marked.includes(tool.name) ? { ...tool, _meta: meta } : tool,
+        ),
+      );
+      expect(client.logged).toEqual(
+        logged.map((line) => expect.stringMatching(line)),
+      );
+      expect(asked.every((session) => session === ROW_SESSION)).toBe(true);
+    },
+  );
 
   it('advertises tools.listChanged when the client initializes', async () => {
     const client = connect(fakeSession().session);

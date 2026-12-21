@@ -57,11 +57,13 @@ function preloadedNames(
 
 // The live tools as `tools/list` answers them for `session`: each one a source
 // names carries the harness's preload mark as `_meta`, and a named tool the
-// list lacks is logged once per list.
+// list lacks is logged once per name in `loggedUnknown`, since a role may name
+// a tool that exists only while a workflow contributes it.
 function listedTools(
   tools: readonly ToolDefinition[],
   session: AgentSession,
   options: McpServeOptions,
+  loggedUnknown: Set<string>,
 ) {
   const preloadMeta = options.preloadToolMeta();
   const preloaded =
@@ -69,7 +71,10 @@ function listedTools(
       ? new Set<string>()
       : preloadedNames(session, options.preloadSources(), options.log);
   const listedNames = new Set(tools.map((tool) => tool.name));
-  const unknownNames = [...preloaded].filter((name) => !listedNames.has(name));
+  const unknownNames = [...preloaded].filter(
+    (name) => !listedNames.has(name) && !loggedUnknown.has(name),
+  );
+  unknownNames.forEach((name) => loggedUnknown.add(name));
   if (unknownNames.length > 0) {
     options.log(
       `tool preload for session ${session.id} names no listed tool: ${unknownNames.join(', ')}`,
@@ -123,8 +128,9 @@ export function serveMcp(
     { name: options.serverName, version: SERVER_VERSION },
     { capabilities: { tools: { listChanged: true } } },
   );
+  const loggedUnknown = new Set<string>();
   server.setRequestHandler('tools/list', async () => ({
-    tools: listedTools(tools.tools(), session.session, options),
+    tools: listedTools(tools.tools(), session.session, options, loggedUnknown),
   }));
   server.setRequestHandler('tools/call', async (request, ctx) => {
     const { name, arguments: args, _meta: meta } = request.params;
