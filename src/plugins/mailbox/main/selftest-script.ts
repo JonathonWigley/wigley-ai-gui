@@ -251,7 +251,7 @@ export function mailboxSelfTestScript(
   return {
     pageBinds: [],
     settings: {},
-    scrollsItself: [],
+    scrollsItself: ['.mailbox-block-line'],
     open() {
       const result = (async () => {
         const home = await files.realPath(deps.homeDir);
