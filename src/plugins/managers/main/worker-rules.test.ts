@@ -90,4 +90,85 @@ describe('createWorkerBriefs', () => {
       changes: 3,
     });
   });
+
+  // Each step is one `refresh` or `ensure` of `nodes`, `hermes`'s file read answering `file`, an Error rejecting it.
+  // Breaks if a failed read drops the last good block or never settles, a failed first read counts as read or is never
+  // tried again by `ensure`, or `refresh` keeps a node it no longer lists.
+  it.each<{
+    case: string;
+    steps: {
+      call: 'refresh' | 'ensure';
+      nodes: string[];
+      file: string | Error;
+    }[];
+    hermes: { text: string | null; read: boolean; settled: boolean };
+  }>([
+    {
+      case: 'a failed read after a good one keeps the block',
+      steps: [
+        { call: 'refresh', nodes: ['hermes'], file: `${BRIEF}\n` },
+        { call: 'refresh', nodes: ['hermes'], file: new Error('EIO') },
+      ],
+      hermes: {
+        text: `Brief from hermes:\n${BRIEF}`,
+        read: true,
+        settled: true,
+      },
+    },
+    {
+      case: 'a failed first read leaves the node unread',
+      steps: [{ call: 'refresh', nodes: ['hermes'], file: new Error('EIO') }],
+      hermes: { text: null, read: false, settled: true },
+    },
+    {
+      case: 'ensure reads a node whose first read failed again',
+      steps: [
+        { call: 'refresh', nodes: ['hermes'], file: new Error('EIO') },
+        { call: 'ensure', nodes: ['hermes'], file: `${BRIEF}\n` },
+      ],
+      hermes: {
+        text: `Brief from hermes:\n${BRIEF}`,
+        read: true,
+        settled: true,
+      },
+    },
+    {
+      case: 'refresh forgets a node it no longer lists',
+      steps: [
+        { call: 'refresh', nodes: ['hermes'], file: `${BRIEF}\n` },
+        { call: 'refresh', nodes: ['managers'], file: `${BRIEF}\n` },
+      ],
+      hermes: { text: null, read: false, settled: false },
+    },
+  ])(
+    'createWorkerBriefs_HoldsLastGoodRead ($case)',
+    async ({ steps, hermes }) => {
+      let file: string | Error = '';
+      const briefs = createWorkerBriefs({
+        files: {
+          read: async () => {
+            if (file instanceof Error) {
+              throw file;
+            }
+            return file;
+          },
+        },
+        paths: posixPaths,
+        folderOf: (node) => FOLDERS[node] ?? null,
+        log: () => {},
+      });
+
+      for (const step of steps) {
+        file = step.file;
+        briefs[step.call](step.nodes);
+        await settled();
+      }
+
+      expect({
+        text: briefs.textOf('hermes'),
+        read: briefs.isRead('hermes'),
+        settled: briefs.isSettled('hermes'),
+      }).toEqual(hermes);
+    },
+  );
 });

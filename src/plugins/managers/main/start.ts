@@ -171,13 +171,8 @@ import {
 } from './set-worker-model';
 import { createTakeOver } from './take-over';
 import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
-import {
-  type CardLabel,
-  cardsLine,
-  createWorkerDecisions,
-  decisionsBlocks,
-} from './worker-decisions';
-import { type WorkerPacket, workerNote } from './worker-note';
+import { createWorkerDecisions, createWorkerPackets } from './worker-decisions';
+import { workerNote } from './worker-note';
 import { createWorkerBriefs, WORKER_RULES } from './worker-rules';
 
 type ManagersApi = MainApi<
@@ -674,47 +669,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return texts.length === 0 ? null : texts.join('\n\n');
     };
 
-    // The domains of the cards' ledgers, each once, in the order the cards list them.
-    const cardDomainsOf = (cards: readonly CardId[]): string[] => [
-      ...new Set(
-        cards.flatMap((card) => {
-          const ref = cardRefOf(card);
-          return ref === null ? [] : [folderOfLedger(ref.ledger)];
-        }),
-      ),
-    ];
-
-    // The card as the cards line names it, with its title and request from the last good list; with neither when the
-    // list holds no such card.
-    const cardLabelOf = (card: CardId): CardLabel => {
-      const initiative = listedInitiatives.ledgers
-        .flatMap((read) => read.initiatives)
-        .find((each) => each.id === card);
-      return {
-        id: card,
-        title: initiative?.title ?? null,
-        text: initiative?.text ?? '',
-      };
-    };
-
-    // The cards line and decisions blocks of a worker working on `cards`, as last read, and whether every card
-    // domain's decisions read has ended.
-    const workerPacketOf = (
-      cards: readonly CardId[],
-    ): { packet: WorkerPacket; settled: boolean } => {
-      const domains = cardDomainsOf(cards);
-      const reads = domains.flatMap((domain) => {
-        const read = workerDecisions.readOf(domain);
-        return read === null ? [] : [read];
-      });
-      return {
-        packet: {
-          cards: cardsLine(cards.map(cardLabelOf)),
-          decisions: decisionsBlocks(reads),
-        },
-        settled: domains.every((domain) => workerDecisions.isSettled(domain)),
-      };
-    };
+    // Each card's domain is its ledger's folder, and its title and request come from the last good list.
+    const workerPackets = createWorkerPackets({
+      decisions: workerDecisions,
+      domainOf: (card) => {
+        const ref = cardRefOf(card);
+        return ref === null ? null : folderOfLedger(ref.ledger);
+      },
+      labelOf: (card) =>
+        listedInitiatives.ledgers
+          .flatMap((read) => read.initiatives)
+          .find((each) => each.id === card) ?? null,
+    });
 
     // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
     // starts with the manager role is never a worker, so a manager's launch of one carries no note. The note carries
@@ -732,8 +698,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         const rules = composed.text;
         const linkedCards = workerCardsOf(rowId);
         const workerCards = linkedCards.length > 0 ? linkedCards : cards;
-        workerDecisions.ensure(cardDomainsOf(workerCards));
-        const packet = workerPacketOf(workerCards);
+        workerDecisions.ensure(workerPackets.domainsOf(workerCards));
+        const packet = workerPackets.packetOf(workerCards);
         const isSettled = workerBlocksSettled(managerId) && packet.settled;
         if (!start && !isSettled) {
           return undefined;
@@ -803,7 +769,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A manager with no domain starts no worker with `start_session`, and a manager's worker start, in the default
     // role, names its cards; a session with the managers role, such as a hand-over's successor, is never its worker,
     // so it still starts, and one in another named role, such as an artifact publisher, needs no cards though it is
-    // still linked as the manager's worker.
+    // still linked as the manager's worker. A launch that goes ahead starts the read of each card domain not read yet,
+    // so its first start rarely meets that read in flight.
     const launchCheck = chat.addLaunchCheck(({ callerRowId, role, cards }) => {
       const launchedRole = role ?? chat.defaultRole();
       const isManagerLaunch = launchedRole === api.settings().role;
@@ -819,6 +786,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`start_session refused: ${titleOf(callerRowId)} named no cards`);
         return CARDS_REFUSAL;
       }
+      workerDecisions.ensure(workerPackets.domainsOf(cards));
       return null;
     });
 
@@ -888,7 +856,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       pinnedRules: () => pinned.workerOfManager,
       rulesOf: composedRulesOf,
       researchIndex: researchIndexOf,
-      packetOf: (workerId) => workerPacketOf(workerCardsOf(workerId)),
+      packetOf: (workerId) => workerPackets.packetOf(workerCardsOf(workerId)),
       log,
     });
 
@@ -1086,7 +1054,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       ...new Set([
         ...owned,
         ...Object.keys(real.workers).flatMap((rowId) =>
-          cardDomainsOf(cardSync.cardsOf(rowId)),
+          workerPackets.domainsOf(cardSync.cardsOf(rowId)),
         ),
       ]),
     ];

@@ -100,11 +100,6 @@ describe('decisionsBlocks', () => {
       blocks: `Decisions in force (software-factory-work):\n${SHARED}`,
     },
     {
-      case: 'a failed read with a last good read keeps its lines',
-      reads: [{ domain: 'managers', lines: [MANAGERS_OWN] }],
-      blocks: `Decisions in force (managers):\n${MANAGERS_OWN}`,
-    },
-    {
       case: 'no good read ever',
       reads: [
         { domain: 'software-factory-work', lines: [FACTORY_OWN] },
@@ -119,12 +114,15 @@ describe('decisionsBlocks', () => {
 });
 
 describe('createWorkerDecisions', () => {
-  // Each entry is one `refresh(['managers'])` answered by that result, or by no `decision` program for null.
+  // Each entry is one `refresh(['managers'])` answered by that result, or by no `decision` program for null; a row's
+  // `hermes` read then runs `ensure(['hermes'])` with the program found, answered by that result.
   // Breaks if a failed read drops the last good lines, a domain never read well shows a block of lines, a missing
-  // program is taken for an unknown domain, or an unknown domain shows a Not read line.
+  // program is taken for an unknown domain, a later domain's lookup finding the program makes a domain read while it
+  // was missing unknown, or an unknown domain shows a Not read line.
   it.each<{
     case: string;
     reads: (ProcessResult | null)[];
+    hermes?: ProcessResult;
     read: DomainDecisions | null;
   }>([
     {
@@ -148,6 +146,12 @@ describe('createWorkerDecisions', () => {
       read: { domain: 'managers', lines: null },
     },
     {
+      case: 'no decision program, then another domain read with it',
+      reads: [null],
+      hermes: ok(`${FACTORY_OWN}\n`),
+      read: { domain: 'managers', lines: null },
+    },
+    {
       case: 'an unknown domain',
       reads: [exited(2, "decision: unknown domain 'managers'\n")],
       read: null,
@@ -157,23 +161,39 @@ describe('createWorkerDecisions', () => {
       reads: [ok('')],
       read: { domain: 'managers', lines: [] },
     },
-  ])('createWorkerDecisions_ReadOf ($case)', async ({ reads, read }) => {
-    const processes = new FakeProcesses();
-    const decisions = createWorkerDecisions({ processes, log: () => {} });
+  ])(
+    'createWorkerDecisions_ReadOf ($case)',
+    async ({ reads, hermes, read }) => {
+      const processes = new FakeProcesses();
+      const decisions = createWorkerDecisions({ processes, log: () => {} });
 
-    for (const result of reads) {
-      if (result === null) {
-        processes.scriptProgram('decision', null);
-      } else {
-        processes.scriptProgram('decision', { command: 'decision', args: [] });
-        processes.script('decision', SHOW_ARGS, result);
+      for (const result of reads) {
+        if (result === null) {
+          processes.scriptProgram('decision', null);
+        } else {
+          processes.scriptProgram('decision', {
+            command: 'decision',
+            args: [],
+          });
+          processes.script('decision', SHOW_ARGS, result);
+        }
+        decisions.refresh(['managers']);
+        await settled();
       }
-      decisions.refresh(['managers']);
-      await settled();
-    }
+      if (hermes !== undefined) {
+        processes.scriptProgram('decision', { command: 'decision', args: [] });
+        processes.script(
+          'decision',
+          ['show', 'hermes', '--brief', '--qualified'],
+          hermes,
+        );
+        decisions.ensure(['hermes']);
+        await settled();
+      }
 
-    expect(decisions.readOf('managers')).toEqual(read);
-  });
+      expect(decisions.readOf('managers')).toEqual(read);
+    },
+  );
 
   // Breaks if a read that changes the held lines is not told, so a running worker never gets its new decisions.
   it('createWorkerDecisions_Changed_TellsEachChange', async () => {

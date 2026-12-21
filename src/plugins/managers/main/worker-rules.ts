@@ -1,9 +1,9 @@
 import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
 import type { Paths } from '../../../contracts/paths';
-import { errorText } from '../../../shared/error-text';
 import { decisionKnowsNoDomain } from './decision-exit';
 import type { DomainBlockSource } from './domain-blocks';
+import { createHeldReads } from './held-reads';
 
 // The file in a node's domain folder whose text every worker of a manager on the node's chain carries.
 const WORKER_BRIEF_FILE = 'worker-brief.md';
@@ -40,11 +40,10 @@ export function workerBriefBlock(node: string, text: string): string | null {
 }
 
 // Holds each node's worker brief block, read from `worker-brief.md` in the node's domain folder, so a synchronous
-// reader can pin it at a process start. `refresh` reads every listed node again and forgets each node not listed;
-// `ensure` reads only listed nodes holding no value with no read in flight. Only a node's latest read is held: a
-// missing file or a node with no folder holds null, and a failed read keeps the last good block, its line logged
-// once. A read logs `worker brief <node>: <n> lines` and tells `changed` when the held value was set for the first
-// time or to another value. `dispose` drops every read still in flight.
+// reader can pin it at a process start; its reads are held as `createHeldReads` holds them. A missing file or a node
+// with no folder holds null, and a failed read keeps the last good block, its line logged once. A read logs
+// `worker brief <node>: <n> lines` and tells `changed` when the held value was set for the first time or to another
+// value.
 export interface WorkerBriefs {
   refresh(nodes: readonly string[]): void;
   ensure(nodes: readonly string[]): void;
@@ -57,11 +56,6 @@ export interface WorkerBriefs {
   dispose(): void;
 }
 
-// What one read found: a block to hold, null to hold, or a failure that keeps the last good block.
-type BriefOutcome =
-  | { kind: 'read'; block: string | null }
-  | { kind: 'kept'; line: string };
-
 export function createWorkerBriefs(deps: {
   files: Pick<Files, 'read'>;
   paths: Pick<Paths, 'join'>;
@@ -71,110 +65,40 @@ export function createWorkerBriefs(deps: {
   changed?: () => void;
 }): WorkerBriefs {
   const { log } = deps;
-  const blocks = new Map<string, string | null>();
-  const settled = new Set<string>();
-  // Each node's latest read in flight, by its number; a read that is no longer the latest holds nothing.
-  const inFlight = new Map<string, number>();
-  const logged = new Set<string>();
-  let reads = 0;
-  let disposed = false;
 
-  const logOnce = (line: string) => {
-    if (!logged.has(line)) {
-      logged.add(line);
-      log(line);
-    }
-  };
-
-  const readBrief = async (node: string): Promise<BriefOutcome> => {
+  const readBrief = async (node: string): Promise<string | null> => {
     const folder = deps.folderOf(node);
     if (folder === null) {
-      return { kind: 'read', block: null };
+      return null;
     }
-    try {
-      const text = await readIfPresent(
-        deps.files,
-        deps.paths.join(folder, WORKER_BRIEF_FILE),
-      );
-      return {
-        kind: 'read',
-        block: text === null ? null : workerBriefBlock(node, text),
-      };
-    } catch (error) {
-      return {
-        kind: 'kept',
-        line: `worker brief ${node} not read: ${errorText(error)}`,
-      };
-    }
+    const text = await readIfPresent(
+      deps.files,
+      deps.paths.join(folder, WORKER_BRIEF_FILE),
+    );
+    return text === null ? null : workerBriefBlock(node, text);
   };
 
-  const hold = (node: string, outcome: BriefOutcome): void => {
-    settled.add(node);
-    if (outcome.kind === 'kept') {
-      logOnce(outcome.line);
-      return;
-    }
-    const isChanged = !blocks.has(node) || blocks.get(node) !== outcome.block;
-    blocks.set(node, outcome.block);
-    if (!isChanged) {
-      return;
-    }
-    log(`worker brief ${node}: ${ruleLineCount(outcome.block)} lines`);
-    try {
+  const reads = createHeldReads<string | null>({
+    read: async (node) => ({
+      kind: 'held',
+      value: await readBrief(node),
+      line: null,
+    }),
+    name: (node) => `worker brief ${node}`,
+    isSame: (before, after) => before === after,
+    log,
+    changed(node, _before, after) {
+      log(`worker brief ${node}: ${ruleLineCount(after)} lines`);
       deps.changed?.();
-    } catch (error) {
-      logOnce(
-        `worker brief ${node} changed callback failed: ${errorText(error)}`,
-      );
-    }
-  };
-
-  const requestRead = (node: string): void => {
-    reads += 1;
-    const readNumber = reads;
-    inFlight.set(node, readNumber);
-    void readBrief(node).then((outcome) => {
-      if (disposed || inFlight.get(node) !== readNumber) {
-        return;
-      }
-      inFlight.delete(node);
-      hold(node, outcome);
-    });
-  };
+    },
+  });
 
   return {
-    refresh(nodes) {
-      if (disposed) {
-        return;
-      }
-      const listed = new Set(nodes);
-      const held = new Set([...blocks.keys(), ...settled, ...inFlight.keys()]);
-      for (const node of held) {
-        if (!listed.has(node)) {
-          blocks.delete(node);
-          settled.delete(node);
-          inFlight.delete(node);
-        }
-      }
-      for (const node of listed) {
-        requestRead(node);
-      }
-    },
-    ensure(nodes) {
-      if (disposed) {
-        return;
-      }
-      for (const node of new Set(nodes)) {
-        if (!blocks.has(node) && !inFlight.has(node)) {
-          requestRead(node);
-        }
-      }
-    },
-    textOf: (node) => blocks.get(node) ?? null,
-    isRead: (node) => blocks.has(node),
-    isSettled: (node) => settled.has(node),
-    dispose() {
-      disposed = true;
-    },
+    refresh: (nodes) => reads.refresh(nodes),
+    ensure: (nodes) => reads.ensure(nodes),
+    textOf: (node) => reads.valueOf(node) ?? null,
+    isRead: (node) => reads.valueOf(node) !== undefined,
+    isSettled: (node) => reads.isSettled(node),
+    dispose: () => reads.dispose(),
   };
 }

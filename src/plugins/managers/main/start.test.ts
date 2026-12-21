@@ -945,16 +945,16 @@ async function startPart(options: PartOptions = {}) {
     },
     // Every live row reader's text for the row, joined as chat joins them; null when none gives one. A process start
     // then fires `chat.processStarted`, as chat does once the instructions are built; an attach to a process already
-    // running (`attached`) fires none.
+    // running (`attached`) fires none. `cards` are the cards the row's launch named, none by default.
     rowNote: (
-      row: { rowId: string; startedBy: string | null },
+      row: { rowId: string; startedBy: string | null; cards?: string[] },
       { attached = false }: { attached?: boolean } = {},
     ) => {
       if (readers.length === 0) {
         throw new Error('managers added no row instructions');
       }
       const texts = readers
-        .map((read) => read({ ...row, cards: [], start: true }))
+        .map((read) => read({ cards: [], ...row, start: true }))
         .filter((text) => text !== null && text !== undefined)
         .flatMap((text) => (typeof text === 'string' ? [text] : text));
       if (!attached) {
@@ -1293,6 +1293,39 @@ function scriptTreeWorkerRules(part: Part) {
     workerRulesArgs('ng-framework'),
     exitedZero(`${NG_RULES}\n`),
   );
+}
+
+// Scripts `decision` to print no decisions in force, for the manager and for workers' notes, for each of `domains`.
+function scriptNoDecisionsInForce(part: Part, domains: readonly string[]) {
+  const { processes } = part.harness;
+  for (const domain of domains) {
+    processes.script('decision', decisionsArgs(domain), exitedZero(''));
+    processes.script('decision', qualifiedArgs(domain), exitedZero(''));
+  }
+}
+
+// Scripts every `decision` read of `docs`, the domain of Docs (`m`), to print nothing.
+function scriptDocsManagerReads(part: Part) {
+  const { processes } = part.harness;
+  processes.script('decision', ownArgs('docs'), exitedZero(''));
+  processes.script('decision', workerRulesArgs('docs'), exitedZero(''));
+  scriptNoDecisionsInForce(part, ['docs']);
+}
+
+// A worker brief in the `managers` node's folder.
+const MANAGERS_BRIEF = 'Ask in #managers before a release.';
+
+// `other/I4`, a card in the ledger of `other`, a domain Docs (`m`) does not own, and the decision in force there.
+const OTHER_CARD = { ...ledgerItem('I4', 'captured'), title: 'Port the guide' };
+const OTHER_RECORD =
+  'other/D3 [guide.port] Port every guide — why: one source — user 2026-12-04';
+
+// The note of a worker of `Docs` (`m`) on `other/I4`, its decisions blocks `decisions`, with no rules.
+function otherCardNote(decisions: string): string {
+  return workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null, {
+    cards: 'Your cards: other/I4 — Port the guide',
+    decisions,
+  });
 }
 
 // Each link note the fake mailbox took, as [to, body].
@@ -3830,6 +3863,116 @@ describe('managersMainPart', () => {
     expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
       docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`),
     );
+  });
+
+  // Breaks if a node's worker brief is missing from a worker's note or sits anywhere but right after that node's rules.
+  it('rowInstructions_WorkerNote_CarriesEachBriefAfterItsNodesRules', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash', 'ng-framework']);
+    await part.harness.files.write(
+      '/domains/managers/worker-brief.md',
+      `${MANAGERS_BRIEF}\n`,
+    );
+    await scriptTree(part, TIKI_TREE);
+
+    expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
+      docsNote(
+        `${MANAGERS_BLOCK}\n\nBrief from managers:\n${MANAGERS_BRIEF}\n\n${TIKI_BLOCK}`,
+      ),
+    );
+  });
+
+  // Breaks if a launch does not start its card domain's decisions read, its first start drops the cards line or the
+  // Not read line of a read still in flight, or the decisions that read brings never reach the worker once its cards
+  // link.
+  it('rowInstructions_WorkerNote_LaunchCardDomainReadLandsInALinkNote', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const { processes } = part.harness;
+    scriptDocsManagerReads(part);
+    const otherRead = deferred<ProcessResult>();
+    processes.script('decision', qualifiedArgs('other'), otherRead.promise);
+    await scriptLedgers(part, [
+      { ledger: 'docs', managerSession: 'Docs', items: [] },
+      { ledger: 'other', managerSession: 'Elsewhere', items: [OTHER_CARD] },
+    ]);
+    await settleRuns();
+
+    part.launchRefusal({ callerRowId: 'm', role: null, cards: ['other/I4'] });
+    await flush();
+    const isReadAtLaunch = processes.runs.some(
+      ({ args }) => args.join(' ') === qualifiedArgs('other').join(' '),
+    );
+    part.chatSessions.set('n', { running: true } as ChatSessionInfo);
+    const first = part.rowNote({
+      rowId: 'n',
+      startedBy: 'm',
+      cards: ['other/I4'],
+    });
+    await part.emit(
+      'chat.sessionOpened',
+      openedEvent('n', { startedBy: 'm', cards: ['other/I4'] }),
+    );
+    otherRead.resolve(exitedZero(`${OTHER_RECORD}\n`));
+    await settleChecks(part);
+
+    expect({
+      isReadAtLaunch,
+      first,
+      mailed: linkNotesMailed(part).filter(([to]) => to === 'n'),
+    }).toEqual({
+      isReadAtLaunch: true,
+      first: otherCardNote('Not read: run decision show other --brief'),
+      mailed: [
+        ['n', otherCardNote(`Decisions in force (other):\n${OTHER_RECORD}`)],
+      ],
+    });
+  });
+
+  // Breaks if a changed-pins read gives a worker's note while its card domain's decisions read is in flight, so the
+  // note names those decisions not read, or still waits once the read lands.
+  it('rowInstructions_NoteRead_WaitsForTheCardDomainRead', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ w: ['other/I4'] }),
+      }),
+    });
+    await flush();
+    const { processes } = part.harness;
+    scriptDocsManagerReads(part);
+    const otherRead = deferred<ProcessResult>();
+    processes.script('decision', qualifiedArgs('other'), otherRead.promise);
+    await scriptLedgers(part, [
+      { ledger: 'docs', managerSession: 'Docs', items: [] },
+      { ledger: 'other', managerSession: 'Elsewhere', items: [OTHER_CARD] },
+    ]);
+    await settleRuns();
+    part.chatSessions.set('w', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'w', startedBy: null });
+
+    const whileReading = part.noteRead('w');
+    otherRead.resolve(exitedZero(`${OTHER_RECORD}\n`));
+    await settleRuns();
+    const afterRead = part.noteRead('w');
+
+    expect({
+      whileReading: whileReading.includes(undefined),
+      afterRead: afterRead.includes(undefined),
+    }).toEqual({ whileReading: true, afterRead: false });
   });
 
   // Breaks if a rebind that moves a manager's domains, with no worker-rules file changing, leaves its running worker on

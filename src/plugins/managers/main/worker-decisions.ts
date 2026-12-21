@@ -3,6 +3,7 @@ import type { ProcessRunner } from '../../../contracts/processes';
 import type { CardId } from '../contract';
 import { decisionKnowsNoDomain } from './decision-exit';
 import { createDomainBlocks, type DomainBlockSource } from './domain-blocks';
+import type { WorkerPacket } from './worker-note';
 
 // How much of an untitled card's request its label shows, in code points.
 const REQUEST_LABEL_CODE_POINTS = 80;
@@ -96,7 +97,7 @@ export interface WorkerDecisions {
   refresh(domains: readonly string[]): void;
   ensure(domains: readonly string[]): void;
   // The domain's last good lines; null lines before a good read, after only failed ones, or when no `decision`
-  // program was found; null for a domain `decision` does not know.
+  // program was found at the domain's last good read; null for a domain `decision` does not know.
   readOf(domain: string): DomainDecisions | null;
   isSettled(domain: string): boolean;
   dispose(): void;
@@ -107,19 +108,8 @@ export function createWorkerDecisions(deps: {
   log: PluginLog;
   changed?: () => void;
 }): WorkerDecisions {
-  const { processes } = deps;
-  // Whether the latest lookup found the `decision` program, which tells a missing program from an unknown domain:
-  // the blocks hold null for both.
-  let isProgramFound = true;
   const blocks = createDomainBlocks({
-    processes: {
-      run: (command, args, options) => processes.run(command, args, options),
-      resolveProgram: async (name) => {
-        const program = await processes.resolveProgram(name);
-        isProgramFound = program !== null;
-        return program;
-      },
-    },
+    processes: deps.processes,
     log: deps.log,
     source: WORKER_DECISIONS,
     changed: () => deps.changed?.(),
@@ -128,19 +118,66 @@ export function createWorkerDecisions(deps: {
     refresh: (domains) => blocks.refresh(domains),
     ensure: (domains) => blocks.ensure(domains),
     readOf(domain) {
-      if (!blocks.isRead(domain)) {
+      if (!blocks.isRead(domain) || blocks.isProgramMissing(domain)) {
         return { domain, lines: null };
       }
       const text = blocks.textOf(domain);
-      const isUnknownDomain =
-        text === null && !blocks.isEmpty(domain) && isProgramFound;
-      if (isUnknownDomain) {
-        return null;
-      }
-      const isProgramMissing = text === null && !blocks.isEmpty(domain);
-      return { domain, lines: isProgramMissing ? null : recordLinesOf(text) };
+      const isUnknownDomain = text === null && !blocks.isEmpty(domain);
+      return isUnknownDomain ? null : { domain, lines: recordLinesOf(text) };
     },
     isSettled: (domain) => blocks.isSettled(domain),
     dispose: () => blocks.dispose(),
+  };
+}
+
+// What a worker on some cards carries in its note: the cards' domains, and its packet.
+export interface WorkerPackets {
+  // The domains of the cards' ledgers, each once, in the order the cards list them.
+  domainsOf(cards: readonly CardId[]): string[];
+  // The cards line and decisions blocks of a worker working on `cards`, as last read, and whether every card domain's
+  // decisions read has ended.
+  packetOf(cards: readonly CardId[]): {
+    packet: WorkerPacket;
+    settled: boolean;
+  };
+}
+
+export function createWorkerPackets(deps: {
+  decisions: Pick<WorkerDecisions, 'readOf' | 'isSettled'>;
+  // The domain of the card's ledger; null for an id that names no ledger.
+  domainOf(card: CardId): string | null;
+  // The card's title and request as last listed; null when no list holds the card.
+  labelOf(card: CardId): { title: string | null; text: string } | null;
+}): WorkerPackets {
+  const domainsOf = (cards: readonly CardId[]): string[] => [
+    ...new Set(
+      cards.flatMap((card) => {
+        const domain = deps.domainOf(card);
+        return domain === null ? [] : [domain];
+      }),
+    ),
+  ];
+
+  const cardLabelOf = (card: CardId): CardLabel => {
+    const label = deps.labelOf(card);
+    return { id: card, title: label?.title ?? null, text: label?.text ?? '' };
+  };
+
+  return {
+    domainsOf,
+    packetOf(cards) {
+      const domains = domainsOf(cards);
+      const reads = domains.flatMap((domain) => {
+        const read = deps.decisions.readOf(domain);
+        return read === null ? [] : [read];
+      });
+      return {
+        packet: {
+          cards: cardsLine(cards.map(cardLabelOf)),
+          decisions: decisionsBlocks(reads),
+        },
+        settled: domains.every((domain) => deps.decisions.isSettled(domain)),
+      };
+    },
   };
 }
