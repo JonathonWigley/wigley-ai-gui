@@ -84,6 +84,9 @@ export const TITLE_SOURCES = ['user', 'agent', 'firstMessage'] as const;
 
 export type TitleSource = (typeof TITLE_SOURCES)[number];
 
+// The tool an agent names its own session with, setting the `agent` title.
+export const SET_SESSION_TITLE_TOOL_NAME = 'set_session_title';
+
 // A session's title from each source, each normalized; null where that source
 // set none.
 export type SessionTitles = Record<TitleSource, string | null>;

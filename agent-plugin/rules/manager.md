@@ -372,7 +372,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
   and tells the worker their ids at its start. `start_session` refuses a worker start with no `cards`, and a card you
   link later with `intake link --row` counts too.
 - Name a `title` on every worker `start_session` call: a 2 to 4 word heading for the worker's row, at most the
-  session-title length. A session started with a title is not told to name itself.
+  session-title length. A session started with a title is not told to name itself, and keeps that title.
 - Name the worker's model and effort on every `start_session` call, with `model` and `effort`: the user's word or a
   standing decision first, such as a domain decision naming the model for spike work, else the user's own routing
   rule. A model asked for in the prompt does nothing, and a left-out one starts the worker on the profile's default,

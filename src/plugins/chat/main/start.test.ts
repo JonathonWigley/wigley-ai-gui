@@ -1529,6 +1529,35 @@ describe('chat main part', () => {
     await expect(verdict).resolves.toEqual({ kind: 'run' });
   });
 
+  // Breaks if chat stops guarding a launch-titled row's set_session_title.
+  it('toolCallGuard_LaunchTitledRowNamesItself_KeepsTheLaunchTitle', async () => {
+    const chat = startChatPart();
+    await settle();
+    const rowId = await chat.exports.launch({
+      projectDir: '/p',
+      profile: 'work',
+      message: { text: 'go', images: [] },
+      title: 'Launch Title',
+    });
+    await settle();
+    const verdicts = await Promise.all(
+      chat.toolCallGuards.map((guard) =>
+        guard({
+          sessionId: rowId,
+          tool: 'set_session_title',
+          toolUseId: null,
+          mainAgentOnly: true,
+          replayed: false,
+        }),
+      ),
+    );
+
+    expect(verdicts).toContainEqual({
+      kind: 'skip',
+      text: 'The row\'s title "Launch Title" was set when it was launched and stays; this call changed nothing.',
+    });
+  });
+
   it("exports_CloseSessionsIn_EndsTheFolder'sSessions_ResolvesOnceTheyEnded", async () => {
     const chat = startChatPart();
     await chat.invoke('start', {

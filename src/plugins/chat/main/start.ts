@@ -84,6 +84,7 @@ import {
   SET_HEADLESS_TOOL,
   setHeadlessToolSession,
 } from './set-headless-tool';
+import { launchTitleGuard } from './launch-title-guard';
 import { callerGuard, createToolCallers } from './tool-callers';
 import {
   createLaunchChecks,
@@ -494,6 +495,12 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.activeTimeOf(sessionId) !== null;
     sessions.addToolCallGuard(
       callerGuard({ callers: toolCallers, owns: readsStreamOf }),
+    );
+    sessions.addToolCallGuard(
+      launchTitleGuard({
+        isTitledAtLaunch: (sessionId) => chat.isTitledAtLaunch(sessionId),
+        titles: (sessionId) => sessions.titles(sessionId),
+      }),
     );
     const preview = createChatPreview({
       sessions,

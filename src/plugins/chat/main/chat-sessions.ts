@@ -253,6 +253,9 @@ export interface ChatSessions {
   // The held session's saved role; null for a row saved without one and for a
   // row chat does not hold.
   roleOf(sessionId: string): string | null;
+  // Whether the held session's launch gave it its title; false for a row chat
+  // does not hold.
+  isTitledAtLaunch(sessionId: string): boolean;
   // The role a session takes when nothing picks one.
   defaultRole(): string;
   // The role's rules, read again from disk; null for none or an unknown role.
@@ -6921,6 +6924,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     },
     setRole,
     roleOf: (sessionId) => held.get(sessionId)?.role ?? null,
+    isTitledAtLaunch: (sessionId) =>
+      held.get(sessionId)?.isTitledAtLaunch ?? false,
     defaultRole: () => deps.roles.defaultRole(),
     async roleRules(role) {
       await deps.roles.refresh();
