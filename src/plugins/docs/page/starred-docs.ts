@@ -36,7 +36,7 @@ export function createStarredDocs(uiState: UiState, paths: Paths): StarredDocs {
   const saved = uiState.get(STARRED_KEY);
   const ids = new Set<string>(isStringArray(saved) ? saved : []);
   const listeners = new Set<() => void>();
-  const save = () => uiState.set(STARRED_KEY, [...ids].sort());
+  const save = () => uiState.set(STARRED_KEY, [...ids].toSorted());
   return {
     ids: () => ids,
     has: (entryId) => ids.has(entryId),

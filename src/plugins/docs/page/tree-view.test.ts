@@ -284,7 +284,7 @@ describe('createTreeView', () => {
     const { parts } = fakeDocsParts(() => shown);
     const openHeading = vi.fn();
     const tree = createTreeView({ ...treeDeps(parts), openHeading });
-    const page: TreeLeaf = {
+    const leafPage: TreeLeaf = {
       type: 'entry',
       id: 'page',
       title: 'Page',
@@ -298,7 +298,7 @@ describe('createTreeView', () => {
           title: 'Root',
           folder: null,
           role: { type: 'other' },
-          children: [page],
+          children: [leafPage],
         },
       ],
       () => '',

@@ -2141,10 +2141,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function returnHeld(session: HeldSession, rows: readonly QueuedMessage[]) {
     const written = [...session.writtenMessages];
     session.writtenMessages.clear();
-    const held: WrittenMessage[] = [];
+    const heldMessages: WrittenMessage[] = [];
     for (const [entryId, message] of written) {
       if (!settleReviewNotTakenIn(session, entryId)) {
-        held.push(message);
+        heldMessages.push(message);
       }
     }
     for (const row of rows) {
@@ -2155,7 +2155,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       if (!isIntoTurn && !isReviewed) {
         const order = rowOrderOf(session, row);
-        held.push({ message: userMessageOf(row), order });
+        heldMessages.push({ message: userMessageOf(row), order });
       }
       session.rowOrders.delete(row.id);
       session.intoTurnRowIds.delete(row.id);
@@ -2167,8 +2167,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       save();
     }
-    const messages = held
-      .sort((a, b) => a.order - b.order)
+    const messages = heldMessages
+      .toSorted((a, b) => a.order - b.order)
       .map((each) => each.message);
     returnMessages(session, messages);
   }
@@ -2292,9 +2292,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       queued.filter((row) => row.id !== next.id),
     );
     save();
-    let entryId: string;
     try {
-      entryId = deliverStartingTurn(
+      deliverStartingTurn(
         session,
         userMessageOf(next),
         rowOrderOf(session, next),
@@ -2402,10 +2401,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // `compactionEnded` fails `isLive`, and emits its end in that one's place;
   // a null `profileDir`, a row that never ran a process, emits nothing.
   function clearCompaction(session: HeldSession, profileDir: string | null) {
-    const running = session.slots.info().compaction;
+    const compactionRunning = session.slots.info().compaction;
     const { hostId } = session;
     forgetCompaction(session);
-    if (running === null || hostId === null || profileDir === null) {
+    if (compactionRunning === null || hostId === null || profileDir === null) {
       return;
     }
     deps.emit('agentEvent', {
@@ -2415,7 +2414,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       event: {
         type: 'compactionEnded',
         at: deps.clock.now(),
-        trigger: running.trigger,
+        trigger: compactionRunning.trigger,
         outcome: 'interrupted',
         beforeTokens: null,
         durationMs: null,
@@ -2435,7 +2434,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const released = { ...row, holdReason: null };
     setQueued(
       session,
-      queued.map((held) => (held.id === row.id ? released : held)),
+      queued.map((queuedRow) =>
+        queuedRow.id === row.id ? released : queuedRow,
+      ),
     );
     save();
     return row.id;
@@ -3626,7 +3627,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session: HeldSession,
     harness: AgentHarness,
     profile: HarnessProfile,
-    resume: boolean,
+    isResume: boolean,
   ) {
     const { sessionId, projectDir } = session.slots.info();
     beginProcess(session);
@@ -3640,7 +3641,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.slots.controls(),
       session.confirmedPicks,
     );
-    session.launchResume = resume;
+    session.launchResume = isResume;
     session.launchHeadless = session.headless;
     session.returnedDrops.clear();
     session.forgottenEntryIds.clear();
@@ -3651,7 +3652,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       {
         processId: session.processId,
         sessionId: hostId,
-        resume,
+        resume: isResume,
         projectDir,
         profileDir,
         controls: session.launchControls,
@@ -3672,13 +3673,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
     started.process = process;
     session.process = process;
-    session.pins = pinsAtStart(session.pins, instructions, resume);
+    session.pins = pinsAtStart(session.pins, instructions, isResume);
     session.exit = null;
     running.add(process);
     session.slots.setInfo({ running: true, pid: null });
-    log(`session ${sessionId} process started (resume ${resume})`);
+    log(`session ${sessionId} process started (resume ${isResume})`);
     deps.emit('processStarted', { sessionId });
-    if (!resume) {
+    if (!isResume) {
       contextReset(session);
     }
     if (session.recordsRecentFolder) {
@@ -3716,8 +3717,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     headless: boolean,
   ): { texts: string[]; unread: boolean } {
     const rules = role?.rules ?? null;
-    const read = [...rowInstructionReaders].map(({ read }) =>
-      readRowInstructions(read, row),
+    const read = [...rowInstructionReaders].map(({ read: readInstructions }) =>
+      readRowInstructions(readInstructions, row),
     );
     const texts = [
       ...[...instructionRegistrations].map((registration) => registration.text),
@@ -5514,7 +5515,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         })),
       ),
     );
-    return lists.flat().sort((a, b) => b.modified - a.modified);
+    return lists.flat().toSorted((a, b) => b.modified - a.modified);
   }
 
   // The session chat holds on the row of `hostSessionId`, if any.
@@ -6013,6 +6014,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   async function loadHistoryWhenReadable(
     sessionId: string,
   ): Promise<HistoryLoad> {
+    // oxlint-disable-next-line no-unmodified-loop-condition -- `isDetached` is set by detach while the loop awaits
     while (!isDetached) {
       const chance = historyChance.promise;
       const tried = await tryHistory(sessionId);

@@ -162,7 +162,7 @@ export function createImageViewer(deps: ImageViewerDeps): ImageViewer {
     dispose() {
       callEach<() => void>(
         [() => viewer.close(), () => layoutChanges.dispose()],
-        (step) => step(),
+        (closeStep) => closeStep(),
       );
     },
   };

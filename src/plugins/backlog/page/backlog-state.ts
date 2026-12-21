@@ -171,7 +171,7 @@ export function visibleRows(
       ? UNREAD_RANK
       : STALENESS_RANK[staleness.level];
   };
-  return rows.sort((a, b) => rank(a) - rank(b));
+  return rows.toSorted((a, b) => rank(a) - rank(b));
 }
 
 export function selectedRow(

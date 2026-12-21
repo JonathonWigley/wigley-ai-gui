@@ -138,6 +138,7 @@ export function createReload(deps: ReloadDeps): Reload {
       do {
         isQueued = false;
         await scanOnce();
+        // oxlint-disable-next-line no-unmodified-loop-condition -- `isStopped` is set by `stop()` while `scanOnce` awaits
       } while (isQueued && !isStopped);
       running = null;
     })();

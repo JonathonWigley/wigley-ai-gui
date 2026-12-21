@@ -342,11 +342,11 @@ function entriesByIndex(list: unknown): Map<number, JsonObject> {
 function bodyOf(
   kinds: readonly MainItemKind[],
   note: string,
-  entriesOf: (kind: MainItemKind) => unknown[],
+  entriesByKind: (kind: MainItemKind) => unknown[],
 ): FormBody {
   const body: Record<string, unknown> = { note };
   for (const kind of kinds.toReversed()) {
-    body[kind.spec.bodyKey] = entriesOf(kind);
+    body[kind.spec.bodyKey] = entriesByKind(kind);
   }
   return body as FormBody;
 }
@@ -1483,7 +1483,7 @@ function pythonJsonDumps(value: PythonJsonValue): string {
     return `[${value.map((item) => pythonJsonDumps(item)).join(', ')}]`;
   }
   const members = Object.keys(value)
-    .sort()
+    .toSorted()
     .map((key) => `${JSON.stringify(key)}: ${pythonJsonDumps(value[key])}`);
   return `{${members.join(', ')}}`;
 }

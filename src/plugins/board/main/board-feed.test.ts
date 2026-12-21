@@ -95,7 +95,7 @@ async function advance(ms: number): Promise<void> {
     await flush();
     const due = timerQueue
       .filter((timer) => timer.at <= until)
-      .sort((a, b) => a.at - b.at)[0];
+      .toSorted((a, b) => a.at - b.at)[0];
     if (due === undefined) {
       break;
     }

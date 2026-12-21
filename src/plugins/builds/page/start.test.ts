@@ -1440,7 +1440,7 @@ describe('buildsPagePart', () => {
       saved,
       before: [first, ...rest],
       others,
-      problem,
+      problem: problemCase,
       move,
       expected,
       jobs,
@@ -1465,7 +1465,7 @@ describe('buildsPagePart', () => {
             withJobs('40', 100, [runningJob('a'), job('b')]),
           ],
           extraBackends: others,
-          problem,
+          problem: problemCase,
         }),
       );
 

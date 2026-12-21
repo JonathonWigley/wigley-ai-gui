@@ -59,13 +59,13 @@ export function parseLayoutField(
 }
 
 export function fieldsMissing(item: JsonObject, required: string[]): string[] {
-  return required.filter((field) => !Object.hasOwn(item, field)).sort();
+  return required.filter((field) => !Object.hasOwn(item, field)).toSorted();
 }
 
 export function fieldsOutside(item: JsonObject, allowed: string[]): string[] {
   return Object.keys(item)
     .filter((field) => !allowed.includes(field))
-    .sort();
+    .toSorted();
 }
 
 // 'a'; 'a' and 'b'; 'a', 'b', and 'c'

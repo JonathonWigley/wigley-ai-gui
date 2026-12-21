@@ -170,7 +170,9 @@ function startAgentsPart() {
   const notices: Notice[] = [];
   const store = createSlotStore(() => undefined);
   const reader = store.read(agentsRostersSlot, 'test');
-  reader.on((sessionId, roster) => notices.push({ sessionId, roster }));
+  reader.on((sessionId, heardRoster) =>
+    notices.push({ sessionId, roster: heardRoster }),
+  );
   const data = createMemoryFiles();
   const sessionRows = store.publish(sessionsRowsSlot);
   const demoSteps = createDemoStepRegistry<DemoMainStep>();

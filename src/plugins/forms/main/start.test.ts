@@ -527,8 +527,8 @@ describe('forms main part', () => {
         })),
       ),
     );
-    expect([...released].sort()).toEqual(
-      shown.map(({ sessionId }) => sessionId).sort(),
+    expect([...released].toSorted()).toEqual(
+      shown.map(({ sessionId }) => sessionId).toSorted(),
     );
     expect([...(harness.drive?.actions.keys() ?? [])]).toEqual([]);
     await expect(answers?.run({ sessionId: 'a' })).rejects.toThrow(/ask_round/);
@@ -2385,10 +2385,12 @@ describe('presenter route', () => {
       const shown = shownRounds(routed.harness.sent);
       expect(
         shown.map(
-          (round) => (round.form.items.question?.[0] as Question).recommend,
+          (shownRound) =>
+            ((shownRound.form.items.question as Question[])[0] as Question)
+              .recommend,
         ),
       ).toEqual(recommend === null ? [] : [recommend]);
-      expect(shown.map((round) => round.sessionId)).toEqual(
+      expect(shown.map((shownRound) => shownRound.sessionId)).toEqual(
         recommend === null ? [] : [PRESENTER],
       );
       await routed.harness.stop();

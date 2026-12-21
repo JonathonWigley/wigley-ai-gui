@@ -299,7 +299,7 @@ export function createQueueing(deps: QueueingDeps): Queueing {
     const { game } = find(arg.backend, arg.game);
     const pattern = arg.set === null ? '*' : setOf(game, arg.set).branches;
     const heads = await headsOf(cloneOf(game), pattern);
-    return [...heads].sort((a, b) => {
+    return [...heads].toSorted((a, b) => {
       const aIsDefault = a.name === game.defaultBranch;
       const bIsDefault = b.name === game.defaultBranch;
       if (aIsDefault !== bIsDefault) {

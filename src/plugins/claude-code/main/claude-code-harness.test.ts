@@ -1334,8 +1334,8 @@ describe('createClaudeCodeHarness', () => {
     const stopRequests = (written: unknown[]) =>
       written
         .map((line) => (line as { request?: Record<string, unknown> }).request)
-        .filter((request) => request?.subtype === 'stop_task')
-        .map((request) => request?.task_id);
+        .filter((sentRequest) => sentRequest?.subtype === 'stop_task')
+        .map((sentRequest) => sentRequest?.task_id);
 
     it.each([
       { given: 'idle', isWorking: false },
@@ -1846,7 +1846,6 @@ describe('createClaudeCodeHarness', () => {
     }) as typeof stdin.write;
     const run = started(fake, createMemoryFiles(), { now: () => at });
     await settle();
-    const startedAt = at;
     const step = async (action: () => void) => {
       at += 1000;
       action();
@@ -4416,7 +4415,6 @@ describe('createClaudeCodeHarness on the session host', () => {
     const a = recordingEvents();
     const agent = hostHarness(host, stepClock).start(request, a.events);
     await settle();
-    const startedAt = at;
     const step = async (action: () => void) => {
       at += 1000;
       action();

@@ -89,13 +89,13 @@ describe('changeRefusal', () => {
       entry({ path: '/Users/u/CLAUDE.md', kind: 'instructions' }),
       entry({ path: '/Users/u/notes/imported.md', kind: 'instructions' }),
     ];
-    const refusal = (target: string) =>
+    const refusalOf = (target: string) =>
       changeRefusal(target, entries, FOLDERS, posixPaths);
 
-    expect(refusal('/Users/u/CLAUDE.md')).toBe(null);
-    expect(refusal('/Users/u/notes/imported.md')).toBe(null);
-    expect(refusal('/Users/u/x.md')).toContain('/Users/u/x.md');
-    expect(refusal('/Users/u/notes/other.md')).toContain(
+    expect(refusalOf('/Users/u/CLAUDE.md')).toBe(null);
+    expect(refusalOf('/Users/u/notes/imported.md')).toBe(null);
+    expect(refusalOf('/Users/u/x.md')).toContain('/Users/u/x.md');
+    expect(refusalOf('/Users/u/notes/other.md')).toContain(
       '/Users/u/notes/other.md',
     );
   });

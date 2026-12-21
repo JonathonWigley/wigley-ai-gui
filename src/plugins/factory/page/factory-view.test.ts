@@ -183,6 +183,7 @@ function factorySetup(
     logs.length = 0;
   };
   const changeBase = () => {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
     for (const heard of [...baseListeners]) {
       heard();
     }

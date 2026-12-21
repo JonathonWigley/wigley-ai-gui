@@ -53,8 +53,8 @@ function clearCommands(
   refusesUnlisten = false,
 ) {
   const commands = createSlashCommands();
-  for (const command of before) {
-    commands.add(command);
+  for (const existing of before) {
+    commands.add(existing);
   }
   const slot = harnessSlot(refusesUnlisten);
   harnesses.forEach((aliases, at) => slot.set(`harness-${at}`, aliases));
@@ -71,7 +71,7 @@ function clearCommands(
     harnesses: slot.reader,
     log: (message) => logged.push(message),
   });
-  const names = () => commands.list().map((command) => command.name);
+  const names = () => commands.list().map((listed) => listed.name);
   return { commands, slot, invoked, logged, handle, names };
 }
 

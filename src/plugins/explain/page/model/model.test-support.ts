@@ -20,7 +20,7 @@ export function faultedSource(build: () => RawBody, fault: Fault): string {
 
 // The sorted error paths of `result`; none when it read clean.
 export function errorPaths(result: ParseResult<unknown>): string[] {
-  return result.ok ? [] : result.errors.map(({ path }) => path).sort();
+  return result.ok ? [] : result.errors.map(({ path }) => path).toSorted();
 }
 
 // A diagram with every field, its texts in both forms.

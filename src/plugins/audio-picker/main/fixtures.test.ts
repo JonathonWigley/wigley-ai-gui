@@ -104,7 +104,7 @@ describe('writeSampleSoundsIn', () => {
       written
         .filter((entry) => entry.kind === 'file')
         .map((entry) => entry.path)
-        .sort(),
-    ).toEqual(SAMPLE_SOUNDS.map((sound) => sound.file).sort());
+        .toSorted(),
+    ).toEqual(SAMPLE_SOUNDS.map((sound) => sound.file).toSorted());
   });
 });

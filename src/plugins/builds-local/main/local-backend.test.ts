@@ -909,12 +909,12 @@ describe('list', () => {
 
     await a.queue(t.game, QUEUE_BAD);
 
-    expect((await t.storedRuns()).map(({ id }) => id).sort()).toEqual([
+    expect((await t.storedRuns()).map(({ id }) => id).toSorted()).toEqual([
       'demo/bad/1200000',
       'demo/ok/1100000',
     ]);
     const listed = await a.list(t.game, 20);
-    expect(listed.map(({ id }) => id).sort()).toEqual([
+    expect(listed.map(({ id }) => id).toSorted()).toEqual([
       'demo/bad/1200000',
       'demo/ok/1100000',
     ]);
@@ -991,9 +991,9 @@ describe('list', () => {
     const { id: badId } = await backend.queue(t.game, QUEUE_BAD);
 
     const oldest = finished[0].id;
-    const keptIds = (await t.storedRuns()).map(({ id }) => id).sort();
+    const keptIds = (await t.storedRuns()).map(({ id }) => id).toSorted();
     expect(keptIds).toEqual(
-      [...finished.slice(1).map(({ id }) => id), badId].sort(),
+      [...finished.slice(1).map(({ id }) => id), badId].toSorted(),
     );
     for (const name of ['log.txt', 'pid', 'exit-code']) {
       expect(await t.dataFiles.stat(`runs/${oldest}/${name}`)).toBeNull();

@@ -229,10 +229,10 @@ async function startPart(
     contributeTools(
       _tools: unknown,
       start: (session: AgentSession) => ToolSession,
-      options?: ContributeToolsOptions,
+      contributed?: ContributeToolsOptions,
     ) {
       toolStart = start;
-      toolOptions = options;
+      toolOptions = contributed;
       return {
         dispose() {
           disposedTools += 1;

@@ -112,11 +112,11 @@ function startSound(
     source.stop();
     finish();
   }
-  source.onended = () => {
+  source.addEventListener('ended', () => {
     if (!finished) {
       finish();
     }
-  };
+  });
   playing.add(stop);
 
   if (context.state === 'suspended') {

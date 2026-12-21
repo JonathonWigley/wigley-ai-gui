@@ -194,7 +194,7 @@ function fakeCardDeps(contributions: FormsContributions) {
       dispose: () => undefined,
     }),
   );
-  const run = vi.fn();
+  const runSpy = vi.fn();
   const log = vi.fn();
   const deps: CardDeps = {
     markdown: {
@@ -213,12 +213,12 @@ function fakeCardDeps(contributions: FormsContributions) {
     platform: 'macos',
     state: noLayoutState,
     log,
-    commands: fakeKitCommandsOf(formsManifest, run, ['demo.run']),
+    commands: fakeKitCommandsOf(formsManifest, runSpy, ['demo.run']),
     contributions,
     recordAnchor: () => {},
     recordMount: () => {},
   };
-  return { deps, keysFor, anchor, run, log };
+  return { deps, keysFor, anchor, run: runSpy, log };
 }
 
 function findingKit(deps: CardDeps, overrides: Partial<Finding> = {}) {
@@ -662,11 +662,11 @@ describe('card kit', () => {
   ])(
     'cardControls_Click_RunTheirAtCommandWithPosition: $control',
     ({ click, ran }) => {
-      const { deps, run } = fakeCardDeps(createFormsContributions());
+      const { deps, run: cardRun } = fakeCardDeps(createFormsContributions());
 
       click(deps);
 
-      expect(run.mock.calls).toEqual([ran]);
+      expect(cardRun.mock.calls).toEqual([ran]);
     },
   );
 
@@ -996,7 +996,7 @@ describe('plugin kind kit', () => {
   ])(
     'choiceList_KindKit_DrawsTaggedRowsThatPickAndShowThePick (rationale "$rationale")',
     ({ rationale, reasons }) => {
-      const { deps, run } = fakeCardDeps(createFormsContributions());
+      const { deps, run: cardRun } = fakeCardDeps(createFormsContributions());
       const { kit, round } = pollKit(pollPageKind('poll'), deps);
       const choiceList = kit.kit.choiceList;
       if (choiceList === undefined) {
@@ -1037,7 +1037,7 @@ describe('plugin kind kit', () => {
       expect(
         findAll(asFake(answer), 'choices')[0].classList.contains('is-locked'),
       ).toBe(true);
-      expect(run.mock.calls).toEqual([
+      expect(cardRun.mock.calls).toEqual([
         ['forms.chooseAt', { item: 0, number: 1 }],
       ]);
     },
@@ -1067,11 +1067,11 @@ describe('plugin kind kit', () => {
       recommend: 3,
       rationale: '',
     });
-    const picking = (choice: number) => ({
+    const picking = (choiceIndex: number) => ({
       ...round,
       itemAnswers: {
         ...round.itemAnswers,
-        poll: [{ ...UNTOUCHED_ANSWER, choice }],
+        poll: [{ ...UNTOUCHED_ANSWER, choice: choiceIndex }],
       },
     });
 

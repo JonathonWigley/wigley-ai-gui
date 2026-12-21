@@ -133,8 +133,8 @@ export function createEntryKit(
       return toolRow;
     },
     // The step line's call rows are the entry's expanders too.
-    stepLine(parent, input, options = {}) {
-      const line = createStepLine(input, options, {
+    stepLine(parent, entryInput, options = {}) {
+      const line = createStepLine(entryInput, options, {
         toolRow: (rows, call) => kit.toolRow(rows, call),
       });
       parent.append(line.element);

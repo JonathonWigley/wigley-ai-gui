@@ -318,7 +318,7 @@ describe('layoutDiagram', () => {
 
       const [request, response] = pair.arrows;
       const [alone] = lone.arrows;
-      const responseForward = [...response.points].reverse();
+      const responseForward = [...response.points].toReversed();
       expect(request.points).toHaveLength(responseForward.length);
       request.points.forEach((point, index) => {
         const partner = responseForward[index];

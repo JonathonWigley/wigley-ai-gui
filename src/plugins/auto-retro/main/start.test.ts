@@ -456,8 +456,8 @@ function startPart(
       return text === null ? null : (JSON.parse(text) as RetroRequest);
     },
     async requestFiles(): Promise<string[]> {
-      const entries = await harness.files.list(REQUESTS_PATH);
-      return entries.map((entry) => entry.path).toSorted();
+      const requestFiles = await harness.files.list(REQUESTS_PATH);
+      return requestFiles.map((entry) => entry.path).toSorted();
     },
     rows,
     sessions,

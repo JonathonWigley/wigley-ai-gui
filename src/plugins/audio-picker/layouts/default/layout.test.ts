@@ -14,7 +14,7 @@ class FakeElement {
   children: FakeElement[] = [];
   dataset: Record<string, string> = {};
 
-  constructor(readonly part: string) {}
+  constructor(readonly partName: string) {}
 
   get classList() {
     return {
@@ -81,11 +81,11 @@ function drawn(root: FakeElement): string[] {
       ([key, value]) => `data-${key}:${value}`,
     ),
   ];
-  const pending = [...root.children].reverse();
+  const pending = [...root.children].toReversed();
   while (pending.length > 0) {
     const node = pending.pop()!;
-    lines.push(node.part);
-    pending.push(...[...node.children].reverse());
+    lines.push(node.partName);
+    pending.push(...[...node.children].toReversed());
   }
   return lines;
 }

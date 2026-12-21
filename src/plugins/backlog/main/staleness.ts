@@ -582,6 +582,7 @@ export function createStalenessReader(deps: StalenessDeps): StalenessReader {
     let readSinceSend = 0;
     for (
       let queued = takeQueued();
+      // oxlint-disable-next-line no-unmodified-loop-condition -- `isDisposed` is set by `dispose()` while the pass awaits
       queued !== null && !isDisposed;
       queued = takeQueued()
     ) {

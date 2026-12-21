@@ -256,11 +256,14 @@ function mounted(
   const statusParts = createPartStore<ChatStatusPart>();
   // The view's own subscriptions still held, by the store it subscribed to.
   const liveSubscriptions = new Map<string, number>();
-  const counted = (store: string, handle: { dispose(): void }) => {
-    liveSubscriptions.set(store, (liveSubscriptions.get(store) ?? 0) + 1);
+  const counted = (storeName: string, handle: { dispose(): void }) => {
+    liveSubscriptions.set(
+      storeName,
+      (liveSubscriptions.get(storeName) ?? 0) + 1,
+    );
     return {
       dispose() {
-        liveSubscriptions.set(store, liveSubscriptions.get(store)! - 1);
+        liveSubscriptions.set(storeName, liveSubscriptions.get(storeName)! - 1);
         handle.dispose();
       },
     };
@@ -641,14 +644,14 @@ describe('mountChatView side parts', () => {
   it('side parts build per tab, leave with their part, and dispose with their tab', () => {
     const view = mounted();
     view.pageLoad([stateOf([], { sessionId: 'row-1' })]);
-    const built: string[] = [];
+    const builtNames: string[] = [];
     const disposed: string[] = [];
     const partOf = (id: string): ChatSidePart => ({
       id,
       title: id,
       order: 10,
       build(parent, sessionId) {
-        built.push(`${id} ${sessionId}`);
+        builtNames.push(`${id} ${sessionId}`);
         parent.textContent = `${id} ${sessionId}`;
         return { dispose: () => disposed.push(`${id} ${sessionId}`) };
       },
@@ -672,7 +675,7 @@ describe('mountChatView side parts', () => {
     expect(findAll(tabChildren('row-1')[0], 'chat-working-slot')).toHaveLength(
       1,
     );
-    expect(built).toEqual(['first row-1', 'first row-2']);
+    expect(builtNames).toEqual(['first row-1', 'first row-2']);
     expect(wrapperTexts('row-1')).toEqual(['first row-1']);
     expect(wrapperTexts('row-2')).toEqual(['first row-2']);
     expect(disposed).toEqual([]);
@@ -687,13 +690,13 @@ describe('mountChatView side parts', () => {
     expect(findAll(tabChildren('row-1')[0], 'chat-composer-part')).toHaveLength(
       1,
     );
-    expect(built).toEqual(['first row-1', 'first row-2']);
+    expect(builtNames).toEqual(['first row-1', 'first row-2']);
     expect(disposed).toEqual([]);
     composerPart.dispose();
 
     const second = view.sideParts.add(partOf('second'));
 
-    expect(built).toEqual([
+    expect(builtNames).toEqual([
       'first row-1',
       'first row-2',
       'second row-1',
@@ -703,10 +706,10 @@ describe('mountChatView side parts', () => {
     expect(wrapperTexts('row-1')).toEqual(['first row-1', 'second row-1']);
     expect(wrappers('row-1')[0]).toBe(firstWrapper);
 
-    built.length = 0;
+    builtNames.length = 0;
     first.dispose();
 
-    expect(built).toEqual([]);
+    expect(builtNames).toEqual([]);
     expect(disposed).toEqual(['first row-1', 'first row-2']);
     expect(wrapperTexts('row-1')).toEqual(['second row-1']);
     expect(wrapperTexts('row-2')).toEqual(['second row-2']);
@@ -878,7 +881,7 @@ describe('mountChatView entry parts', () => {
 
     mount.entryParts.add(recordingPart('review', sessions));
 
-    expect([...sessions].sort()).toEqual(['s1', 's2']);
+    expect([...sessions].toSorted()).toEqual(['s1', 's2']);
   });
 });
 

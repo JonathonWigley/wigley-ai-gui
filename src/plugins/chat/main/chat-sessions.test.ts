@@ -570,16 +570,16 @@ function setUp(
   const titles = new Map<string, SessionTitles>();
   // Rows are numbered in open order: the first is ROW_ID.
   const sessions: ChatSessionsDeps['sessions'] = {
-    open: (info, options) => {
+    open: (info, requested) => {
       if (info.sessionId !== null && refusedOpens.has(info.sessionId)) {
         throw new Error(`open of ${info.sessionId} refused`);
       }
-      if (options?.rowId !== undefined && heldRowIds.has(options.rowId)) {
-        throw new Error(`Session ${options.rowId} is already open`);
+      if (requested?.rowId !== undefined && heldRowIds.has(requested.rowId)) {
+        throw new Error(`Session ${requested.rowId} is already open`);
       }
       opened.push(info);
-      openOptions.push(options);
-      const id = options?.rowId ?? `row-${opened.length}`;
+      openOptions.push(requested);
+      const id = requested?.rowId ?? `row-${opened.length}`;
       titles.set(id, { ...NO_TITLES });
       return {
         session: { id, info },
@@ -598,9 +598,9 @@ function setUp(
         },
       };
     },
-    mark: (sessionId, options) => {
+    mark: (sessionId, requested) => {
       marked.push(sessionId);
-      markOptions.push(options);
+      markOptions.push(requested);
     },
     label: (sessionId) => rowLabels.get(sessionId) ?? null,
     activate: (sessionId) => activated.push(sessionId),
@@ -656,13 +656,13 @@ function setUp(
       queued: store.publish(chatQueuedSlot),
       returned: store.publish(chatReturnedSlot),
     }),
-    send: (message, data) => {
+    send: (message, sentData) => {
       if (message === 'sessionRested') {
-        timeline.push({ rested: data as MessageData['sessionRested'] });
+        timeline.push({ rested: sentData as MessageData['sessionRested'] });
       }
     },
-    emit: (event, data) => {
-      const each = { event, data } as Emitted;
+    emit: (event, emittedData) => {
+      const each = { event, data: emittedData } as Emitted;
       emitted.push(each);
       notesAndEmits.push({ emitted: each });
       onEmit(each);
@@ -774,10 +774,10 @@ function setUp(
       messagesFrom(timeline)
         .filter((sent) => sent.message === 'returned')
         .map((sent) => {
-          const data = sent.data as MessageData['returned'];
+          const returnedData = sent.data as MessageData['returned'];
           return {
-            sessionId: data.sessionId,
-            messages: data.messages.map(({ text, images }) => ({
+            sessionId: returnedData.sessionId,
+            messages: returnedData.messages.map(({ text, images }) => ({
               text,
               images,
             })),
@@ -2192,7 +2192,7 @@ describe('createChatSessions', () => {
     },
   ])(
     'resume_Role_CarriedOrKept given $given',
-    async ({ hosted, isOpen, role, started, rowRole, heard }) => {
+    async ({ hosted, isOpen, role, started: startedCase, rowRole, heard }) => {
       const test = setUp({
         sessionHost: { list: () => Promise.resolve(hosted) },
         rolesFolder: '/roles',
@@ -2227,7 +2227,7 @@ describe('createChatSessions', () => {
       });
       await flush();
 
-      expect(started(test)).toBe(isOpen ? undefined : rowRole);
+      expect(startedCase(test)).toBe(isOpen ? undefined : rowRole);
       expect(test.saved.last()?.sessions[0].role).toBe(rowRole);
       expect(told).toEqual(heard);
     },
@@ -8762,13 +8762,12 @@ const STOPPED_NOTICE =
   'Session stopped. Your next message resumes this session.';
 
 function noticesOf(test: ReturnType<typeof setUp>, row = 0) {
-  return test.chat
-    .sessions()
-    [row].entries.flatMap((entry) =>
-      entry.kind === 'notice'
-        ? [{ kind: entry.kind, tone: entry.tone, text: entry.text }]
-        : [],
-    );
+  const { entries } = test.chat.sessions()[row];
+  return entries.flatMap((entry) =>
+    entry.kind === 'notice'
+      ? [{ kind: entry.kind, tone: entry.tone, text: entry.text }]
+      : [],
+  );
 }
 
 function startsOf(test: ReturnType<typeof setUp>) {

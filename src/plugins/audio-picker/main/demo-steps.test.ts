@@ -47,8 +47,8 @@ describe('audio picker demo steps', () => {
     const sounds = await harness.files.list(
       `${SCRATCH}/audio-picker/sample-sounds`,
     );
-    expect(sounds.map((entry) => entry.path).sort()).toEqual(
-      SAMPLE_SOUNDS.map((sound) => sound.file).sort(),
+    expect(sounds.map((entry) => entry.path).toSorted()).toEqual(
+      SAMPLE_SOUNDS.map((sound) => sound.file).toSorted(),
     );
     expect(await harness.files.list(DATA, { recursive: true })).toEqual(
       dataBefore,

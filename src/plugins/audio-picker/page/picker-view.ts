@@ -689,9 +689,13 @@ function drawLayoutPart<Kit, Input>(
         spec.input,
         kit,
       );
-      const element = requireElementIn(buildParent, drawn?.element, spec.name);
-      appendUnplacedBox?.(element);
-      return { element };
+      const drawnElement = requireElementIn(
+        buildParent,
+        drawn?.element,
+        spec.name,
+      );
+      appendUnplacedBox?.(drawnElement);
+      return { element: drawnElement };
     },
     log: deps.log,
     partName: spec.name,

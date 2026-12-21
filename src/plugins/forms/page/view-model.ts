@@ -138,10 +138,10 @@ export function sessionTitle(round: RoundState): string {
   return `${round.round.heading} ${counts.answered + counts.notApplicable}/${counts.total}`;
 }
 
-export function progressText(progress: Progress): string {
-  const answered = `${progress.answered} of ${progress.total} answered`;
-  return progress.notApplicable > 0
-    ? `${answered}, ${progress.notApplicable} not applicable`
+export function progressText(formProgress: Progress): string {
+  const answered = `${formProgress.answered} of ${formProgress.total} answered`;
+  return formProgress.notApplicable > 0
+    ? `${answered}, ${formProgress.notApplicable} not applicable`
     : answered;
 }
 

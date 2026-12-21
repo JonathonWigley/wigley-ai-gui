@@ -549,12 +549,12 @@ function defaultShown(): ShownLayouts<ChatLayout> {
 
 // The user layout `user`, named `name`, with activity in the transcript.
 function activityShown(
-  user: ChatLayout = {},
+  userLayout: ChatLayout = {},
   name = 'activity',
 ): ShownLayouts<ChatLayout> {
   return withUser<ChatLayout>(
     defaultLayout,
-    { ...user, activityInTranscript: true },
+    { ...userLayout, activityInTranscript: true },
     name,
   );
 }
@@ -817,7 +817,7 @@ describe('entry list', () => {
       expect(dispose).toThrow('anchor refused');
     }
     expect(anchored.length).toBeGreaterThan(2);
-    expect([...disposed].sort()).toEqual([...anchored].sort());
+    expect([...disposed].toSorted()).toEqual([...anchored].toSorted());
   });
 
   it.each(rows)('buildEntry: $name', (row) => {
@@ -1096,14 +1096,14 @@ describe('entry list', () => {
   // Draws `div.fancy` holding the entry parts, with an update that does
   // nothing, or throws when `updateThrows`.
   const placesParts =
-    (updateThrows: boolean): AnyBuilder =>
+    (isThrowing: boolean): AnyBuilder =>
     (parent, _input, kit) => {
       const root = kit.el(parent, 'div', 'fancy');
       kit.entryParts(root);
       return {
         element: root,
         update() {
-          if (updateThrows) {
+          if (isThrowing) {
             throw new Error('broken update');
           }
         },
@@ -3660,26 +3660,33 @@ describe('block stops', () => {
         ['details', false],
       ],
     },
-  ])('toggleFocusedBlock_$given', ({ shape, onActivity, result, open }) => {
-    vi.stubGlobal('Node', { DOCUMENT_POSITION_PRECEDING: 2 });
-    const { builder, drawn } = expanderBlock(shape);
-    const { list, put } = setUpList(
-      activityShown({ entries: { assistant: builder } }),
-    );
-    const reply = assistantText('a', 'reply');
-    [user('u1'), tool('t1'), reply].forEach(put);
-    if (onActivity === true) {
-      list.move(-1);
-    }
+  ])(
+    'toggleFocusedBlock_$given',
+    ({ shape, onActivity, result: expectedResult, open }) => {
+      vi.stubGlobal('Node', { DOCUMENT_POSITION_PRECEDING: 2 });
+      const { builder, drawn } = expanderBlock(shape);
+      const { list, put } = setUpList(
+        activityShown({ entries: { assistant: builder } }),
+      );
+      const reply = assistantText('a', 'reply');
+      [user('u1'), tool('t1'), reply].forEach(put);
+      if (onActivity === true) {
+        list.move(-1);
+      }
 
-    const toggled = list.toggleFocusedBlock();
+      const toggled = list.toggleFocusedBlock();
 
-    expect(list.focused()?.kind).toBe(
-      onActivity === true ? 'activity' : 'entry',
-    );
-    expect(toggled).toEqual(result === null ? null : { entry: reply, result });
-    expect(drawn.map(({ part, isOpen }) => [part, isOpen()])).toEqual(open);
-  });
+      expect(list.focused()?.kind).toBe(
+        onActivity === true ? 'activity' : 'entry',
+      );
+      expect(toggled).toEqual(
+        expectedResult === null
+          ? null
+          : { entry: reply, result: expectedResult },
+      );
+      expect(drawn.map(({ part, isOpen }) => [part, isOpen()])).toEqual(open);
+    },
+  );
 
   it('toggleFocusedBlock_Twice_ClosesWhatTheFirstOpened', () => {
     vi.stubGlobal('Node', { DOCUMENT_POSITION_PRECEDING: 2 });

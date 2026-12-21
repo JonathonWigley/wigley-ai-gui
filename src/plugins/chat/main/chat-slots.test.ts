@@ -94,7 +94,7 @@ describe('createChatSlots', () => {
       id: 'chat.session',
       key: 'row-1',
     });
-    expect(changes.map((change) => change.id).sort()).toEqual([
+    expect(changes.map((change) => change.id).toSorted()).toEqual([
       'chat.commands',
       'chat.controls',
       'chat.entries',

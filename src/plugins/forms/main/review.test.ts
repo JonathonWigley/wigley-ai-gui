@@ -554,11 +554,21 @@ describe('handOffText', () => {
     },
   ])(
     'handOffText_Round_WritesEachItem: $case',
-    ({ round, kinds, hookLines, sendBacksUsed, sections, lines }) => {
+    ({
+      round: caseRound,
+      kinds,
+      hookLines,
+      sendBacksUsed,
+      sections,
+      lines,
+    }) => {
       expect(
-        handOff(round(), { kinds, hookLines, sendBacksUsed, sections }).split(
-          '\n',
-        ),
+        handOff(caseRound(), {
+          kinds,
+          hookLines,
+          sendBacksUsed,
+          sections,
+        }).split('\n'),
       ).toEqual(lines);
     },
   );
@@ -752,8 +762,8 @@ describe('handOffText', () => {
     },
   ])(
     'handOffText_OverCap_CutsImagesThenSectionLinesBeforeItems: $case',
-    ({ round, sections, lines }) => {
-      const text = handOff(round(), { sections });
+    ({ round: caseRound, sections, lines }) => {
+      const text = handOff(caseRound(), { sections });
 
       expect(text.split('\n')).toEqual(lines);
       expect(Array.from(text).length).toBeLessThanOrEqual(4000);
@@ -792,9 +802,9 @@ describe('handOffText', () => {
       ],
     },
   ])('handOffText_CapBoundary_CutsPastIt: $case', ({ over, lines }) => {
-    const round = roundOf({ questions: [question()] });
+    const handOffRound = roundOf({ questions: [question()] });
     const withLastLine = (last: string) =>
-      handOff(round, {
+      handOff(handOffRound, {
         sections: [
           { heading: 'Decisions:', lines: [`- ${'a'.repeat(100)}`, last] },
         ],
@@ -1187,15 +1197,15 @@ describe('answersHandOffText', () => {
     },
   ])(
     'answersHandOffText_ $case',
-    ({ round, body, hookLines, returned, lines }) => {
+    ({ round, body: caseBody, hookLines, returned, lines }) => {
       const built = round();
       const text = answersHandOffText(BUILT_IN_KINDS, {
         ownerTitle: 'Worker title',
         ownerId: 'row-w',
         roundId: 'r-1',
         round: built,
-        parts: partsOf(built, body),
-        body,
+        parts: partsOf(built, caseBody),
+        body: caseBody,
         returned: returned ?? [],
         hookLines,
         sections: [],
@@ -1264,12 +1274,15 @@ describe('answerCopyText', () => {
       body: body([]),
       text: 'The user answered "Worker title"\'s form "Pick".',
     },
-  ])('answerCopyText_Picks_WritesEachPart: $case', ({ round, body, text }) => {
-    const built = round();
-    expect(answerCopyText('Worker title', built, partsOf(built, body))).toBe(
-      text,
-    );
-  });
+  ])(
+    'answerCopyText_Picks_WritesEachPart: $case',
+    ({ round, body: caseBody, text }) => {
+      const built = round();
+      expect(
+        answerCopyText('Worker title', built, partsOf(built, caseBody)),
+      ).toBe(text);
+    },
+  );
 });
 
 const OWNER = 'row-w';
@@ -1487,7 +1500,7 @@ function settle(): Promise<void> {
 // `calls` records each call's event, items and signal.
 function sectionOf(
   heading: string,
-  answer: () => Promise<readonly string[]>,
+  readAnswers: () => Promise<readonly string[]>,
 ): {
   section: PresenterSection;
   calls: {
@@ -1506,7 +1519,7 @@ function sectionOf(
       heading,
       lines: (event, items, signal) => {
         calls.push({ event, items, signal });
-        return answer();
+        return readAnswers();
       },
     },
     calls,
@@ -2295,16 +2308,16 @@ describe('createReviewHold', () => {
     async ({ end, aborted, sentTo }) => {
       const answers: PromiseWithResolvers<readonly string[]>[] = [];
       const pending = sectionOf('Decisions:', () => {
-        const answer = Promise.withResolvers<readonly string[]>();
-        answers.push(answer);
-        return answer.promise;
+        const heldAnswer = Promise.withResolvers<readonly string[]>();
+        answers.push(heldAnswer);
+        return heldAnswer.promise;
       });
       const hold = reviewHoldOf({}, { sections: [pending.section] });
       hold.holdRound('f-1');
 
       end(hold);
-      for (const answer of answers) {
-        answer.resolve(['- d1']);
+      for (const heldAnswer of answers) {
+        heldAnswer.resolve(['- d1']);
       }
       await settle();
 
@@ -2324,14 +2337,14 @@ describe('createReviewHold', () => {
     'hold_LookRound_WaitsForSectionsAndCount: $case',
     async ({ countFirst }) => {
       const count = Promise.withResolvers<number>();
-      const answer = Promise.withResolvers<readonly string[]>();
-      const decisions = sectionOf('Decisions:', () => answer.promise);
+      const heldAnswer = Promise.withResolvers<readonly string[]>();
+      const decisions = sectionOf('Decisions:', () => heldAnswer.promise);
       const hold = reviewHoldOf(
         {},
         { sections: [decisions.section], sendBacksOf: () => count.promise },
       );
       const settleCount = () => count.resolve(1);
-      const settleSections = () => answer.resolve(['- d1']);
+      const settleSections = () => heldAnswer.resolve(['- d1']);
       hold.holdRound('f-1', lookRound());
 
       expect(decisions.calls).toHaveLength(1);

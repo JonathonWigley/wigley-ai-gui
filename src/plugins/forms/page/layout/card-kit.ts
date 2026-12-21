@@ -282,8 +282,8 @@ export function scopedAnchor(
   keys: Pick<KeyHints, 'anchor'>,
   scope: ViewScope,
 ): ScopedAnchor {
-  return (element, command, options) => {
-    keys.anchor(element, command, { scope, ...options });
+  return (cardElement, command, options) => {
+    keys.anchor(cardElement, command, { scope, ...options });
   };
 }
 
@@ -363,17 +363,17 @@ function cardKitOver<T extends Kit>(card: CardContext, kit: T): CardKit<T> {
         updateContributedPart(part, deps);
       }
     },
-    appendUnplacedBoxes(element) {
+    appendUnplacedBoxes(boxParent) {
       for (const field of card.boxes.keys()) {
         if (!card.placed.has(field)) {
-          placeTextBox(card, element, field);
+          placeTextBox(card, boxParent, field);
         }
       }
     },
-    appendUnplacedParts(element) {
+    appendUnplacedParts(partParent) {
       const isUnplaced = card.placedParts === null;
       if (isUnplaced && deps.contributions.cardParts(kind).length > 0) {
-        placeContributedParts(card, element);
+        placeContributedParts(card, partParent);
       }
     },
   };

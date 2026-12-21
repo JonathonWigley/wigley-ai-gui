@@ -117,7 +117,7 @@ type Mode =
 
 // `source`'s lines (split on `\n`, a `\r` kept) as code text under `syntax`.
 export function codeLinesOf(source: string, syntax: Syntax): string[] {
-  const strings = [...syntax.strings].sort(
+  const strings = [...syntax.strings].toSorted(
     (a, b) => b.open.length - a.open.length,
   );
   const out: string[] = [];

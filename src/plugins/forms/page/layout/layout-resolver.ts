@@ -96,11 +96,11 @@ const PART_READS: {
 // The names to look a part up in, first to last: the item's layout, the
 // round's, the user's, then `default`, without nulls or repeats.
 export function layoutChain(
-  itemLayout: string | null,
+  declaredLayout: string | null,
   roundLayout: string | null,
   userLayout: string,
 ): string[] {
-  const names = [itemLayout, roundLayout, userLayout, DEFAULT_LAYOUT_NAME];
+  const names = [declaredLayout, roundLayout, userLayout, DEFAULT_LAYOUT_NAME];
   return [...new Set(names.filter((name) => name !== null))];
 }
 

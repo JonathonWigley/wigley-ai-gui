@@ -23,7 +23,9 @@ const MESSAGES = 'messages';
 const numberOr0 = (value: unknown): number => numberOrNull(value) ?? 0;
 
 const byTokens = <T extends { tokens: number }>(list: readonly T[]): T[] =>
-  list.filter(({ tokens }) => tokens > 0).sort((a, b) => b.tokens - a.tokens);
+  list
+    .filter(({ tokens }) => tokens > 0)
+    .toSorted((a, b) => b.tokens - a.tokens);
 
 // Each entry's `label` field and `tokens`, adding up entries that share a label.
 function itemsOf(

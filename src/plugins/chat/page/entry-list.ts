@@ -974,11 +974,11 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       );
       // A call turning into a message, or back into a step, moves between
       // the runs and the messages: it redraws too.
-      const isMessage = (held: ChatEntry) =>
+      const isHeldMessage = (held: ChatEntry) =>
         messageToolText(held, deps.isMessageTool) !== null;
       const before = heldBefore.find((held) => held.id === entry.id);
       const isMessageTurned =
-        before !== undefined && isMessage(before) !== isMessage(entry);
+        before !== undefined && isHeldMessage(before) !== isHeldMessage(entry);
       if (isATurnShownOrHidden || isMessageTurned) {
         rebuild(next);
         return;

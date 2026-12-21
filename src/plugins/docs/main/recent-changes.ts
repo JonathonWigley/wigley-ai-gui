@@ -149,5 +149,7 @@ function mergedNewestFirst(
       }
     }
   }
-  return [...rows.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return [...rows.values()].toSorted(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at),
+  );
 }

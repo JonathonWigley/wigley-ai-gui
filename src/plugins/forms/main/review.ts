@@ -462,11 +462,11 @@ export function answerPartsOrNull(
 // are not held for its review: `parts`, one per item of each answerable kind,
 // in kind then item order.
 export function answerCopyText(
-  ownerTitle: string,
+  owner: string,
   round: Round,
   parts: readonly string[],
 ): string {
-  const head = `The user answered "${ownerTitle}"'s form "${round.heading}"`;
+  const head = `The user answered "${owner}"'s form "${round.heading}"`;
   return parts.length === 0 ? `${head}.` : `${head}: ${parts.join(', ')}.`;
 }
 
@@ -773,6 +773,7 @@ export function createReviewHold(deps: {
     running.set(key, info.running);
   }
   const holdChanged = () => {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
     for (const listener of [...listeners]) {
       listener();
     }

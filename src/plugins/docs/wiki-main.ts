@@ -98,7 +98,7 @@ export function parseWikiTarget(
   }
   const prefix = Object.keys(linkPrefixes)
     .filter((each) => text.startsWith(each))
-    .sort((a, b) => b.length - a.length)[0];
+    .toSorted((a, b) => b.length - a.length)[0];
   const name = prefix === undefined ? '' : text.slice(prefix.length);
   if (prefix !== undefined && name !== '' && !name.includes('/')) {
     return { type: 'skill', prefix, name };

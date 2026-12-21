@@ -80,8 +80,8 @@ describe('the explain skill examples', () => {
 
   it('skillExamples_EveryJsonBlock_SitsUnderAMappedHeading', () => {
     expect(
-      [...blocks.keys()].sort(),
+      [...blocks.keys()].toSorted(),
       'the headings holding json blocks, against the parser map',
-    ).toEqual(Object.keys(PARSERS).sort());
+    ).toEqual(Object.keys(PARSERS).toSorted());
   });
 });

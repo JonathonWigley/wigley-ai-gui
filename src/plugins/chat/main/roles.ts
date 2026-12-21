@@ -101,7 +101,7 @@ export function createRoleCatalog(deps: RoleCatalogDeps): RoleCatalog {
     },
     list() {
       return [...snapshot.roles.values()]
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .toSorted((a, b) => a.name.localeCompare(b.name))
         .map((role) => ({ name: role.name }));
     },
     resolve(name) {

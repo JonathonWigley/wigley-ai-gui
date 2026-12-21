@@ -15,6 +15,7 @@ export function createBackendRegistry(): BackendRegistry {
   const live = new Map<string, BackendKind>();
   const listeners = new Set<() => void>();
   const tell = () => {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
     for (const listener of [...listeners]) {
       listener();
     }
@@ -39,7 +40,7 @@ export function createBackendRegistry(): BackendRegistry {
       };
     },
     get: (kind) => live.get(kind) ?? null,
-    kinds: () => [...live.keys()].sort(),
+    kinds: () => [...live.keys()].toSorted(),
     onChanged(listener) {
       const added = () => listener();
       listeners.add(added);

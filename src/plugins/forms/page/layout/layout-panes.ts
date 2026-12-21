@@ -205,13 +205,13 @@ export function drawRailHead(
         unansweredEdge: (edgeParent) =>
           appendEdge(edgeParent, edges, unansweredEdge(kitDeps)),
       };
-      const element = requireElementIn(
+      const paneElement = requireElementIn(
         stripParent,
         (railHead(stripParent, input, kit) as LayoutPane | undefined)?.element,
         'railHead',
       );
-      slot.placeIfLeftOut(element, 'end');
-      return { element, noTargets: edges };
+      slot.placeIfLeftOut(paneElement, 'end');
+      return { element: paneElement, noTargets: edges };
     },
     log: deps.log,
     partName: 'railHead',
@@ -234,12 +234,12 @@ export function drawRailFoot(
     part: (layout) => layout.railFoot,
     build: (railFoot, stripParent, rollback) => {
       const kit = chromeKit(recordingDeps(deps, rollback));
-      const element = requireElementIn(
+      const paneElement = requireElementIn(
         stripParent,
         (railFoot(stripParent, input, kit) as LayoutPane | undefined)?.element,
         'railFoot',
       );
-      return { element, noTargets: [] };
+      return { element: paneElement, noTargets: [] };
     },
     log: deps.log,
     partName: 'railFoot',
@@ -268,12 +268,12 @@ export function drawPager(
         itemEdge: (edgeParent, side) =>
           appendEdge(edgeParent, edges, itemEdge(kitDeps, side)),
       };
-      const element = requireElementIn(
+      const paneElement = requireElementIn(
         stripParent,
         (pager(stripParent, input, kit) as LayoutPane | undefined)?.element,
         'pager',
       );
-      return { element, noTargets: edges };
+      return { element: paneElement, noTargets: edges };
     },
     log: deps.log,
     partName: 'pager',

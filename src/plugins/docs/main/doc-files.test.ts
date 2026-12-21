@@ -294,24 +294,30 @@ describe('write', () => {
 
   it('write_UnlistedCachedVersion_RejectsNamingCache', async () => {
     const test = setUp();
-    const path = '/Users/u/.claude/plugins/cache/m/p/0/x.md';
+    const pluginPath = '/Users/u/.claude/plugins/cache/m/p/0/x.md';
 
-    await expect(test.docFiles.write(path, 'b', null)).rejects.toThrow(path);
+    await expect(test.docFiles.write(pluginPath, 'b', null)).rejects.toThrow(
+      pluginPath,
+    );
   });
 
   it('write_InsideSyncedSkills_RejectsAsDownloadedCopy', async () => {
     const test = setUp();
-    const path = '/Users/u/.claude/skills/synced/anthropic/pdf/SKILL.md';
+    const skillPath = '/Users/u/.claude/skills/synced/anthropic/pdf/SKILL.md';
 
-    await expect(test.docFiles.write(path, 'b', null)).rejects.toThrow(path);
-    expect(await test.files.stat(path)).toBeNull();
+    await expect(test.docFiles.write(skillPath, 'b', null)).rejects.toThrow(
+      skillPath,
+    );
+    expect(await test.files.stat(skillPath)).toBeNull();
   });
 
   it('write_SecondConfigFolderSynced_Rejects', async () => {
     const test = setUp();
-    const path = '/Users/u/.claude-personal/skills/synced/b/s/SKILL.md';
+    const skillPath = '/Users/u/.claude-personal/skills/synced/b/s/SKILL.md';
 
-    await expect(test.docFiles.write(path, 'b', null)).rejects.toThrow(path);
+    await expect(test.docFiles.write(skillPath, 'b', null)).rejects.toThrow(
+      skillPath,
+    );
   });
 
   it('write_GlobalDocFolders_Written', async () => {
@@ -386,9 +392,11 @@ describe('write', () => {
 
   it('write_SecondProfilesPluginCache_Rejects', async () => {
     const test = setUp();
-    const path = '/Users/u/.claude-personal/plugins/cache/m/p/1/x.md';
+    const pluginPath = '/Users/u/.claude-personal/plugins/cache/m/p/1/x.md';
 
-    await expect(test.docFiles.write(path, 'b', null)).rejects.toThrow(path);
+    await expect(test.docFiles.write(pluginPath, 'b', null)).rejects.toThrow(
+      pluginPath,
+    );
   });
 
   it('write_LinkedWigleyAgentsFolder_WritesInClone', async () => {
@@ -408,7 +416,7 @@ describe('write', () => {
     { case: 'no global folder', path: '~/other/n.md', isWritten: false },
   ])(
     'write_InBindingGlobalFolder_Allowed: $case',
-    async ({ path, isWritten }) => {
+    async ({ path: writtenPath, isWritten }) => {
       const binding: DocsBinding = {
         ...USER_BINDING,
         globalFolders: [
@@ -419,7 +427,7 @@ describe('write', () => {
       await test.files.makeFolder(`${HOME}/notes`);
       await test.files.makeFolder(`${HOME}/other`);
 
-      const written = test.docFiles.write(path, 'n', null);
+      const written = test.docFiles.write(writtenPath, 'n', null);
 
       await (isWritten
         ? expect(written).resolves.toEqual({ type: 'written' })
@@ -1147,7 +1155,7 @@ describe('list', () => {
 
     const entries = await test.docFiles.list(ROOT);
 
-    expect(entries.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+    expect(entries.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
       { name: 'a.md', isFolder: false },
       { name: 'sub', isFolder: true },
     ]);

@@ -457,7 +457,7 @@ describe('docs page part lifecycle', () => {
     sessionView(page, 's1').shown();
 
     await vi.waitFor(() =>
-      expect(openedPaths(page).slice(openedBefore).sort()).toEqual([
+      expect(openedPaths(page).slice(openedBefore).toSorted()).toEqual([
         '/p/machine.md',
         '/p/session.md',
       ]),
@@ -486,8 +486,8 @@ describe('docs page part lifecycle', () => {
       rows.delete('gone');
 
       expect(
-        [...harness.state.read(docsPlaceSlot, 'test').all().keys()].sort(),
-      ).toEqual([MACHINE_SOURCE_ID, sessionSourceId('kept')].sort());
+        [...harness.state.read(docsPlaceSlot, 'test').all().keys()].toSorted(),
+      ).toEqual([MACHINE_SOURCE_ID, sessionSourceId('kept')].toSorted());
       await harness.stop();
     },
   );

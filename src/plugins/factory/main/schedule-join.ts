@@ -139,7 +139,7 @@ function entriesOf(
   }
   const manual = windowEntries
     .filter((entry) => !isScheduleOccurrence(view, entry.occurrence))
-    .sort((a, b) => b.at - a.at);
+    .toSorted((a, b) => b.at - a.at);
   return { entries: manual.slice(0, 1), isStandIn: true };
 }
 
@@ -226,7 +226,7 @@ function joinTask(
   const result = resultOf(view, entries, lateBy, occurrence, input.now);
   const factory = factoryOf(input.report, view.task.name);
   const runs = [...windowEntries]
-    .sort((a, b) => b.at - a.at)
+    .toSorted((a, b) => b.at - a.at)
     .map((entry) => ({
       at: new Date(entry.at).toISOString(),
       outcome: entry.outcome,
@@ -316,7 +316,7 @@ export function joinSchedule(input: JoinInput): JoinResult {
   const joined = considered
     .map((view) => joinTask(view, input, weekStart, weekEnd))
     .filter((each): each is JoinedRow => each !== null)
-    .sort(
+    .toSorted(
       (a, b) =>
         a.occurrence - b.occurrence || a.row.name.localeCompare(b.row.name),
     );

@@ -54,7 +54,7 @@ async function granted(claims: Claims, asked: ClaimRequest): Promise<Claim> {
 }
 
 function ids(claims: readonly Claim[]): string[] {
-  return claims.map((claim) => claim.id).sort();
+  return claims.map((claim) => claim.id).toSorted();
 }
 
 beforeEach(() => {

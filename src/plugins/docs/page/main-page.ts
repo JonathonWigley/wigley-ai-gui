@@ -129,10 +129,10 @@ export function linkedPages(
 ): LinkedPage[] {
   const pages: LinkedPage[] = [];
   const seenPaths = new Set<string>();
-  const pending = [...tree].reverse();
+  const pending = [...tree].toReversed();
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (node.type === 'group') {
-      pending.push(...[...node.children].reverse());
+      pending.push(...[...node.children].toReversed());
     } else if (node.type === 'entry') {
       const path = entryOf(node.entryId)?.path;
       if (path !== undefined && !seenPaths.has(path)) {

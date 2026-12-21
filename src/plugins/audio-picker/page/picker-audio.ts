@@ -233,6 +233,7 @@ export function createPickerAudio(deps: PickerAudioDeps): PickerAudio {
   };
 
   const pump = () => {
+    // oxlint-disable-next-line no-unmodified-loop-condition -- `isDisposed` is set by `dispose()` while a unit's `finally` re-enters `pump`
     while (!isDisposed && running < deps.concurrency && queue.length > 0) {
       const unit = queue.shift() as LoadUnit;
       running += 1;

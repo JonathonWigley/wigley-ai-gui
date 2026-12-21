@@ -375,7 +375,7 @@ describe('createWikiMainSource', () => {
         },
       });
 
-      for (const _read of reads) {
+      for (let read = 0; read < reads.length; read += 1) {
         await test.source.reread();
       }
 

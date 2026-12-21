@@ -365,7 +365,7 @@ export function createAgentStrip(deps: AgentStripDeps): AgentStrip {
   // The element the box draws into: the track for an agent box, the rows
   // element for a task box.
   const trackOf = (holder: HeldWrapper, key: string): HTMLElement => {
-    const box = holder.boxes.find((held) => held.key === key);
+    const box = holder.boxes.find((candidate) => candidate.key === key);
     const track = box?.kind === 'task' ? holder.rows : holder.scroller?.track;
     if (track === null || track === undefined) {
       throw new Error(`box ${key} has no strip to draw into`);

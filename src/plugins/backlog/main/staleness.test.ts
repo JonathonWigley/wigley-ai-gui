@@ -708,8 +708,8 @@ describe('staleness reader', () => {
     await stale.reader.read([cached, queued]);
     await settle();
 
-    expect(Object.keys(stale.reader.entries()).sort()).toEqual(
-      [cached.key, queued.key].sort(),
+    expect(Object.keys(stale.reader.entries()).toSorted()).toEqual(
+      [cached.key, queued.key].toSorted(),
     );
   });
 

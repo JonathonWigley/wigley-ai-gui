@@ -30,7 +30,7 @@ type PickerCommand = keyof ReturnType<typeof pickerCommandHandlers>;
 // The editor of each box a test fires a command in.
 const boxEditors = new Map<TextEditor, PickerBox>();
 
-function editorOf(box: PickerBox): TextEditor {
+function editorOf(pickerBox: PickerBox): TextEditor {
   const editor = {
     text: () => '',
     setText: () => undefined,
@@ -40,7 +40,7 @@ function editorOf(box: PickerBox): TextEditor {
     blur: () => undefined,
     destroy: () => undefined,
   } as TextEditor;
-  boxEditors.set(editor, box);
+  boxEditors.set(editor, pickerBox);
   return editor;
 }
 

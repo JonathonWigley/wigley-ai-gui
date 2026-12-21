@@ -57,14 +57,14 @@ function home(
 function chunk(
   id: string,
   repo: string,
-  titles: string[],
+  rowTitles: string[],
   sessionId: string | null = null,
 ): BacklogChunk {
   return {
     id,
     repo,
-    name: titles[0] ?? id,
-    titles,
+    name: rowTitles[0] ?? id,
+    titles: rowTitles,
     headless: false,
     sessionId,
   };
@@ -526,13 +526,13 @@ describe('acted keys and chunks', () => {
       chunk: chunk('c1', 'repo', ['A'], 's1'),
       commands: ['activate', 'toggleCommits', 'openInDocs'],
     },
-  ])('cursorCommands_ByChunkState $name', ({ chunk, commands }) => {
+  ])('cursorCommands_ByChunkState $name', ({ chunk: caseChunk, commands }) => {
     const row = {
       key: rowKey('repo', 'A'),
       repo: 'repo',
       path: '/followups.md',
       item: item('A'),
-      chunk,
+      chunk: caseChunk,
     };
 
     expect(cursorCommands(row)).toEqual(commands);

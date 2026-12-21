@@ -41,7 +41,7 @@ function setup(isFast = false) {
     for (;;) {
       const due = [...armed.entries()]
         .filter(([, timer]) => timer.due <= end)
-        .sort(([, a], [, b]) => a.due - b.due)[0];
+        .toSorted(([, a], [, b]) => a.due - b.due)[0];
       if (due === undefined) {
         break;
       }

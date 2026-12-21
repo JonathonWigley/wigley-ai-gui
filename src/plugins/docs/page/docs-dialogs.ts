@@ -166,12 +166,12 @@ function createTextBox(deps: TextBoxDeps): TextBox {
       { label: shown.label, completes: shown.completes },
       (kit, slotFor) => {
         const textBox = slotFor(frame, 'textBox');
-        const completions = slotFor(list, 'completions');
-        placing = { textBox, completions };
+        const completionSlot = slotFor(list, 'completions');
+        placing = { textBox, completions: completionSlot };
         return {
           ...kit,
           textBox: textBox.place,
-          completions: completions.place,
+          completions: completionSlot.place,
         };
       },
     );

@@ -36,7 +36,7 @@ export function question(title: string, choiceCount = 3): Question {
 export function presented(
   roundId: string,
   parts: RoundParts = {},
-  draft: FormBody | null = null,
+  savedDraft: FormBody | null = null,
 ): PresentedRound {
   return {
     roundId,
@@ -50,7 +50,7 @@ export function presented(
       }),
       heading: roundId,
     },
-    draft,
+    draft: savedDraft,
   };
 }
 

@@ -58,9 +58,9 @@ vi.mock('../../../shared/page/ui/h-scroller', () => ({
       element,
       track,
       refresh: () => scroller.calls.push('refresh'),
-      reveal(item: HTMLElement) {
+      reveal(itemElement: HTMLElement) {
         scroller.calls.push('reveal');
-        scroller.revealed.push(item);
+        scroller.revealed.push(itemElement);
       },
       dispose: () => scroller.calls.push('dispose'),
     };

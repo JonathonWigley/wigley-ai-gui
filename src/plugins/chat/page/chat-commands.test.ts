@@ -707,7 +707,11 @@ describe('chat commands', () => {
       const shown = session(true);
       const state = {
         ...shown.state,
-        queued: queued.map((row) => ({ ...row, text: row.id, images: [] })),
+        queued: queued.map((queuedRow) => ({
+          ...queuedRow,
+          text: queuedRow.id,
+          images: [],
+        })),
       };
       const run = setUp(Object.assign(shown, { state }));
 

@@ -50,7 +50,7 @@ export function linkedFrom(
         ...matchingLinks(entry, targetPaths).map((link) => link.line),
       ),
     }))
-    .sort(
+    .toSorted(
       (a, b) =>
         compareTitles(a.title, b.title) || codeUnitOrder(a.path, b.path),
     );

@@ -74,7 +74,7 @@ function sectionIndex(step: DemoStep): number {
 }
 
 export function runOrder(steps: readonly DemoStep[]): DemoStep[] {
-  return [...steps].sort(compareSteps);
+  return [...steps].toSorted(compareSteps);
 }
 
 interface Held {

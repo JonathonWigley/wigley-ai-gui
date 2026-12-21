@@ -188,7 +188,7 @@ function drawnParts(view: { element: HTMLElement }): FakeElement[] {
     if (node.dataset.layoutOwner === 'forms') {
       found.push(node);
     }
-    pending.push(...[...node.children].reverse());
+    pending.push(...[...node.children].toReversed());
   }
   return found;
 }

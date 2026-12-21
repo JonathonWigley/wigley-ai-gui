@@ -369,8 +369,8 @@ describe('resultStepCount', () => {
       id: 'r',
       count: 0,
     },
-  ])('$case', ({ entries, id, count }) => {
-    expect(resultStepCount(entries, id)).toBe(count);
+  ])('$case', ({ entries: caseEntries, id, count }) => {
+    expect(resultStepCount(caseEntries, id)).toBe(count);
   });
 });
 

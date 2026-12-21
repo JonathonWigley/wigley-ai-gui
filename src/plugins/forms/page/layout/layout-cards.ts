@@ -86,14 +86,14 @@ export function buildLayoutCard(
     pick,
     defaultLayout,
     part: (layout) => cardBuilderOf(layout, item.kind),
-    build: (cardBuilder, cardParent, rollback) =>
+    build: (cardBuilder, cardParent, cardRollback) =>
       buildCard(
         cardBuilder,
         item,
         cardParent,
         round,
         position,
-        recordingDeps(deps, rollback),
+        recordingDeps(deps, cardRollback),
       ),
     log: deps.log,
     partName: `${item.kind} card`,
@@ -178,15 +178,15 @@ function buildCard(
       round: roundInfo(round.round),
     }),
   });
-  const element = requireElementIn(
+  const cardElement = requireElementIn(
     parent,
     (card as LayoutCard | undefined)?.element,
     `${item.kind} card`,
   );
-  insertCallout(element, round.round, item);
-  kit.appendUnplacedBoxes(element);
-  kit.appendUnplacedParts(element);
-  return { element, card, kit };
+  insertCallout(cardElement, round.round, item);
+  kit.appendUnplacedBoxes(cardElement);
+  kit.appendUnplacedParts(cardElement);
+  return { element: cardElement, card, kit };
 }
 
 // The round's callout on `item`, when it has one, drawn in `cardElement`

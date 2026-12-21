@@ -122,7 +122,7 @@ export function sideBarEntries(snapshot: BuildsSnapshot): SideBarEntry[] {
 export function buildRowInput(
   record: BuildRecord,
   view: GameView,
-  queuedBy: string | null,
+  queuer: string | null,
   now: number,
 ): BuildRowInput {
   const { revision } = record;
@@ -146,7 +146,7 @@ export function buildRowInput(
       record.startEstimate === null
         ? null
         : Math.max(0, record.startEstimate - now),
-    queuedBy: queuedBy ?? record.triggeredBy,
+    queuedBy: queuer ?? record.triggeredBy,
     inFeed: false,
   };
 }
@@ -406,7 +406,7 @@ export function feedRows(
     ),
   );
   return listed
-    .sort((a, b) => b.record.queuedAt - a.record.queuedAt)
+    .toSorted((a, b) => b.record.queuedAt - a.record.queuedAt)
     .filter(({ view, record }) => {
       switch (filter) {
         case 'all':
@@ -488,7 +488,7 @@ export function heldKey(
     const later = before.slice(index + 1).find((held) => after.includes(held));
     const earlier = before
       .slice(0, index)
-      .reverse()
+      .toReversed()
       .find((held) => after.includes(held));
     const survivor = later ?? earlier;
     if (survivor !== undefined) {
@@ -547,7 +547,7 @@ export function movedKey(
 
 // The builds newest first by `queuedAt`; equal times keep their order.
 function newestFirst(builds: readonly BuildRecord[]): BuildRecord[] {
-  return [...builds].sort((a, b) => b.queuedAt - a.queuedAt);
+  return [...builds].toSorted((a, b) => b.queuedAt - a.queuedAt);
 }
 
 function newestBuild(builds: readonly BuildRecord[]): BuildRecord | null {

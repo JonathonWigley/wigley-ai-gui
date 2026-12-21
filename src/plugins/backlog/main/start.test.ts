@@ -384,10 +384,10 @@ function startBacklog(
     contributeTools: (
       tools: ToolDefinition[],
       _start: unknown,
-      options?: ContributeToolsOptions,
+      toolOptions?: ContributeToolsOptions,
     ) => {
       contributed.push(tools.map((tool) => tool.name));
-      contributedOptions.push(options);
+      contributedOptions.push(toolOptions);
       return { dispose: () => undefined };
     },
   } as unknown as SessionsMainExports;
@@ -440,7 +440,7 @@ function startBacklog(
     channel: {
       handle: (name: string, handler: (...args: unknown[]) => unknown) =>
         handlers.set(name, handler),
-      send: (name: string, data: unknown) => sent.push([name, data]),
+      send: (name: string, payload: unknown) => sent.push([name, payload]),
     },
     events: {
       on: (name: string, listener: (payload: unknown) => void) =>

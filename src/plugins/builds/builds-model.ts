@@ -206,7 +206,7 @@ function gameView(
     .filter(
       (run) => run.backendId === backendId && run.gameId === state.game.id,
     )
-    .sort((a, b) => b.createdAt - a.createdAt)
+    .toSorted((a, b) => b.createdAt - a.createdAt)
     .map((run) => ({
       id: run.id,
       setId: run.setId,
@@ -237,7 +237,7 @@ function sessionBuilds(
   for (const sessionId of sessionIds) {
     const builds = links
       .filter((link) => link.sessionId === sessionId)
-      .sort((a, b) => b.linkedAt - a.linkedAt)
+      .toSorted((a, b) => b.linkedAt - a.linkedAt)
       .map((link) => ({ backendId: link.backendId, buildId: link.buildId }));
     const offer = Object.hasOwn(offers, sessionId) ? offers[sessionId] : null;
     sessions[sessionId] = { builds, offer };

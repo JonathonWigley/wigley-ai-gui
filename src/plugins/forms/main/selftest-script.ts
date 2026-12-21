@@ -1501,7 +1501,10 @@ export function formsSelfTestScript(
           return askFixtureRound(idleRelay, unknownLayoutRound(run));
         });
         return Promise.all([fixture, unknownLayout]).then(
-          ([fixture, unknownLayout]) => ({ fixture, unknownLayout }),
+          ([askedFixture, unknownLayoutResult]) => ({
+            fixture: askedFixture,
+            unknownLayout: unknownLayoutResult,
+          }),
         );
       });
       return {

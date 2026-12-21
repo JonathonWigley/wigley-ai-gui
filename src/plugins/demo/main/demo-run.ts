@@ -151,7 +151,7 @@ export function createDemoRun(deps: DemoRunDeps): DemoRun {
     processEvents(sessionId) {
       const record = launched.has(sessionId)
         ? harness.processes.findLast(
-            (record) => record.request.rowId === sessionId,
+            (startedProcess) => startedProcess.request.rowId === sessionId,
           )
         : undefined;
       if (record === undefined) {

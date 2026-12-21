@@ -359,7 +359,7 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
       runGeneration: number,
     ) => {
       const folders: string[] = [];
-      for (const path of [...new Set(watched.watch)].sort()) {
+      for (const path of [...new Set(watched.watch)].toSorted()) {
         const found = await services.files.stat(path);
         if (found?.isFolder === true) {
           folders.push(path);

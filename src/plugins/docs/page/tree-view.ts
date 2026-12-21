@@ -797,7 +797,7 @@ export function createTreeView(deps: TreeViewDeps): TreeView {
           () => view.dismissFilter(),
           ...drawn.map((part) => () => part?.dispose()),
         ],
-        (step) => step(),
+        (closeStep) => closeStep(),
       );
     },
   };

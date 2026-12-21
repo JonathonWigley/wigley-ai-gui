@@ -132,17 +132,17 @@ export const realHarnessPluginIds: readonly string[] = [claudeCodeManifest.id];
 // `manifests` and `mainParts` without the plugins in `realHarnessPluginIds`
 // when `isFake`, each in its input order; both unchanged otherwise.
 export function withoutRealHarnessPlugins(
-  manifests: readonly PluginManifest[],
+  manifestList: readonly PluginManifest[],
   mainParts: readonly MainPart[],
   isFake: boolean,
 ): { manifests: readonly PluginManifest[]; mainParts: readonly MainPart[] } {
   if (!isFake) {
-    return { manifests, mainParts };
+    return { manifests: manifestList, mainParts };
   }
   const isKept = (manifest: PluginManifest) =>
     !realHarnessPluginIds.includes(manifest.id);
   return {
-    manifests: manifests.filter(isKept),
+    manifests: manifestList.filter(isKept),
     mainParts: mainParts.filter((part) => isKept(part.manifest)),
   };
 }

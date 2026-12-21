@@ -929,15 +929,15 @@ describe('composer surface activity dock', () => {
 
   it('dock_Tick_UpdatesEveryPartWithOneInputThenTheListeners', () => {
     const calls: [string, WorkingInput | null][] = [];
-    const recordingPart =
+    const recordedPart =
       (name: string): ChatLayout['working'] =>
       (parent) => ({
         element: rootIn(parent),
         update: (input) => calls.push([name, input]),
       });
     const { deps, surface, fireAll } = setUpSurface({
-      working: recordingPart('working'),
-      workingLine: recordingPart('workingLine'),
+      working: recordedPart('working'),
+      workingLine: recordedPart('workingLine'),
     });
     surface.setTurn(LIVE_TURN, true, null);
     surface.onDockChanged((input) => calls.push(['listener', input]));

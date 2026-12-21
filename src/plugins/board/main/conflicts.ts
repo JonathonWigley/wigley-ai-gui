@@ -108,7 +108,7 @@ function conflictKey(
   rowIds: readonly [string, string],
   source: ConflictSource,
 ): string {
-  const pair = [...rowIds].sort().join('\n');
+  const pair = [...rowIds].toSorted().join('\n');
   const sourceText =
     'claimId' in source
       ? `claim:${source.claimId}`

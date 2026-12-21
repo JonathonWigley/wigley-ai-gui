@@ -305,7 +305,9 @@ async function readFollowupFiles(
     ),
   );
   return {
-    files: read.filter((file) => file !== null && file !== 'unread'),
+    files: read.filter(
+      (readResult) => readResult !== null && readResult !== 'unread',
+    ),
     hasUnreadFile: read.includes('unread'),
   };
 }
@@ -501,14 +503,17 @@ function createBacklogMain(deps: BacklogDeps) {
     }
   }
 
-  async function watchHomes(read: BacklogRead, load: number): Promise<void> {
+  async function watchHomes(
+    read: BacklogRead,
+    loadNumber: number,
+  ): Promise<void> {
     const fileWatches = await Promise.all(
       read.homes.flatMap((home) =>
         home.followupFiles.map((file) => watchFile(file.path, home.root)),
       ),
     );
     const next = fileWatches.filter((watch) => watch !== null);
-    const isKept = load === loads && !isDisposed;
+    const isKept = loadNumber === loads && !isDisposed;
     const superseded = isKept ? watches : next;
     for (const watch of superseded) {
       watch.dispose();
@@ -520,12 +525,12 @@ function createBacklogMain(deps: BacklogDeps) {
 
   async function serve(index: () => Promise<SourceRead>): Promise<LoadedRead> {
     loads += 1;
-    const load = loads;
+    const loadNumber = loads;
     const loaded = await readHomes(deps, await deps.binding(), index);
-    if (load === loads) {
+    if (loadNumber === loads) {
       last = loaded;
     }
-    await watchHomes(loaded.read, load);
+    await watchHomes(loaded.read, loadNumber);
     return loaded;
   }
 

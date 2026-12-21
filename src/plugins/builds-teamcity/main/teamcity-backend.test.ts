@@ -407,7 +407,7 @@ describe('list', () => {
     const second = await backend.list(GAME, 20);
 
     const sorted = (args: string[][]) =>
-      args.map((each) => JSON.stringify(each)).sort();
+      args.map((each) => JSON.stringify(each)).toSorted();
     expect(sorted(argsOf(test.processes.runs.slice(afterFirst)))).toEqual(
       sorted([
         runListArgs(DEV, 20),
@@ -771,7 +771,7 @@ describe('list', () => {
     expect(
       logIds(test.processes.runs)
         .filter((id) => jobsOf821200.includes(id))
-        .sort(),
+        .toSorted(),
     ).toEqual(logs);
   });
 
@@ -990,7 +990,7 @@ describe('queue', () => {
       }
 
       const file = JSON.parse(await test.dataFiles.read(CACHE_FILE));
-      expect(Object.keys(file.pins).sort()).toEqual(pins);
+      expect(Object.keys(file.pins).toSorted()).toEqual(pins);
     },
   );
 

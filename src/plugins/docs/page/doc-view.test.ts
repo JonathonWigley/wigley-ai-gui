@@ -206,8 +206,8 @@ function docViewOver(
     toast: (text: string) => toasts.push(text),
     log: () => undefined,
     drops: {
-      addTarget(target: DropTarget) {
-        const recorded = { target, isDisposed: false };
+      addTarget(dropTarget: DropTarget) {
+        const recorded = { target: dropTarget, isDisposed: false };
         targets.push(recorded);
         return {
           dispose: () => {
@@ -3086,7 +3086,7 @@ describe('createDocView', () => {
         const followFile = vi.fn();
         Object.assign(shown.deps, {
           followFile,
-          log: (line: string) => logs.push(line),
+          log: (logLine: string) => logs.push(logLine),
         });
         if (isOpen) {
           await shown.view.open(target(null));
@@ -3441,10 +3441,10 @@ function scroller(root: HTMLElement): ScrollerFakeElement {
 // A rendered block of the source `line`, its client rect `top` below the
 // scroller's.
 function sourceBlock(line: number, top: number): ScrollerFakeElement {
-  const block = new ScrollerFakeElement('p');
-  block.dataset.sourceLine = String(line);
-  block.rectTop = top;
-  return block;
+  const scrollBlock = new ScrollerFakeElement('p');
+  scrollBlock.dataset.sourceLine = String(line);
+  scrollBlock.rectTop = top;
+  return scrollBlock;
 }
 
 // Resolves once every promise already settling has run its callbacks.

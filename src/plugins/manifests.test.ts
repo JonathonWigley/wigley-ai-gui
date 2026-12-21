@@ -78,8 +78,8 @@ describe('manifests', () => {
   it('manifests_Workflow_ListsItsSettings', () => {
     const workflow = manifests.find(({ id }) => id === 'workflow');
 
-    expect(Object.keys(workflow?.settings ?? {}).sort()).toEqual(
-      ['autoStart', 'layout', 'off'].sort(),
+    expect(Object.keys(workflow?.settings ?? {}).toSorted()).toEqual(
+      ['autoStart', 'layout', 'off'].toSorted(),
     );
   });
 });

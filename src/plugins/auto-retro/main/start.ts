@@ -500,21 +500,21 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     ): RetroQueue => {
       const policy = policyOf(pick);
       const { command } = pick.strategy.value;
-      const state = batchStateOf(next.served, command);
-      const withStateServed = withServed(next, state.served, policy);
+      const currentBatch = batchStateOf(next.served, command);
+      const withStateServed = withServed(next, currentBatch.served, policy);
       const launching = nextQueue(
         withStateServed,
-        { kind: 'launching', batch: state.kind },
+        { kind: 'launching', batch: currentBatch.kind },
         policy,
       );
       const servesOccurrence =
-        state.kind === 'due' && withStateServed.running === null;
+        currentBatch.kind === 'due' && withStateServed.running === null;
       const served = servesOccurrence
-        ? withServed(launching, state.occurrence, policy)
+        ? withServed(launching, currentBatch.occurrence, policy)
         : launching;
       const batch = servesOccurrence
         ? batchStateOf(served.served, command)
-        : state;
+        : currentBatch;
       logBatchHeld(batch, served);
       setBatchTimer(batch);
       return served;

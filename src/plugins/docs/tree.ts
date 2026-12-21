@@ -182,7 +182,7 @@ function starredNode(entries: readonly IndexEntry[], paths: Paths): TreeGroup {
 export function newestLoadedFirst(
   entries: readonly IndexEntry[],
 ): IndexEntry[] {
-  return [...entries].sort(byLoaded(byTitleThenId));
+  return [...entries].toSorted(byLoaded(byTitleThenId));
 }
 
 const STARRED_LEAF_PREFIX = `${STARRED_ROOT_ID}/`;
@@ -325,7 +325,7 @@ function groupedBy(
       members.push(entry);
     }
   }
-  return [...groups].sort(([a], [b]) => compareTitles(a, b));
+  return [...groups].toSorted(([a], [b]) => compareTitles(a, b));
 }
 
 type EntryOrder = (a: IndexEntry, b: IndexEntry) => number;
@@ -395,7 +395,7 @@ function kindGroups(
     newestLoaded([entry, ...(filesBySkill.get(entry.id) ?? [])]);
   const nodesOf = (ofKind: readonly IndexEntry[]): TreeNode[] =>
     [...ofKind]
-      .sort(byLoaded(byTitleThenId, nodeLoaded))
+      .toSorted(byLoaded(byTitleThenId, nodeLoaded))
       .map((entry) => skillGroupOrLeaf(entry, filesBySkill, paths));
   const groups: TreeNode[] = [];
   for (const kind of DOC_KINDS) {
@@ -466,7 +466,7 @@ function skillGroupOrLeaf(
   }
   const children = [
     { ...leaf(entry), title: 'SKILL.md' },
-    ...[...files].sort(byLoaded(byTitleThenId)).map(leaf),
+    ...[...files].toSorted(byLoaded(byTitleThenId)).map(leaf),
   ];
   return group(
     `skill:${entry.id}`,
@@ -537,7 +537,7 @@ function cloneNodes(
       cloneEntries,
       title: paths.tilde(root, homeDir),
     }))
-    .sort((a, b) => compareTitles(a.title, b.title))
+    .toSorted((a, b) => compareTitles(a.title, b.title))
     .map(({ root, cloneEntries, title }) => {
       const id = `${repoId}/clone:${root}`;
       return group(
@@ -620,7 +620,9 @@ function featuresNode(
     withSlug,
     (entry) => featureSlug(entry, paths, areaFolder) ?? '',
   ).map(([slug, slugEntries]) => {
-    const leaves = [...slugEntries].sort(byLoaded(byKindThenTitle)).map(leaf);
+    const leaves = [...slugEntries]
+      .toSorted(byLoaded(byKindThenTitle))
+      .map(leaf);
     return group(`${id}/feature:${slug}`, slug, slugEntries, leaves, paths);
   });
   return group(
@@ -807,7 +809,7 @@ export function findSkillEntry(
 function preferredEntry(candidates: readonly IndexEntry[]): IndexEntry | null {
   const rankOf = (entry: IndexEntry) =>
     (entry.owner === 'mine' ? 0 : 2) + (entry.source === 'repo' ? 0 : 1);
-  const [first] = [...candidates].sort(
+  const [first] = [...candidates].toSorted(
     (a, b) => rankOf(a) - rankOf(b) || codeUnitOrder(a.id, b.id),
   );
   return first ?? null;

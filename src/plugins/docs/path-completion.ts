@@ -48,7 +48,7 @@ export function completions(
         entry.name.toLowerCase().startsWith(foldedPrefix) &&
         (showsHidden || !entry.name.startsWith('.')),
     )
-    .sort(
+    .toSorted(
       (a, b) =>
         Number(b.isFolder) - Number(a.isFolder) ||
         codeUnitOrder(a.name.toLowerCase(), b.name.toLowerCase()) ||

@@ -395,11 +395,11 @@ function replaced(
 
 function pruned(
   chunks: readonly BacklogChunk[],
-  titlesByRepo: ReadonlyMap<string, ReadonlySet<string>>,
+  knownTitles: ReadonlyMap<string, ReadonlySet<string>>,
   starting: ReadonlySet<string>,
 ): BacklogChunk[] {
   return chunks.flatMap((chunk) => {
-    const titles = titlesByRepo.get(chunk.repo);
+    const titles = knownTitles.get(chunk.repo);
     return titles === undefined || startState(chunk, starting) !== null
       ? [chunk]
       : keptTitles(chunk, (title) => titles.has(title));
@@ -578,10 +578,10 @@ export function createChunkStore(deps: ChunkStoreDeps): ChunkStore {
         const before = await current();
         return stored(before, await withoutUnheld(before));
       }),
-    prune: (titlesByRepo) =>
+    prune: (knownTitles) =>
       queue.run(async () => {
         const before = await current();
-        return stored(before, pruned(before, titlesByRepo, starting));
+        return stored(before, pruned(before, knownTitles, starting));
       }),
   };
 }

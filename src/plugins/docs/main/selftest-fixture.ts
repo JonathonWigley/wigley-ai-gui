@@ -176,9 +176,9 @@ export async function writeDocsFixture(
   // docs it no longer lists are trashed, so a reader never sees an index whose
   // files are missing.
   await files.write(paths.join(home, MACHINE_INDEX_FILE), json(index));
-  for (const entry of await files.list(fixture.rules)) {
-    if (entry.path !== KEPT_RULE) {
-      await files.trash(paths.join(fixture.rules, entry.path));
+  for (const listedEntry of await files.list(fixture.rules)) {
+    if (listedEntry.path !== KEPT_RULE) {
+      await files.trash(paths.join(fixture.rules, listedEntry.path));
     }
   }
   const hasLoadStatesFolder = (await files.stat(fixture.loadStates)) !== null;

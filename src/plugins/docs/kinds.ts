@@ -158,7 +158,7 @@ export function placesFor(
     const title = placeTitle(entry, source, paths.tilde(folder, homeDir));
     places.set(folder, { title, folder, source, repo: entry.repo });
   }
-  return [...places.values()].sort(
+  return [...places.values()].toSorted(
     (a, b) =>
       Number(b.source === 'global') - Number(a.source === 'global') ||
       compareTitles(a.title, b.title),

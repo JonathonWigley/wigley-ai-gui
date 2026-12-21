@@ -381,7 +381,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       }
       return {
         roots: [...record.roots.values()]
-          .sort((a, b) => a.order - b.order)
+          .toSorted((a, b) => a.order - b.order)
           .map(({ root, firstHead, mainClone, lastHead, lastBranch }) => ({
             root,
             firstHead,
@@ -390,14 +390,14 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
             lastBranch,
           })),
         runs: [...record.runs]
-          .sort((a, b) => a.order - b.order)
+          .toSorted((a, b) => a.order - b.order)
           .map(({ run }) => run),
         uncounted: record.uncounted
           .filter(
             ({ run, order }) =>
               order > (lastCounted.get(runKey(run.root, run.kind)) ?? -1),
           )
-          .sort((a, b) => a.order - b.order)
+          .toSorted((a, b) => a.order - b.order)
           .map(({ run }) => run),
       };
     },

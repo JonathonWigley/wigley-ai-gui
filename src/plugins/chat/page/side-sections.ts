@@ -604,7 +604,7 @@ function readIds(uiState: UiState, key: string): string[] {
 }
 
 function inOrder(parts: readonly ChatSidePart[]): ChatSidePart[] {
-  return [...parts].sort((a, b) => a.order - b.order);
+  return [...parts].toSorted((a, b) => a.order - b.order);
 }
 
 // The hub scroll's built wrappers keep their order, so only a wrapper just

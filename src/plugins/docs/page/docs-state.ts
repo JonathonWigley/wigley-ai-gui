@@ -409,7 +409,7 @@ export function contextChoices(
   const home = document.contexts.filter(isHome);
   const rest = document.contexts
     .filter((context) => !isHome(context))
-    .sort((a, b) => codeUnitOrder(a.folder, b.folder));
+    .toSorted((a, b) => codeUnitOrder(a.folder, b.folder));
   return [...home, ...rest];
 }
 

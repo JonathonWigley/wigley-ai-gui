@@ -86,7 +86,7 @@ function advancingTime() {
     for (;;) {
       const due = [...armed]
         .filter(([, timer]) => timer.due <= end)
-        .sort(([a, first], [b, second]) => first.due - second.due || a - b);
+        .toSorted(([a, first], [b, second]) => first.due - second.due || a - b);
       if (due.length === 0) {
         break;
       }

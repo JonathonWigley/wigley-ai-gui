@@ -74,7 +74,7 @@ function manualTimers() {
   const nextDue = (end: number) =>
     [...pending]
       .filter(([, timer]) => timer.dueAt <= end)
-      .sort(([, a], [, b]) => a.dueAt - b.dueAt)
+      .toSorted(([, a], [, b]) => a.dueAt - b.dueAt)
       .at(0);
   return {
     timers,

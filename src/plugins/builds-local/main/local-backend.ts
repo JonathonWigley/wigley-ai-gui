@@ -333,7 +333,7 @@ function createLocalBackend(
       : loaded;
     const newest = current
       .filter((run) => run.gameId === game.id)
-      .sort((a, b) => b.startedAt - a.startedAt)
+      .toSorted((a, b) => b.startedAt - a.startedAt)
       .slice(0, limit);
     return Promise.all(newest.map((run) => toRecord(run, current)));
   };
@@ -575,7 +575,7 @@ function mergedRuns(fileRuns: LocalRun[], ours: LocalRun[]): LocalRun[] {
 function keptRuns(all: LocalRun[]): { kept: LocalRun[]; dropped: LocalRun[] } {
   const finishedSeen = new Map<string, number>();
   const droppedIds = new Set<string>();
-  const newestFirst = [...all].sort((a, b) => b.startedAt - a.startedAt);
+  const newestFirst = [...all].toSorted((a, b) => b.startedAt - a.startedAt);
   for (const run of newestFirst) {
     if (run.finishedAt === null) {
       continue;
@@ -621,7 +621,7 @@ function progressOf(
         !other.cancelled &&
         durationOf(other) > 0,
     )
-    .sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))[0];
+    .toSorted((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))[0];
   if (baseline === undefined) {
     return { percent: null, leftSeconds: null };
   }

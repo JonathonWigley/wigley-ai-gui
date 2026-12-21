@@ -495,9 +495,9 @@ function startChatPart(
     contributeTools: (
       tools: ToolDefinition[],
       start: (session: AgentSession) => ToolSession,
-      options?: ContributeToolsOptions,
+      toolOptions?: ContributeToolsOptions,
     ) => {
-      contributions.push({ tools, start, options });
+      contributions.push({ tools, start, options: toolOptions });
     },
     open: () => {
       rows += 1;

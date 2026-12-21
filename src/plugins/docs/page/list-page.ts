@@ -70,7 +70,7 @@ export function listPageContent(
     const group = (isByPlugin ? entry.plugin : entry.repo) ?? GLOBAL_GROUP;
     grouped.set(group, [...(grouped.get(group) ?? []), entry]);
   }
-  const groups = [...grouped.keys()].sort(compareGroups).map((group) => ({
+  const groups = [...grouped.keys()].toSorted(compareGroups).map((group) => ({
     title: group,
     entries: newestLoadedFirst(grouped.get(group)!),
   }));

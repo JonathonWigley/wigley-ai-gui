@@ -818,7 +818,7 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
     },
     visibleSessionId: () => visibleTab()?.sessionId ?? null,
     activeTime: (sessionId) => slots.session.get(sessionId)?.activeTime ?? null,
-    mount(element, sessionId) {
+    mount(mountElement, sessionId) {
       if (isDisposed) {
         throw new Error('chat page is stopped');
       }
@@ -830,7 +830,11 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
       if (mounts.has(sessionId)) {
         throw new Error(`session ${sessionId} is already mounted`);
       }
-      const record: MountRecord = { element, isShown: false, tab: null };
+      const record: MountRecord = {
+        element: mountElement,
+        isShown: false,
+        tab: null,
+      };
       mounts.set(sessionId, record);
       const info = slots.session.get(sessionId);
       if (info !== undefined) {

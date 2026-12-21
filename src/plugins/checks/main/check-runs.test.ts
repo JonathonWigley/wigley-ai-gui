@@ -113,7 +113,11 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
     commands: () => commands,
   });
   runs.sessionOpened(SESSION, options.folder ?? APP);
-  const runCall = (n: number, command: string, options: CallOptions = {}) => {
+  const runCall = (
+    n: number,
+    command: string,
+    callOptions: CallOptions = {},
+  ) => {
     const {
       agentId = 'main',
       hostSessionId = 'host-1',
@@ -122,7 +126,7 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
       background = false,
       startedAfterResult = false,
       startedAgain = false,
-    } = options;
+    } = callOptions;
     const entry = (result: { text: string; isError: boolean } | null) =>
       ({
         kind: 'tool',

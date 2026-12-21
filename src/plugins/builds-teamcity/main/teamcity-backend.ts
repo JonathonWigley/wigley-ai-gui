@@ -409,7 +409,7 @@ function createTeamcityBackend(
       }
     }
     return [...byId.values()]
-      .sort(
+      .toSorted(
         ({ listed: a }, { listed: b }) =>
           b.queuedAt - a.queuedAt || Number(b.id) - Number(a.id),
       )

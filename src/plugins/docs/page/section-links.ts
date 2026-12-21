@@ -241,7 +241,7 @@ function linkBlock(
       fromIndex = match.nextIndex;
     }
   }
-  for (const { link, match } of matches.reverse()) {
+  for (const { link, match } of matches.toReversed()) {
     wrapMatch(nodes, match, block, linkAnchor(link, titleOf(link)));
   }
 }

@@ -99,7 +99,7 @@ export function buildBoardRows(
   );
   return inputs.sessions
     .map((session) => buildRow(session, inputs, titlesByRowId, paths))
-    .sort(compareAttention);
+    .toSorted(compareAttention);
 }
 
 function compareAttention(a: BoardRow, b: BoardRow): number {
@@ -264,7 +264,7 @@ function firstListed(paths: readonly string[]): {
   listed: string[];
   more: number;
 } {
-  const sorted = [...paths].sort(compareText);
+  const sorted = [...paths].toSorted(compareText);
   return {
     listed: sorted.slice(0, MAX_LISTED_PATHS),
     more: Math.max(0, sorted.length - MAX_LISTED_PATHS),
@@ -338,7 +338,7 @@ export function createTouchTracker(
       return new Map(
         [...stored].map(([root, touches]) => [
           root,
-          [...touches].sort((a, b) => a.at - b.at),
+          [...touches].toSorted((a, b) => a.at - b.at),
         ]),
       );
     },

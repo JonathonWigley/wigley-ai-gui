@@ -664,7 +664,7 @@ describe('expandNewStarred', () => {
       new Set(['owner:mine']),
     );
 
-    expect([...expanded].sort()).toEqual(['owner:mine', 'owner:starred']);
+    expect([...expanded].toSorted()).toEqual(['owner:mine', 'owner:starred']);
   });
 
   it('leaves the ids unchanged when the starred group was already there', () => {
@@ -735,7 +735,7 @@ describe('expandNewGroups', () => {
       new Set(['shelf:Kept']),
     );
 
-    expect([...expanded].sort()).toEqual(expected);
+    expect([...expanded].toSorted()).toEqual(expected);
   });
 });
 

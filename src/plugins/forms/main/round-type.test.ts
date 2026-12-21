@@ -914,8 +914,8 @@ describe('withProbes', () => {
   }
 
   // `savedById` over `files`.
-  function byId(files: Record<string, unknown>[]): ProbeTypeDeps['savedById'] {
-    return (id) => files.find((file) => file.id === id) ?? null;
+  function byId(saved: Record<string, unknown>[]): ProbeTypeDeps['savedById'] {
+    return (id) => saved.find((file) => file.id === id) ?? null;
   }
 
   function roundWith(questions: Record<string, unknown>[]): Round {

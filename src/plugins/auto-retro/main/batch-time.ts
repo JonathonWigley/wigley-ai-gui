@@ -43,7 +43,7 @@ export function findRetroTask(
   const matches = tasks.filter(
     (view) => !DEMO_IDS.has(view.task.id) && view.task.prompt.trim() === word,
   );
-  return matches.sort(compareCandidates)[0] ?? null;
+  return matches.toSorted(compareCandidates)[0] ?? null;
 }
 
 // An occurrence's batch time is `leadMs` before it.

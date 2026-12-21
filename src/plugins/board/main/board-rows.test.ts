@@ -101,12 +101,12 @@ function flow(
   };
 }
 
-function poolClone(path: string, claim: CloneClaim | null): PoolClone {
+function poolClone(path: string, cloneClaim: CloneClaim | null): PoolClone {
   return {
     number: 2,
     path,
     facts: { branch: null, dirty: null, editor: 'unknown', probedAt: null },
-    claim,
+    claim: cloneClaim,
     handoff: null,
     stranded: null,
     lastHolder: null,
@@ -461,7 +461,7 @@ describe('createTouchTracker', () => {
     );
 
     const paths = (root: string) =>
-      (tracker.byRoot().get(root) ?? []).map((touch) => touch.path).sort();
+      (tracker.byRoot().get(root) ?? []).map((touch) => touch.path).toSorted();
     expect(paths(ROOT)).toEqual(['src/kept.ts', 'src/late.ts']);
     expect(paths('/r/c9')).toEqual(['src/committed.ts']);
   });

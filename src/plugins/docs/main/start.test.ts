@@ -964,7 +964,7 @@ describe('docs main part lifecycle', () => {
 
     await harness.stop();
 
-    expect(ended.sort()).toEqual(['row-drive-docs-1', 'row-named']);
+    expect(ended.toSorted()).toEqual(['row-drive-docs-1', 'row-named']);
   });
 
   it('stopThenStart_StartsAgain', async () => {

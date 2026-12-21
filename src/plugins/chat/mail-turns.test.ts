@@ -302,8 +302,8 @@ describe('mail turns', () => {
     },
   ])(
     "mailTurnReply reads the hidden turns' last text ($given)",
-    ({ entries, reply }) => {
-      expect(mailTurnReply([result('r0'), ...entries], 'r0')).toBe(reply);
+    ({ entries, reply: replyEntry }) => {
+      expect(mailTurnReply([result('r0'), ...entries], 'r0')).toBe(replyEntry);
     },
   );
 });

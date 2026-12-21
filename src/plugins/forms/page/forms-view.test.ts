@@ -138,13 +138,13 @@ function formPopupSetup(
       },
     },
     sessions: {
-      addPopup: (sessionId, view, options) => {
-        popups.set(sessionId, asFake(view.element));
-        added.push([sessionId, view.id]);
+      addPopup: (sessionId, popupView, options) => {
+        popups.set(sessionId, asFake(popupView.element));
+        added.push([sessionId, popupView.id]);
         restoredAdds.push([sessionId, options?.restored === true]);
         const isPresented = sessionId === presented.sessionId;
         if (isPresented) {
-          view.shown();
+          popupView.shown();
         }
         return {
           setStatus: () => undefined,
@@ -160,7 +160,7 @@ function formPopupSetup(
     },
     closesAtOnce: () => false,
     beforeClose: () => true,
-    setScope: (view) => calls.push(['setScope', view]),
+    setScope: (scopeView) => calls.push(['setScope', scopeView]),
     setResizeTarget: (target) =>
       calls.push(['setResizeTarget', target === null ? null : 'target']),
     pushConfirmScope: () => {

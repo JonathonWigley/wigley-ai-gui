@@ -327,6 +327,7 @@ export function toolSessionsFake(
     dependency,
     routes,
     changed() {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
       for (const listener of [...listeners]) {
         listener();
       }

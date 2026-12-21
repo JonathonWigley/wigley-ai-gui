@@ -370,8 +370,8 @@ describe('markOf', () => {
       mark: '○',
       tone: 'tertiary',
     },
-  ] as const)('$case', (row) => {
-    const { decision, failed, cursor, mark, tone } = row;
+  ] as const)('$case', (taskRow) => {
+    const { decision, failed, cursor, mark, tone } = taskRow;
     expect(markOf(decision, failed, cursor)).toEqual({
       mark,
       markTone: tone,

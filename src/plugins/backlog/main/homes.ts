@@ -37,7 +37,7 @@ export function groupHomes(entries: readonly IndexEntry[]): HomeShape[] {
       followupFiles: [...followupPaths].toSorted().map((path) => ({ path })),
     }),
   );
-  return homes.sort(
+  return homes.toSorted(
     (a, b) => a.repo.localeCompare(b.repo) || a.root.localeCompare(b.root),
   );
 }

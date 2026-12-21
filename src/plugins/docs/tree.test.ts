@@ -73,11 +73,11 @@ function ids(nodes: readonly TreeNode[]): string[] {
 // Every group and leaf id under `nodes`, depth first.
 function flattenedIds(nodes: readonly TreeNode[]): string[] {
   const found: string[] = [];
-  const pending = [...nodes].reverse();
+  const pending = [...nodes].toReversed();
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     found.push(node.id);
     if (node.type === 'group') {
-      pending.push(...[...node.children].reverse());
+      pending.push(...[...node.children].toReversed());
     }
   }
   return found;

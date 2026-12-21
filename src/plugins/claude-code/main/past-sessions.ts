@@ -57,7 +57,7 @@ export async function listPastSessions(
   );
   return found
     .filter((session): session is PastSession => session !== null)
-    .sort(
+    .toSorted(
       (a, b) =>
         b.modified - a.modified || compareText(a.sessionId, b.sessionId),
     );
@@ -81,7 +81,7 @@ export async function listProjectFolders(
   );
   return found
     .filter((project): project is ProjectFolder => project !== null)
-    .sort(
+    .toSorted(
       (a, b) =>
         b.modified - a.modified || compareText(a.projectDir, b.projectDir),
     );
