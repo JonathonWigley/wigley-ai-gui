@@ -1221,8 +1221,12 @@ describe('createChatSessions', () => {
   it('addRowInstructions_EachStartAsksTheReaders', async () => {
     const test = setUp();
     test.chat.addInstructions('global note');
-    const asked: { rowId: string; startedBy: string | null; start: boolean }[] =
-      [];
+    const asked: {
+      rowId: string;
+      startedBy: string | null;
+      cards: readonly string[];
+      start: boolean;
+    }[] = [];
     test.chat.addRowInstructions((row) => {
       asked.push(row);
       return `note of ${row.rowId}`;
@@ -1238,6 +1242,7 @@ describe('createChatSessions', () => {
       message: { text: 'go', images: [] },
       instructions: ['own note'],
       startedBy: 'row-starter',
+      cards: ['managers/I29'],
     });
     await flush();
     test.harness.processes[0].events.ended({ code: 0, error: null });
@@ -1257,11 +1262,17 @@ describe('createChatSessions', () => {
       ).length,
     }).toEqual({
       // The resumed start's send reads them again for its changed-pins note.
+      // The cards reach only the launch's first start.
       asked: [
-        { rowId: launchedId, startedBy: 'row-starter', start: true },
-        { rowId: launchedId, startedBy: null, start: true },
-        { rowId: launchedId, startedBy: null, start: false },
-        { rowId: launchedId, startedBy: null, start: true },
+        {
+          rowId: launchedId,
+          startedBy: 'row-starter',
+          cards: ['managers/I29'],
+          start: true,
+        },
+        { rowId: launchedId, startedBy: null, cards: [], start: true },
+        { rowId: launchedId, startedBy: null, cards: [], start: false },
+        { rowId: launchedId, startedBy: null, cards: [], start: true },
       ],
       instructions: [
         ['global note', rowNote, 'own note'],
@@ -1270,6 +1281,77 @@ describe('createChatSessions', () => {
       ],
       failures: 4,
     });
+  });
+
+  // Breaks if a launch with a title leaves the row's agent title unset, still
+  // carries the name-yourself text, drops it only at the first start, or a
+  // launch without one loses the text.
+  it.each([
+    {
+      name: 'a launch with a title sets the agent title and omits the text',
+      title: 'Worker Start Packet' as string | undefined,
+      agent: 'Worker Start Packet',
+      instructions: [['global note'], ['global note'], ['global note']],
+    },
+    {
+      name: 'a launch without a title keeps the text at every start',
+      title: undefined,
+      agent: null,
+      instructions: [
+        ['global note', 'name yourself'],
+        ['global note', 'name yourself'],
+        ['global note', 'name yourself'],
+      ],
+    },
+  ])('launch_$name', async ({ title, agent, instructions }) => {
+    const test = setUp();
+    test.chat.addInstructions('global note');
+    test.chat.addInstructions('name yourself', { omittedWhenTitled: true });
+
+    const launchedId = await test.chat.launch({
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      message: { text: 'go', images: [] },
+      ...(title === undefined ? {} : { title }),
+    });
+    await flush();
+    test.harness.processes[0].events.ended({ code: 0, error: null });
+    test.chat.send(launchedId, { text: 'again', images: [] });
+    await flush();
+    await test.chat.clear(launchedId);
+    await flush();
+
+    expect({
+      agent: test.titlesOf(launchedId)?.agent,
+      instructions: test.harness.processes.map(
+        (process) => process.request.instructions,
+      ),
+    }).toEqual({ agent, instructions });
+  });
+
+  // Breaks if a reader gets no cards at a launch's first start, or keeps
+  // getting them at a later start.
+  it('addRowInstructions_LaunchCardsReachTheFirstStartOnly', async () => {
+    const test = setUp();
+    const cardsAsked: readonly string[][] = [];
+    test.chat.addRowInstructions((row) => {
+      (cardsAsked as string[][]).push([...row.cards]);
+      return null;
+    });
+
+    const launchedId = await test.chat.launch({
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      message: { text: 'go', images: [] },
+      cards: ['managers/I29'],
+    });
+    await flush();
+    test.harness.processes[0].events.ended({ code: 0, error: null });
+    test.chat.send(launchedId, { text: 'again', images: [] });
+    await flush();
+
+    expect(cardsAsked.at(0)).toEqual(['managers/I29']);
+    expect(cardsAsked.slice(1).every((cards) => cards.length === 0)).toBe(true);
   });
 
   // Breaks if a start drops the role's rules or puts them out of order,

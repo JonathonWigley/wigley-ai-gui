@@ -436,6 +436,8 @@ export interface SessionsMainExports {
   // list stays unmarked. Each call is its own registration; a second `dispose`
   // does nothing.
   addToolPreload(source: ToolPreloadSource): Disposable;
+  // The session-title length limit: the `titleMaxLength` setting through `titleLimit`.
+  titleMaxLength(): number;
   // Stores the source's title, normalized, or clears it for null or a string
   // that normalizes to empty; checks no limit, which callers own. A changed
   // value writes the session's row when it has one and emits `titleChanged`

@@ -52,6 +52,7 @@ export function sessionsMainView(
     addToolCallGuard: (guard) =>
       consumer.track(exports.addToolCallGuard(guard)),
     addToolPreload: (source) => consumer.track(exports.addToolPreload(source)),
+    titleMaxLength: () => exports.titleMaxLength(),
     addHookHandler: (name, handler) =>
       consumer.track(exports.addHookHandler(name, handler)),
     addProjectNamer: (namer) => consumer.track(exports.addProjectNamer(namer)),

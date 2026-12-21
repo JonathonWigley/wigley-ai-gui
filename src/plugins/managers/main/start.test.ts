@@ -954,7 +954,7 @@ async function startPart(options: PartOptions = {}) {
         throw new Error('managers added no row instructions');
       }
       const texts = readers
-        .map((read) => read({ ...row, start: true }))
+        .map((read) => read({ ...row, cards: [], start: true }))
         .filter((text) => text !== null && text !== undefined)
         .flatMap((text) => (typeof text === 'string' ? [text] : text));
       if (!attached) {
@@ -964,7 +964,7 @@ async function startPart(options: PartOptions = {}) {
     },
     // Each live row reader's value for the row as chat's changed-pins read asks it.
     noteRead: (rowId: string) =>
-      readers.map((read) => read({ rowId, startedBy: null, start: false })),
+      readers.map((read) => read({ rowId, startedBy: null, cards: [], start: false })),
     callTool: (rowId: string, name: string, args: unknown) => {
       const contribution = contributed.findLast(({ tools }) =>
         tools.some((tool) => tool.name === name),

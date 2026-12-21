@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - A role folder's `role.json` can list `preloadTools`: the app's tools a session of that role loads up front, so a worker or manager calls its forms, messages and board tools without first searching for them.
+- `start_session` takes an optional `title`: the new session's row opens with that name, and the session is not told to name itself.
 
 ## 1.118.0 — 2026-12-20
 

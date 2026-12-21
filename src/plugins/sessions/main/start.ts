@@ -385,6 +385,7 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
         list.addCloseGuard(mayClose, cancelHold),
       closeRefusal: (sessionId) => list.closeRefusal(sessionId),
       addToolCallGuard: (guard) => list.addToolCallGuard(guard),
+      titleMaxLength: () => titleLimit(api.settings().titleMaxLength),
       addToolPreload(source) {
         const registration = { source };
         preloads.add(registration);

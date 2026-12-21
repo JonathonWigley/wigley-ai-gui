@@ -493,6 +493,7 @@ function startChatPart(
       return { dispose: () => undefined };
     },
     addToolPreload: () => ({ dispose: () => undefined }),
+    titleMaxLength: () => 30,
     contributeTools: (
       tools: ToolDefinition[],
       start: (session: AgentSession) => ToolSession,
@@ -2551,6 +2552,7 @@ function startChatOnHarness() {
             contributeTools: () => consumer.track({ dispose() {} }),
             addToolCallGuard: () => consumer.track({ dispose() {} }),
             addToolPreload: () => consumer.track({ dispose() {} }),
+            titleMaxLength: () => 30,
             holdConnects() {},
             addProjectNamer: () =>
               consumer.track({ changed() {}, dispose() {} }),
