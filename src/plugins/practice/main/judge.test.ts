@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { OsName } from '../../../contracts/platform';
 import type {
   ProcessResult,
@@ -472,40 +472,38 @@ ${body}
 `;
 }
 
-describe.skipIf(!clangOnPath)('createJudge with clang++', () => {
-  let root = '';
-
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
-  });
-
+describe.skipIf(!clangOnPath).concurrent('createJudge with clang++', () => {
   // Writes `code` as the problem's `solution.cpp` in a fresh temp folder and
   // judges it on the problem's first case.
   async function judgeReal(problem: Problem, code: string) {
-    root = mkdtempSync(join(tmpdir(), 'practice-judge-'));
-    const folder = join(root, 'problems', problem.slug);
-    mkdirSync(folder, { recursive: true });
-    const codePath = join(folder, 'solution.cpp');
-    writeFileSync(codePath, code);
-    const judge = createJudge({
-      files: createNodeFiles({
-        trashItem: (path) => rm(path, { recursive: true, force: true }),
-        os: OS_NAMES[process.platform] ?? 'linux',
-      }),
-      processes: hostNodeProcesses(),
-      paths: posixPaths,
-      clock: { now: () => Date.now() },
-      settings: () => ({
-        buildFolder: join(root, '.build'),
-        compiler: 'clang++',
-        flags: practiceManifest.settings.flags,
-        // A case ending in a sanitizer report has run past 1 s on a busy machine.
-        timeLimitMs: 3000,
-      }),
-    });
-    return judge.judge(problem, codePath, cases(problem, 1), {
-      stopAtFirstFailure: false,
-    });
+    const root = mkdtempSync(join(tmpdir(), 'practice-judge-'));
+    try {
+      const folder = join(root, 'problems', problem.slug);
+      mkdirSync(folder, { recursive: true });
+      const codePath = join(folder, 'solution.cpp');
+      writeFileSync(codePath, code);
+      const judge = createJudge({
+        files: createNodeFiles({
+          trashItem: (path) => rm(path, { recursive: true, force: true }),
+          os: OS_NAMES[process.platform] ?? 'linux',
+        }),
+        processes: hostNodeProcesses(),
+        paths: posixPaths,
+        clock: { now: () => Date.now() },
+        settings: () => ({
+          buildFolder: join(root, '.build'),
+          compiler: 'clang++',
+          flags: practiceManifest.settings.flags,
+          // A case ending in a sanitizer report has run past 1 s on a busy machine.
+          timeLimitMs: 3000,
+        }),
+      });
+      return await judge.judge(problem, codePath, cases(problem, 1), {
+        stopAtFirstFailure: false,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   }
 
   it('round-trips every value type through a design class', async () => {

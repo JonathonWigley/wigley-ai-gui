@@ -74,8 +74,6 @@ Defects seen in a drive run, a transcript or the user's own use.
   a drive run (seen on `roles-e2e`, `roles-look`, `roles-look2`) kept running, and `quit` then refuses to delete the
   run because its host still runs. It took a SIGTERM.
 
-- **Self-test steps wait forever on a frozen page** — *agent-ready*: `markLog` (`page-driver.ts`) has no timeout, so
-  a page that stops painting (a sleeping machine) hangs a self-test step with no failure.
 - **`forms.openRound` returns an earlier round's answers for the same questions** — *needs a look call*: a round
   opened with the same questions as an earlier submitted one returns the old answers at once
   (`src/shared/agent-forms/form-service.ts`), which blocks repeating a drive check. Decide whether a fresh `round`

@@ -37,6 +37,7 @@ import {
   startRefusal,
   waitForHostEnd,
 } from './drive-runs.mts';
+import { keepAwake } from './keep-awake.mts';
 import { isAlive, mayReleaseStartLock, takeStartLock } from './start-lock.mts';
 
 const REPO_DIR = path.resolve(import.meta.dirname, '..');
@@ -262,6 +263,7 @@ function spawnApp(runDir: string, options: StartOptions): number {
   if (child.pid === undefined) {
     throw new Error(`Could not start ${command}`);
   }
+  keepAwake(child.pid);
   return child.pid;
 }
 

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- `npm test`, the self-test and drive runs hold a Mac awake while they run, so a closed MacBook's sleep no longer stalls them and times tests out; the practice judge's clang++ tests run in parallel, cutting the suite from about 45 s to about 38 s.
+
 ## 1.120.1 — 2026-12-21
 
 ### Fixed

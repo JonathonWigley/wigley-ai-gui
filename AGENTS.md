@@ -1602,7 +1602,8 @@ name and prints its file and line.
   type-checks the type tests, `*.test-d.ts` files holding the claims that misuse fails to compile, through `tsc`
   (`typecheck` in `vitest.config.mts`), and runs them once more at run time. Two adapters of one contract run one
   suite of shared cases, kept in a `*.test-support.ts` module (the Files contract in
-  `src/shared/files-contract.test-support.ts`).
+  `src/shared/files-contract.test-support.ts`). On macOS the run, like `npm run selftest` and a drive run's app, holds
+  the machine awake with `caffeinate` until it exits (`scripts/keep-awake.mts`), since a closed MacBook sleeps mid-run.
 - `npm run selftest` is the agent's loop, run filtered to what the change touches, which the user allows any time:
   `--plugin <id>` for each touched plugin, or `--group <name>` for the touched groups. A whole run runs every script, several
   minutes of a full Electron app against well under one for a plugin, so it runs only when the user asks for one in

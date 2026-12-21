@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { keepAwake } from './keep-awake.mts';
 import { filterEnvOf, parseSelfTestArgs } from './selftest-args.mts';
 import {
   isAlive,
@@ -81,6 +82,8 @@ function runSelfTest(
       INTAKE_SESSIONS_ROOT: sessionsRoot,
     },
   });
+  // A sleeping machine freezes the page mid-step.
+  keepAwake(process.pid);
 
   let hasPassed = false;
   let firstLoadAt: number | null = null;
