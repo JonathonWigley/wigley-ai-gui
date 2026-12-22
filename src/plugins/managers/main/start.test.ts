@@ -1151,6 +1151,7 @@ const ownArgs = (node: string) => [
   '--kind',
   'process',
   '--brief',
+  '--qualified',
 ];
 const passedDownArgs = (node: string) => [
   'show',
@@ -1160,15 +1161,27 @@ const passedDownArgs = (node: string) => [
   '--kind',
   'process',
   '--brief',
+  '--qualified',
 ];
 
-// A domain's `decision show` args for its decisions in force.
-const decisionsArgs = (domain: string) => ['show', domain, '--brief'];
-
-// A domain's `decision show` args for the decisions in force a worker's note holds, each line led by its record id.
-const qualifiedArgs = (domain: string) => [
+// A node's `decision show` args for its decisions in force beyond the standing instructions: owned, its own records
+// but `process`; passed down, those it passes down.
+const beyondArgs = (node: string) => [
   'show',
-  domain,
+  node,
+  '--own',
+  '--not-kind',
+  'process',
+  '--brief',
+  '--qualified',
+];
+const passedDownBeyondArgs = (node: string) => [
+  'show',
+  node,
+  '--own',
+  '--passed-down',
+  '--not-kind',
+  'process',
   '--brief',
   '--qualified',
 ];
@@ -1296,12 +1309,11 @@ function scriptTreeWorkerRules(part: Part) {
   );
 }
 
-// Scripts `decision` to print no decisions in force, for the manager and for workers' notes, for each of `domains`.
+// Scripts `decision` to print no decisions in force beyond the standing instructions for each of `domains`, owned.
 function scriptNoDecisionsInForce(part: Part, domains: readonly string[]) {
   const { processes } = part.harness;
   for (const domain of domains) {
-    processes.script('decision', decisionsArgs(domain), exitedZero(''));
-    processes.script('decision', qualifiedArgs(domain), exitedZero(''));
+    processes.script('decision', beyondArgs(domain), exitedZero(''));
   }
 }
 
@@ -1321,12 +1333,20 @@ const OTHER_CARD = { ...ledgerItem('I4', 'captured'), title: 'Port the guide' };
 const OTHER_RECORD =
   'other/D3 [guide.port] Port every guide — why: one source — user 2026-12-04';
 
-// The note of a worker of `Docs` (`m`) on `other/I4`, its decisions blocks `decisions`, with no rules.
-function otherCardNote(decisions: string): string {
+// The note of a worker of `Docs` (`m`) on `other/I4`, its decisions blocks `decisions`, with no rules, as sent.
+function otherCardNote(decisions: readonly string[]): string {
   return workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null, {
     cards: 'Your cards: other/I4 — Port the guide',
     decisions,
-  });
+  }).join('\n\n');
+}
+
+// Scripts `other`'s standing-instructions read, owned, to print nothing, and holds its decisions beyond them open on
+// `beyond`.
+function scriptOtherCardReads(part: Part, beyond: Promise<ProcessResult>) {
+  const { processes } = part.harness;
+  processes.script('decision', ownArgs('other'), exitedZero(''));
+  processes.script('decision', beyondArgs('other'), beyond);
 }
 
 // Each link note the fake mailbox took, as [to, body].
@@ -1338,9 +1358,11 @@ function linkNotesMailed(part: Part): [string, string][] {
     );
 }
 
-// The note of `Docs` (`m`) carrying `rules`, with no pinned rules and no research index.
+// The note of `Docs` (`m`) carrying `rules`, with no pinned rules and no research index, as sent.
 function docsNote(rules: string): string {
-  return workerNote({ title: 'Docs', rowId: 'm', rules }, null, null);
+  return workerNote({ title: 'Docs', rowId: 'm', rules }, null, null).join(
+    '\n\n',
+  );
 }
 
 // Managers `m` (Docs) with worker `w`, and `p` (Plain).
@@ -1403,7 +1425,7 @@ async function startPinnedManager(): Promise<Part> {
   scriptTreeDecisions(part);
   part.harness.processes.script(
     'decision',
-    decisionsArgs('tiki-smash'),
+    beyondArgs('tiki-smash'),
     exitedZero(`${OWN_T}\n`),
   );
   await scriptTree(part, TIKI_TREE);
@@ -3838,7 +3860,7 @@ describe('managersMainPart', () => {
           { title: 'Docs', rowId: 'm', rules: HARNESS_RULES_BLOCK },
           PINNED_WORKER,
           null,
-        ),
+        ).join('\n\n'),
         'manager rules': PINNED_MANAGER_READ,
         'pending manager rules': `${PINNED_MANAGER_READ}\n\n${domainPendingNote('New work')}`,
       };
@@ -3903,7 +3925,7 @@ describe('managersMainPart', () => {
     const { processes } = part.harness;
     scriptDocsManagerReads(part);
     const otherRead = deferred<ProcessResult>();
-    processes.script('decision', qualifiedArgs('other'), otherRead.promise);
+    scriptOtherCardReads(part, otherRead.promise);
     await scriptLedgers(part, [
       { ledger: 'docs', managerSession: 'Docs', items: [] },
       { ledger: 'other', managerSession: 'Elsewhere', items: [OTHER_CARD] },
@@ -3913,7 +3935,7 @@ describe('managersMainPart', () => {
     part.launchRefusal({ callerRowId: 'm', role: null, cards: ['other/I4'] });
     await flush();
     const isReadAtLaunch = processes.runs.some(
-      ({ args }) => args.join(' ') === qualifiedArgs('other').join(' '),
+      ({ args }) => args.join(' ') === beyondArgs('other').join(' '),
     );
     part.chatSessions.set('n', { running: true } as ChatSessionInfo);
     const first = part.rowNote({
@@ -3934,9 +3956,9 @@ describe('managersMainPart', () => {
       mailed: linkNotesMailed(part).filter(([to]) => to === 'n'),
     }).toEqual({
       isReadAtLaunch: true,
-      first: otherCardNote('Not read: run decision show other --brief'),
+      first: otherCardNote(['Not read: run decision show other --brief']),
       mailed: [
-        ['n', otherCardNote(`Decisions in force (other):\n${OTHER_RECORD}`)],
+        ['n', otherCardNote([`Decisions in force (other):\n${OTHER_RECORD}`])],
       ],
     });
   });
@@ -3953,10 +3975,9 @@ describe('managersMainPart', () => {
       }),
     });
     await flush();
-    const { processes } = part.harness;
     scriptDocsManagerReads(part);
     const otherRead = deferred<ProcessResult>();
-    processes.script('decision', qualifiedArgs('other'), otherRead.promise);
+    scriptOtherCardReads(part, otherRead.promise);
     await scriptLedgers(part, [
       { ledger: 'docs', managerSession: 'Docs', items: [] },
       { ledger: 'other', managerSession: 'Elsewhere', items: [OTHER_CARD] },
@@ -4196,7 +4217,7 @@ describe('managersMainPart', () => {
         { title: 'Docs', rowId: 'm', rules: '' },
         PINNED_WORKER,
         null,
-      ),
+      ).join('\n\n'),
     },
   ])('managerRules_AppendTheStandingInstructions: $given', async (test) => {
     const part = await startPart({
@@ -4738,10 +4759,9 @@ describe('managersMainPart', () => {
         ownArgs('managers'),
         passedDownArgs('managers'),
         ownArgs('tiki-smash'),
-        decisionsArgs('managers'),
-        decisionsArgs('tiki-smash'),
-        qualifiedArgs('managers'),
-        qualifiedArgs('tiki-smash'),
+        beyondArgs('managers'),
+        passedDownBeyondArgs('managers'),
+        beyondArgs('tiki-smash'),
         workerRulesArgs('managers'),
         workerRulesArgs('tiki-smash'),
       ]
@@ -4804,7 +4824,7 @@ describe('managersMainPart', () => {
           { title: 'Docs', rowId: 'm', rules: '' },
           PINNED_WORKER,
           test.index,
-        ),
+        ).join('\n\n'),
       );
     },
   );
@@ -4847,7 +4867,7 @@ describe('managersMainPart', () => {
         { title: 'Docs', rowId: 'm', rules: '' },
         PINNED_WORKER,
         `Research index (harness)\n${newReportLine}\n${reportLines}`,
-      ),
+      ).join('\n\n'),
     );
   });
 
@@ -4867,8 +4887,7 @@ describe('managersMainPart', () => {
       stderr: '',
       timedOut: false,
     });
-    processes.script('decision', decisionsArgs('harness'), exitedZero(''));
-    processes.script('decision', qualifiedArgs('harness'), exitedZero(''));
+    processes.script('decision', beyondArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -4888,9 +4907,8 @@ describe('managersMainPart', () => {
         .map(({ args }) => args),
     ).toEqual([
       STANDING_ARGS,
-      decisionsArgs('harness'),
+      beyondArgs('harness'),
       workerRulesArgs('harness'),
-      qualifiedArgs('harness'),
     ]);
   });
 
@@ -4906,8 +4924,7 @@ describe('managersMainPart', () => {
       stderr: '',
       timedOut: false,
     });
-    processes.script('decision', decisionsArgs('harness'), exitedZero(''));
-    processes.script('decision', qualifiedArgs('harness'), exitedZero(''));
+    processes.script('decision', beyondArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -4924,9 +4941,8 @@ describe('managersMainPart', () => {
         .map(({ args }) => args),
     ).toEqual([
       STANDING_ARGS,
-      decisionsArgs('harness'),
+      beyondArgs('harness'),
       workerRulesArgs('harness'),
-      qualifiedArgs('harness'),
     ]);
   });
 
@@ -7721,7 +7737,7 @@ describe('managersMainPart', () => {
         { title: 'Docs', rowId: 'm', rules: HARNESS_RULES_BLOCK },
         null,
         `Research index (harness)\n${reportLines}`,
-      ),
+      ).join('\n\n'),
     ]);
   });
 

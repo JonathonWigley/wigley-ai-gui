@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { pinsChangedNote } from '../../chat/main/row-pins';
 import { workerNote } from './worker-note';
+
+const HEAD =
+  'You are a worker of the manager session "Docs" (row m). These rules hold through clears and compaction:';
 
 const PINNED = '# Working for a manager\n\nNever close your own session.';
 
@@ -18,126 +22,143 @@ const FALLBACK = [
   '- Your subagents write only to you. Say so in every subagent prompt.',
 ].join('\n');
 
+const CARDS = 'Your cards: child/I4 — Slack thread replies';
+
+const ROOT_DECISIONS =
+  'Decisions in force (root):\nroot/D1 [push.ask] Push only when the user asks — why: shared branches — user 2026-12-01';
+
+const CHILD_DECISIONS =
+  'Decisions in force (child):\nchild/D2 [slack.threads] Reply in threads — why: keeps channels quiet — user 2026-12-04';
+
 describe('workerNote', () => {
-  // Breaks if the pinned rules, the research index or the worker rules are lost, swap places, lose or gain a blank line
-  // between them, gain a heading of the note's own, or show when there are none, or the note's short form of the pinned
-  // rules goes with them or is missing without them.
+  // Breaks if the pinned rules, the research index or the worker rules are lost, swap places, merge into one block or
+  // split from the head line, lose or gain a blank line, gain a heading of the note's own, or show when there are none,
+  // or the note's short form of the pinned rules goes with them or is missing without them.
   it.each<{
     given: string;
     pinned: string | null;
     index: string | null;
     rules: string;
-    tail: string;
+    blocks: string[];
   }>([
     {
       given: 'no pinned rules and no rules',
       pinned: null,
       index: null,
       rules: '',
-      tail: `\n${FALLBACK}`,
+      blocks: [`${HEAD}\n${FALLBACK}`],
     },
     {
       given: 'pinned rules and no rules',
       pinned: PINNED,
       index: null,
       rules: '',
-      tail: `\n\n${PINNED}`,
+      blocks: [`${HEAD}\n\n${PINNED}`],
     },
     {
       given: 'no pinned rules and the rules of two nodes',
       pinned: null,
       index: null,
       rules: RULES,
-      tail: `\n${FALLBACK}\n\n${RULES}`,
+      blocks: [`${HEAD}\n${FALLBACK}`, RULES],
     },
     {
       given: 'pinned rules, then the rules',
       pinned: PINNED,
       index: null,
       rules: RULES,
-      tail: `\n\n${PINNED}\n\n${RULES}`,
+      blocks: [`${HEAD}\n\n${PINNED}`, RULES],
     },
     {
       given: 'pinned rules, then the research index',
       pinned: PINNED,
       index: INDEX,
       rules: '',
-      tail: `\n\n${PINNED}\n\n${INDEX}`,
+      blocks: [`${HEAD}\n\n${PINNED}`, INDEX],
     },
     {
       given: 'pinned rules, the research index, then the rules',
       pinned: PINNED,
       index: INDEX,
       rules: RULES,
-      tail: `\n\n${PINNED}\n\n${INDEX}\n\n${RULES}`,
+      blocks: [`${HEAD}\n\n${PINNED}`, INDEX, RULES],
     },
     {
       given: 'no pinned rules, the research index, then the rules',
       pinned: null,
       index: INDEX,
       rules: RULES,
-      tail: `\n${FALLBACK}\n\n${INDEX}\n\n${RULES}`,
+      blocks: [`${HEAD}\n${FALLBACK}`, INDEX, RULES],
     },
   ])(
     'workerNote_PinnedRulesThenRulesBlock: $given',
-    ({ pinned, index, rules, tail }) => {
+    ({ pinned, index, rules, blocks }) => {
       const note = workerNote(
         { title: 'Docs', rowId: 'm', rules },
         pinned,
         index,
       );
 
-      expect(note).toBe(
-        `You are a worker of the manager session "Docs" (row m). These rules hold through clears and compaction:${tail}`,
-      );
+      expect(note).toEqual(blocks);
     },
   );
 
   // Breaks if the note's short form stops telling a worker that a manager may settle items or send a form back, how to
   // mark a look sign-off, or to put research on its questions.
   it('workerNote_FormLine: names the settle, send_back_round, the research field and the look field', () => {
-    const note = workerNote(
+    const [head] = workerNote(
       { title: 'Docs', rowId: 'row-m', rules: '' },
       null,
       null,
     );
 
-    expect(note).toContain('settle');
-    expect(note).toContain('send_back_round');
-    expect(note).toContain('outcome "rework"');
-    expect(note).toContain('research { findings, searches, forked }');
-    expect(note).toContain('look: { sign_off');
+    expect(head).toContain('settle');
+    expect(head).toContain('send_back_round');
+    expect(head).toContain('outcome "rework"');
+    expect(head).toContain('research { findings, searches, forked }');
+    expect(head).toContain('look: { sign_off');
   });
 
   // Breaks if the cards line leaves its place under the head line, a node's Brief from block leaves its Rules from
-  // block, the decisions blocks move ahead of the rules, or a part loses its blank line.
+  // block, the decisions blocks move ahead of the rules, merge into one block or lose their root-first order.
   it('workerNote_Packet_HeadCardsRulesIndexNodeBlocksThenDecisions', () => {
-    const cards = 'Your cards: hermes/I4 — Slack thread replies';
     const nodeBlocks =
       'Rules from managers:\nRun the tests first.\n\nRules from hermes:\nReply in the thread.\n\nBrief from hermes:\nHermes runs on the shared host.';
-    const decisions =
-      'Decisions in force (hermes):\nhermes/D2 [slack.threads] Reply in threads — why: keeps channels quiet — user 2026-12-04';
 
     const note = workerNote(
       { title: 'Docs', rowId: 'm', rules: nodeBlocks },
       PINNED,
       INDEX,
-      { cards, decisions },
+      { cards: CARDS, decisions: [ROOT_DECISIONS, CHILD_DECISIONS] },
     );
 
-    expect(note).toBe(
-      [
-        'You are a worker of the manager session "Docs" (row m). These rules hold through clears and compaction:',
-        cards,
-        '',
-        PINNED,
-        '',
-        INDEX,
-        '',
-        nodeBlocks,
-        '',
-        decisions,
-      ].join('\n'),
-    );
+    expect(note).toEqual([
+      `${HEAD}\n${CARDS}\n\n${PINNED}`,
+      INDEX,
+      nodeBlocks,
+      ROOT_DECISIONS,
+      CHILD_DECISIONS,
+    ]);
+  });
+
+  // Breaks if a worker whose one node's decisions changed is re-sent its other blocks too after a compaction, because
+  // the note joins its decisions blocks to each other or to the head.
+  it('workerNote_ChildDecisionsChanged_ChangedPinsNoteCarriesTheChildBlockAlone', () => {
+    const changedChild = `${CHILD_DECISIONS}\nchild/D3 [slack.edits] Edit in place — why: one reply — user 2026-12-05`;
+    const noteWith = (child: string) =>
+      workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, INDEX, {
+        cards: CARDS,
+        decisions: [ROOT_DECISIONS, child],
+      });
+
+    const note =
+      pinsChangedNote(noteWith(CHILD_DECISIONS), noteWith(changedChild)) ?? '';
+
+    expect({
+      child: note.includes(changedChild),
+      root: note.includes(ROOT_DECISIONS),
+      head: note.includes(HEAD),
+      rules: note.includes(RULES),
+    }).toEqual({ child: true, root: false, head: false, rules: false });
   });
 });

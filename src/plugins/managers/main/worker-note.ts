@@ -1,23 +1,23 @@
-// What a worker's note carries of the worker's own cards: its cards line and the decisions blocks of its cards'
-// domains, each null for none.
+// What a worker's note carries of the worker's own cards: its cards line, null for none, and one decisions block per
+// node on its cards' domains' chains.
 export interface WorkerPacket {
   cards: string | null;
-  decisions: string | null;
+  decisions: readonly string[];
 }
 
-export const NO_PACKET: WorkerPacket = { cards: null, decisions: null };
+export const NO_PACKET: WorkerPacket = { cards: null, decisions: [] };
 
-// The note a worker carries at each process start, naming its manager by title and row id, then the worker's cards
-// line, then the app's pinned worker rules (`agent-plugin/rules/worker-of-manager.md`), when they were read, else the
-// note's own short form of them, then the research index of the manager's domains, when they have one, then
-// `manager.rules`, the worker rules and briefs of the nodes on the manager's chains, when any holds rules, then the
-// decisions blocks of the worker's cards' domains.
+// The note a worker carries at each process start, as separate blocks: the head line naming its manager by title and
+// row id, the worker's cards line and the app's pinned worker rules (`agent-plugin/rules/worker-of-manager.md`), when
+// they were read, else the note's own short form of them; then the research index of the manager's domains, when they
+// have one; then `manager.rules`, the worker rules and briefs of the nodes on the manager's chains, when any holds
+// rules; then each decisions block of the worker's packet.
 export function workerNote(
   manager: { title: string; rowId: string; rules: string },
   pinnedRules: string | null,
   researchIndex: string | null,
   packet: WorkerPacket = NO_PACKET,
-): string {
+): readonly string[] {
   const { title, rowId, rules } = manager;
   const headLine = `You are a worker of the manager session "${title}" (row ${rowId}). These rules hold through clears and compaction:`;
   const cardsLines = packet.cards === null ? [] : [packet.cards];
@@ -28,17 +28,12 @@ export function workerNote(
     '- Your subagents write only to you. Say so in every subagent prompt.',
   ];
   const pinnedLines = pinnedRules === null ? fallbackLines : ['', pinnedRules];
-  const indexLines = researchIndex === null ? [] : ['', researchIndex];
-  const ruleLines = rules === '' ? [] : ['', rules];
-  const decisionLines = packet.decisions === null ? [] : ['', packet.decisions];
   return [
-    headLine,
-    ...cardsLines,
-    ...pinnedLines,
-    ...indexLines,
-    ...ruleLines,
-    ...decisionLines,
-  ].join('\n');
+    [headLine, ...cardsLines, ...pinnedLines].join('\n'),
+    ...(researchIndex === null ? [] : [researchIndex]),
+    ...(rules === '' ? [] : [rules]),
+    ...packet.decisions,
+  ];
 }
 
 // The note giving an attached worker its current `note`, first read after an app restart: the process may already

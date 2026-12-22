@@ -59,17 +59,33 @@ const NEW_RULES = 'Rules from managers:\nPost to Docs first.\nRun the tests.';
 
 const CARDS_PACKET: WorkerPacket = {
   cards: 'Your cards: docs/I3 — Fix the login',
-  decisions:
+  decisions: [
+    'Decisions in force (managers):\nmanagers/D2 [forms.first] Forms go to the manager first',
     'Decisions in force (docs):\ndocs/D4 [push] Push only when the user asks',
+  ],
 };
 
-// The note of manager `managerId` carrying `rules`.
-function noteWith(managerId: string, rules: string): string {
+// `CARDS_PACKET` with its last decisions block changed.
+const DOCS_CHANGED_PACKET: WorkerPacket = {
+  ...CARDS_PACKET,
+  decisions: [
+    CARDS_PACKET.decisions[0],
+    'Decisions in force (docs):\ndocs/D5 [push] Push on request',
+  ],
+};
+
+// The text of the link note of manager `managerId` carrying `rules` and `packet`.
+function noteWith(
+  managerId: string,
+  rules: string,
+  packet: WorkerPacket = NO_PACKET,
+): string {
   return workerNote(
     { title: TITLES[managerId], rowId: managerId, rules },
     PINNED,
     null,
-  );
+    packet,
+  ).join('\n\n');
 }
 
 const DOCS_NOTE = noteWith('m', '');
@@ -358,7 +374,11 @@ describe('createLinkNotes', () => {
     expect(sent).toEqual([
       [
         'w',
-        workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED, INDEX),
+        workerNote(
+          { title: 'Docs', rowId: 'm', rules: '' },
+          PINNED,
+          INDEX,
+        ).join('\n\n'),
         'm',
         'Docs',
       ],
@@ -560,37 +580,53 @@ describe('createLinkNotes', () => {
     expect(sent).toEqual([W_NEW_RULES]);
   });
 
-  // Breaks if a change to the worker's own cards line or decisions blocks never reaches the running worker, or goes
-  // out while a decisions read has not ended.
-  it.each<{ given: string; settled: boolean; sent: Note[] }>([
+  // Breaks if a change to the worker's own cards line or any one of its decisions blocks never reaches the running
+  // worker, goes out while a decisions read has not ended, or an equal packet read again as new lists is sent again.
+  it.each<{
+    given: string;
+    pinned: WorkerPacket;
+    now: WorkerPacket;
+    settled: boolean;
+    sent: Note[];
+  }>([
     {
       given: 'settled',
+      pinned: NO_PACKET,
+      now: CARDS_PACKET,
       settled: true,
-      sent: [
-        [
-          'w',
-          workerNote(
-            { title: 'Docs', rowId: 'm', rules: '' },
-            PINNED,
-            null,
-            CARDS_PACKET,
-          ),
-          'm',
-          'Docs',
-        ],
-      ],
+      sent: [['w', noteWith('m', '', CARDS_PACKET), 'm', 'Docs']],
     },
-    { given: 'a decisions read not ended', settled: false, sent: [] },
+    {
+      given: 'a decisions read not ended',
+      pinned: NO_PACKET,
+      now: CARDS_PACKET,
+      settled: false,
+      sent: [],
+    },
+    {
+      given: 'the last decisions block changed',
+      pinned: CARDS_PACKET,
+      now: DOCS_CHANGED_PACKET,
+      settled: true,
+      sent: [['w', noteWith('m', '', DOCS_CHANGED_PACKET), 'm', 'Docs']],
+    },
+    {
+      given: 'the pinned packet read again as new lists',
+      pinned: CARDS_PACKET,
+      now: { ...CARDS_PACKET, decisions: [...CARDS_PACKET.decisions] },
+      settled: true,
+      sent: [],
+    },
   ])(
     'checkRules_PacketChanged_SendsTheNoteOnceSettled ($given)',
-    async ({ settled, sent: expected }) => {
-      let packet = { packet: NO_PACKET, settled: true };
+    async ({ pinned, now, settled, sent: expected }) => {
+      let packet = { packet: pinned, settled: true };
       const { notes, sent } = linkNotesOver({
         resting: () => [],
         packetOf: () => packet,
       });
-      notes.pinned('w', 'm', '', NO_PACKET);
-      packet = { packet: CARDS_PACKET, settled };
+      notes.pinned('w', 'm', '', pinned);
+      packet = { packet: now, settled };
 
       notes.checkRules();
       await settle();

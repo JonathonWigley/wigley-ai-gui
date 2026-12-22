@@ -44,10 +44,15 @@ interface Told {
 }
 
 function isSamePacket(a: WorkerPacket, b: WorkerPacket): boolean {
-  return a.cards === b.cards && a.decisions === b.decisions;
+  return (
+    a.cards === b.cards &&
+    a.decisions.length === b.decisions.length &&
+    a.decisions.every((block, index) => block === b.decisions[index])
+  );
 }
 
-// A note a worker is owed: its text, and the manager it names, null with the old manager's title for a release.
+// A note a worker is owed: its text, a worker note's blocks whole, and the manager it names, null with the old
+// manager's title for a release.
 interface LinkNote {
   text: string;
   managerRowId: string | null;
@@ -138,7 +143,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   };
 
   // The note a worker last told `prior` is owed for `now`, or null for none. A rules or packet change alone is owed
-  // only once both are settled, so a note never goes out with a node's rules or a domain's decisions missing.
+  // only once both are settled, so a note never goes out with a node's rules or decisions missing.
   const noteOf = (
     prior: Told | null,
     now: { told: Told; settled: boolean } | null,
@@ -168,7 +173,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         deps.pinnedRules(),
         deps.researchIndex(told.managerId),
         told.packet,
-      ),
+      ).join('\n\n'),
       managerRowId: told.managerId,
       managerTitle: told.title,
     };

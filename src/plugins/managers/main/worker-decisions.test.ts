@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { ProcessResult } from '../../../contracts/processes';
-import { FakeProcesses } from '../../../shared/fake-processes';
+import { nodesOfDomains } from './domain-tree';
 import {
   type CardLabel,
   cardsLine,
-  createWorkerDecisions,
-  type DomainDecisions,
+  createWorkerPackets,
   decisionsBlocks,
+  type NodeDecisions,
+  type NodeRead,
 } from './worker-decisions';
 
-const settled = () => new Promise((settle) => setImmediate(settle));
-
-// managers/D54 is in force at both domains: software-factory-work inherits it.
+// managers/D54 is in force at both nodes: software-factory-work inherits it.
 const SHARED =
   'managers/D54 [app.changes-owner] The app owns its changes — why: one owner — user 2026-12-01';
 const FACTORY_OWN =
@@ -21,14 +19,34 @@ const MANAGERS_OWN =
 
 const REQUEST = `Build the packet that ${'carries the cards and decisions '.repeat(4)}`;
 
-const SHOW_ARGS = ['show', 'managers', '--brief', '--qualified'];
+// `child` and `sibling` under `root`.
+const PARENTS = { root: null, child: 'root', sibling: 'root' };
 
-function ok(stdout: string): ProcessResult {
-  return { code: 0, stdout, stderr: '', timedOut: false };
-}
+const ROOT_PROCESS =
+  'root/D1 [push.ask] Push only when the user asks — why: shared branches — user 2026-12-01';
+const CHILD_PROCESS =
+  'child/D2 [tests.first] Run the tests first — why: green head — user 2026-12-02';
+const CHILD_DESIGN =
+  'child/D3 [packet.blocks] One block per node — why: re-send only what changed — user 2026-12-03';
+const SIBLING_DESIGN =
+  'sibling/D4 [forms.first] Forms go to the manager — why: one inbox — user 2026-12-04';
 
-function exited(code: number, stderr: string): ProcessResult {
-  return { code, stdout: '', stderr, timedOut: false };
+// What a fake read holds for a node: its block, null for a good read with none, or no good read.
+type Held = string | null | 'unread' | 'no-program';
+
+// A read holding `held` by node; a node it does not name holds a good read with no block.
+function fakeRead(held: Readonly<Record<string, Held>>): NodeRead {
+  const heldOf = (node: string): Held =>
+    Object.hasOwn(held, node) ? held[node] : null;
+  return {
+    textOf(node) {
+      const value = heldOf(node);
+      return value === 'unread' || value === 'no-program' ? null : value;
+    },
+    isRead: (node) => heldOf(node) !== 'unread',
+    isProgramMissing: (node) => heldOf(node) === 'no-program',
+    isSettled: (node) => heldOf(node) !== 'unread',
+  };
 }
 
 describe('cardsLine', () => {
@@ -75,147 +93,170 @@ describe('cardsLine', () => {
 });
 
 describe('decisionsBlocks', () => {
-  // Breaks if a record shared by two domains prints twice or in the later block, a block left empty keeps its heading,
-  // a domain with no good read loses its Not read line, or the blocks lose their order or blank line.
-  it.each<{ case: string; reads: DomainDecisions[]; blocks: string | null }>([
+  // Breaks if a record shared by two nodes prints twice or in the later block, a block left empty keeps its heading,
+  // a node with no good read loses its Not read line, or the blocks lose their order or merge.
+  it.each<{ case: string; reads: NodeDecisions[]; blocks: string[] }>([
     {
-      case: 'one domain',
-      reads: [{ domain: 'managers', lines: [SHARED, MANAGERS_OWN] }],
-      blocks: `Decisions in force (managers):\n${SHARED}\n${MANAGERS_OWN}`,
+      case: 'one node',
+      reads: [{ node: 'managers', lines: [SHARED, MANAGERS_OWN] }],
+      blocks: [`Decisions in force (managers):\n${SHARED}\n${MANAGERS_OWN}`],
     },
     {
       case: 'a shared record printed once, in the first block',
       reads: [
-        { domain: 'software-factory-work', lines: [FACTORY_OWN, SHARED] },
-        { domain: 'managers', lines: [SHARED, MANAGERS_OWN] },
+        { node: 'software-factory-work', lines: [FACTORY_OWN, SHARED] },
+        { node: 'managers', lines: [SHARED, MANAGERS_OWN] },
       ],
-      blocks: `Decisions in force (software-factory-work):\n${FACTORY_OWN}\n${SHARED}\n\nDecisions in force (managers):\n${MANAGERS_OWN}`,
+      blocks: [
+        `Decisions in force (software-factory-work):\n${FACTORY_OWN}\n${SHARED}`,
+        `Decisions in force (managers):\n${MANAGERS_OWN}`,
+      ],
     },
     {
       case: 'a block left with no lines dropped',
       reads: [
-        { domain: 'software-factory-work', lines: [SHARED] },
-        { domain: 'managers', lines: [SHARED] },
+        { node: 'software-factory-work', lines: [SHARED] },
+        { node: 'managers', lines: [SHARED] },
       ],
-      blocks: `Decisions in force (software-factory-work):\n${SHARED}`,
+      blocks: [`Decisions in force (software-factory-work):\n${SHARED}`],
     },
     {
       case: 'no good read ever',
       reads: [
-        { domain: 'software-factory-work', lines: [FACTORY_OWN] },
-        { domain: 'managers', lines: null },
+        { node: 'software-factory-work', lines: [FACTORY_OWN] },
+        { node: 'managers', lines: null },
       ],
-      blocks: `Decisions in force (software-factory-work):\n${FACTORY_OWN}\n\nNot read: run decision show managers --brief`,
+      blocks: [
+        `Decisions in force (software-factory-work):\n${FACTORY_OWN}`,
+        'Not read: run decision show managers --brief',
+      ],
     },
-    { case: 'no reads', reads: [], blocks: null },
+    { case: 'no reads', reads: [], blocks: [] },
   ])('decisionsBlocks_DedupedInOrder ($case)', ({ reads, blocks }) => {
-    expect(decisionsBlocks(reads)).toBe(blocks);
+    expect(decisionsBlocks(reads)).toEqual(blocks);
   });
 });
 
-describe('createWorkerDecisions', () => {
-  // Each entry is one `refresh(['managers'])` answered by that result, or by no `decision` program for null; a row's
-  // `hermes` read then runs `ensure(['hermes'])` with the program found, answered by that result.
-  // Breaks if a failed read drops the last good lines, a domain never read well shows a block of lines, a missing
-  // program is taken for an unknown domain, a later domain's lookup finding the program makes a domain read while it
-  // was missing unknown, or an unknown domain shows a Not read line.
+describe('createWorkerPackets', () => {
+  // Each store holds a good read with no block for every node a row leaves out.
+  // Breaks if an owned node reads an ancestor's store or the reverse, a node's process records stop leading its other
+  // records, a heading line or blank line leaks into a block, an empty node keeps a heading, a node with either read
+  // unread or read with no `decision` program loses its Not read line, a root shared by two card domains shows twice or
+  // after its children, or the packet counts as settled while a read has not ended.
   it.each<{
     case: string;
-    reads: (ProcessResult | null)[];
-    hermes?: ProcessResult;
-    read: DomainDecisions | null;
+    cards: string[];
+    ownedStanding?: Record<string, Held>;
+    ownedBeyond?: Record<string, Held>;
+    passedStanding?: Record<string, Held>;
+    passedBeyond?: Record<string, Held>;
+    decisions: string[];
+    settled: boolean;
   }>([
     {
-      case: 'a good read',
-      reads: [ok(`${SHARED}\n${MANAGERS_OWN}\n`)],
-      read: { domain: 'managers', lines: [SHARED, MANAGERS_OWN] },
+      case: 'an ancestor passing down a process record, an owned node a design record',
+      cards: ['child/I1'],
+      passedStanding: {
+        root: `Standing instructions (root)\n${ROOT_PROCESS}\n`,
+      },
+      ownedBeyond: { child: `Decisions in force (child)\n${CHILD_DESIGN}` },
+      decisions: [
+        `Decisions in force (root):\n${ROOT_PROCESS}`,
+        `Decisions in force (child):\n${CHILD_DESIGN}`,
+      ],
+      settled: true,
     },
     {
-      case: 'a failed read after a good one keeps the lines',
-      reads: [ok(`${MANAGERS_OWN}\n`), exited(1, 'ValueError: bad line\n')],
-      read: { domain: 'managers', lines: [MANAGERS_OWN] },
+      case: 'an owned node, its process records then its other records',
+      cards: ['child/I1'],
+      ownedStanding: {
+        child: `Standing instructions (child)\n${CHILD_PROCESS}`,
+      },
+      ownedBeyond: {
+        child: `Decisions in force (child)\n${CHILD_DESIGN}\n\n`,
+      },
+      decisions: [
+        `Decisions in force (child):\n${CHILD_PROCESS}\n${CHILD_DESIGN}`,
+      ],
+      settled: true,
     },
     {
-      case: 'only failed reads',
-      reads: [exited(1, 'ValueError: bad line\n')],
-      read: { domain: 'managers', lines: null },
+      case: 'an ancestor read through the owned stores gives nothing',
+      cards: ['child/I1'],
+      ownedStanding: { root: `Standing instructions (root)\n${ROOT_PROCESS}` },
+      ownedBeyond: { root: `Decisions in force (root)\n${ROOT_PROCESS}` },
+      decisions: [],
+      settled: true,
     },
     {
-      case: 'no decision program',
-      reads: [null],
-      read: { domain: 'managers', lines: null },
+      case: 'an owned node with a read not ended',
+      cards: ['child/I1'],
+      ownedStanding: {
+        child: `Standing instructions (child)\n${CHILD_PROCESS}`,
+      },
+      ownedBeyond: { child: 'unread' },
+      decisions: ['Not read: run decision show child --brief'],
+      settled: false,
     },
     {
-      case: 'no decision program, then another domain read with it',
-      reads: [null],
-      hermes: ok(`${FACTORY_OWN}\n`),
-      read: { domain: 'managers', lines: null },
+      case: 'an ancestor read with no decision program',
+      cards: ['child/I1'],
+      passedStanding: { root: 'no-program' },
+      ownedBeyond: { child: `Decisions in force (child)\n${CHILD_DESIGN}` },
+      decisions: [
+        'Not read: run decision show root --brief',
+        `Decisions in force (child):\n${CHILD_DESIGN}`,
+      ],
+      settled: true,
     },
     {
-      case: 'an unknown domain',
-      reads: [exited(2, "decision: unknown domain 'managers'\n")],
-      read: null,
-    },
-    {
-      case: 'a known domain with no records',
-      reads: [ok('')],
-      read: { domain: 'managers', lines: [] },
+      case: 'two sibling card domains sharing a root',
+      cards: ['child/I1', 'sibling/I2'],
+      passedBeyond: { root: `Decisions in force (root)\n${ROOT_PROCESS}` },
+      ownedBeyond: {
+        child: `Decisions in force (child)\n${CHILD_DESIGN}`,
+        sibling: `Decisions in force (sibling)\n${SIBLING_DESIGN}`,
+      },
+      decisions: [
+        `Decisions in force (root):\n${ROOT_PROCESS}`,
+        `Decisions in force (child):\n${CHILD_DESIGN}`,
+        `Decisions in force (sibling):\n${SIBLING_DESIGN}`,
+      ],
+      settled: true,
     },
   ])(
-    'createWorkerDecisions_ReadOf ($case)',
-    async ({ reads, hermes, read }) => {
-      const processes = new FakeProcesses();
-      const decisions = createWorkerDecisions({ processes, log: () => {} });
+    'packetOf_ComposesEachNode ($case)',
+    ({
+      cards,
+      ownedStanding = {},
+      ownedBeyond = {},
+      passedStanding = {},
+      passedBeyond = {},
+      decisions,
+      settled,
+    }) => {
+      const stores = {
+        ownedStanding: fakeRead(ownedStanding),
+        ownedBeyond: fakeRead(ownedBeyond),
+        passedStanding: fakeRead(passedStanding),
+        passedBeyond: fakeRead(passedBeyond),
+      };
+      const packets = createWorkerPackets({
+        nodesOf: (domains) => nodesOfDomains(PARENTS, domains),
+        standingOf: (node) =>
+          node.owned ? stores.ownedStanding : stores.passedStanding,
+        beyondOf: (node) =>
+          node.owned ? stores.ownedBeyond : stores.passedBeyond,
+        domainOf: (card) => card.split('/')[0],
+        labelOf: () => null,
+      });
 
-      for (const result of reads) {
-        if (result === null) {
-          processes.scriptProgram('decision', null);
-        } else {
-          processes.scriptProgram('decision', {
-            command: 'decision',
-            args: [],
-          });
-          processes.script('decision', SHOW_ARGS, result);
-        }
-        decisions.refresh(['managers']);
-        await settled();
-      }
-      if (hermes !== undefined) {
-        processes.scriptProgram('decision', { command: 'decision', args: [] });
-        processes.script(
-          'decision',
-          ['show', 'hermes', '--brief', '--qualified'],
-          hermes,
-        );
-        decisions.ensure(['hermes']);
-        await settled();
-      }
+      const { packet, settled: isSettled } = packets.packetOf(cards);
 
-      expect(decisions.readOf('managers')).toEqual(read);
+      expect({ decisions: packet.decisions, settled: isSettled }).toEqual({
+        decisions,
+        settled,
+      });
     },
   );
-
-  // Breaks if a read that changes the held lines is not told, so a running worker never gets its new decisions.
-  it('createWorkerDecisions_Changed_TellsEachChange', async () => {
-    const processes = new FakeProcesses();
-    let changes = 0;
-    const decisions = createWorkerDecisions({
-      processes,
-      log: () => {},
-      changed: () => {
-        changes += 1;
-      },
-    });
-
-    processes.script('decision', SHOW_ARGS, ok(`${SHARED}\n`));
-    decisions.refresh(['managers']);
-    await settled();
-    decisions.refresh(['managers']);
-    await settled();
-    processes.script('decision', SHOW_ARGS, ok(`${SHARED}\n${MANAGERS_OWN}\n`));
-    decisions.refresh(['managers']);
-    await settled();
-
-    expect(changes).toBe(2);
-  });
 });
