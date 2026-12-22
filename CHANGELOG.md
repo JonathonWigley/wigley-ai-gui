@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.121.0 — 2026-12-21
+
 ### Changed
 
 - A manager's after-compaction decisions and a worker's note now hold each decision record once, one block per domain node.
