@@ -50,6 +50,34 @@ describe('model prices', () => {
       expected: 0.026412,
     },
     {
+      name: 'Opus56EveryClass',
+      model: 'claude-opus-5-6',
+      usage: {
+        input_tokens: 1000,
+        cache_read_input_tokens: 10000,
+        cache_creation: {
+          ephemeral_5m_input_tokens: 1000,
+          ephemeral_1h_input_tokens: 1000,
+        },
+        output_tokens: 1000,
+      },
+      expected: 0.039,
+    },
+    {
+      name: 'Sonnet56EveryClass',
+      model: 'claude-sonnet-5-6',
+      usage: {
+        input_tokens: 1000,
+        cache_read_input_tokens: 10000,
+        cache_creation: {
+          ephemeral_5m_input_tokens: 1000,
+          ephemeral_1h_input_tokens: 1000,
+        },
+        output_tokens: 1000,
+      },
+      expected: 0.0195,
+    },
+    {
       name: 'NoSplitIsFiveMinute',
       model: 'claude-sonnet-5-5',
       usage: { cache_creation_input_tokens: 1000 },

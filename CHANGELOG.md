@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A subagent on Opus 5.6 or Sonnet 5.6 shows its cost, and a session running either model takes its tier's auto-compact window.
+
 ## 1.121.0 — 2026-12-21
 
 ### Changed
