@@ -85,7 +85,8 @@ question it did not send.
   requests on the manager's Initiatives board that its work serves. The app moves them on the worker's events: its first
   turn starts them, its forms and held plan mark them as waiting on the user, and its `result` closes them when its
   commits are pushed, with the result as their evidence. The worker writes no ledger.
-- The note carries `Decisions in force (<domain>):` blocks for its cards' domains. They bind as the note's own rules
+- The note carries one `Decisions in force (<node>):` block per node on the chains of its cards' domains, root first.
+  An ancestor's block holds only what it passes down, so each record shows once. They bind as the note's own rules
   do. A `Not read:` line names the `decision show` run that fills a block the app could not read.
 - A worker never closes its own session. Its final `result`'s `Commits` line names its commits and whether each is
   pushed, so the manager can close it. The app closes the worker's cards only on a result whose commits are all

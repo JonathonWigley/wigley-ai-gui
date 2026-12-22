@@ -983,11 +983,11 @@ The manager recalls the user's decisions before it checks a recommendation or an
 is on PATH and `decision domain --session "<this session's title>"` prints one or more domains, each domain's
 ledger holds its decisions, and each step below runs for each domain:
 
-1. At the manager's start, run `decision show <domain>` and keep its output: the decisions in force. After each
-   compaction the app sends you a `decisions-pinned` message holding one `Decisions in force (<domain>)` block per
-   domain, the `decision show <domain> --brief` output: keep it in place of a re-run. A block reading `Decisions in
-   force (<domain>): none.` means the domain has none; run `decision show` only for a domain the message says it has
-   not read. `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
+1. At the manager's start, run `decision show <domain> --not-kind process` and keep its output: the decisions in
+   force beyond the standing instructions your system prompt already pins. After each compaction the app sends you a
+   `decisions-pinned` message holding the same records as one `Decisions in force (<node>)` block per node on your
+   domains' chains, root first: keep it in place of a re-run. A block reading `Decisions in force (<node>): none.`
+   means the node has none; run `decision show` only for a node the message says it has not read. `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
    own bare `D<n>`. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep
    its output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
    already researched before a question reaches the user.
@@ -1048,8 +1048,9 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   it may match what you hold, and is not a change. A resumed or compacted conversation keeps the pinned blocks its
   system prompt was written with, so the app opens its next turn with each block that changed since, headed `Pinned
   instructions changed since your system prompt was written`: each replaces the block of the same heading, and a
-  `No longer in force` line names each block gone. After a compaction the `decisions-pinned` message carries the
-  current standing instructions with every other decision in force (Decisions the user made). The user's `/restart`
+  `No longer in force` line names each block gone. After a compaction that note carries the standing
+  instructions that changed, and the `decisions-pinned` message every other decision in force (Decisions the user
+  made). The user's `/restart`
   in your chat starts your process again: a large conversation is compacted, and otherwise your next turn opens on
   the changed blocks and the decisions in force. Either way you hold the current pins, and nothing else changes.
 - While domain pending, only this session's conversation holds them, and a successor cannot read them: say so to the

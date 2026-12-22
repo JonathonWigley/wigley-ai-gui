@@ -1102,15 +1102,18 @@ goes through. The close is the user's own close: it ends the link and queues the
   the domain's folder, so a successor and every manager of a domain read the same file.
 - **The note's order**: the head line naming the manager, the cards line, the pinned worker rules, the research index,
   each node's `Rules from <node>:` block followed by its `Brief from <node>:` block (root first), then the decisions
-  blocks.
-- **The decisions blocks**: one `Decisions in force (<domain>):` block per distinct domain of the worker's cards, the
-  output of `decision show <domain> --brief --qualified`, so inherited records show under qualified ids
-  (`worker-decisions.ts`). A record shows once across the blocks, in the first block that prints it, and a block left
-  with no lines is dropped. Main reads the decisions of every real manager's owned domains and of its workers' card
+  blocks. The note is a list of separate row-instruction blocks (the head line, cards line and pinned rules make the
+  first; the research index, each node's rules and brief, and each decisions block one each), so a compacted or resumed
+  worker's changed-pins note re-sends only the blocks that changed; a `link-changed` note still carries the note whole.
+- **The decisions blocks**: one `Decisions in force (<node>):` block per node on the chains of the worker's card
+  domains (`nodesOfDomains`), root first, each node once (`worker-decisions.ts`). A block holds the node's process
+  records (the standing-instruction reads) then its other records (the decisions-beyond-standing reads), each line
+  under its qualified id; an ancestor's reads take `--passed-down`, so its block holds only what it passes down and
+  each record shows once across the blocks. A node with no records gives no block. Main reads the decisions of every real manager's owned domains and of its workers' card
   domains ahead of a start, and again at each change the initiatives watch hears; a launch the launch check lets through
   starts the read of each card domain it names, so its first start rarely meets that read in flight. A failed read
   keeps the last good one, and a domain never read, or last read with no `decision` program, gives the line `Not read:
-  run decision show <domain> --brief`. A domain `decision` knows nothing of gives no block.
+  run decision show <node> --brief`. A node `decision` knows nothing of gives no block.
 - **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)` and
   the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker searches
   what is on file before a question goes out (managers/D18). Past a cap of 16,000 characters the block keeps the newest
@@ -1219,17 +1222,20 @@ The app does three things:
 - **The pinned standing instructions** (the standing-instruction adapters of the domain block source, Worker rules and
   manager posts): a manager row whose title matches domain ledgers (the Initiatives rule) carries, after the manager
   rules, one `Standing instructions (<node>)` block for each node on the chains of its domains, root first, each node
-  once. A node the row owns is read with `decision show <node> --own --kind process --brief`, so the block holds the
-  node's own records; an ancestor is read with `--own --passed-down`, so it holds only what the ancestor passes down.
+  once. A node the row owns is read with `decision show <node> --own --kind process --brief --qualified`, so the block
+  holds the node's own records; an ancestor is read with `--own --passed-down`, so it holds only what the ancestor
+  passes down.
   A `process` record passes down by default, and `--no-inherit` keeps it to its node. Main reads them with the
   `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps the last good
   read, so the row-instructions reader stays synchronous; a node with no `process` record has no block.
-- **Decisions after a compaction** (`decision-pins.ts`): main also reads
-  each real manager's domains with `decision show <domain> --brief` through the domain block source, headed `Decisions
-  in force (<domain>)`, refreshed with the standing instructions. When chat reports a manager's compaction ended
-  (`compactionEnded` with outcome `done`), it sends that row one `decisions-pinned` event holding each domain's block,
-  root first; a domain read with no decisions gets `Decisions in force (<domain>): none.`, and one not read yet a line
-  telling the manager to run `decision show <domain>`. The event is `next-turn`, sent `important` for a compaction
+- **Decisions after a compaction** (`decision-pins.ts`): main also reads each node on a real manager's chains with
+  the decisions-beyond-standing adapters, the standing-instruction reads with `--not-kind process` in place of `--kind
+  process` (`decision show <node> --own [--passed-down] --not-kind process --brief --qualified`), headed `Decisions in
+  force (<node>)`, refreshed with the standing instructions. The process records stay out: the system prompt pins
+  them, and chat's changed-pins note re-sends a standing block that changed. When chat reports a manager's compaction
+  ended (`compactionEnded` with outcome `done`), it sends that row one `decisions-pinned` event holding each node's
+  block, root first; a node read with no such records gets `Decisions in force (<node>): none.`, and one not read yet
+  a line telling the manager to run `decision show <node>`. The event is `next-turn`, sent `important` for a compaction
   other than the app's own (`trigger` not `app`) that ends while the row's turn runs, so that turn reads it; an app
   compaction runs only on an idle process, and its pin waits for the next turn. A hook
   cannot carry it: Claude Code caps a hook's added context at 10,000 characters, and one domain's block runs past it.
