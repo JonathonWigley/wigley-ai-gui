@@ -984,10 +984,10 @@ is on PATH and `decision domain --session "<this session's title>"` prints one o
 ledger holds its decisions, and each step below runs for each domain:
 
 1. At the manager's start, run `decision show <domain> --not-kind process` and keep its output: the decisions in
-   force beyond the standing instructions your system prompt already pins. After each compaction the app sends you a
+   force beyond the standing instructions your system prompt already pins. After each compaction, and a restart that did not compact, the app sends you a
    `decisions-pinned` message holding the same records as one `Decisions in force (<node>)` block per node on your
    domains' chains, root first: keep it in place of a re-run. A block reading `Decisions in force (<node>): none.`
-   means the node has none; run `decision show` only for a node the message says it has not read. `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
+   means the node has none; run `decision show <node> --not-kind process` only for a node the message says it has not read. `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
    own bare `D<n>`. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep
    its output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
    already researched before a question reaches the user.

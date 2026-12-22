@@ -1235,7 +1235,7 @@ The app does three things:
   them, and chat's changed-pins note re-sends a standing block that changed. When chat reports a manager's compaction
   ended (`compactionEnded` with outcome `done`), it sends that row one `decisions-pinned` event holding each node's
   block, root first; a node read with no such records gets `Decisions in force (<node>): none.`, and one not read yet
-  a line telling the manager to run `decision show <node>`. The event is `next-turn`, sent `important` for a compaction
+  `Decisions in force (<node>): not read; run decision show <node> --not-kind process.`. A restart that loaded no rules by a compaction sends the same event. Its `data.domains` holds the domains the row owns. The event is `next-turn`, sent `important` for a compaction
   other than the app's own (`trigger` not `app`) that ends while the row's turn runs, so that turn reads it; an app
   compaction runs only on an idle process, and its pin waits for the next turn. A hook
   cannot carry it: Claude Code caps a hook's added context at 10,000 characters, and one domain's block runs past it.
