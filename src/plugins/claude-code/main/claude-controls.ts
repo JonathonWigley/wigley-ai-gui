@@ -164,10 +164,58 @@ export function isChoice(
 // Claude reports the `manual` mode as `default`.
 const REPORTED_MODES: Readonly<Record<string, string>> = { default: 'manual' };
 
+// A full model id (`claude-opus-5-5[1m]`, `claude-opus-5-5-20261101`): its
+// family, its version (`5.5`) and its bracket suffix (`[1m]`, or '').
+const FULL_MODEL_ID =
+  /^claude-([a-z]+)-(\d+(?:-\d{1,2})?)(?:-\d{8})?(\[[^\]]*\])?$/;
+const ALIAS_MODEL = /^([a-z]+)(\[[^\]]*\])?$/;
+
+interface FullModelId {
+  family: string;
+  version: string;
+  suffix: string;
+}
+
+function fullModelIdOf(name: string): FullModelId | null {
+  const match = FULL_MODEL_ID.exec(name);
+  if (match === null) {
+    return null;
+  }
+  return {
+    family: match[1] ?? '',
+    version: (match[2] ?? '').replace('-', '.'),
+    suffix: match[3] ?? '',
+  };
+}
+
+// Whether `choice` stands for the model `id` names: a choice holding a full id
+// matches the same family and version; an alias (`opus`) matches its family,
+// unless its label names another version (`Opus 5.5` for a running 5.6).
+function isModelChoice(choice: ControlChoice, id: FullModelId): boolean {
+  const choiceId = fullModelIdOf(choice.value);
+  if (choiceId !== null) {
+    return choiceId.family === id.family && choiceId.version === id.version;
+  }
+  const alias = ALIAS_MODEL.exec(choice.value);
+  if (alias === null || alias[1] !== id.family) {
+    return false;
+  }
+  const labelVersion = /\d+(?:\.\d+)?/.exec(
+    choice.label.replace(/\[[^\]]*\]|\(.*?\)/g, ''),
+  )?.[0];
+  return labelVersion === undefined || labelVersion === id.version;
+}
+
+function suffixOf(value: string): string {
+  return /\[[^\]]*\]$/.exec(value)?.[0] ?? '';
+}
+
 // The control value a value Claude reported stands for, given the control's
 // current `choices`: a model name that is a choice stays itself, and a full
-// model name (`claude-opus-5-5[1m]`) becomes the first choice it contains
-// (`opus`).
+// model name (`claude-opus-5-5[1m]`) becomes the choice of its own model, the
+// one with its `[1m]` suffix first (`opus`). A full name no choice stands for
+// stays itself, so the picker shows it under its own name, never as another
+// version.
 export function controlValue(
   id: ClaudeControlId,
   reported: string,
@@ -180,9 +228,19 @@ export function controlValue(
     return reported;
   }
   const exact = choices.find((choice) => choice.value === reported);
-  const name = reported.toLowerCase();
-  const alias = exact ?? choices.find((choice) => name.includes(choice.value));
-  return alias?.value ?? reported;
+  if (exact !== undefined) {
+    return exact.value;
+  }
+  const full = fullModelIdOf(reported);
+  if (full === null) {
+    const name = reported.toLowerCase();
+    const named = choices.find((choice) => name.includes(choice.value));
+    return named?.value ?? reported;
+  }
+  const own = choices.filter((choice) => isModelChoice(choice, full));
+  const match =
+    own.find((choice) => suffixOf(choice.value) === full.suffix) ?? own[0];
+  return match?.value ?? reported;
 }
 
 // The model and effort a `get_settings` reply says the process applies, as

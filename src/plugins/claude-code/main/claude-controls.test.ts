@@ -54,6 +54,46 @@ describe('claude-controls', () => {
       choices: choicesOf('default', 'opus'),
       expected: 'claude-haiku-4-5',
     },
+    {
+      reported: 'claude-opus-5-6',
+      choices: choicesOf('claude-opus-5-5', 'claude-opus-5'),
+      expected: 'claude-opus-5-6',
+    },
+    {
+      reported: 'claude-opus-5-6[1m]',
+      choices: choicesOf('claude-opus-5-5', 'claude-opus-5'),
+      expected: 'claude-opus-5-6[1m]',
+    },
+    {
+      reported: 'claude-opus-5-5[1m]',
+      choices: choicesOf('claude-opus-5-5', 'claude-opus-5'),
+      expected: 'claude-opus-5-5',
+    },
+    {
+      reported: 'claude-opus-5-5-20261101',
+      choices: choicesOf('claude-opus-5', 'claude-opus-5-5'),
+      expected: 'claude-opus-5-5',
+    },
+    {
+      reported: 'claude-opus-5',
+      choices: choicesOf('claude-opus-5-5', 'claude-opus-5'),
+      expected: 'claude-opus-5',
+    },
+    {
+      reported: 'claude-opus-5-6',
+      choices: [{ value: 'opus', label: 'Opus 5.5' }],
+      expected: 'claude-opus-5-6',
+    },
+    {
+      reported: 'claude-opus-5-5',
+      choices: [{ value: 'opus', label: 'Opus 5.5' }],
+      expected: 'opus',
+    },
+    {
+      reported: 'claude-opus-5-5[1m]',
+      choices: choicesOf('opus', 'opus[1m]'),
+      expected: 'opus[1m]',
+    },
   ])(
     'controlValue_Model_MapsFullNameToAlias ($reported → $expected)',
     ({ reported, choices, expected }) => {
