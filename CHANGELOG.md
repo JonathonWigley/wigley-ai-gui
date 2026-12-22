@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.121.2 — 2026-12-22
+
 ### Fixed
 
 - A session running Opus 5.6 no longer shows as Opus 5 in the model picker: a running model the list does not offer shows under its own name.
