@@ -632,11 +632,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
       node.owned ? standing : passedDown;
-    // The blocks a node's decisions beyond its standing instructions are read through.
     const beyondOf = (node: RowNode): DomainBlocks =>
       node.owned ? beyondStanding : passedDownBeyond;
-    // Reads the decisions in force, standing instructions and beyond, of each node not read yet: `owned` through
-    // `standing` and `beyondStanding`, `passedDown` through `passedDown` and `passedDownBeyond`.
     const ensureDecisions = (nodes: {
       owned: readonly string[];
       passedDown: readonly string[];
@@ -646,7 +643,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       passedDown.ensure(nodes.passedDown);
       passedDownBeyond.ensure(nodes.passedDown);
     };
-    // Reads the decisions in force of each node again, split as `ensureDecisions` splits them.
     const refreshDecisions = (nodes: {
       owned: readonly string[];
       passedDown: readonly string[];
@@ -1089,7 +1085,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const realManagerNodes = (): { owned: string[]; passedDown: string[] } =>
       splitNodes(realManagerRowNodes());
 
-    // The nodes on each real manager's chains, root first.
     const realManagerRowNodes = (): RowNode[] =>
       Object.values(
         ledgerByRow(listedInitiatives, real, [...rows.all().values()], moving),
