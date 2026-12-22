@@ -21,6 +21,7 @@ const showArgs = (domain: string) => [
   '--kind',
   'process',
   '--brief',
+  '--qualified',
 ];
 
 const PUSH_LINE =
@@ -292,7 +293,7 @@ describe('createDomainBlocks', () => {
     started.blocks.ensure(['harness', 'docs']);
     await settled();
 
-    expect(started.runs()).toEqual(['show docs --own --kind process --brief']);
+    expect(started.runs()).toEqual(['show docs --own --kind process --brief --qualified']);
   });
 
   // Breaks if a domain whose first read failed is never read again by `ensure`, or one the program does not know is.
@@ -361,8 +362,8 @@ describe('createDomainBlocks', () => {
       text: started.blocks.textOf('harness'),
     }).toEqual({
       runs: [
-        'show harness --own --kind process --brief',
-        'show harness --own --kind process --brief',
+        'show harness --own --kind process --brief --qualified',
+        'show harness --own --kind process --brief --qualified',
       ],
       text: HARNESS_BLOCK,
     });
