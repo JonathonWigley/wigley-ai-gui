@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  BEYOND_STANDING,
+  PASSED_DOWN_BEYOND_STANDING,
+} from './decision-pins';
 import type { DomainBlockSource } from './domain-blocks';
 import {
   PASSED_DOWN_INSTRUCTIONS,
@@ -39,17 +43,32 @@ describe('standingBlock', () => {
   });
 });
 
-describe('standing sources', () => {
-  // Breaks if an ancestor is read without `--passed-down`, an owned node without `--own`, or the two blocks head
-  // differently.
-  it.each<{ case: string; source: DomainBlockSource; args: string[] }>([
+describe('decision sources', () => {
+  // Breaks if an ancestor is read without `--passed-down`, an owned node without `--own`, a standing read takes other
+  // kinds or a beyond read takes `process` ones (so a record shows twice), ids lose their domain, or a source heads its
+  // block wrongly.
+  it.each<{
+    case: string;
+    source: DomainBlockSource;
+    args: string[];
+    heading: string;
+  }>([
     {
-      case: 'owned',
+      case: 'standing, owned',
       source: STANDING_INSTRUCTIONS,
-      args: ['show', 'managers', '--own', '--kind', 'process', '--brief'],
+      args: [
+        'show',
+        'managers',
+        '--own',
+        '--kind',
+        'process',
+        '--brief',
+        '--qualified',
+      ],
+      heading: 'Standing instructions',
     },
     {
-      case: 'passed down',
+      case: 'standing, passed down',
       source: PASSED_DOWN_INSTRUCTIONS,
       args: [
         'show',
@@ -59,9 +78,40 @@ describe('standing sources', () => {
         '--kind',
         'process',
         '--brief',
+        '--qualified',
       ],
+      heading: 'Standing instructions',
     },
-  ])('sources_ArgsAndHeading ($case)', ({ source, args }) => {
+    {
+      case: 'beyond standing, owned',
+      source: BEYOND_STANDING,
+      args: [
+        'show',
+        'managers',
+        '--own',
+        '--not-kind',
+        'process',
+        '--brief',
+        '--qualified',
+      ],
+      heading: 'Decisions in force',
+    },
+    {
+      case: 'beyond standing, passed down',
+      source: PASSED_DOWN_BEYOND_STANDING,
+      args: [
+        'show',
+        'managers',
+        '--own',
+        '--passed-down',
+        '--not-kind',
+        'process',
+        '--brief',
+        '--qualified',
+      ],
+      heading: 'Decisions in force',
+    },
+  ])('sources_ArgsAndHeading ($case)', ({ source, args, heading }) => {
     expect({
       program: source.program,
       args: source.args('managers'),
@@ -69,7 +119,7 @@ describe('standing sources', () => {
     }).toEqual({
       program: 'decision',
       args,
-      block: `Standing instructions (managers)\n${PUSH_LINE}`,
+      block: `${heading} (managers)\n${PUSH_LINE}`,
     });
   });
 });

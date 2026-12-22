@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CompactionTrigger } from '../../../contracts/agent';
 import type { SendResult } from '../../mailbox/contract';
 import { createDecisionPins, decisionsBlock } from './decision-pins';
+import type { RowNode } from './domain-tree';
 
 const ROW = 'm';
 const TITLE = 'Tiki Smash';
@@ -10,7 +11,9 @@ const CHILD_LINE = 'D7 [score] Score counts down from 100';
 const ROOT_BLOCK = `Decisions in force (managers)\n${ROOT_LINE}`;
 const CHILD_BLOCK = `Decisions in force (tiki-smash)\n${CHILD_LINE}`;
 const LEAD =
-  'Decisions in force after the compaction, as `decision show <domain> --brief` prints them now:';
+  'Decisions in force after the compaction, beyond the standing instructions your system prompt pins, as `decision show <node> --not-kind process --brief` prints them now:';
+const ROOT_NODE: RowNode = { node: 'managers', owned: true };
+const CHILD_NODE: RowNode = { node: 'tiki-smash', owned: true };
 
 // One `decisions-pinned` send as the fake mailbox took it.
 interface Sent {
@@ -21,14 +24,14 @@ interface Sent {
 }
 
 // Decision pins over a fake mailbox that records each `decisions-pinned` send, and refuses each with `r` when
-// `refuses` is set. Row `m` is a real manager whose process runs, with domains `managers` then `tiki-smash`; `block`
-// reads a domain, null as a read with no records, and a domain never set is not read.
+// `refuses` is set. Row `m` is a real manager whose process runs, owning nodes `managers` then `tiki-smash`; `block`
+// reads a node, null as a read with no records, and a node never set is not read.
 function pinsOver(options: { refuses?: boolean } = {}) {
   const sent: Sent[] = [];
   const lines: string[] = [];
   let isManager = true;
   let running = true;
-  let domains: readonly string[] = ['managers', 'tiki-smash'];
+  let nodes: readonly RowNode[] = [ROOT_NODE, CHILD_NODE];
   const blocks = new Map<string, string | null>();
   const pins = createDecisionPins({
     mailbox: {
@@ -48,9 +51,9 @@ function pinsOver(options: { refuses?: boolean } = {}) {
       },
     },
     isManager: (rowId) => rowId === ROW && isManager,
-    domainsOf: (rowId) => (rowId === ROW ? domains : []),
-    blockOf: (domain) => blocks.get(domain) ?? null,
-    isEmpty: (domain) => blocks.has(domain) && blocks.get(domain) === null,
+    nodesOf: (rowId) => (rowId === ROW ? nodes : []),
+    blockOf: ({ node }) => blocks.get(node) ?? null,
+    isEmpty: ({ node }) => blocks.has(node) && blocks.get(node) === null,
     processRuns: () => running,
     title: () => TITLE,
     log: (line) => {
@@ -61,8 +64,8 @@ function pinsOver(options: { refuses?: boolean } = {}) {
     pins,
     sent,
     lines,
-    block: (domain: string, text: string | null) => {
-      blocks.set(domain, text);
+    block: (node: string, text: string | null) => {
+      blocks.set(node, text);
     },
     setManager: (next: boolean) => {
       isManager = next;
@@ -70,8 +73,8 @@ function pinsOver(options: { refuses?: boolean } = {}) {
     setRunning: (next: boolean) => {
       running = next;
     },
-    setDomains: (next: readonly string[]) => {
-      domains = next;
+    setNodes: (next: readonly RowNode[]) => {
+      nodes = next;
     },
   };
 }
@@ -97,7 +100,7 @@ async function importantAfter(
 describe('createDecisionPins', () => {
   // Breaks if a restart that loaded no rules by a compaction sends no decisions, wakes the row, or keeps the
   // compaction's lead line.
-  it('restarted_SendsEachDomainBlockForTheNextTurn', async () => {
+  it('restarted_SendsEachNodeBlockForTheNextTurn', async () => {
     const pins = pinsOver();
     pins.block('managers', ROOT_BLOCK);
     pins.block('tiki-smash', CHILD_BLOCK);
@@ -116,28 +119,43 @@ describe('createDecisionPins', () => {
     ]);
   });
 
-  // Breaks if a domain's block is left out, the domains go out of root-first order, the lead line is dropped, or the
-  // event's data names other domains.
-  it('compacted_SendsEachDomainBlockRootFirst', async () => {
-    const pins = pinsOver();
-    pins.block('managers', ROOT_BLOCK);
-    pins.block('tiki-smash', CHILD_BLOCK);
+  // Breaks if a node's block is left out, the nodes go out of root-first order, an ancestor the row does not own is
+  // dropped or named among the row's domains, the lead line is dropped, or the event's data names other domains.
+  it.each<{ case: string; root: RowNode; domains: string[] }>([
+    {
+      case: 'both owned',
+      root: ROOT_NODE,
+      domains: ['managers', 'tiki-smash'],
+    },
+    {
+      case: 'an ancestor not owned',
+      root: { node: 'managers', owned: false },
+      domains: ['tiki-smash'],
+    },
+  ])(
+    'compacted_SendsEachNodeBlockRootFirst ($case)',
+    async ({ root, domains }) => {
+      const pins = pinsOver();
+      pins.setNodes([root, CHILD_NODE]);
+      pins.block('managers', ROOT_BLOCK);
+      pins.block('tiki-smash', CHILD_BLOCK);
 
-    pins.pins.compacted(ROW, 'harness');
-    await settle();
+      pins.pins.compacted(ROW, 'harness');
+      await settle();
 
-    expect({ sent: pins.sent, lines: pins.lines }).toEqual({
-      sent: [
-        {
-          to: ROW,
-          body: `${LEAD}\n\n${ROOT_BLOCK}\n\n${CHILD_BLOCK}`,
-          domains: ['managers', 'tiki-smash'],
-          important: false,
-        },
-      ],
-      lines: [`decisions pinned: ${TITLE}`],
-    });
-  });
+      expect({ sent: pins.sent, lines: pins.lines }).toEqual({
+        sent: [
+          {
+            to: ROW,
+            body: `${LEAD}\n\n${ROOT_BLOCK}\n\n${CHILD_BLOCK}`,
+            domains,
+            important: false,
+          },
+        ],
+        lines: [`decisions pinned: ${TITLE}`],
+      });
+    },
+  );
 
   // Breaks if a compaction inside a running turn is sent as next-turn mail, which that turn would never read; or if an
   // app compaction, whose crossing fires a turn start on an idle process, a finished turn or a forgotten one wakes the
@@ -200,44 +218,51 @@ describe('createDecisionPins', () => {
     },
   );
 
-  // Breaks if a domain not read, or read with no records, is left out or pinned as a bare heading, or the two are told
-  // apart wrongly, so the manager runs `decision show` for nothing or never learns to read a domain itself.
-  it.each<{ case: string; childRead: boolean; line: string }>([
+  // Breaks if a node not read, or read with no records, is left out or pinned as a bare heading, the two are told
+  // apart wrongly, or the sections leave root-first order, so the manager runs `decision show` for nothing or never
+  // learns to read a node itself.
+  it.each<{ case: string; act: (pins: Pins) => void; body: string }>([
     {
-      case: 'not read',
-      childRead: false,
-      line: 'Decisions in force (tiki-smash): not read; run decision show tiki-smash.',
+      case: 'child not read',
+      act: (pins) => pins.block('managers', ROOT_BLOCK),
+      body: `${LEAD}\n\n${ROOT_BLOCK}\n\nDecisions in force (tiki-smash): not read; run decision show tiki-smash --not-kind process.`,
     },
     {
-      case: 'read with no records',
-      childRead: true,
-      line: 'Decisions in force (tiki-smash): none.',
+      case: 'child read with no records',
+      act: (pins) => {
+        pins.block('managers', ROOT_BLOCK);
+        pins.block('tiki-smash', null);
+      },
+      body: `${LEAD}\n\n${ROOT_BLOCK}\n\nDecisions in force (tiki-smash): none.`,
+    },
+    {
+      case: 'root read with no records',
+      act: (pins) => {
+        pins.block('managers', null);
+        pins.block('tiki-smash', CHILD_BLOCK);
+      },
+      body: `${LEAD}\n\nDecisions in force (managers): none.\n\n${CHILD_BLOCK}`,
     },
   ])(
-    'compacted_DomainWithNoBlock_SaysNoneOrRunDecisionShow ($case)',
-    async ({ childRead, line }) => {
+    'compacted_NodeWithNoBlock_SaysNoneOrRunDecisionShow ($case)',
+    async ({ act, body }) => {
       const pins = pinsOver();
-      pins.block('managers', ROOT_BLOCK);
-      if (childRead) {
-        pins.block('tiki-smash', null);
-      }
+      act(pins);
 
       pins.pins.compacted(ROW, 'harness');
       await settle();
 
-      expect(pins.sent.map(({ body }) => body)).toEqual([
-        `${LEAD}\n\n${ROOT_BLOCK}\n\n${line}`,
-      ]);
+      expect(pins.sent.map((sent) => sent.body)).toEqual([body]);
     },
   );
 
-  // Breaks if a worker, a resting manager or a manager with no domain is sent a pin.
+  // Breaks if a worker, a resting manager or a manager with no node is sent a pin.
   it.each<{ case: string; act: (pins: Pins) => void }>([
     { case: 'not a manager', act: (pins) => pins.setManager(false) },
     { case: 'no process', act: (pins) => pins.setRunning(false) },
-    { case: 'no domain', act: (pins) => pins.setDomains([]) },
+    { case: 'no node', act: (pins) => pins.setNodes([]) },
   ])(
-    'compacted_NotManagerOrNoProcessOrNoDomain_SendsNothing ($case)',
+    'compacted_NotManagerOrNoProcessOrNoNode_SendsNothing ($case)',
     async ({ act }) => {
       const pins = pinsOver();
       pins.block('managers', ROOT_BLOCK);

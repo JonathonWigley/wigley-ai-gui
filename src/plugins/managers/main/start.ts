@@ -85,7 +85,11 @@ import {
   COMPLETION_CHECK_HOOK,
   createCompletionCheck,
 } from './completion-check';
-import { createDecisionPins, DECISIONS_IN_FORCE } from './decision-pins';
+import {
+  BEYOND_STANDING,
+  createDecisionPins,
+  PASSED_DOWN_BEYOND_STANDING,
+} from './decision-pins';
 import { createDecisionSection } from './decision-section';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
@@ -494,8 +498,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Each node's standing instructions as last read: `standing` for a node a manager owns, `passedDown` for an
     // ancestor of a manager's domain that it does not own. A change reaches each running manager through
-    // `standingNotes`. Each owned domain's decisions in force as last read, which `decisionPins` sends a manager after
-    // its compaction. Each owned domain's research index as last read, which nothing pushes to a running session.
+    // `standingNotes`. Each node's decisions beyond its standing instructions as last read, `beyondStanding` and
+    // `passedDownBeyond` split as the standing ones are, which `decisionPins` sends a manager after its compaction and
+    // whose change runs the rules check. Each owned domain's research index as last read, which nothing pushes to a running session.
     // Each node's worker rules and worker brief as last read, owned or not, and the decisions of each domain a worker's
     // note may carry, whose change reaches each running worker through `linkNotes`. Both checks run once a burst of
     // ledger writes and re-reads settles (`coalesced.ts`).
@@ -513,10 +518,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       source: STANDING_INSTRUCTIONS,
       changed: () => standingCheck.request(),
     });
-    const decisionsInForce = createDomainBlocks({
+    const beyondStanding = createDomainBlocks({
       processes,
       log,
-      source: DECISIONS_IN_FORCE,
+      source: BEYOND_STANDING,
+      changed: () => rulesCheck.request(),
+    });
+    const passedDownBeyond = createDomainBlocks({
+      processes,
+      log,
+      source: PASSED_DOWN_BEYOND_STANDING,
+      changed: () => rulesCheck.request(),
     });
     const passedDown = createDomainBlocks({
       processes,
@@ -605,6 +617,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
       node.owned ? standing : passedDown;
+    // The blocks a node's decisions beyond its standing instructions are read through.
+    const beyondOf = (node: RowNode): DomainBlocks =>
+      node.owned ? beyondStanding : passedDownBeyond;
 
     // A manager row's domains in `state`, root first; `[]` for a manager with no domain, or a row `state` does not
     // hold.
@@ -821,9 +836,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const decisionPins = createDecisionPins({
       mailbox,
       isManager: isRealManager,
-      domainsOf: realDomainsOf,
-      blockOf: (domain) => decisionsInForce.textOf(domain),
-      isEmpty: (domain) => decisionsInForce.isEmpty(domain),
+      nodesOf: (rowId) =>
+        nodesOfDomains(listedInitiatives.parents, realDomainsOf(rowId)),
+      blockOf: (node) => beyondOf(node).textOf(node.node),
+      isEmpty: (node) => beyondOf(node).isEmpty(node.node),
       processRuns,
       title: titleOf,
       log,
@@ -1066,8 +1082,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const ensureManagerNodes = (): void => {
       const nodes = realManagerNodes();
       standing.ensure(nodes.owned);
-      decisionsInForce.ensure(nodes.owned);
+      beyondStanding.ensure(nodes.owned);
       passedDown.ensure(nodes.passedDown);
+      passedDownBeyond.ensure(nodes.passedDown);
       researchIndex.ensure(nodes.owned);
       workerRulesBlocks.ensure(allNodesOf(nodes));
       workerBriefs.ensure(allNodesOf(nodes));
@@ -1180,8 +1197,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         // workers' notes are checked here too.
         const nodes = realManagerNodes();
         standing.refresh(nodes.owned);
-        decisionsInForce.refresh(nodes.owned);
+        beyondStanding.refresh(nodes.owned);
         passedDown.refresh(nodes.passedDown);
+        passedDownBeyond.refresh(nodes.passedDown);
         researchIndex.refresh(nodes.owned);
         workerRulesBlocks.refresh(allNodesOf(nodes));
         workerBriefs.refresh(allNodesOf(nodes));
@@ -2454,8 +2472,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         writer.dispose();
         researchWatch.dispose();
         standing.dispose();
-        decisionsInForce.dispose();
+        beyondStanding.dispose();
         passedDown.dispose();
+        passedDownBeyond.dispose();
         researchIndex.dispose();
         workerRulesBlocks.dispose();
         workerBriefs.dispose();

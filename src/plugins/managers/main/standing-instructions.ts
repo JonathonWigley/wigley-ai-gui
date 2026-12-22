@@ -9,12 +9,20 @@ import {
 export const standingBlock = headedBlock('Standing instructions');
 
 // The standing instructions of a node a manager owns, its own records alone, read with
-// `decision show <domain> --own --kind process --brief`; a read logs `standing instructions <domain>: <n> records`
+// `decision show <domain> --own --kind process --brief --qualified`; a read logs `standing instructions <domain>: <n> records`
 // when the block changed.
 export const STANDING_INSTRUCTIONS: DomainBlockSource = {
   program: 'decision',
   runName: (domain) => `decision show ${domain}`,
-  args: (domain) => ['show', domain, '--own', '--kind', 'process', '--brief'],
+  args: (domain) => [
+    'show',
+    domain,
+    '--own',
+    '--kind',
+    'process',
+    '--brief',
+    '--qualified',
+  ],
   knowsNoDomain: decisionKnowsNoDomain,
   block: standingBlock,
   changedLine: (domain, block) =>
@@ -22,7 +30,7 @@ export const STANDING_INSTRUCTIONS: DomainBlockSource = {
 };
 
 // The standing instructions an ancestor node passes down to a manager that does not own it, its own records with
-// `inherit` alone, read with `decision show <domain> --own --passed-down --kind process --brief`; a read logs
+// `inherit` alone, read with `decision show <domain> --own --passed-down --kind process --brief --qualified`; a read logs
 // `standing instructions <domain> passed down: <n> records` when the block changed.
 export const PASSED_DOWN_INSTRUCTIONS: DomainBlockSource = {
   program: 'decision',
@@ -35,6 +43,7 @@ export const PASSED_DOWN_INSTRUCTIONS: DomainBlockSource = {
     '--kind',
     'process',
     '--brief',
+    '--qualified',
   ],
   knowsNoDomain: decisionKnowsNoDomain,
   block: standingBlock,

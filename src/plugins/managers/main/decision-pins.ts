@@ -7,39 +7,68 @@ import {
   headedBlock,
   recordCount,
 } from './domain-blocks';
+import type { RowNode } from './domain-tree';
 import { sendEvent } from './send-event';
 
 const HEADING = 'Decisions in force';
 // The event's first line, after a compaction or a restart.
 function leadLine(after: 'compaction' | 'restart'): string {
-  return `Decisions in force after the ${after}, as \`decision show <domain> --brief\` prints them now:`;
+  return `Decisions in force after the ${after}, beyond the standing instructions your system prompt pins, as \`decision show <node> --not-kind process --brief\` prints them now:`;
 }
 
-// The block of a domain's decisions in force, headed `Decisions in force (<domain>)`.
+// The block of a node's decisions in force, headed `Decisions in force (<node>)`.
 export const decisionsBlock = headedBlock(HEADING);
 
-// Every decision in force at a domain a manager owns, read with `decision show <domain> --brief`, one line per record;
-// a read logs `decisions in force <domain>: <n> records` when the block changed.
-export const DECISIONS_IN_FORCE: DomainBlockSource = {
+// The records of a node a manager owns beyond its standing instructions: its own records of every kind but `process`.
+export const BEYOND_STANDING: DomainBlockSource = {
   program: 'decision',
-  runName: (domain) => `decision show ${domain} --brief`,
-  args: (domain) => ['show', domain, '--brief'],
+  runName: (domain) => `decision show ${domain} --not-kind process`,
+  args: (domain) => [
+    'show',
+    domain,
+    '--own',
+    '--not-kind',
+    'process',
+    '--brief',
+    '--qualified',
+  ],
   knowsNoDomain: decisionKnowsNoDomain,
   block: decisionsBlock,
   changedLine: (domain, block) =>
     `decisions in force ${domain}: ${recordCount(block)} records`,
 };
 
+// The records beyond the standing instructions that an ancestor node passes down to a manager that does not own it.
+export const PASSED_DOWN_BEYOND_STANDING: DomainBlockSource = {
+  program: 'decision',
+  runName: (domain) =>
+    `decision show ${domain} --passed-down --not-kind process`,
+  args: (domain) => [
+    'show',
+    domain,
+    '--own',
+    '--passed-down',
+    '--not-kind',
+    'process',
+    '--brief',
+    '--qualified',
+  ],
+  knowsNoDomain: decisionKnowsNoDomain,
+  block: decisionsBlock,
+  changedLine: (domain, block) =>
+    `decisions in force ${domain} passed down: ${recordCount(block)} records`,
+};
+
 export interface DecisionPinsDeps {
   mailbox: Pick<MailboxMainExports, 'send'>;
   // Whether the row is a real manager; a demo manager is not.
   isManager(rowId: string): boolean;
-  // The row's domains, root first.
-  domainsOf(rowId: string): readonly string[];
-  // The domain's decisions in force as last read; null for none.
-  blockOf(domain: string): string | null;
-  // Whether the domain's last read found no decision in force.
-  isEmpty(domain: string): boolean;
+  // The nodes on the chains of the row's domains, root first, each once.
+  nodesOf(rowId: string): readonly RowNode[];
+  // The node's decisions in force as last read; null for none.
+  blockOf(node: RowNode): string | null;
+  // Whether the node's last read found no decision in force.
+  isEmpty(node: RowNode): boolean;
   // Whether the row's process runs: false for a resting row.
   processRuns(rowId: string): boolean;
   title(rowId: string): string;
@@ -47,8 +76,8 @@ export interface DecisionPinsDeps {
 }
 
 // Sends a real manager whose process runs, at each compaction it finished, one `decisions-pinned` event through the
-// mailbox holding each of its domains' decisions in force, root first; a domain read with none gets a `none` line, and
-// one not read a line telling the manager to run `decision show` itself. The event leads the row's next turn, and is
+// mailbox holding each node's decisions in force beyond the standing instructions, root first; a node read with none
+// gets a `none` line, and one not read a line telling the manager to run `decision show` itself. The event leads the row's next turn, and is
 // sent `important` for a compaction other than the app's own inside a turn of the row, between `turnStarted` and
 // `turnFinished`, so that turn reads it; an app compaction runs only on an idle process, and its pin waits for the next
 // turn rather than waking the row. `restarted` sends the same event, for the next turn, at a restart that loaded no
@@ -65,14 +94,14 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
   // Each row with a turn running.
   const inTurn = new Set<string>();
 
-  const domainSection = (domain: string): string => {
-    const block = deps.blockOf(domain);
+  const nodeSection = (node: RowNode): string => {
+    const block = deps.blockOf(node);
     if (block !== null) {
       return block;
     }
-    return deps.isEmpty(domain)
-      ? `${HEADING} (${domain}): none.`
-      : `${HEADING} (${domain}): not read; run decision show ${domain}.`;
+    return deps.isEmpty(node)
+      ? `${HEADING} (${node.node}): none.`
+      : `${HEADING} (${node.node}): not read; run decision show ${node.node} --not-kind process.`;
   };
 
   const pin = (
@@ -80,9 +109,9 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
     after: 'compaction' | 'restart',
     isImportant: boolean,
   ): void => {
-    const domains = deps.domainsOf(rowId);
+    const nodes = deps.nodesOf(rowId);
     const isPinned =
-      deps.isManager(rowId) && deps.processRuns(rowId) && domains.length > 0;
+      deps.isManager(rowId) && deps.processRuns(rowId) && nodes.length > 0;
     if (!isPinned) {
       return;
     }
@@ -91,8 +120,11 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
     sendEvent(
       deps.mailbox,
       rowId,
-      [leadLine(after), ...domains.map(domainSection)].join('\n\n'),
-      { kind: 'decisions-pinned', domains },
+      [leadLine(after), ...nodes.map(nodeSection)].join('\n\n'),
+      {
+        kind: 'decisions-pinned',
+        domains: nodes.filter(({ owned }) => owned).map(({ node }) => node),
+      },
       (reason) => log(`decisions not pinned to ${title}: ${reason}`),
       undefined,
       isImportant,
