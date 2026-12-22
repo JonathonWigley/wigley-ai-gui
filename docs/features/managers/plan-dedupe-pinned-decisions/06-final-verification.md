@@ -1,6 +1,6 @@
 # 06 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 3 · Depends on: 05
 Plan: [plan.md](plan.md)
@@ -21,3 +21,5 @@ Checks (run by `wigley:make` after its test gate):
 Dropped: the per-node event body and note block order — 02's and 03's tests pin them.
 
 ## Proof
+
+Commit none · proof: pin bytes per domain re-measured (software-factory-work 30.3 KB to 0.6 KB after compaction, 57.2 KB to 1.9 KB start run; hermes 36.0 to 7.6, start 74.0 to 20.3; auri-engine 30.6 to 9.5, start 71.1 to 31.1); 04 GIVEN re-run after 05: 320 ids, 0 missing, 0 duplicates; installed-build check not run (needs install) · concerns: none

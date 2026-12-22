@@ -133,7 +133,7 @@ Critical path: 02 → 03 → 05 → 06
 
 ### Wave 3
 - [x] [Doc re-read](05-doc-re-read.md) — after 01, 02, 03, 04
-- [ ] [Final verification](06-final-verification.md)
+- [x] [Final verification](06-final-verification.md)
 
 ## Run log
 
@@ -144,6 +144,7 @@ Review base: a71cb64d6
 - 04 · standard · none (outside git) · diff read; script ran clean; 320 qualified ids across 9 domains each in exactly one decisions-*.md, 0 missing, 0 duplicates · concerns: DECISION constant points at the ai worktree until 01 lands on main (drop at close)
 - 03 · hard (resumed once after an outside-Files ticket) · 52eb60a5c · diff read; wave typecheck passed · concerns: unscripted decision reads in start.test fixtures may log failed runs; cross-plugin import of pinsChangedNote in a test
 - 05 · standard · 4c879c156 (app), 726038a25 (ai) · diff read: manager.md, design.md, AGENTS.md map and decision README match dd7255c81/52eb60a5c; stale-mention search clean · concerns: AGENTS.md was outside Files: its managers map still named DECISIONS_IN_FORCE and createWorkerDecisions; a learning/ candidate describes the old manager step 1, left out of scope
+- 06 · main agent · none · pin bytes per domain re-measured (software-factory-work 30.3 KB to 0.6 KB after compaction, 57.2 KB to 1.9 KB start run; hermes 36.0 to 7.6, start 74.0 to 20.3; auri-engine 30.6 to 9.5, start 71.1 to 31.1); 04 GIVEN re-run after 05: 320 ids, 0 missing, 0 duplicates; installed-build check not run (needs install) · concerns: none
 ### Contract changes
 - WorkerPackets.domainsOf → nodesOf(cards): RowNode[]; createWorkerPackets deps decisions → nodesOf/standingOf/beyondOf; WorkerDecisions/createWorkerDecisions/WORKER_DECISIONS removed · why: note composes from 02's stores · consumers: 03 · group 03
 ### Rulings
@@ -156,13 +157,20 @@ Review base: a71cb64d6
 - Not read = !isRead || isProgramMissing on either read (old readOf rule) · group 03 · group 03
 - standing and passedDown changes also request the rules check, so a changed process record reaches running workers · group 03 · group 03
 - 05 takes app AGENTS.md: the stale-mention search found the managers map line naming the removed reads · group 05
+- review finding 1 settled by the run: the not-read and lead hints name the exact read (--own, --passed-down for an unowned node) in place of the task docs pinned wording; agent-facing text, no user decision behind it
 ### Review depth
 - 01 · depth Standard · reported concern · cites: shown = [record for record in shown if record.decide["kind"] != args.not_kind]
 - 02 · depth Full · shared contract · cites: nodesOf(rowId: string): readonly RowNode[];
 - 03 · depth Full · shared contract · cites: a.decisions.every((block, index) => block === b.decisions[index])
 - 05 · depth Full · design signal: docs written ahead (code call)
+- no escalation: 0 critical, 0 important across groups (minor only: 02, 03, 05 one each)
+### Review rounds
+- review 1 · pinned 4126d20b9 (ai 726038a25) · NEEDS FIXES · 3 minor (2 determined, 1 coverage flag dismissed: plan files were the plan-and-design lane s) · report .scratch-dedupe-pins/review-4126d20b9.md
+- fix 1 · 7f347af75 · Low: hint strings in one module each, owning tests updated (decision-pins, worker-decisions, start.test full pin body) · no re-review
+- close pass · 0c33c0b41 · 5
 ### Test gate
 - app at ea6cdff2c: npm run typecheck, npm test (1056 files, 26023 tests), npm run lint all exit 0; ai at 726038a25: decision unittest 93 OK. Lint first failed on a managers→chat layer import in worker-note.test.ts, fixed in ea6cdff2c
+- final, app at 0c33c0b41: npm run typecheck, npm test, npm run lint all exit 0; ai at 726038a25 decision unittest 93 OK (no ai change since)
 
 ## Hand-off
 

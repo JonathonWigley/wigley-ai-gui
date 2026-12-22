@@ -1,0 +1,4 @@
+{"date": "2026-12-21", "repo": "wigley-ai-gui", "plan": "managers/plan-dedupe-pinned-decisions", "group": "01", "depth": "Standard", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 0}}
+{"date": "2026-12-21", "repo": "wigley-ai-gui", "plan": "managers/plan-dedupe-pinned-decisions", "group": "02", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 1}}
+{"date": "2026-12-21", "repo": "wigley-ai-gui", "plan": "managers/plan-dedupe-pinned-decisions", "group": "03", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 1}}
+{"date": "2026-12-21", "repo": "wigley-ai-gui", "plan": "managers/plan-dedupe-pinned-decisions", "group": "05", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 1}}
