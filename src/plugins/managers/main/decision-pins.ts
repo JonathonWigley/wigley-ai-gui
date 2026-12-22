@@ -13,7 +13,7 @@ import { sendEvent } from './send-event';
 const HEADING = 'Decisions in force';
 // The event's first line, after a compaction or a restart.
 function leadLine(after: 'compaction' | 'restart'): string {
-  return `Decisions in force after the ${after}, beyond the standing instructions your system prompt pins, as \`decision show <node> --not-kind process --brief\` prints them now:`;
+  return `Decisions in force after the ${after}, beyond the standing instructions your system prompt pins, as \`decision show <node> --own --not-kind process --brief\` prints them now, with \`--passed-down\` for a node you do not own:`;
 }
 
 // The block of a node's decisions in force, headed `Decisions in force (<node>)`.
@@ -101,7 +101,7 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
     }
     return deps.isEmpty(node)
       ? `${HEADING} (${node.node}): none.`
-      : `${HEADING} (${node.node}): not read; run decision show ${node.node} --not-kind process.`;
+      : `${HEADING} (${node.node}): not read; run decision show ${node.node} --own${node.owned ? '' : ' --passed-down'} --not-kind process.`;
   };
 
   const pin = (

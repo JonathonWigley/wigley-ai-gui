@@ -18,6 +18,8 @@ export interface CardLabel {
 // One node's decisions in force for a worker's note: its record lines, or null when no good read is held.
 export interface NodeDecisions {
   node: string;
+  // Whether the worker's manager row owns the node; an ancestor's reads take `--passed-down`.
+  owned: boolean;
   lines: readonly string[] | null;
 }
 
@@ -46,13 +48,14 @@ function cardLabelText({ id, title, text }: CardLabel): string {
 
 // A block per node, in order: `Decisions in force (<node>):` then its lines, a line whose record id an earlier line
 // printed left out and a block left with no lines dropped; a node with no lines held is the one line `Not read: run
-// decision show <node> --brief`.
+// decision show <node> --own --brief`, with `--passed-down` after `--own` for a node not owned.
 export function decisionsBlocks(reads: readonly NodeDecisions[]): string[] {
   const printed = new Set<string>();
   const blocks: string[] = [];
-  for (const { node, lines } of reads) {
+  for (const { node, owned, lines } of reads) {
     if (lines === null) {
-      blocks.push(`Not read: run decision show ${node} --brief`);
+      const scope = owned ? '--own' : '--own --passed-down';
+      blocks.push(`Not read: run decision show ${node} ${scope} --brief`);
       continue;
     }
     const unprinted = lines.filter((line) => {
@@ -75,6 +78,7 @@ export function decisionsBlocks(reads: readonly NodeDecisions[]): string[] {
 // decisions beyond them; null lines when either holds no good read.
 export function nodeDecisions(
   node: string,
+  owned: boolean,
   standing: NodeRead,
   beyond: NodeRead,
 ): NodeDecisions {
@@ -83,6 +87,7 @@ export function nodeDecisions(
   const isUnread = standingLines === null || beyondLines === null;
   return {
     node,
+    owned,
     lines: isUnread ? null : [...standingLines, ...beyondLines],
   };
 }
@@ -149,7 +154,12 @@ export function createWorkerPackets(deps: {
     packetOf(cards) {
       const nodes = nodesOf(cards);
       const reads = nodes.map((node) =>
-        nodeDecisions(node.node, deps.standingOf(node), deps.beyondOf(node)),
+        nodeDecisions(
+          node.node,
+          node.owned,
+          deps.standingOf(node),
+          deps.beyondOf(node),
+        ),
       );
       return {
         packet: {

@@ -1276,6 +1276,11 @@ function scriptTreeDecisions(part: Part) {
     passedDownArgs('managers'),
     exitedZero(`${DOWN_M}\n`),
   );
+  processes.script(
+    'decision',
+    passedDownBeyondArgs('managers'),
+    exitedZero(''),
+  );
   processes.script('decision', ownArgs('tiki-smash'), exitedZero(`${OWN_T}\n`));
   processes.script(
     'decision',
@@ -1314,6 +1319,7 @@ function scriptNoDecisionsInForce(part: Part, domains: readonly string[]) {
   const { processes } = part.harness;
   for (const domain of domains) {
     processes.script('decision', beyondArgs(domain), exitedZero(''));
+    processes.script('decision', passedDownBeyondArgs(domain), exitedZero(''));
   }
 }
 
@@ -3956,7 +3962,7 @@ describe('managersMainPart', () => {
       mailed: linkNotesMailed(part).filter(([to]) => to === 'n'),
     }).toEqual({
       isReadAtLaunch: true,
-      first: otherCardNote(['Not read: run decision show other --brief']),
+      first: otherCardNote(['Not read: run decision show other --own --brief']),
       mailed: [
         ['n', otherCardNote([`Decisions in force (other):\n${OTHER_RECORD}`])],
       ],
@@ -4519,6 +4525,45 @@ describe('managersMainPart', () => {
       }).toEqual({ mailed: test.mailed, important: test.important ?? [] });
     },
   );
+
+  // Breaks if the pin sends an ancestor's node through the own-only read in place of the passed-down one, or leaves
+  // out the lead line, a node's block or the root-first order.
+  it('decisionPins_CompactionEnded_ReadsAnAncestorPassedDownAndPinsRootFirst', async () => {
+    const part = await startPinnedManager();
+    const { processes } = part.harness;
+    const ownBeyondManagers =
+      'managers/D8 [wrong] Read through the own-only read';
+    const passedDownBeyondManagers =
+      'managers/D9 [down] Read through the passed-down read';
+    processes.script(
+      'decision',
+      beyondArgs('managers'),
+      exitedZero(`${ownBeyondManagers}\n`),
+    );
+    processes.script(
+      'decision',
+      passedDownBeyondArgs('managers'),
+      exitedZero(`${passedDownBeyondManagers}\n`),
+    );
+    await part.harness.files.write(
+      '/domains/tiki-smash/decisions.jsonl',
+      '{}\n',
+    );
+    await settleRuns();
+
+    await emitCompactionEnded(part, 'm', 'app');
+
+    expect(decisionPinsMailed(part)).toEqual([
+      [
+        'm',
+        [
+          'Decisions in force after the compaction, beyond the standing instructions your system prompt pins, as `decision show <node> --own --not-kind process --brief` prints them now, with `--passed-down` for a node you do not own:',
+          `Decisions in force (managers)\n${passedDownBeyondManagers}`,
+          `Decisions in force (tiki-smash)\n${OWN_T}`,
+        ].join('\n\n'),
+      ],
+    ]);
+  });
 
   // Breaks if a restart that loaded no rules by a compaction leaves a manager without its decisions in force, or one
   // that compacted, or a worker's, sends them again.

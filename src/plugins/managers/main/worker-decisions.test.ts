@@ -98,14 +98,18 @@ describe('decisionsBlocks', () => {
   it.each<{ case: string; reads: NodeDecisions[]; blocks: string[] }>([
     {
       case: 'one node',
-      reads: [{ node: 'managers', lines: [SHARED, MANAGERS_OWN] }],
+      reads: [{ node: 'managers', owned: true, lines: [SHARED, MANAGERS_OWN] }],
       blocks: [`Decisions in force (managers):\n${SHARED}\n${MANAGERS_OWN}`],
     },
     {
       case: 'a shared record printed once, in the first block',
       reads: [
-        { node: 'software-factory-work', lines: [FACTORY_OWN, SHARED] },
-        { node: 'managers', lines: [SHARED, MANAGERS_OWN] },
+        {
+          node: 'software-factory-work',
+          owned: true,
+          lines: [FACTORY_OWN, SHARED],
+        },
+        { node: 'managers', owned: true, lines: [SHARED, MANAGERS_OWN] },
       ],
       blocks: [
         `Decisions in force (software-factory-work):\n${FACTORY_OWN}\n${SHARED}`,
@@ -115,20 +119,27 @@ describe('decisionsBlocks', () => {
     {
       case: 'a block left with no lines dropped',
       reads: [
-        { node: 'software-factory-work', lines: [SHARED] },
-        { node: 'managers', lines: [SHARED] },
+        { node: 'software-factory-work', owned: true, lines: [SHARED] },
+        { node: 'managers', owned: true, lines: [SHARED] },
       ],
       blocks: [`Decisions in force (software-factory-work):\n${SHARED}`],
     },
     {
       case: 'no good read ever',
       reads: [
-        { node: 'software-factory-work', lines: [FACTORY_OWN] },
-        { node: 'managers', lines: null },
+        { node: 'software-factory-work', owned: true, lines: [FACTORY_OWN] },
+        { node: 'managers', owned: true, lines: null },
       ],
       blocks: [
         `Decisions in force (software-factory-work):\n${FACTORY_OWN}`,
-        'Not read: run decision show managers --brief',
+        'Not read: run decision show managers --own --brief',
+      ],
+    },
+    {
+      case: 'no good read for an ancestor',
+      reads: [{ node: 'managers', owned: false, lines: null }],
+      blocks: [
+        'Not read: run decision show managers --own --passed-down --brief',
       ],
     },
     { case: 'no reads', reads: [], blocks: [] },
@@ -195,7 +206,7 @@ describe('createWorkerPackets', () => {
         child: `Standing instructions (child)\n${CHILD_PROCESS}`,
       },
       ownedBeyond: { child: 'unread' },
-      decisions: ['Not read: run decision show child --brief'],
+      decisions: ['Not read: run decision show child --own --brief'],
       settled: false,
     },
     {
@@ -204,7 +215,7 @@ describe('createWorkerPackets', () => {
       passedStanding: { root: 'no-program' },
       ownedBeyond: { child: `Decisions in force (child)\n${CHILD_DESIGN}` },
       decisions: [
-        'Not read: run decision show root --brief',
+        'Not read: run decision show root --own --passed-down --brief',
         `Decisions in force (child):\n${CHILD_DESIGN}`,
       ],
       settled: true,

@@ -11,7 +11,7 @@ const CHILD_LINE = 'D7 [score] Score counts down from 100';
 const ROOT_BLOCK = `Decisions in force (managers)\n${ROOT_LINE}`;
 const CHILD_BLOCK = `Decisions in force (tiki-smash)\n${CHILD_LINE}`;
 const LEAD =
-  'Decisions in force after the compaction, beyond the standing instructions your system prompt pins, as `decision show <node> --not-kind process --brief` prints them now:';
+  'Decisions in force after the compaction, beyond the standing instructions your system prompt pins, as `decision show <node> --own --not-kind process --brief` prints them now, with `--passed-down` for a node you do not own:';
 const ROOT_NODE: RowNode = { node: 'managers', owned: true };
 const CHILD_NODE: RowNode = { node: 'tiki-smash', owned: true };
 
@@ -225,7 +225,15 @@ describe('createDecisionPins', () => {
     {
       case: 'child not read',
       act: (pins) => pins.block('managers', ROOT_BLOCK),
-      body: `${LEAD}\n\n${ROOT_BLOCK}\n\nDecisions in force (tiki-smash): not read; run decision show tiki-smash --not-kind process.`,
+      body: `${LEAD}\n\n${ROOT_BLOCK}\n\nDecisions in force (tiki-smash): not read; run decision show tiki-smash --own --not-kind process.`,
+    },
+    {
+      case: 'ancestor not read',
+      act: (pins) => {
+        pins.setNodes([{ node: 'managers', owned: false }, CHILD_NODE]);
+        pins.block('tiki-smash', CHILD_BLOCK);
+      },
+      body: `${LEAD}\n\nDecisions in force (managers): not read; run decision show managers --own --passed-down --not-kind process.\n\n${CHILD_BLOCK}`,
     },
     {
       case: 'child read with no records',
