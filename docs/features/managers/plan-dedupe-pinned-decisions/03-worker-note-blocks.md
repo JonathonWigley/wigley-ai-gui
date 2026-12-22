@@ -1,6 +1,6 @@
 # 03 — Worker note per-node blocks
 
-Status: not started
+Status: done
 Type: Batch
 Rung: hard · reshapes WorkerPacket and the note into separate pinned blocks that chat and link-notes both read
 Wave: 2 · Depends on: 02
@@ -41,3 +41,5 @@ Done when: `npm run typecheck` and `npx vitest run src/plugins/managers` pass
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 52eb60a5c · proof: diff read; wave typecheck passed · concerns: unscripted decision reads in start.test fixtures may log failed runs; cross-plugin import of pinsChangedNote in a test

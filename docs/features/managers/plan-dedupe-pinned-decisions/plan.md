@@ -124,18 +124,45 @@ Shared names:
 Critical path: 02 → 03 → 05 → 06
 
 ### Wave 1
-- [ ] [decision show --not-kind](01-decision-not-kind.md)
-- [ ] [Node-keyed decision reads and the manager pin](02-node-decision-reads.md)
+- [x] [decision show --not-kind](01-decision-not-kind.md)
+- [x] [Node-keyed decision reads and the manager pin](02-node-decision-reads.md)
 
 ### Wave 2
-- [ ] [Worker note per-node blocks](03-worker-note-blocks.md) — after 02
-- [ ] [Mirror script one set](04-mirror-one-set.md) — after 01
+- [x] [Worker note per-node blocks](03-worker-note-blocks.md) — after 02
+- [x] [Mirror script one set](04-mirror-one-set.md) — after 01
 
 ### Wave 3
-- [ ] [Doc re-read](05-doc-re-read.md) — after 01, 02, 03, 04
+- [x] [Doc re-read](05-doc-re-read.md) — after 01, 02, 03, 04
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
+
+Review base: a71cb64d6
+### Groups
+- 01 · standard · 8d00e2e63 · diff read; decision unittest suite OK · concerns: README line 88 planned mark now stale (task 05)
+- 02 · hard · dd7255c81 · diff read; wave typecheck passed · concerns: new stores request rulesCheck before 03 reads them (harmless)
+- 04 · standard · none (outside git) · diff read; script ran clean; 320 qualified ids across 9 domains each in exactly one decisions-*.md, 0 missing, 0 duplicates · concerns: DECISION constant points at the ai worktree until 01 lands on main (drop at close)
+- 03 · hard (resumed once after an outside-Files ticket) · 52eb60a5c · diff read; wave typecheck passed · concerns: unscripted decision reads in start.test fixtures may log failed runs; cross-plugin import of pinsChangedNote in a test
+- 05 · standard · 4c879c156 (app), 726038a25 (ai) · diff read: manager.md, design.md, AGENTS.md map and decision README match dd7255c81/52eb60a5c; stale-mention search clean · concerns: AGENTS.md was outside Files: its managers map still named DECISIONS_IN_FORCE and createWorkerDecisions; a learning/ candidate describes the old manager step 1, left out of scope
+### Contract changes
+- WorkerPackets.domainsOf → nodesOf(cards): RowNode[]; createWorkerPackets deps decisions → nodesOf/standingOf/beyondOf; WorkerDecisions/createWorkerDecisions/WORKER_DECISIONS removed · why: note composes from 02's stores · consumers: 03 · group 03
+### Rulings
+- Review base for the ai repo is 400f9301b (the Review base line holds the app's) — the plan spans two repos — reviews diff each repo from its own base · main agent
+- no separate show test: two kind-filter rows cover design-prints/process-dropped — table already owns the filter rule · group 01 · group 01
+- data.domains = owned nodes of nodesOf(rowId), root first · group 02 · group 02
+- not-read line names --not-kind process; design.md says only run decision show <node> — 05 aligns the doc · group 02 · group 02
+- child file lists ancestors below the root only; root's passed-down records are the shared file · group 04 · group 04
+- start.test.ts joins group 03's Files: it pins the worker note string, the removed WORKER_DECISIONS read and 02's pre-change args; 03 updates all three — the plan missed the test file — cost if wrong: none, a test file · main agent
+- Not read = !isRead || isProgramMissing on either read (old readOf rule) · group 03 · group 03
+- standing and passedDown changes also request the rules check, so a changed process record reaches running workers · group 03 · group 03
+- 05 takes app AGENTS.md: the stale-mention search found the managers map line naming the removed reads · group 05
+### Review depth
+- 01 · depth Standard · reported concern · cites: shown = [record for record in shown if record.decide["kind"] != args.not_kind]
+- 02 · depth Full · shared contract · cites: nodesOf(rowId: string): readonly RowNode[];
+- 03 · depth Full · shared contract · cites: a.decisions.every((block, index) => block === b.decisions[index])
+- 05 · depth Full · design signal: docs written ahead (code call)
+### Test gate
+- app at ea6cdff2c: npm run typecheck, npm test (1056 files, 26023 tests), npm run lint all exit 0; ai at 726038a25: decision unittest 93 OK. Lint first failed on a managers→chat layer import in worker-note.test.ts, fixed in ea6cdff2c
 
 ## Hand-off
 

@@ -1,6 +1,6 @@
 # 04 — Mirror script one set
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 2 · Depends on: 01
@@ -32,3 +32,5 @@ Done when: the script runs clean (`python3 ~/Documents/agent-docs-tiers.py`) and
 Commit:    none (outside git)
 
 ## Proof
+
+Commit none (outside git) · proof: diff read; script ran clean; 320 qualified ids across 9 domains each in exactly one decisions-*.md, 0 missing, 0 duplicates · concerns: DECISION constant points at the ai worktree until 01 lands on main (drop at close)

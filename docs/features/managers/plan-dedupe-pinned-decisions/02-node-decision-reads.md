@@ -1,6 +1,6 @@
 # 02 — Node-keyed decision reads and the manager pin
 
-Status: not started
+Status: done
 Type: Batch
 Rung: hard · adds the two node-keyed sources and the per-node pin shape 03 consumes
 Wave: 1 · Depends on: none
@@ -42,3 +42,5 @@ Done when: `npm run typecheck` and `npx vitest run src/plugins/managers` pass (m
 Commit:    one commit for the group
 
 ## Proof
+
+Commit dd7255c81 · proof: diff read; wave typecheck passed · concerns: new stores request rulesCheck before 03 reads them (harmless)

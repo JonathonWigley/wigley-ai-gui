@@ -1,6 +1,6 @@
 # 01 — decision show --not-kind
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
@@ -24,3 +24,5 @@ Done when: `python3 -m unittest discover -s wigley-agents/tools/decision/tests` 
 Commit:    one commit for the group, in the ai worktree
 
 ## Proof
+
+Commit 8d00e2e63 · proof: diff read; decision unittest suite OK · concerns: README line 88 planned mark now stale (task 05)

@@ -1,6 +1,6 @@
 # 05 — Doc re-read
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 3 · Depends on: 01 (reads its code), 02 (reads its code), 03 (reads its code), 04 (reads its code)
@@ -23,3 +23,5 @@ Done when: every doc line matches the code; committed per repo
 Commit:    one commit per repo
 
 ## Proof
+
+Commit 4c879c156 (app), 726038a25 (ai) · proof: diff read: manager.md, design.md, AGENTS.md map and decision README match dd7255c81/52eb60a5c; stale-mention search clean · concerns: AGENTS.md was outside Files: its managers map still named DECISIONS_IN_FORCE and createWorkerDecisions; a learning/ candidate describes the old manager step 1, left out of scope
