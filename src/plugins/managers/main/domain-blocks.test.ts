@@ -293,7 +293,9 @@ describe('createDomainBlocks', () => {
     started.blocks.ensure(['harness', 'docs']);
     await settled();
 
-    expect(started.runs()).toEqual(['show docs --own --kind process --brief --qualified']);
+    expect(started.runs()).toEqual([
+      'show docs --own --kind process --brief --qualified',
+    ]);
   });
 
   // Breaks if a domain whose first read failed is never read again by `ensure`, or one the program does not know is.

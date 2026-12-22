@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BEYOND_STANDING,
-  PASSED_DOWN_BEYOND_STANDING,
-} from './decision-pins';
+import { BEYOND_STANDING, PASSED_DOWN_BEYOND_STANDING } from './decision-pins';
 import type { DomainBlockSource } from './domain-blocks';
 import {
   PASSED_DOWN_INSTRUCTIONS,

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { pinsChangedNote } from '../../chat/main/row-pins';
 import { workerNote } from './worker-note';
 
 const HEAD =
@@ -141,9 +140,9 @@ describe('workerNote', () => {
     ]);
   });
 
-  // Breaks if a worker whose one node's decisions changed is re-sent its other blocks too after a compaction, because
-  // the note joins its decisions blocks to each other or to the head.
-  it('workerNote_ChildDecisionsChanged_ChangedPinsNoteCarriesTheChildBlockAlone', () => {
+  // Breaks if a change to one node's decisions changes any other block of the note, because the note joins its
+  // decisions blocks to each other or to the head: chat's changed-pins note re-sends every block that differs.
+  it('workerNote_ChildDecisionsChanged_OnlyTheChildBlockDiffers', () => {
     const changedChild = `${CHILD_DECISIONS}\nchild/D3 [slack.edits] Edit in place — why: one reply — user 2026-12-05`;
     const noteWith = (child: string) =>
       workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, INDEX, {
@@ -151,14 +150,11 @@ describe('workerNote', () => {
         decisions: [ROOT_DECISIONS, child],
       });
 
-    const note =
-      pinsChangedNote(noteWith(CHILD_DECISIONS), noteWith(changedChild)) ?? '';
+    const before = noteWith(CHILD_DECISIONS);
+    const after = noteWith(changedChild);
 
-    expect({
-      child: note.includes(changedChild),
-      root: note.includes(ROOT_DECISIONS),
-      head: note.includes(HEAD),
-      rules: note.includes(RULES),
-    }).toEqual({ child: true, root: false, head: false, rules: false });
+    expect(after.filter((block, i) => block !== before[i])).toEqual([
+      changedChild,
+    ]);
   });
 });
