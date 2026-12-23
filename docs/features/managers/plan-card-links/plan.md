@@ -260,5 +260,7 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - re-review 4 · c3c8d7703 · PASS (1 minor, older: a verdict sent under an alias does not guard the card under its folder id; fixed in the last fix pass)
 - last fix pass · tier Low: the answer guards compare folder ids, one module, three new table rows · no re-review per the last fix pass rule
 - merge 2 · 66b7fbcf2 · origin/main 1.132.1; conflicts in CHANGELOG.md (both kept) and rules/manager.md (theirs)
+- close pass · 3132c50c1 · 12
 
 ### Test gate
+- Medium: card writes to ledgers, one plugin with small seams · the whole suite: 27,095 passed in 1,085 files, since the change crosses four plugins and a main merge · typecheck, lint and 14 Python script suites passed · skipped: none · known: none · PASS
