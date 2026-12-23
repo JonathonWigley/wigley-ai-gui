@@ -6,13 +6,18 @@ import type {
   QualifiedEvents,
 } from '../../../contracts/plugin';
 import { FAKE_HARNESS_ID } from '../../../shared/fake-agent-harness';
-import { type LatestUsage, withAgentEvent } from '../../../shared/latest-usage';
+import {
+  type LatestUsage,
+  withAgentEvent,
+  withoutHost,
+} from '../../../shared/latest-usage';
 import { autoCompactMinTokensSlot } from '../../auto-compact/contract';
 import { boardMainKey } from '../../board/contract';
 import {
   type ChatMainEvents,
   chatMainKey,
   chatQueuedSlot,
+  chatSessionSlot,
   type RestartFacts,
 } from '../../chat/contract';
 import { formsMainKey } from '../../forms/contract';
@@ -50,6 +55,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     const forms = api.dependency(formsMainKey);
     const board = api.dependency(boardMainKey);
     const queued = api.state.read(chatQueuedSlot);
+    const sessions = api.state.read(chatSessionSlot);
     const flows = api.state.read(workflowFlowsSlot);
     const managers = api.state.read(managersStateSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
@@ -195,9 +201,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     api.events.on(
       'chat.conversationCarried',
       ({ sessionId, fromHostSessionId, toHostSessionId }) => {
-        const kept = new Map(latest);
-        kept.delete(fromHostSessionId);
-        latest = kept;
+        latest = withoutHost(latest, fromHostSessionId);
         starts.conversationStarted(sessionId, toHostSessionId);
         runs.carried(sessionId, toHostSessionId);
       },
@@ -218,6 +222,21 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
         timers.set(() => runs.rest(sessionId), 0);
       }
     });
+    const restIfIdle = ({ sessionId }: { sessionId: string }) => {
+      timers.set(() => {
+        const info = sessions.get(sessionId);
+        const isIdle =
+          info !== undefined &&
+          info.running &&
+          info.activity === 'idle' &&
+          info.compaction === null;
+        if (isIdle) {
+          runs.rest(sessionId);
+        }
+      }, 0);
+    };
+    api.events.on('chat.processStarted', restIfIdle);
+    api.events.on('chat.sessionRestarted', restIfIdle);
 
     services.selfTest?.run(
       ownRestartSelfTestScript({

@@ -26,6 +26,9 @@ import {
   type ChatMainEvents,
   type ChatMainExports,
   chatMainKey,
+  chatQueuedSlot,
+  type ChatSessionInfo,
+  chatSessionSlot,
   type RestartFacts,
   type RestartGate,
   type SendGate,
@@ -128,6 +131,32 @@ const READY_NOTE: NoteState = {
 };
 
 const TITLES = { user: null, agent: null, firstMessage: null };
+
+const IDLE_INFO: ChatSessionInfo = {
+  sessionId: ROW,
+  projectDir: '/repo',
+  harness: FAKE_HARNESS_ID,
+  profile: 'work',
+  activity: 'idle',
+  background: 0,
+  activeTime: { totalMs: 0, since: null },
+  running: true,
+  pid: null,
+  compaction: null,
+  repo: 'repo',
+  branch: 'main',
+  worktrees: [],
+  headless: false,
+  userStopped: false,
+  endedTurn: false,
+  blocked: null,
+  chatOnly: false,
+};
+
+const PROCESS_STARTED: ChatEmit = {
+  event: 'processStarted',
+  data: { sessionId: ROW },
+};
 
 const CARRIED: ChatEmit = {
   event: 'conversationCarried',
@@ -888,6 +917,60 @@ describe('ownRestartMainPart', () => {
     expect(asksBeforeTheEnd).toBe(2);
     expect(decideAsks(part)).toHaveLength(2);
   });
+
+  it.each<{
+    given: string;
+    event?: ChatEmit;
+    info?: Partial<ChatSessionInfo>;
+    isQueued?: boolean;
+    asks: number;
+  }>([
+    { given: 'a started process', asks: 1 },
+    {
+      given: 'a finished restart',
+      event: {
+        event: 'sessionRestarted',
+        data: { sessionId: ROW, compacted: false },
+      },
+      asks: 1,
+    },
+    { given: 'a process gone again', info: { running: false }, asks: 0 },
+    { given: 'a working row', info: { activity: 'working' }, asks: 0 },
+    {
+      given: 'a row in a restart',
+      info: {
+        compaction: { trigger: 'restart', reason: null, startedAt: 1_000 },
+      },
+      asks: 0,
+    },
+    { given: 'a waiting message', isQueued: true, asks: 0 },
+  ])(
+    'idleProcess_Start_AsksAsAtRest: $given → $asks',
+    async ({ event = PROCESS_STARTED, info, isQueued = false, asks }) => {
+      const part = startPart();
+      const { state } = part.harness;
+      state.publish(chatSessionSlot).set(ROW, { ...IDLE_INFO, ...info });
+      if (isQueued) {
+        state.publish(chatQueuedSlot).set(ROW, [
+          {
+            id: 'q1',
+            text: 'hello',
+            images: [],
+            sentEntryId: null,
+            holdReason: null,
+          },
+        ]);
+      }
+
+      emit(part, event);
+      part.harness.advance(0);
+      await flush();
+
+      expect(decideAsks(part).map((facts) => facts.event)).toEqual(
+        Array<string>(asks).fill('rest'),
+      );
+    },
+  );
 
   it('turnFinished_Rested_AsksNothing', async () => {
     const part = startPart();

@@ -476,6 +476,75 @@ describe('the gates', () => {
   });
 });
 
+describe('the switch turned off during a run', () => {
+  it.each<{
+    given: string;
+    saved?: Partial<NoteState>;
+    during?: 'notePrompt' | 'writeNote';
+    isRest?: boolean;
+    calls: Call[];
+    kept: KeptNote | null;
+  }>([
+    {
+      given: 'before the note turn',
+      during: 'notePrompt',
+      calls: ['decide', 'notePrompt'],
+      kept: null,
+    },
+    {
+      given: 'in the note turn',
+      during: 'writeNote',
+      calls: ['decide', 'notePrompt', 'writeNote', 'checkNote'],
+      kept: { isReady: true, failures: 0 },
+    },
+    {
+      given: 'with a ready note, before the run',
+      saved: { isReady: true },
+      calls: [],
+      kept: { isReady: true, failures: 0 },
+    },
+    {
+      given: 'in a rest, before the note turn',
+      during: 'notePrompt',
+      isRest: true,
+      calls: ['decide', 'notePrompt'],
+      kept: null,
+    },
+  ])('run_SwitchedOff_StopsThere: $given', async (row) => {
+    const test = await setUp(row.saved ?? null);
+    const switchOff = () => {
+      test.row.isCovered = false;
+    };
+    test.replies.decide = () => Promise.resolve(NOTE);
+    test.replies.notePrompt = () => {
+      if (row.during === 'notePrompt') {
+        switchOff();
+      }
+      return Promise.resolve(PROMPT);
+    };
+    test.replies.writeNote = async (save) => {
+      const isSaved = await save(NOTE_TEXT);
+      if (row.during === 'writeNote') {
+        switchOff();
+      }
+      return isSaved ? 'saved' : 'failed';
+    };
+
+    if (row.isRest) {
+      await test.rest();
+    } else {
+      const verdict = test.sendGate();
+      if (row.during === undefined) {
+        switchOff();
+      }
+      await expect(answerOf(verdict)).resolves.toEqual(NEXT);
+    }
+
+    expect(test.calls).toEqual(row.calls);
+    await expect(test.keptNote()).resolves.toEqual(row.kept);
+  });
+});
+
 describe('the swap', () => {
   it.each<{
     given: string;

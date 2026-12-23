@@ -3,10 +3,12 @@ import type { Files } from '../../../contracts/files';
 import type { Paths } from '../../../contracts/paths';
 import type { ProgramCandidate } from '../../../contracts/platform';
 import type { ProcessRunner } from '../../../contracts/processes';
-import { CARRIED_TEXT_MARKER_START } from '../../../shared/carried-text';
+import {
+  CARRIED_TEXT_END_LINE,
+  CARRIED_TEXT_MARKER_START,
+} from '../../../shared/carried-text';
 
 const FIXTURE_DIR = 'dev/own-restart-fixture';
-const CARRIED_TEXT_END_LINE = '[end of the carried text]';
 
 export const STAND_IN_PLAN: RestartPlan = {
   tier: 'strong',

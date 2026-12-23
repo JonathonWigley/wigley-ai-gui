@@ -1,9 +1,8 @@
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
-import { type Files, readIfPresent } from '../../../contracts/files';
+import type { Files } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
-import { errorText } from '../../../shared/error-text';
 import { isJsonObject, isWholeNumber } from '../../../shared/json';
-import { createSerialQueue } from '../../../shared/serial-queue';
+import { loadRowStore } from './row-store';
 
 export const START_TOKENS_FILE = 'start-tokens.json';
 
@@ -39,35 +38,20 @@ export async function loadStartTokens(
   data: Files,
   log: PluginLog,
 ): Promise<StartTokens> {
-  const saved = await readSavedStarts(data, log);
-  const starts = saved ?? new Map<string, SavedStart>();
-  const writes = createSerialQueue();
-
-  const write = (): void => {
-    if (saved === null) {
-      return;
-    }
-    const text = JSON.stringify(Object.fromEntries(starts), null, 2);
-    writes
-      .run(() => data.write(START_TOKENS_FILE, text))
-      .catch((error: unknown) =>
-        log(`${START_TOKENS_FILE} not written: ${errorText(error)}`),
-      );
-  };
-
+  const store = await loadRowStore(data, log, {
+    file: START_TOKENS_FILE,
+    isItem: isSavedStart,
+    itemName: 'start',
+    itemsName: 'start sizes',
+  });
   return {
-    of(rowId, hostSessionId) {
-      const start = starts.get(rowId);
-      return start?.hostSessionId === hostSessionId ? start.tokens : null;
-    },
+    of: (rowId, hostSessionId) =>
+      store.of(rowId, hostSessionId)?.tokens ?? null,
     save(rowId, hostSessionId, tokens) {
-      starts.set(rowId, { hostSessionId, tokens });
-      write();
+      void store.save(rowId, { hostSessionId, tokens });
     },
     drop(rowId) {
-      if (starts.delete(rowId)) {
-        write();
-      }
+      void store.drop(rowId);
     },
   };
 }
@@ -145,37 +129,6 @@ function isAwaited(
   }
   const isNamed = awaited.hostSessionId === hostSessionId;
   return awaited.kind === 'conversation' ? isNamed : !isNamed;
-}
-
-async function readSavedStarts(
-  data: Files,
-  log: PluginLog,
-): Promise<Map<string, SavedStart> | null> {
-  try {
-    const text = await readIfPresent(data, START_TOKENS_FILE);
-    return text === null ? new Map() : parsedStarts(text, log);
-  } catch (error) {
-    log(
-      `${START_TOKENS_FILE} unreadable, so it is left as it is and start sizes last until the app quits: ${errorText(error)}`,
-    );
-    return null;
-  }
-}
-
-function parsedStarts(text: string, log: PluginLog): Map<string, SavedStart> {
-  const parsed: unknown = JSON.parse(text);
-  if (!isJsonObject(parsed)) {
-    throw new Error('not an object of start sizes');
-  }
-  const starts = new Map<string, SavedStart>();
-  for (const [rowId, start] of Object.entries(parsed)) {
-    if (isSavedStart(start)) {
-      starts.set(rowId, start);
-    } else {
-      log(`${START_TOKENS_FILE}: the start of ${rowId} left out: wrong shape`);
-    }
-  }
-  return starts;
 }
 
 function isSavedStart(value: unknown): value is SavedStart {

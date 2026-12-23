@@ -279,7 +279,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     notes: NoteStates,
     role: CarryRole,
     reason: string,
-  ): Promise<NoteOutcome> {
+  ): Promise<NoteOutcome | 'uncovered'> {
     const prompt = await deps.carryOver.notePrompt(role);
     if (!isNewest(run)) {
       return 'stopped';
@@ -287,6 +287,9 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     if (prompt === null) {
       countFailure(run, notes);
       return 'failed';
+    }
+    if (!deps.isCovered(run.rowId)) {
+      return 'uncovered';
     }
     const settled = Promise.withResolvers<void>();
     run.row.noteSettled = settled.promise;
@@ -352,6 +355,9 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     notes: NoteStates,
     reason: string,
   ): Promise<WaitOutcome> {
+    if (!deps.isCovered(run.rowId)) {
+      return NEXT;
+    }
     let hasBuildFailed = false;
     run.openChatCall = 'swap';
     try {
@@ -404,9 +410,10 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
         }
         const { reason } = verdict;
         const outcome = await takeNote(run, notes, facts.role, reason);
-        return outcome === 'saved' && isNewest(run)
-          ? swap(run, notes, reason)
-          : haltedAnswer();
+        if (outcome === 'saved' && isNewest(run)) {
+          return swap(run, notes, reason);
+        }
+        return outcome === 'uncovered' ? NEXT : haltedAnswer();
       }
     }
   }

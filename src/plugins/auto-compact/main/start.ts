@@ -4,7 +4,11 @@ import type {
   MainPart,
   QualifiedEvents,
 } from '../../../contracts/plugin';
-import { type LatestUsage, withAgentEvent } from '../../../shared/latest-usage';
+import {
+  type LatestUsage,
+  withAgentEvent,
+  withoutHost,
+} from '../../../shared/latest-usage';
 import { type ChatMainEvents, chatMainKey } from '../../chat/contract';
 import { workflowFlowsSlot } from '../../workflow/contract';
 import { autoCompactMinTokensSlot } from '../contract';
@@ -78,9 +82,7 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
     api.events.on(
       'chat.conversationCarried',
       ({ sessionId, fromHostSessionId, toHostSessionId }) => {
-        const kept = new Map(latest);
-        kept.delete(fromHostSessionId);
-        latest = kept;
+        latest = withoutHost(latest, fromHostSessionId);
         hostIds.set(sessionId, toHostSessionId);
         waits = withoutWait(waits, sessionId);
       },

@@ -41,56 +41,21 @@ function usageOf(contextTokens: number, agentId = MAIN_AGENT_ID): AgentEvent {
 }
 
 describe('loadStartTokens', () => {
-  it.each([
-    {
-      file: 'a saved value',
-      text: JSON.stringify({ [ROW]: SAVED }),
-      host: OLD_HOST,
-      expected: 24_000,
-      logged: [],
-    },
-    {
-      file: 'another conversation',
-      text: JSON.stringify({ [ROW]: SAVED }),
-      host: NEW_HOST,
-      expected: null,
-      logged: [],
-    },
-    {
-      file: 'missing',
-      text: null,
-      host: OLD_HOST,
-      expected: null,
-      logged: [],
-    },
-    {
-      file: 'one bad item',
-      text: JSON.stringify({
+  it('load_SavedFile_ReadsGoodStartsOnly', async () => {
+    const test = setUp();
+    await test.data.write(
+      START_TOKENS_FILE,
+      JSON.stringify({
         'row-bad': { ...SAVED, tokens: 'many' },
         [ROW]: SAVED,
       }),
-      host: OLD_HOST,
-      expected: 24_000,
-      logged: [expect.stringContaining('row-bad')],
-    },
-    {
-      file: 'not JSON',
-      text: '{oops',
-      host: OLD_HOST,
-      expected: null,
-      logged: [expect.stringContaining(START_TOKENS_FILE)],
-    },
-  ])('load_File_Reads: $file', async (row) => {
-    const test = setUp();
-    if (row.text !== null) {
-      await test.data.write(START_TOKENS_FILE, row.text);
-    }
+    );
 
     const starts = await test.load();
 
-    expect(starts.of(ROW, row.host)).toBe(row.expected);
+    expect(starts.of(ROW, OLD_HOST)).toBe(24_000);
     expect(starts.of('row-bad', OLD_HOST)).toBeNull();
-    expect(test.logged).toEqual(row.logged);
+    expect(test.logged).toEqual([expect.stringContaining('row-bad')]);
   });
 
   it('save_ThenLoad_ReadsBack', async () => {
@@ -105,18 +70,6 @@ describe('loadStartTokens', () => {
 
     expect(loaded.of(ROW, OLD_HOST)).toBe(24_000);
     expect(loaded.of('row-2', OLD_HOST)).toBeNull();
-  });
-
-  it('save_AfterUnreadableLoad_LeavesTheFile', async () => {
-    const test = setUp();
-    await test.data.write(START_TOKENS_FILE, '{oops');
-    const starts = await test.load();
-
-    starts.save(ROW, OLD_HOST, 24_000);
-    await tick();
-
-    expect(starts.of(ROW, OLD_HOST)).toBe(24_000);
-    await expect(test.data.read(START_TOKENS_FILE)).resolves.toBe('{oops');
   });
 });
 

@@ -15,7 +15,14 @@ export function withAgentEvent(
   }
   const compactionDone =
     event.type === 'compactionEnded' && event.outcome === 'done';
-  if (!compactionDone || !latest.has(hostSessionId)) {
+  return compactionDone ? withoutHost(latest, hostSessionId) : latest;
+}
+
+export function withoutHost(
+  latest: LatestUsage,
+  hostSessionId: string,
+): LatestUsage {
+  if (!latest.has(hostSessionId)) {
     return latest;
   }
   const dropped = new Map(latest);
