@@ -246,7 +246,7 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 | Outcome | Meaning | What the app does |
 |---|---|---|
 | `written` | the tool wrote it | nothing more; an event's follow-on runs (Result cards and install cards) |
-| `unchanged` | the card already held it | nothing |
+| `unchanged` | the card already held it, or the move is a `start` of a card parked since its last link | nothing |
 | `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
 | `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
 
@@ -356,7 +356,7 @@ domain's aliases, so the sync knows where every card it holds stands:
 
   | Worker event | Card move |
   |---|---|
-  | its turn starts | event `start`: `in progress` |
+  | its turn starts | event `start`: `in progress`. The tool leaves a card parked since its last link parked (outcome `unchanged`); the manager's `intake reopen` sets it to `routed`, and the next `start` counts |
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
   | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
   | its held stage is sent back | the `review` want ends; event `start` |

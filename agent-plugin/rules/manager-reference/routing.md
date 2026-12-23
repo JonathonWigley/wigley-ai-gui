@@ -83,7 +83,8 @@ the `auri:manager-handoff` skill's one-domain route.
 `captured`, then `new`, `routed`, `in progress` or `offered` (open), then `done`, `parked` or
 `dropped`. The app moves each card linked to a worker on that worker's events:
 
-- the worker's first turn: `in progress`
+- a turn of the worker's starts: `in progress`. A card parked since it was last linked to a worker stays parked, so run
+  `intake reopen --why` before its worker goes on: that sets it to `routed`, and the worker's next turn starts it
 - a form of the worker's that reaches the user: waits on the user's answer until it is answered
 - the worker's plan held for review: waits on review; a send-back clears it
 - the worker's `result` with all its commits pushed: `done`, with the result as its evidence. A result with an
