@@ -112,6 +112,7 @@ function poolClone(path: string, cloneClaim: CloneClaim | null): PoolClone {
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
   };
 }
 

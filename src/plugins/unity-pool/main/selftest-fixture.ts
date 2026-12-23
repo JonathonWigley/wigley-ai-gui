@@ -134,5 +134,6 @@ function clone(
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
   };
 }

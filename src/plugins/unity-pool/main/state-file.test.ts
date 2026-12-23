@@ -121,6 +121,7 @@ const README_POOL: PoolState = {
         finishedAt: null,
         error: 'fetch failed',
       },
+      resetting: null,
     },
     {
       number: 3,
@@ -148,6 +149,7 @@ const README_POOL: PoolState = {
         finishedAt: 1762290404000,
         error: null,
       },
+      resetting: null,
     },
   ],
   queue: [
@@ -257,6 +259,23 @@ describe('readStateFile', () => {
     const read = readStateFile(JSON.stringify(withStranded(changes)));
 
     expect(clone3Of(read)?.stranded).toMatchObject(expected);
+  });
+
+  // A key left out is a state file written before the tool held reset marks.
+  it.each<{ name: string; mark: object; expected: object | null }>([
+    {
+      name: 'present',
+      mark: { resetting: { startedAt: 1762299850 } },
+      expected: { startedAt: 1762299850000 },
+    },
+    { name: 'null', mark: { resetting: null }, expected: null },
+    { name: 'missing', mark: {}, expected: null },
+  ])('readStateFile_ResetMark: $name', ({ mark, expected }) => {
+    const file = withClone3((clone) => Object.assign(clone, mark));
+
+    expect(clone3Of(readStateFile(JSON.stringify(file)))?.resetting).toEqual(
+      expected,
+    );
   });
 
   it.each<{ name: string; text: () => string; expected: StateFileRead }>([

@@ -52,6 +52,7 @@ const UNHELD_CLONE: PoolClone = {
   lastHolder: null,
   lastReleasedAt: null,
   warmup: null,
+  resetting: null,
 };
 
 // The part on the harness, over fakes that file each handle with

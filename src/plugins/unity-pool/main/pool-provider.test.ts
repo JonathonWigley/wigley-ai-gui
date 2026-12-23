@@ -13,6 +13,7 @@ function clone(number: number, path: string): PoolClone {
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
   };
 }
 

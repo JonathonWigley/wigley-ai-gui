@@ -49,6 +49,10 @@ const STRANDED_WORDS: Record<CloneStranded['reason'], string> = {
   'switch-failed': 'branch switch failed with changes',
 };
 
+// The age at which a reset mark counts as crashed and blocks no claim; mirrors
+// unity-pool's `RESET_STALE_SECONDS`.
+const RESET_STALE_MS = 900_000;
+
 const ORDINAL_SUFFIXES: Readonly<Record<number, string>> = {
   1: 'st',
   2: 'nd',
@@ -267,6 +271,11 @@ function isClaimableStranded(stranded: CloneStranded): boolean {
   return !isSwitchFailed && hasSessionEnded;
 }
 
+function isResetRunning(clone: PoolClone, now: number): boolean {
+  const { resetting } = clone;
+  return resetting !== null && now - resetting.startedAt < RESET_STALE_MS;
+}
+
 function cloneInput(
   pool: string,
   clone: PoolClone,
@@ -299,7 +308,9 @@ function cloneInput(
       warmup === null || warmup.state === 'done'
         ? null
         : { state: warmup.state, error: warmup.error },
-    blocking: longWait && (isClaimedOrHandedOff || isKeptStranded),
+    blocking:
+      longWait &&
+      (isClaimedOrHandedOff || isKeptStranded || isResetRunning(clone, now)),
     action: cloneAction(pool, clone, unheld, pending),
     open: {
       command: unityPoolOpenCommand.id,

@@ -35,6 +35,7 @@ function clone(number: number, changes: Partial<PoolClone> = {}): PoolClone {
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
     ...changes,
   };
 }
@@ -675,6 +676,17 @@ describe('panelInput', () => {
       rowClosed: true,
     }),
     strandedClone(12, { row: 'row-y', reason: 'session-ended-dirty' }),
+    // Claimable stranded clones, then a free one, each under a reset mark:
+    // running, at the stale limit, running.
+    {
+      ...strandedClone(13, { reason: 'session-ended-dirty' }),
+      resetting: { startedAt: NOW - 899_999 },
+    },
+    {
+      ...strandedClone(14, { reason: 'session-ended-dirty' }),
+      resetting: { startedAt: NOW - 900_000 },
+    },
+    clone(15, { resetting: { startedAt: NOW - 1_000 } }),
   ];
 
   it.each<{
@@ -697,13 +709,16 @@ describe('panelInput', () => {
         false,
         true,
         true,
+        true,
+        false,
+        true,
       ],
       longWait: true,
     },
     {
       name: 'no long wait',
       queue: [ticket()],
-      blocking: Array<boolean>(10).fill(false),
+      blocking: Array<boolean>(13).fill(false),
       longWait: false,
     },
   ])(
@@ -725,12 +740,12 @@ describe('panelInput', () => {
     {
       name: 'long wait',
       queue: [ticket({ longWait: true }), ticket({ session: 'host-z' })],
-      counts: { held: 2, free: 2, queued: 2, blocking: 7 },
+      counts: { held: 2, free: 3, queued: 2, blocking: 9 },
     },
     {
       name: 'no queue',
       queue: [],
-      counts: { held: 2, free: 2, queued: 0, blocking: 0 },
+      counts: { held: 2, free: 3, queued: 0, blocking: 0 },
     },
   ])('panelInput_Counts ($name)', ({ queue, counts }) => {
     const handedOff = clone(10, {

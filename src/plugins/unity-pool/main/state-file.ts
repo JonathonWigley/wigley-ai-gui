@@ -3,6 +3,7 @@ import type {
   CloneClaim,
   CloneFacts,
   CloneHandoff,
+  CloneResetting,
   CloneStranded,
   CloneWarmup,
   EditorState,
@@ -106,6 +107,11 @@ function readClone(key: string, value: unknown): PoolClone {
       `${at}.lastReleasedAt`,
     ),
     warmup: optionalRecord(clone.warmup, `${at}.warmup`, readWarmup),
+    resetting: optionalRecord(
+      clone.resetting,
+      `${at}.resetting`,
+      readResetting,
+    ),
   };
 }
 
@@ -163,6 +169,10 @@ function readWarmup(warmup: Fields, at: string): CloneWarmup {
     finishedAt: nullableTime(warmup.finishedAt, `${at}.finishedAt`),
     error: nullableString(warmup.error, `${at}.error`),
   };
+}
+
+function readResetting(resetting: Fields, at: string): CloneResetting {
+  return { startedAt: requireTime(resetting.startedAt, `${at}.startedAt`) };
 }
 
 function readTicket(ticket: Fields, at: string): QueueTicket {

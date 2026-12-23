@@ -170,6 +170,7 @@ function leasedBy(rowId: string, path: string): PoolClone {
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
   };
 }
 
