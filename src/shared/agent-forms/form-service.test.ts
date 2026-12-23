@@ -4,6 +4,7 @@ import type {
   AgentFormAutoAnswer,
   AgentFormOwnerInfo,
   AgentFormPayloadContext,
+  AgentFormPostedApproval,
   AgentFormReview,
   AgentFormRoute,
   AgentFormRouting,
@@ -5286,7 +5287,12 @@ describe("the type's fields hooks", () => {
       'submitMessage' | 'submitMessageSent'
     >
   >;
-  type Hooks = ReturnType<typeof recordingFieldsHooks>['hooks'] & SubmitHooks;
+  type ApprovalHooks = Required<
+    Pick<AgentFormType<TestForm, TestBody, TestPayload>, 'submitApprovals'>
+  >;
+  type Hooks = ReturnType<typeof recordingFieldsHooks>['hooks'] &
+    SubmitHooks &
+    ApprovalHooks;
 
   const OTHER_OWNER: AgentFormOwnerRef = {
     rowId: 'app-2',
@@ -5689,6 +5695,155 @@ describe("the type's fields hooks", () => {
     expect(context.saved.map((saved) => saved.id)).toEqual([earlier.id]);
   });
 
+  interface RecordedSend {
+    via: 'turn' | 'wake';
+    text: string;
+    approvals: readonly AgentFormPostedApproval[] | undefined;
+  }
+
+  function recordingSends() {
+    const sends: RecordedSend[] = [];
+    const recordingWake: AgentFormWake = {
+      canWake: () => canWake,
+      formFinishedUnheard: (_sessionId, text, approvals) => {
+        sends.push({ via: 'wake', text, approvals });
+        return Promise.resolve(true);
+      },
+      sendBeforeAnswers: (_sessionId, text, approvals) => {
+        sends.push({ via: 'turn', text, approvals });
+        return Promise.resolve(true);
+      },
+    };
+    return { wake: recordingWake, sends };
+  }
+
+  it.each<{ case: string; waits: boolean; via: RecordedSend['via'] }>([
+    { case: 'a call waits', waits: true, via: 'turn' },
+    { case: 'no call waits', waits: false, via: 'wake' },
+  ])(
+    'submitApprovals_UserSubmit_ReachTheSend: $case',
+    async ({ waits, via }) => {
+      const recorded = recordingSends();
+      canWake = !waits;
+      const session = hookedSession(
+        {
+          submitMessage: () => 'Settle up',
+          submitApprovals: (form, answered) => [
+            { action: form.heading, text: 'first line' },
+            { action: answered.note, text: 'second line' },
+          ],
+        },
+        { wake: recorded.wake },
+      );
+      void session.open(NAMING_ARGS, null, live());
+      await vi.advanceTimersByTimeAsync(0);
+      const { formId } = presenter.latest();
+
+      presenter.submit(formId, body('ship it'));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(recorded.sends).toEqual([
+        {
+          via,
+          text: expect.stringContaining('Settle up'),
+          approvals: [
+            {
+              roundId: formId,
+              action: 'Naming decisions',
+              text: 'first line',
+            },
+            { roundId: formId, action: 'ship it', text: 'second line' },
+          ],
+        },
+      ]);
+    },
+  );
+
+  it.each<{
+    case: string;
+    message: string | null;
+    isHeld: boolean;
+    finish: (service: ReturnType<typeof newService>, formId: string) => void;
+  }>([
+    {
+      case: 'a cancel',
+      message: 'Settle up',
+      isHeld: false,
+      finish: (_service, formId) => presenter.cancel(formId, body('stop')),
+    },
+    {
+      case: "a reviewer's finish",
+      message: 'Settle up',
+      isHeld: true,
+      finish: (service, formId) => {
+        service.finishHeld(formId, body('done'), {
+          reviewedBy: 'host-manager',
+          items: [],
+          answers: [],
+          note: null,
+        });
+      },
+    },
+    {
+      case: 'a null submitMessage',
+      message: null,
+      isHeld: false,
+      finish: (_service, formId) => presenter.submit(formId, body('done')),
+    },
+  ])(
+    'submitApprovals_NoMessage_NotAsked: $case',
+    async ({ message, isHeld, finish }) => {
+      const recorded = recordingSends();
+      let asked = 0;
+      canWake = true;
+      const service = newService(globalTimers, {
+        type: {
+          ...TEST_FORM_TYPE,
+          submitMessage: () => message,
+          submitApprovals: () => {
+            asked += 1;
+            return [{ action: 'push main', text: 'a line' }];
+          },
+        },
+        routing: routingTo({ hold: isHeld, holdAnswers: false }),
+        wake: recorded.wake,
+        log: () => {},
+      });
+      await service
+        .startSession({ id: 'app-1', info: SESSION })
+        .open(NAMING_ARGS, null, live());
+
+      finish(service, newestSaved(fingerprintOf(NAMING_ARGS)).id);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(asked).toBe(0);
+      expect(recorded.sends).toEqual([
+        { via: 'wake', text: expect.any(String), approvals: undefined },
+      ]);
+    },
+  );
+
+  it('submitApprovals_Throws_LogsAndSendsTheMessage', async () => {
+    const recorded = recordingSends();
+    const pending = hookedSession(
+      {
+        submitMessage: () => 'Settle up',
+        submitApprovals: () => {
+          throw new Error('hook broke');
+        },
+      },
+      { wake: recorded.wake },
+    ).open(NAMING_ARGS, null, live());
+
+    presenter.submit(presenter.latest().formId, body('done'));
+
+    expect(await pending).toMatchObject({ outcome: 'submitted', note: 'done' });
+    expect(recorded.sends).toEqual([
+      { via: 'turn', text: 'Settle up', approvals: [] },
+    ]);
+    expect(logLines).toEqual([expect.stringContaining('submitApprovals')]);
+  });
+
   it.each<{
     case: string;
     hooks: Partial<
@@ -5716,6 +5871,13 @@ describe("the type's fields hooks", () => {
     {
       case: 'a submit message and no log',
       hooks: { submitMessage: () => null },
+      hasLog: false,
+      hasClock: true,
+      error: /needs a log/,
+    },
+    {
+      case: 'submitApprovals and no log',
+      hooks: { submitApprovals: () => [] },
       hasLog: false,
       hasClock: true,
       error: /needs a log/,

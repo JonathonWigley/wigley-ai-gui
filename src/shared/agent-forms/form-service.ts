@@ -12,6 +12,7 @@ import {
   type AgentFormOwner,
   type AgentFormOwnerInfo,
   type AgentFormPayloadContext,
+  type AgentFormPostedApproval,
   type AgentFormPresenter,
   type AgentFormReleaseTrail,
   type AgentFormReview,
@@ -71,7 +72,8 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // then.
   clock?: Clock;
   // Takes the line of a type hook that threw; required when the type has
-  // `openFields`, `shownForm`, `fieldsAfterSave`, `submitMessage` or
+  // `openFields`, `shownForm`, `settledForm`, `returnedForm`,
+  // `fieldsAfterSave`, `submitMessage`, `submitApprovals` or
   // `submitMessageSent`.
   log?: PluginLog;
 }
@@ -1052,6 +1054,32 @@ function submitMessageOf<Form, Body, Payload>(
   );
 }
 
+function submitApprovalsOf<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  body: Body,
+): readonly AgentFormPostedApproval[] {
+  const { submitApprovals } = session.type;
+  if (submitApprovals === undefined) {
+    return [];
+  }
+  return hookOrFallback<
+    Form,
+    Body,
+    Payload,
+    readonly AgentFormPostedApproval[]
+  >(
+    session,
+    'submitApprovals',
+    () =>
+      submitApprovals(open.form, body).map((approval) => ({
+        ...approval,
+        roundId: open.record.id,
+      })),
+    [],
+  );
+}
+
 // Merges into the open form's file the fields the type's `submitMessageSent`
 // gives once its submit message was sent or given up on; saves nothing when
 // the type has no such hook, it gives null, or it throws, logged.
@@ -1166,6 +1194,7 @@ function wakeForFinishedForm<Form, Body, Payload>(
   end: FormFinish<Body>,
   endedBy: FormEndedBy,
   message: string | null,
+  approvals: readonly AgentFormPostedApproval[],
 ): void {
   const wakeLine = appNoteBlock(
     session.type.plugin,
@@ -1176,7 +1205,7 @@ function wakeForFinishedForm<Form, Body, Payload>(
     return;
   }
   const sendWake = (sessionId: string, text: string) =>
-    session.wake.formFinishedUnheard(sessionId, text);
+    session.wake.formFinishedUnheard(sessionId, text, approvals);
   holdAnswersUntil(
     session,
     sendSubmitMessage(session, open, end, sendWake, `${wakeLine}\n${message}`),
@@ -1239,9 +1268,11 @@ function endForm<Form, Body, Payload>(
     noCallWaits && !wakesSession
       ? null
       : submitMessageOf(session, open, kind, body, endedBy);
+  const approvals =
+    message === null ? [] : submitApprovalsOf(session, open, body);
   if (!noCallWaits && message !== null) {
     const sendIntoTurn = (sessionId: string, text: string) =>
-      session.wake.sendBeforeAnswers(sessionId, text);
+      session.wake.sendBeforeAnswers(sessionId, text, approvals);
     holdAnswersUntil(
       session,
       sendSubmitMessage(session, open, end, sendIntoTurn, message).then(() => {
@@ -1252,7 +1283,7 @@ function endForm<Form, Body, Payload>(
     wakeWaiters(open);
   }
   if (wakesSession) {
-    wakeForFinishedForm(session, open, end, endedBy, message);
+    wakeForFinishedForm(session, open, end, endedBy, message, approvals);
   }
 }
 
@@ -2556,6 +2587,7 @@ function requireHookDeps<Form, Body, Payload>(
     type.returnedForm !== undefined ||
     type.fieldsAfterSave !== undefined ||
     type.submitMessage !== undefined ||
+    type.submitApprovals !== undefined ||
     type.submitMessageSent !== undefined;
   const hasTimedHook =
     type.fieldsAfterSave !== undefined || type.submitMessageSent !== undefined;

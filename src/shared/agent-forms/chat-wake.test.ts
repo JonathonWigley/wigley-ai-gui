@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { UserMessage } from '../../contracts/agent';
+import type {
+  AgentFormPostedApproval,
+  AgentFormWake,
+} from '../../contracts/agent-forms';
 import {
+  type ChatFormWakeMessage,
   type ChatFormWakeTarget,
   createChatFormWake,
   NO_FORM_WAKE,
@@ -18,11 +23,11 @@ function fakeChat(
   sendResult: () => Promise<void> = () => Promise.resolve(),
   reviewResult: () => Promise<number | null> = () => Promise.resolve(1),
 ): ChatFormWakeTarget & {
-  sentForReview: [string, UserMessage][];
-  sentIntoTurn: [string, UserMessage][];
+  sentForReview: [string, ChatFormWakeMessage][];
+  sentIntoTurn: [string, ChatFormWakeMessage][];
 } {
-  const sentForReview: [string, UserMessage][] = [];
-  const sentIntoTurn: [string, UserMessage][] = [];
+  const sentForReview: [string, ChatFormWakeMessage][] = [];
+  const sentIntoTurn: [string, ChatFormWakeMessage][] = [];
   return {
     sentForReview,
     sentIntoTurn,
@@ -167,4 +172,54 @@ describe('createChatFormWake', () => {
     expect(logged).toHaveLength(1);
     expect(logged[0]).toContain('process gone');
   });
+
+  const APPROVALS: readonly AgentFormPostedApproval[] = [
+    {
+      roundId: 'round-1',
+      action: 'push main past PR protection',
+      text: APPROVAL,
+    },
+    {
+      roundId: 'round-1',
+      action: 'tag the release',
+      text: 'Approved in form: tag the release',
+    },
+  ];
+
+  it.each<{ method: 'formFinishedUnheard' | 'sendBeforeAnswers' }>([
+    { method: 'formFinishedUnheard' },
+    { method: 'sendBeforeAnswers' },
+  ])('approvals_Given_OnTheMessage: $method', async ({ method }) => {
+    const chat = fakeChat('claude');
+    const wake: AgentFormWake = createChatFormWake(chat, () => {});
+
+    await wake[method]('s1', TEXT, APPROVALS);
+
+    expect([...chat.sentForReview, ...chat.sentIntoTurn]).toEqual([
+      ['s1', { text: TEXT, images: [], byUser: true, approvals: APPROVALS }],
+    ]);
+  });
+
+  it.each<{
+    method: 'formFinishedUnheard' | 'sendBeforeAnswers';
+    given: string;
+    approvals: readonly AgentFormPostedApproval[] | undefined;
+  }>([
+    { method: 'formFinishedUnheard', given: 'empty', approvals: [] },
+    { method: 'formFinishedUnheard', given: 'absent', approvals: undefined },
+    { method: 'sendBeforeAnswers', given: 'empty', approvals: [] },
+    { method: 'sendBeforeAnswers', given: 'absent', approvals: undefined },
+  ])(
+    'approvals_EmptyOrAbsent_NoKey: $method, $given',
+    async ({ method, approvals }) => {
+      const chat = fakeChat('claude');
+      const wake: AgentFormWake = createChatFormWake(chat, () => {});
+
+      await wake[method]('s1', TEXT, approvals);
+
+      const sent = [...chat.sentForReview, ...chat.sentIntoTurn];
+      expect(sent).toHaveLength(1);
+      expect(sent[0][1]).not.toHaveProperty('approvals');
+    },
+  );
 });

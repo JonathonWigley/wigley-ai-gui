@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { OutgoingMessage, PostedApproval } from '../../chat/contract';
 import type { ManagersState } from '../contract';
 import {
   type ChatSource,
@@ -44,6 +45,23 @@ const FORM_LINES =
 
 const CHAT_LINE = `The user wrote in their manager's chat: "yes, push it to origin"`;
 
+const FORM_APPROVALS: readonly PostedApproval[] = [
+  {
+    roundId: 'r',
+    action: 'push main',
+    text: 'Approved in form: push main',
+  },
+  {
+    roundId: 'r',
+    action: 'delete branch old',
+    text: 'Approved in form: delete branch old',
+  },
+];
+
+const CHAT_APPROVALS: readonly PostedApproval[] = [
+  { roundId: null, action: 'yes, push it to origin', text: CHAT_LINE },
+];
+
 type Forward = ReturnType<typeof forwardApproval>;
 
 // Fakes for every dep: `sendIntoTurn` joins the turn unless `joinsTurn` is false.
@@ -62,12 +80,16 @@ function setUp(options: { joinsTurn?: boolean } = {}) {
   return { chat, forward: forwardApproval(deps) };
 }
 
-function byUser(text: string) {
-  return { text, images: [], byUser: true };
+function byUser(
+  text: string,
+  approvals: readonly PostedApproval[],
+): OutgoingMessage {
+  return { text, images: [], byUser: true, approvals };
 }
 
 describe('forwardApproval', () => {
-  // Breaks if the lines are not the forms approval lines, are split into several messages, or lose `byUser`.
+  // Breaks if the lines are not the forms approval lines, are split into several messages, or lose `byUser` or an
+  // approval.
   it('forwardFormApproval_PostsTheApprovedLines', async () => {
     const { chat, forward } = setUp();
 
@@ -75,7 +97,7 @@ describe('forwardApproval', () => {
 
     expect(chat.sendIntoTurn).toHaveBeenCalledExactlyOnceWith(
       'w',
-      byUser(FORM_LINES),
+      byUser(FORM_LINES, FORM_APPROVALS),
     );
     expect(chat.send).not.toHaveBeenCalled();
   });
@@ -88,11 +110,11 @@ describe('forwardApproval', () => {
 
     expect(chat.sendIntoTurn).toHaveBeenCalledExactlyOnceWith(
       'w',
-      byUser(CHAT_LINE),
+      byUser(CHAT_LINE, CHAT_APPROVALS),
     );
   });
 
-  // Breaks if a quote padded with spaces fails to match.
+  // Breaks if a quote padded with spaces fails to match, or the approval holds the quote as its action.
   it('forwardChatApproval_TrimsTheQuote', async () => {
     const { chat, forward } = setUp();
 
@@ -103,32 +125,33 @@ describe('forwardApproval', () => {
 
     expect(chat.sendIntoTurn).toHaveBeenCalledExactlyOnceWith(
       'w',
-      byUser(CHAT_LINE),
+      byUser(CHAT_LINE, CHAT_APPROVALS),
     );
   });
 
-  // Breaks if a resting worker's refused `sendIntoTurn` drops the message.
+  // Breaks if a resting worker's refused `sendIntoTurn` drops the message or its approvals.
   it.each<{
     given: string;
     run: (forward: Forward) => Promise<void>;
-    text: string;
+    message: OutgoingMessage;
   }>([
     {
       given: 'a form',
       run: (forward) => forward.forwardFormApproval(FORM_RUN),
-      text: FORM_LINES,
+      message: byUser(FORM_LINES, FORM_APPROVALS),
     },
     {
       given: 'a chat quote',
       run: (forward) => forward.forwardChatApproval(CHAT_RUN),
-      text: CHAT_LINE,
+      message: byUser(CHAT_LINE, CHAT_APPROVALS),
     },
-  ])('forward_FallsBackToSend: $given', async ({ run, text }) => {
+  ])('forward_FallsBackToSend: $given', async ({ run, message }) => {
     const { chat, forward } = setUp({ joinsTurn: false });
 
     await run(forward);
 
-    expect(chat.send).toHaveBeenCalledExactlyOnceWith('w', byUser(text));
+    expect(chat.sendIntoTurn).toHaveBeenCalledExactlyOnceWith('w', message);
+    expect(chat.send).toHaveBeenCalledExactlyOnceWith('w', message);
   });
 
   // Breaks if any guard is dropped, or a guard posts before it refuses.

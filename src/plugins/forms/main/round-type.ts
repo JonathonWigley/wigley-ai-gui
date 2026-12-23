@@ -7,6 +7,7 @@ import type { Clock } from '../../../contracts/ambient';
 import { appNoteBlock } from '../../../shared/app-note';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
+  approvalLine,
   type AnswersPayload,
   type FormBody,
   type FormsService,
@@ -38,6 +39,7 @@ import {
 import {
   answersResult,
   approvalMessage,
+  approvedActionsOf,
   bodyEntries,
   fingerprint,
   handedBackResult,
@@ -161,6 +163,11 @@ export function createRoundType(
         null,
       ),
     submitMessage: (round, body) => approvalMessage(kinds(), round, body),
+    submitApprovals: (round, body) =>
+      approvedActionsOf(kinds(), round, body).map((action) => ({
+        action,
+        text: approvalLine(action),
+      })),
   };
 }
 

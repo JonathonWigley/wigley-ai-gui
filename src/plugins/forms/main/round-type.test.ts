@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  AgentFormApproval,
   AgentFormOwnerInfo,
+  AgentFormPostedApproval,
   AgentFormSubmitContext,
   AgentFormWake,
 } from '../../../contracts/agent-forms';
@@ -457,15 +459,18 @@ describe('open', () => {
 function recordingWake() {
   const sentAhead: [string, string][] = [];
   const unheard: [string, string][] = [];
+  const approvals: (readonly AgentFormPostedApproval[] | undefined)[] = [];
   let release = (_isQueued: boolean) => {};
   const wake: AgentFormWake = {
     canWake: () => false,
-    formFinishedUnheard: (sessionId, text) => {
+    formFinishedUnheard: (sessionId, text, posted) => {
       unheard.push([sessionId, text]);
+      approvals.push(posted);
       return Promise.resolve(true);
     },
-    sendBeforeAnswers: (sessionId, text) => {
+    sendBeforeAnswers: (sessionId, text, posted) => {
       sentAhead.push([sessionId, text]);
+      approvals.push(posted);
       return new Promise((resolve) => {
         release = resolve;
       });
@@ -475,12 +480,18 @@ function recordingWake() {
     wake,
     sentAhead,
     unheard,
+    approvals,
     release: (isQueued: boolean) => release(isQueued),
   };
 }
 
 const PUSH_ACTION =
   'push `main` of new-games-prototypes to origin past PR protection';
+
+const PUSH_APPROVAL: AgentFormApproval = {
+  action: PUSH_ACTION,
+  text: `Approved in form: ${PUSH_ACTION}`,
+};
 
 const SETTLE_AUDIT_NOTE = appNoteBlock('forms', SETTLE_AUDIT_LINE);
 
@@ -519,12 +530,16 @@ describe('approval message on submit', () => {
         live(),
       );
       const call = watch(pending);
+      const { formId } = presenter.latest();
 
-      presenter.submit(presenter.latest().formId, twoAnswers({ choice: 1 }));
+      presenter.submit(formId, twoAnswers({ choice: 1 }));
       await vi.advanceTimersByTimeAsync(0);
 
       expect(recorded.sentAhead).toEqual([
         ['app-1', `Approved in form: ${PUSH_ACTION}`],
+      ]);
+      expect(recorded.approvals).toEqual([
+        [{ roundId: formId, ...PUSH_APPROVAL }],
       ]);
       expect(call.settled).toBe(false);
       recorded.release(isQueued);
@@ -607,8 +622,9 @@ describe('approval message on submit', () => {
     const pending = session.open(APPROVAL_ARGS, null, live());
     await expireDeadline();
     await pending;
+    const { formId } = presenter.latest();
 
-    presenter.submit(presenter.latest().formId, twoAnswers({ choice: 1 }));
+    presenter.submit(formId, twoAnswers({ choice: 1 }));
     const collected = await session.collect(null, live());
 
     expect(recorded.sentAhead).toEqual([]);
@@ -616,6 +632,9 @@ describe('approval message on submit', () => {
     expect(recorded.unheard[0][1]).toContain(
       `Approved in form: ${PUSH_ACTION}`,
     );
+    expect(recorded.approvals).toEqual([
+      [{ roundId: formId, ...PUSH_APPROVAL }],
+    ]);
     expect(collected.answers[0]).toMatchObject({ approval_posted: true });
   });
 });
@@ -1460,6 +1479,81 @@ describe('withProbes', () => {
     },
   );
 
+  const TAG_ACTION = 'tag the release of new-games-prototypes';
+
+  it.each<{
+    case: string;
+    round: () => Round;
+    body: FormBody;
+    random?: number[];
+    expected: AgentFormApproval[];
+  }>([
+    {
+      case: 'none for an untagged choice',
+      round: approvalRound,
+      body: twoAnswers({ choice: 2 }),
+      expected: [],
+    },
+    {
+      case: 'one for the tagged choice',
+      round: approvalRound,
+      body: twoAnswers({ choice: 1 }),
+      expected: [PUSH_APPROVAL],
+    },
+    {
+      case: 'two on two questions, in question order',
+      round: () =>
+        roundWith([
+          question({ approves: [{ choice: 2, action: PUSH_ACTION }] }),
+          question({
+            title: 'Tag',
+            approves: [{ choice: 1, action: TAG_ACTION }],
+          }),
+        ]),
+      body: twoAnswers({ choice: 2 }),
+      expected: [
+        PUSH_APPROVAL,
+        { action: TAG_ACTION, text: `Approved in form: ${TAG_ACTION}` },
+      ],
+    },
+    {
+      case: 'the held-back approval of a form returned to the user',
+      round: () =>
+        returnedRound(
+          BUILT_IN_KINDS,
+          approvalRound(),
+          twoAnswers({ choice: 1 }),
+          [{ kind: 'question', index: 2, text: 'Why?' }],
+        ),
+      body: { ...twoAnswers({}), answers: [answer({ choice: 2 })] },
+      expected: [PUSH_APPROVAL],
+    },
+    {
+      case: 'the approval alone through withProbes with the settle-audit line drawn',
+      round: approvalRound,
+      body: twoAnswers({ choice: 1 }),
+      random: [0.01],
+      expected: [PUSH_APPROVAL],
+    },
+  ])(
+    'submitApprovals_Submit_OnePerApprovedAction: $case',
+    ({ round, body, random, expected }) => {
+      const type = random === undefined ? roundType : probedType(random);
+      const form = round();
+      const message = type.submitMessage?.(form, body, {
+        sessionId: 'app-1',
+        owner: HOST,
+        owns: ownsFile,
+        saved: [ENGAGING],
+      });
+
+      expect(type.submitApprovals?.(form, body)).toEqual(expected);
+      expect(message?.includes(SETTLE_AUDIT_NOTE) ?? false).toBe(
+        random !== undefined,
+      );
+    },
+  );
+
   it.each<{
     case: string;
     random: number[];
@@ -1607,6 +1701,7 @@ describe('withProbes', () => {
       await pending;
 
       expect(recorded.sentAhead).toEqual([['app-1', SETTLE_AUDIT_NOTE]]);
+      expect(recorded.approvals).toEqual([[]]);
       expect((await savedFile(formId)).settle_audit_posted).toBe(posted);
     },
   );

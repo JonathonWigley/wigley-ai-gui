@@ -1,19 +1,41 @@
 import type { UserMessage } from '../../contracts/agent';
-import type { AgentFormWake } from '../../contracts/agent-forms';
+import type {
+  AgentFormPostedApproval,
+  AgentFormWake,
+} from '../../contracts/agent-forms';
 import type { PluginLog } from '../../contracts/log';
 import { errorText } from '../error-text';
+
+export type ChatFormWakeMessage = UserMessage & {
+  approvals?: readonly AgentFormPostedApproval[];
+};
 
 // The parts of chat's main exports the wake uses, restated: shared code
 // imports no plugin.
 export interface ChatFormWakeTarget {
   // Null for a session chat does not own.
   profileOf(sessionId: string): string | null;
-  sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  sendIntoTurn(
+    sessionId: string,
+    message: ChatFormWakeMessage,
+  ): Promise<boolean>;
   // The turn that took the message in; null when none did.
   sendForReview(
     sessionId: string,
-    message: UserMessage,
+    message: ChatFormWakeMessage,
   ): Promise<number | null>;
+}
+
+function wakeMessage(
+  text: string,
+  approvals: readonly AgentFormPostedApproval[] = [],
+): ChatFormWakeMessage {
+  return {
+    text,
+    images: [],
+    byUser: true,
+    ...(approvals.length === 0 ? {} : { approvals }),
+  };
 }
 
 // Wakes a session chat owns, and no other: sends each message to it as a
@@ -29,32 +51,27 @@ export function createChatFormWake(
   const canWake = (sessionId: string) => chat.profileOf(sessionId) !== null;
   return {
     canWake,
-    formFinishedUnheard: async (sessionId, text) => {
+    formFinishedUnheard: async (sessionId, text, approvals) => {
       if (!canWake(sessionId)) {
         return false;
       }
       try {
-        const turn = await chat.sendForReview(sessionId, {
-          text,
-          images: [],
-          byUser: true,
-        });
+        const turn = await chat.sendForReview(
+          sessionId,
+          wakeMessage(text, approvals),
+        );
         return turn !== null;
       } catch (error) {
         log(`form wake not sent to ${sessionId}: ${errorText(error)}`);
         return false;
       }
     },
-    sendBeforeAnswers: async (sessionId, text) => {
+    sendBeforeAnswers: async (sessionId, text, approvals) => {
       if (!canWake(sessionId)) {
         return false;
       }
       try {
-        return await chat.sendIntoTurn(sessionId, {
-          text,
-          images: [],
-          byUser: true,
-        });
+        return await chat.sendIntoTurn(sessionId, wakeMessage(text, approvals));
       } catch (error) {
         log(`form message not sent to ${sessionId}: ${errorText(error)}`);
         return false;

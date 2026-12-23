@@ -1,5 +1,8 @@
-import type { UserMessage } from '../../../contracts/agent';
-import type { ChatMainExports } from '../../chat/contract';
+import type {
+  ChatMainExports,
+  OutgoingMessage,
+  PostedApproval,
+} from '../../chat/contract';
 import { approvalLine, type FormsMainExports } from '../../forms/contract';
 import type { ManagersState } from '../contract';
 
@@ -53,6 +56,11 @@ export function forwardApproval(deps: ForwardApprovalDeps): {
         deps.chat,
         worker,
         actions.map(approvalLine).join('\n'),
+        actions.map((action) => ({
+          roundId,
+          action,
+          text: approvalLine(action),
+        })),
       );
     },
     async forwardChatApproval(run) {
@@ -70,11 +78,10 @@ export function forwardApproval(deps: ForwardApprovalDeps): {
           `${CHAT_COMMAND}: no message the user typed in this manager holds that quote`,
         );
       }
-      await sendAsTheUser(
-        deps.chat,
-        worker,
-        `The user wrote in their manager's chat: "${typed}"`,
-      );
+      const text = `The user wrote in their manager's chat: "${typed}"`;
+      await sendAsTheUser(deps.chat, worker, text, [
+        { roundId: null, action: typed, text },
+      ]);
     },
   };
 }
@@ -101,8 +108,14 @@ async function sendAsTheUser(
   chat: ForwardApprovalDeps['chat'],
   worker: string,
   text: string,
+  approvals: readonly PostedApproval[],
 ): Promise<void> {
-  const message: UserMessage = { text, images: [], byUser: true };
+  const message: OutgoingMessage = {
+    text,
+    images: [],
+    byUser: true,
+    approvals,
+  };
   if (!(await chat.sendIntoTurn(worker, message))) {
     await chat.send(worker, message);
   }

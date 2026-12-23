@@ -310,6 +310,15 @@ export interface AgentFormPresenter<Form, Body> {
   close(formId: string): void;
 }
 
+export interface AgentFormApproval {
+  action: string;
+  text: string;
+}
+
+export interface AgentFormPostedApproval extends AgentFormApproval {
+  roundId: string;
+}
+
 // Tells a session what the user did in one of its forms. `formFinishedUnheard`:
 // the user finished a form while no call waited to return it; true once a
 // turn of the session took `text` in (the running turn, or the turn the wake
@@ -324,8 +333,16 @@ export interface AgentFormPresenter<Form, Body> {
 // calls need not wait for the answers.
 export interface AgentFormWake {
   canWake(sessionId: string): boolean;
-  formFinishedUnheard(sessionId: string, text: string): Promise<boolean>;
-  sendBeforeAnswers(sessionId: string, text: string): Promise<boolean>;
+  formFinishedUnheard(
+    sessionId: string,
+    text: string,
+    approvals?: readonly AgentFormPostedApproval[],
+  ): Promise<boolean>;
+  sendBeforeAnswers(
+    sessionId: string,
+    text: string,
+    approvals?: readonly AgentFormPostedApproval[],
+  ): Promise<boolean>;
 }
 
 // A form that left the window. `byFinish` is true when the page's `finish`
@@ -490,6 +507,7 @@ export interface AgentFormType<Form, Body, Payload> {
     body: Body,
     context: AgentFormSubmitContext,
   ): string | null;
+  submitApprovals?(form: Form, body: Body): readonly AgentFormApproval[];
   // The fields merged into the finished form's file once its submit message
   // was sent or given up on; `queued` is true when the agent queued it, and
   // `body` is the object `submitMessage` got. Null, or absent, for none. The
