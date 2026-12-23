@@ -95,8 +95,9 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 5. Start a process with no resume and no conversation id. When the harness reports the new id, set it as carried and
    save the row: the new id, the past ids and the record's new process id go in one write.
 6. When that write has landed, send the first message.
-7. At the agent's own turn start in the new conversation, the swap is done: remove the record, add the line, emit
-   `conversationCarried`, clear the slot, let the queue go.
+7. At the agent's own turn start in the new conversation, the swap is done: add the line, unless the row has
+   one for this conversation; emit `conversationCarried`; clear the slot; let the queue go; remove the record last. An app
+   that quits in between repeats the event at the next start, and loses nothing.
 
 The **swap record** holds the waiting message itself (text, images, whether the user sent it), or the mailbox ids when it
 is mail; the old and new conversation ids; the old and new process ids; the pinned blocks the old conversation holds,
@@ -160,7 +161,7 @@ A row owns a form when both hold:
 | Event | When | Who acts on it |
 |---|---|---|
 | `sessions.hostSessionChanged` with `carried: true` | the new id is set, and again on an undo | what can be reversed: workflow changes its key and keeps the run; managers marks a manager as owed its decisions; board, docs and chat take the id as before |
-| `chat.conversationCarried` | once, when the swap is done | what cannot be reversed: auto-retro, the session log, the agent roster, scoped agents, auto-compact, usage |
+| `chat.conversationCarried` | when the swap is done, and again only after a quit in step 7 | what cannot be reversed: auto-retro, the session log, the agent roster, scoped agents, auto-compact, usage |
 | `chat.noteTurnFinished` | the note turn ended | the mailbox tries its delivery |
 
 `carried` is an optional field on the payload, which stays the session. A swap's `contextReset` carries
