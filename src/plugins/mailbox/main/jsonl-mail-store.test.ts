@@ -109,7 +109,7 @@ describe('createJsonlMailStore', () => {
   it.each([
     {
       kind: 'worker-stopped' as const,
-      extra: { needsManager: true, waitingOn: null },
+      extra: { needsManager: true, waitingOn: null, refusal: null },
     },
     { kind: 'worker-ended' as const, extra: {} },
     { kind: 'worker-stalled' as const, extra: { minutes: 30, running: 1 } },
@@ -136,6 +136,31 @@ describe('createJsonlMailStore', () => {
       ]);
     },
   );
+
+  // Breaks if a stop event saved before it carried a refusal loads without
+  // one, its worker's facts being set already.
+  it('load_StopSavedBeforeRefusal_ReadsBackWithNone', async () => {
+    const data = {
+      kind: 'worker-stopped' as const,
+      worker: stoppedWorker('row-w1'),
+      needsManager: true,
+      terminal: null,
+      waitingOn: null,
+    };
+    const saved = mailMessage({
+      id: 1,
+      from: { app: 'managers' },
+      kind: 'worker-stopped',
+      data: data as never,
+    });
+    await files.write(DAY_FILE, lineOf(saved));
+
+    const loaded = await store.load();
+
+    expect(loaded.messages).toEqual([
+      { ...saved, data: { ...data, refusal: null } },
+    ]);
+  });
 
   it('load_BrokenReceiptLine_SkippedAndLogged', async () => {
     const path = `${RECEIPTS_FOLDER}/2026-12-04.jsonl`;

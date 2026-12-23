@@ -3,6 +3,7 @@ import {
   type ChatEntry,
   MAIN_AGENT_ID,
   type ProcessActivity,
+  type TurnBlock,
 } from '../../../contracts/agent';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import type { ChatSessionInfo } from '../../chat/contract';
@@ -540,6 +541,8 @@ function reportsFixture(
     now: NOW,
     background: 0,
     activity: 'idle' as ProcessActivity,
+    // What the provider refused the worker's turn for.
+    blocked: null as TurnBlock | null,
     held: options.held ?? [],
     entries: [assistant(MAIN_AGENT_ID, 'Done.')] as ChatEntry[],
     stallMinutes: 30,
@@ -603,6 +606,7 @@ function reportsFixture(
               running: true,
               activity: fake.activity,
               background: fake.background,
+              blocked: fake.blocked,
             } as ChatSessionInfo)
           : undefined;
       },
@@ -858,6 +862,7 @@ describe('createStopReports', () => {
           needsManager: true,
           terminal: null,
           waitingOn: null,
+          refusal: null,
         },
       },
     ]);
@@ -2511,6 +2516,123 @@ describe('createStopReports', () => {
       );
     },
   );
+});
+
+const SIGN_IN: TurnBlock = {
+  reason: 'signIn',
+  message: 'OAuth token expired.\nPlease run /login',
+  resetsAt: null,
+};
+
+const CONTEXT_FULL: TurnBlock = {
+  reason: 'contextFull',
+  message: 'Prompt is too long',
+  resetsAt: null,
+};
+
+const NO_TERMINAL_LINE =
+  'It ended its turn with no result, blocker, question, open form or plan hold.';
+
+function refusalOf(request: SendRequest): unknown {
+  return request.data?.kind === 'worker-stopped'
+    ? request.data.refusal
+    : undefined;
+}
+
+describe('createStopReports refused turns', () => {
+  // Breaks if a refused turn reads as a silent one: the refusal dropped from the event or its body, a reason's
+  // wording crossed with another's, the reset dropped, or the message left on two lines.
+  it.each<{ given: string; block: TurnBlock; line: string }>([
+    {
+      given: 'a login that no longer works',
+      block: SIGN_IN,
+      line: 'Its turn was refused because its login no longer works: "OAuth token expired. Please run /login". Messages to it wait until the user signs in again.',
+    },
+    {
+      given: 'a usage limit with a reset',
+      block: {
+        reason: 'limit',
+        message: 'Usage limit reached',
+        resetsAt: localAt(16, 5),
+      },
+      line: 'Its turn was refused by a usage limit: "Usage limit reached". Messages to it wait until the limit resets at 4:05 PM.',
+    },
+    {
+      given: 'a usage limit with no reset',
+      block: {
+        reason: 'limit',
+        message: 'Usage limit reached',
+        resetsAt: null,
+      },
+      line: 'Its turn was refused by a usage limit: "Usage limit reached". Messages to it wait until the user sends it one.',
+    },
+    {
+      given: 'a full context',
+      block: CONTEXT_FULL,
+      line: 'Its turn was refused because its context is full: "Prompt is too long". Messages to it wait until it is compacted or cleared, or the user sends it one.',
+    },
+  ])('finished_Refused_NamesTheRefusal: $given', async ({ block, line }) => {
+    const { reports, requests, fake } = reportsFixture();
+    fake.now = localAt(14, 0);
+    fake.blocked = block;
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect(requests.map(refusalOf)).toEqual([block]);
+    expect(requests[0]?.body.split('\n')).toContain(line);
+    expect(requests[0]?.body).not.toContain(NO_TERMINAL_LINE);
+  });
+
+  // Breaks if the refusal is read before chat has set it: it may land after the turn's end is heard.
+  it('finished_RefusalSetAfterTheTurnEnd_NamesTheRefusal', async () => {
+    const { reports, requests, fake } = reportsFixture();
+
+    reports.finished(WORKER_IDLE);
+    fake.blocked = SIGN_IN;
+    await flush();
+
+    expect(requests.map(refusalOf)).toEqual([SIGN_IN]);
+  });
+
+  // Breaks if a refusal hides what the worker sent before it, or follows it.
+  it('finished_RefusedAfterATerminalAction_NamesBoth', async () => {
+    const { reports, requests, fake } = reportsFixture();
+    fake.blocked = CONTEXT_FULL;
+    fake.mail = [workerMail('result', NOW)];
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect(requests[0]?.body.split('\n').slice(1, 3)).toEqual([
+      expect.stringContaining('its context is full'),
+      'It sent you a result (#41) this turn.',
+    ]);
+  });
+
+  // Breaks if a turn not refused carries a refusal, or loses its line for no terminal action.
+  it('finished_NotRefused_CarriesNone', async () => {
+    const { reports, requests } = reportsFixture();
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect(requests.map(refusalOf)).toEqual([null]);
+    expect(requests[0]?.body).toBe(REPORT);
+  });
+
+  // Breaks if a second refusal for another reason is dropped as a repeat.
+  it('finished_RefusedAgainForAnotherReason_SendsBoth', async () => {
+    const { reports, requests, fake } = reportsFixture();
+
+    for (const block of [CONTEXT_FULL, SIGN_IN]) {
+      fake.blocked = block;
+      reports.finished(WORKER_IDLE);
+      await flush();
+    }
+
+    expect(requests.map(refusalOf)).toEqual([CONTEXT_FULL, SIGN_IN]);
+  });
 });
 
 // A `worker-stopped` request's flagged count, gate, facts and the body's fact lines, which follow the hook line.

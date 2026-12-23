@@ -9,7 +9,12 @@ function stopData(
     'needsManager' | 'terminal' | 'waitingOn'
   >,
 ): EventData {
-  return { kind: 'worker-stopped', worker: stoppedWorker('row-w1'), ...fields };
+  return {
+    kind: 'worker-stopped',
+    worker: stoppedWorker('row-w1'),
+    refusal: null,
+    ...fields,
+  };
 }
 
 function endedData(needsManager: boolean): EventData {

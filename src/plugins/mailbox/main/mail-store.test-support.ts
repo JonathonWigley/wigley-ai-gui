@@ -83,6 +83,7 @@ function eventMessage(id: number, at: number): MailMessage {
       needsManager: false,
       terminal: null,
       waitingOn: 'own-work',
+      refusal: null,
     },
   });
 }

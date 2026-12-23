@@ -132,6 +132,7 @@ function managerSamples(
       needsManager: false,
       terminal: null,
       waitingOn: 'own-work',
+      refusal: null,
     },
   });
   const handoff = sampleMessage({

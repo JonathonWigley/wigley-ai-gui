@@ -1,3 +1,4 @@
+import type { TurnBlock } from '../../contracts/agent';
 import type { Disposable } from '../../contracts/disposable';
 import type { DependencyKey, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey } from '../../contracts/state';
@@ -115,6 +116,8 @@ export type EventData =
       needsManager: boolean;
       terminal: TerminalAction | null;
       waitingOn: 'own-work' | null;
+      // What the provider refused the worker's turn for; null when the turn was not refused.
+      refusal: TurnBlock | null;
     }
   | {
       kind: 'worker-ended';
