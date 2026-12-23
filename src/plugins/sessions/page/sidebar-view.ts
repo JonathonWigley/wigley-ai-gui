@@ -10,7 +10,7 @@ import {
   type DragReorder,
   type ReorderDrop,
 } from '../../../shared/page/ui/drag-reorder';
-import { rowAction } from '../../../shared/page/ui/row';
+import { keepFocusOnPress, rowAction } from '../../../shared/page/ui/row';
 import {
   type RowActivity,
   type RowTag,
@@ -158,8 +158,9 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 // list holds the keys, drawing no outline of its own. The view keeps each row's
 // click, which activates its session, its tooltip, the selected row's mark, the
 // cursor's ring, each star's click, each fold chevron's click, which never
-// activates its row, and each header's tooltip and drag. A row names its
-// harness by the label in `harnesses`, read at each draw.
+// activates its row, and each header's tooltip and drag. A press on a header,
+// its star included, leaves focus where it was, as a press on a row does. A row
+// names its harness by the label in `harnesses`, read at each draw.
 export function mountSidebarView(
   events: SidebarEvents,
   parts: SessionsParts,
@@ -292,6 +293,7 @@ export function mountSidebarView(
       events.toggleFavorite(project),
     );
     dragReorder.item(drawn.built.element, drawn.built.header, project, kind);
+    keepFocusOnPress(drawn.built.header);
     for (const session of group.rows) {
       rows.push(
         drawRow(

@@ -6,6 +6,7 @@ import {
 import {
   FakeElement,
   findAll,
+  FocusFakeElement,
   installFakeDom,
   installFocusFakeDom,
 } from '../../../shared/page/test-dom';
@@ -542,6 +543,42 @@ describe('sessions view side bar', () => {
     expect(headerOf(setup, 'alpha').title).toBe('alpha');
     expect(headerOf(setup, 'beta').title).toBe('beta');
   });
+
+  // A header is draggable, so its press keeps the default that moves focus to
+  // the rows box; the composer never got it back. The star sits inside the
+  // header, so its click reaches the header too.
+  it.each([
+    { pressed: 'session-group-header', pressEnd: 'mouseup', end: 'click' },
+    { pressed: 'session-group-header', pressEnd: 'dragstart', end: 'dragend' },
+    { pressed: 'session-group-star', pressEnd: 'mouseup', end: 'click' },
+  ])(
+    'sidebarGroup_APressOn $pressed then $end GivesFocusBack',
+    ({ pressed, pressEnd, end }) => {
+      const doc = installFocusFakeDom(vi.stubGlobal);
+      const page = new FocusFakeElement('div');
+      page.isPageRoot = true;
+      const composer = new FocusFakeElement('textarea');
+      page.append(composer);
+      const setup = sessionsViewSetup();
+      setup.view.render(stateWith([rowIn('a1', 'alpha')]));
+      const [list] = findAll(setup.sideBar, 'session-sidebar');
+      const [target] = findAll(groupNamed(setup, 'alpha'), pressed);
+      const dataTransfer = fakeTransfer();
+      composer.focus();
+
+      target.bubble('mousedown');
+      (list as FocusFakeElement).focus();
+      if (pressEnd === 'dragstart') {
+        target.fire('dragstart', { dataTransfer });
+        target.fire('dragend', { dataTransfer });
+      } else {
+        target.bubble(pressEnd);
+        target.bubble(end);
+      }
+
+      expect(doc.activeElement).toBe(composer);
+    },
+  );
 
   // Breaks on a section row's drop not saved, saved under the wrong section,
   // drawn without its nested rows after it, or marking the Favorites drop
