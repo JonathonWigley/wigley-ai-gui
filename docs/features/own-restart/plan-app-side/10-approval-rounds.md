@@ -1,6 +1,6 @@
 # 10 — Approvals carry their round
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the form type hook `submitApprovals` and widens the wake that every form service calls
 Wave: 4 · Depends on: 07, 08
@@ -108,3 +108,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit d99e737a1 · proof: 2518 tests of agent-forms, forms, forward-approval, primer and audio-picker and all of managers/main pass; lint owed at the wave's end · concerns: none

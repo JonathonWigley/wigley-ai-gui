@@ -297,14 +297,14 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [x] [Workflow keeps its run](11-workflow-keeps-run.md) — after 03
 
 ### Wave 3
-- [ ] [The row's past ids and facts](08-row-past-ids.md) — after 01, 03, 06
+- [x] [The row's past ids and facts](08-row-past-ids.md) — after 01, 03, 06
 
 ### Wave 4
 - [ ] [The note turn](09-note-turn.md) — after 03, 05, 06, 08
-- [ ] [Approvals carry their round](10-approval-rounds.md) — after 07, 08
-- [ ] [A manager's first turn](12-manager-first-turn.md) — after 03, 08
-- [ ] [What each listener does once](13-carried-listeners.md) — after 04, 08
-- [ ] [The carry-over client](14-carry-over-client.md) — after 02, 05, 07, 08
+- [x] [Approvals carry their round](10-approval-rounds.md) — after 07, 08
+- [x] [A manager's first turn](12-manager-first-turn.md) — after 03, 08
+- [x] [What each listener does once](13-carried-listeners.md) — after 04, 08
+- [x] [The carry-over client](14-carry-over-client.md) — after 02, 05, 07, 08
 
 ### Wave 5
 - [ ] [The swap and its undo](15-swap.md) — after 05, 06, 08, 09
@@ -335,6 +335,11 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 05 · hard · 63b5e17bb · typecheck clean; 1864 tests of claude-code, agents, the fake harness, usage, auto-compact, manifests and the README coverage pass; the chat suite waits for 06 · concerns: FAKE_TURN_TEXTS lists the special texts a second time beside the branches in send; in Claude order a send, end and releaseEnd in one tick can emit ended before turnStarted; the settings text and README name own-restart.on, which 17 adds
 - 07 · deep, tests on hard · 6b52b7ea1 · typecheck clean; 4927 tests of agent-forms, forms, managers, primer and audio-picker pass; the host-id grep finds only the folder rule · concerns: no service test covers owns on the submit context or its false answer for a null host id; no test covers a form its reviewer finished that is not yet returned reading isHeld false; the forms start tests rely on the folder watch plus one flush
 - 06 · deep · dd25d0ebc · typecheck clean; all 2896 tests of src/plugins/chat pass, the chat suite 05 owed included · concerns: a gate run may start while restingStart is still set, so an isTurnWorkRunning check before its first await can read busy (09, 15); taken relies on the plugin having removed the waiting row, else it is written as an ordinary message; the message row for taken settles as send in the test, so only the restart table covers taken; AGENTS.md about 1068-1072, auto-compact/design.md about 90-92 and agent-chat/design.md gate lines are stale (21)
+- 08 · hard · d1ee3f906 · typecheck clean; all 2943 tests of src/plugins/chat pass; lint owed at the wave's end · concerns: a saved record met by a row already open (restoreRecord with a holder, takeOverSkipped) hands over neither its approvals nor its past ids, and no rule names it; a resume of a row sessions kept passes [] and so empties its past ids until 18 passes the chain; an item of carried-conversations.json that does not parse is gone at the next write; no test covers that a write waits for the earlier one
+- 13 · standard · a5f734f6f 7ef623ce3 95e2737c1 49805f886 ec42c09c3 c63d41511 · 342 tests of auto-retro, session-log and agents and 253 of scoped-agents, auto-compact and usage pass; typecheck and lint owed at the wave's end · concerns: a retro row restarted while processEnded fires before its host id moves is recorded in endedRows, read as harmless; an undone swap resumes the old host id with a process whose spend starts at zero, so it overwrites that host's kept spend, as a plain restart does; feature docs lack the carried event (21)
+- 14 · hard · eb41c8bc1 · 577 tests of own-restart, board, manifests and readme coverage pass; typecheck and lint owed at the wave's end · concerns: README's list of needed programs has no carry-over line; AGENTS.md still marks own-restart/ as planned (21); a live folder that cannot be removed adds a second log line to a failed call, and no test covers a failed removal
+- 12 · hard · 9b85e1106 · all 2045 tests of managers/main and mailbox/main pass; typecheck clean for its files; lint owed at the wave's end · concerns: a carried change heard before managers.json has loaded marks nothing, which should only be an undo at app start (16 confirms); a marked manager whose ledgers are not listed yet has no node, so the mark goes and its decisions are not sent; a review-reminder dropped at the carry leaves its items marked as reminded, so a /clear before the first message loses them
+- 10 · hard · d99e737a1 · 2518 tests of agent-forms, forms, forward-approval, primer and audio-picker and all of managers/main pass; lint owed at the wave's end · concerns: none
 ### Contract changes
 ### Rulings
 - Contract docs at ai own-restart 2bcfc0aa2 checked against tasks 08, 13, 14, 15, 17, 19 and design.md: the carried line keeps event, sessionId, oldHostSessionId, newHostSessionId, at, with projectDir, profile, titles, sent as additions; live approvals hold roundId and action; only 19 changed (build exits 1 for a bad live JSON) — manager amend 12550 — nothing · main agent
@@ -372,6 +377,29 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - The write after a wait also stays put while a stop is requested, the process is not running or an interrupt hold is set, through letQueueGo shared with compactionEnded - the same conditions - a row waits for the next idle · group 06
 - next skips the set of gates already asked for that message, not an index - a gate added in the wait cannot shift the place - a gate added mid-wait with first is asked late, once · group 06
 - 08 is split from the start: the record file and its tests, the chat source with the open-sessions tests, then the chat-sessions and start tests by a fresh agent - 05 and 07 showed one context cannot hold such a group - fixtures may be worded differently · main agent
+- isCarriedStart goes off at the first id report that would move the row, a refused one included - an undo must not leave a flag that makes a later plain move carried - 15 reads the refusal, not the flag · group 08
+- A pending clear wins over isCarriedStart in adoptHostId - the document lists it first - low · group 08
+- setCarriedHostId notes the process only while session.process is set - processId still names an ended process - low · group 08
+- A carried-conversations.json whose swaps or noteSpans is missing or no list counts as unreadable - it is not the record's shape - such a file is never written until repaired · group 08
+- openRow takes approvals in its opening - a restore must hand the saved list over - none · group 08
+- savedFieldOf's parameter types stay private to open-sessions.ts - 09 and 15 add fields inside parseSavedSessions - export them if called from elsewhere · group 08
+- 10, 12, 13 and 14 started before 08's tests ran - its contract was read and typechecked, and they share no file with those tests - a fault found by the tests could have moved a contract; none was · main agent
+- 13 is split over two agents, listeners 1 to 3 and 4 to 6; 09 is split into its source and its tests - one context each - fixtures may be worded differently · main agent
+- auto-retro reuses the clear and compaction rules through afterCarried - same outcome - none · group 13
+- session-log carried takes its fields by name - several strings of one type - none · group 13
+- scoped-agents: a record found by the old host id also takes the event's row id - chat restored the conversation on that row - one field to keep as it was · group 13
+- usage: a host's spend is recorded only from a usage the store takes - same rule as the shown usage - an older event's spend that comes late is missed · group 13
+- An unreadable note-state.json is logged once at load and later saves are silent - the document asks for the log at load only - differs from carried-conversations.ts, which logs each skipped write · group 14
+- number and tokens must be finite - JSON can hold 1e999 - none · group 14
+- A wrong approval is named as approvals - one check covers the list - a log line is less exact · group 14
+- Each save writes the states as they stood at that call - writes then have a real order - none · group 14
+- A dropOwed before the mailbox restored waits in a list of its own, run right after restore() - untilLoaded runs before the stored mail is owed again - none · group 12
+- TakenIn's items carry wasReminded and unmarkReminded takes back only those where it is false - an item reminded before the read must stay so - none · group 12
+- The dropped receipt's reason is superseded - the document names none - one constant · group 12
+- The mark's close is in forgetClosedRow, not the closed handler - the sibling branch card-model-app edits closed - none · group 12
+- A form with no approvals passes [] and its wake drops the key - one call shape - none · group 10
+- ChatFormWakeMessage is exported - the tests and the service name it - none · group 10
+- The settle-audit case is tested in two halves - each side owns its half - none · group 10
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
@@ -380,6 +408,8 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - src/plugins/forms/contract.ts, RowForm - it sat between the exports comment and its type - moved above the comment · group 07
 - src/shared/agent-forms/form-service.test.ts, the two live-session cases - the ownership rule answered first - each starts from a file with no row id · group 07
 - src/plugins/chat/contract.ts and main/chat-sessions.ts, comments on the gates, compact, interrupt, sendNow, sendAllNow, restartAtIdle and runRestart - untrue with a gate that waits - reworded · group 06
+- src/shared/agent-forms form-service.ts log dep - its comment named some of the hooks - it lists them all · group 10
+- src/plugins/mailbox/main/chat-transport.ts comment and three carried tests' empty titles - one failed the typecheck - fixed in 44daaeef2; typecheck, lint, 27358 tests, relay and checklist Python pass with 10, 12, 13, 14 in · main agent
 ### Review depth
 ### Review rounds
 ### Test gate

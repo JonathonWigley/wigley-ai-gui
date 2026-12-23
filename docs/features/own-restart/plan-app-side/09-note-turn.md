@@ -1,6 +1,6 @@
 # 09 — The note turn
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · a hidden turn guarded in every process event, across interrupts, compactions, process ends and quits
 Wave: 4 · Depends on: 03, 05, 06, 08

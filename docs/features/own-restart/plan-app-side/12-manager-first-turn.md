@@ -1,6 +1,6 @@
 # 12 — A manager's first turn
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · two plugins, and a text that must arrive exactly once through a send that can come back
 Wave: 4 · Depends on: 03, 08
@@ -143,3 +143,5 @@ Done when:
 Commit: one commit for the group, by pathspec
 
 ## Proof
+
+Commit 9b85e1106 · proof: all 2045 tests of managers/main and mailbox/main pass; typecheck clean for its files; lint owed at the wave's end · concerns: a carried change heard before managers.json has loaded marks nothing, which should only be an undo at app start (16 confirms); a marked manager whose ledgers are not listed yet has no node, so the mark goes and its decisions are not sent; a review-reminder dropped at the carry leaves its items marked as reminded, so a /clear before the first message loses them

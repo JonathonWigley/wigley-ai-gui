@@ -1,6 +1,6 @@
 # 14 — The carry-over client
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the client, the facts and the note state that 17 wires and 19 stands in for
 Wave: 4 · Depends on: 02, 05, 07, 08
@@ -229,3 +229,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit eb41c8bc1 · proof: 577 tests of own-restart, board, manifests and readme coverage pass; typecheck and lint owed at the wave's end · concerns: README's list of needed programs has no carry-over line; AGENTS.md still marks own-restart/ as planned (21); a live folder that cannot be removed adds a second log line to a failed call, and no test covers a failed removal

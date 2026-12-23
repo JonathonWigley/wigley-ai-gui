@@ -1,6 +1,6 @@
 # 13 — What each listener does once
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · six small listeners, each settled below
 Wave: 4 · Depends on: 04, 08
@@ -144,3 +144,5 @@ Done when:
 Commit: one commit per listener, by pathspec
 
 ## Proof
+
+Commit a5f734f6f 7ef623ce3 95e2737c1 49805f886 ec42c09c3 c63d41511 · proof: 342 tests of auto-retro, session-log and agents and 253 of scoped-agents, auto-compact and usage pass; typecheck and lint owed at the wave's end · concerns: a retro row restarted while processEnded fires before its host id moves is recorded in endedRows, read as harmless; an undone swap resumes the old host id with a process whose spend starts at zero, so it overwrites that host's kept spend, as a plain restart does; feature docs lack the carried event (21)

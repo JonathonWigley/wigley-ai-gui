@@ -1,6 +1,6 @@
 # 08 — The row's past ids and facts
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the saved fields, the record file and the facts that 09, 10, 12, 13, 15 and 18 consume
 Wave: 3 · Depends on: 01, 03, 06
@@ -168,3 +168,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit d1ee3f906 · proof: typecheck clean; all 2943 tests of src/plugins/chat pass; lint owed at the wave's end · concerns: a saved record met by a row already open (restoreRecord with a holder, takeOverSkipped) hands over neither its approvals nor its past ids, and no rule names it; a resume of a row sessions kept passes [] and so empties its past ids until 18 passes the chain; an item of carried-conversations.json that does not parse is gone at the next write; no test covers that a write waits for the earlier one
