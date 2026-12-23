@@ -10,7 +10,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // (`managers.completionCheck`) when its turn took in a worker's result or stop and told the user nothing, blocks a
 // worker's stop at most twice in a row through the `stop-gate` Stop hook while the work
 // since its last stop that went through changed a clone and reported nothing to its manager, or left a check the change
-// needs failed, stale or never run, or that ended with no result, blocker, question, open form or plan hold (the silent
+// needs failed, stale or never run, or that ended with no terminal action (`TerminalAction`, the silent
 // stop, whose let-through wakes the manager), forwards into a manager's own worker, as the user's own message, an
 // approval the user gave that manager in its form or typed in its chat, when the source holds it, reminds a manager
 // once, through the mailbox, of each worker form held for its review that a finished turn of it took in and left

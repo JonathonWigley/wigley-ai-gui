@@ -673,7 +673,7 @@ workflow, then the last lines of its reply:
   it.
 
 **Which stops wake you.** A worker ends each run with a terminal action: a `result`, `blocker` or `question` to you, an
-open form, or its plan held for your review. Each of those reaches you on its own path, and the app has already moved
+`answer` to you when its task list has no open item, an open form, or its plan held for your review. Each of those reaches you on its own path, and the app has already moved
 the worker's cards, so the stop after it is recorded and leads your next turn. A stop recorded for your next turn needs
 no reply: act on its flags (below) and send the user nothing about it. These wake you, into your running turn or
 starting you at rest:

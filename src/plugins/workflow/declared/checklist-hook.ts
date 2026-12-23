@@ -160,6 +160,15 @@ export async function checklistReplyOf(
   return checklistHookReply(flow, context);
 }
 
+export async function hasOpenWork(
+  deps: ChecklistHookDeps,
+  sessionId: string,
+): Promise<boolean> {
+  const { tracked, open } = await checklistReplyOf(deps, sessionId, 'stop');
+  const isHeldForReview = deps.flowOf(sessionId)?.review?.state === 'held';
+  return tracked && open > 0 && !isHeldForReview;
+}
+
 // Every item `runningItems` picks, numbered by its place in `items`.
 function runningEntries(
   items: readonly ChecklistItem[],

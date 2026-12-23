@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A worker whose turn only answered its manager may stop once its task list has no open item, instead of being sent back for reporting nothing; one that answers in the middle of a task is still sent back, and told its open items remain.
+- A call such as `wait.skip(` in a test file no longer counts as a skipped test, since a skip marker now matches only at the start of a word.
+
 ## 1.131.2 — 2026-12-23
 
 ### Fixed

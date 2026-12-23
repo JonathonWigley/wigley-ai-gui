@@ -790,7 +790,9 @@ describe('createSessionFacts over real clones', { timeout: 30_000 }, () => {
   const git = createProcessGit({ processes, files, paths });
   const TEST_FILES: ChecksContribution = {
     commands: [],
-    testFiles: [{ files: ['**/*.test.ts'], skipMarkers: ['it.skip('] }],
+    testFiles: [
+      { files: ['**/*.test.ts'], skipMarkers: ['it.skip(', '@unittest.skip'] },
+    ],
   };
   let clones: string[] = [];
 
@@ -956,13 +958,25 @@ describe('createSessionFacts over real clones', { timeout: 30_000 }, () => {
           "it.skip('x', () => {});",
           '`;',
           "it.skip('real', () => {});",
+          "wait.skip('b');",
+          "$it.skip('c');",
+          "wait.skip('d'); it.skip('e', () => {});",
+          "vitest.it.skip('f', () => {});",
+          "@unittest.skip('g')",
+          "x@unittest.skip('h')",
           '',
         ].join('\n'),
       );
 
       const [root] = (await facts.factsOf(SESSION, new Map())).roots;
 
-      expect(root?.skippedTests).toEqual(['c.test.ts:7']);
+      expect(root?.skippedTests).toEqual([
+        'c.test.ts:7',
+        'c.test.ts:10',
+        'c.test.ts:11',
+        'c.test.ts:12',
+        'c.test.ts:13',
+      ]);
     },
   );
 

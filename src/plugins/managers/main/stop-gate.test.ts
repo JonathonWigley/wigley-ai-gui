@@ -18,6 +18,7 @@ import type {
 } from '../../mailbox/contract';
 import type { SessionInfo } from '../../sessions/contract';
 import {
+  ANSWERED_WITH_OPEN_WORK_LINE,
   createStopGate,
   SILENT_STOP_LINE,
   type StopGateEvent,
@@ -168,6 +169,7 @@ interface Stop {
   ownsForm?: boolean;
   // The reviewer the worker's turn end would hold its flow for.
   heldFor?: string;
+  openWork?: boolean | 'never';
   background?: number;
   checked?: [number, number];
   noTurnStart?: true;
@@ -236,6 +238,7 @@ async function expectGateRun(row: GateRow): Promise<void> {
   let checkedNow: number | null = null;
   let ownsForm = false;
   let heldFor: string | null = null;
+  let openWork: boolean | 'never' = false;
   let background = 0;
   let factsAnswer: SessionFacts | Promise<SessionFacts> | 'never' = facts([]);
   let linked = row.worker ?? true;
@@ -262,6 +265,10 @@ async function expectGateRun(row: GateRow): Promise<void> {
     },
     ownsOpenForm: () => ownsForm,
     reviewerAtTurnEnd: () => heldFor,
+    hasOpenWork: () =>
+      openWork === 'never'
+        ? new Promise<boolean>(() => {})
+        : Promise.resolve(openWork),
     background: () => background,
     checked: () => checkedNow,
     git: {
@@ -319,6 +326,7 @@ async function expectGateRun(row: GateRow): Promise<void> {
     checkedNow = step.checked?.[0] ?? null;
     ownsForm = step.ownsForm ?? false;
     heldFor = step.heldFor ?? null;
+    openWork = step.openWork ?? false;
     background = step.background ?? 0;
     mail.push(...(step.mail ?? []));
     factsAnswer = step.startFacts ?? facts([]);
@@ -341,7 +349,11 @@ async function expectGateRun(row: GateRow): Promise<void> {
     if (step.duringRead === 'turnFinished') {
       gate.note(WORKER, { type: 'turnFinished' });
     }
-    if (step.facts === 'never' || row.mailNever === true) {
+    if (
+      step.facts === 'never' ||
+      step.openWork === 'never' ||
+      row.mailNever === true
+    ) {
       // The read that settles does first, so only the one that never settles runs out its deadline.
       await flush();
       fireAll();
@@ -1247,6 +1259,59 @@ describe('createStopGate', () => {
       outcome: { nudges: 1, letThrough: false, missing: [SILENT_STOP_LINE] },
     },
     {
+      given: 'an answer sent with no open work',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('answer', at(1))],
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'an answer sent with open work',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('answer', at(1))],
+          openWork: true,
+          blocked: [ANSWERED_WITH_OPEN_WORK_LINE, BLOCKED_1],
+        },
+      ],
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [ANSWERED_WITH_OPEN_WORK_LINE],
+      },
+    },
+    {
+      given: 'a result sent with open work',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          openWork: true,
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'an answer sent and an open-work read that never settles',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('answer', at(1))],
+          openWork: 'never',
+          blocked: null,
+        },
+      ],
+      logs: ['stop gate: open work of Worker not read: timed out'],
+    },
+    {
       given: 'a facts read that never settles and nothing sent',
       steps: [
         {
@@ -1285,6 +1350,7 @@ describe('terminalActionOf', () => {
   const result = sent('result', at(2)).message;
   const question = sent('question', at(1)).message;
   const blocker = sent('blocker', at(1)).message;
+  const answer = sent('answer', at(3)).message;
 
   // Breaks if an older terminal mail wins over a newer one, a progress or note counts, or a form or hold outranks a
   // message the worker sent.
@@ -1293,6 +1359,7 @@ describe('terminalActionOf', () => {
     sent: MailMessage[];
     ownsOpenForm?: boolean;
     planHeld?: boolean;
+    hasOpenWork?: boolean;
     terminal: TerminalAction | null;
   }>([
     {
@@ -1318,6 +1385,30 @@ describe('terminalActionOf', () => {
       terminal: { on: 'plan-hold' },
     },
     {
+      given: 'an answer and no open work',
+      sent: [answer],
+      terminal: { on: 'answer', message: answer.id },
+    },
+    {
+      given: 'an answer and open work',
+      sent: [answer],
+      hasOpenWork: true,
+      terminal: null,
+    },
+    {
+      given: 'a blocker, then an answer, and open work',
+      sent: [blocker, answer],
+      hasOpenWork: true,
+      terminal: { on: 'blocker', message: blocker.id },
+    },
+    {
+      given: 'an answer, open work and an open form',
+      sent: [answer],
+      hasOpenWork: true,
+      ownsOpenForm: true,
+      terminal: { on: 'open-form' },
+    },
+    {
       given: 'only a progress and a note',
       sent: [sent('progress', at(1)).message, sent('note', at(2)).message],
       terminal: null,
@@ -1341,6 +1432,7 @@ describe('terminalActionOf', () => {
         sent: row.sent,
         ownsOpenForm: row.ownsOpenForm ?? false,
         planHeld: row.planHeld ?? false,
+        hasOpenWork: row.hasOpenWork ?? false,
       }),
     ).toEqual(row.terminal);
   });

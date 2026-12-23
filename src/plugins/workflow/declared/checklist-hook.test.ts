@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanFormat } from '../../../contracts/contributions';
-import type { MainWorkflow, SessionFlow } from '../contract';
+import type { MainWorkflow, SessionFlow, StageReview } from '../contract';
 import { newFlow } from '../flow';
 import {
   type ChecklistHookContext,
   type ChecklistHookReply,
   checklistHookHandler,
   checklistHookReply,
+  hasOpenWork,
 } from './checklist-hook';
 import { samplePlan, taskLine } from './sample-fixtures.test-support';
 import { sampleDeclared } from './sample-workflows';
@@ -348,6 +349,117 @@ describe('checklistHookReply', () => {
   ])('$name', ({ flow, context, reply }) => {
     expect(checklistHookReply(flow, context)).toEqual(reply);
   });
+});
+
+const ALL_DONE = {
+  checklistReported: true,
+  checklist: [{ id: 'T1', text: 'a', done: true }],
+};
+
+const HELD_REVIEW: StageReview = {
+  stage: 'planReady',
+  state: 'held',
+  reviewer: 'm1',
+  subject: '',
+  heldAt: 1,
+  handOff: null,
+};
+
+describe('hasOpenWork', () => {
+  it.each<{
+    name: string;
+    before: SessionFlow | null;
+    after: SessionFlow | null;
+    readable?: false;
+    expected: boolean;
+  }>([
+    {
+      name: 'an open item',
+      before: flowWith(ONE_OPEN),
+      after: flowWith(ONE_OPEN),
+      expected: true,
+    },
+    {
+      name: 'the last open item done since the last read',
+      before: flowWith(ONE_OPEN),
+      after: flowWith(ALL_DONE),
+      expected: false,
+    },
+    {
+      name: 'an open item added since the last read',
+      before: flowWith(ALL_DONE),
+      after: flowWith(ONE_OPEN),
+      expected: true,
+    },
+    {
+      name: 'no list',
+      before: flowWith({}),
+      after: flowWith({}),
+      expected: false,
+    },
+    {
+      name: 'no flow',
+      before: null,
+      after: null,
+      expected: false,
+    },
+    {
+      name: 'an unreadable ledger',
+      before: flowWith(ONE_OPEN),
+      after: flowWith(ONE_OPEN),
+      readable: false,
+      expected: false,
+    },
+    {
+      name: 'an open plan task',
+      before: flowWith({ plan: PLAN_NONE_RUNNING }),
+      after: flowWith({ plan: PLAN_NONE_RUNNING }),
+      expected: true,
+    },
+    {
+      name: 'an open plan task in a stage sent back',
+      before: flowWith({
+        plan: PLAN_NONE_RUNNING,
+        review: { ...HELD_REVIEW, state: 'revising' },
+      }),
+      after: flowWith({
+        plan: PLAN_NONE_RUNNING,
+        review: { ...HELD_REVIEW, state: 'revising' },
+      }),
+      expected: true,
+    },
+    {
+      name: 'an open plan task in a stage held for review',
+      before: flowWith({ plan: PLAN_NONE_RUNNING, review: HELD_REVIEW }),
+      after: flowWith({ plan: PLAN_NONE_RUNNING, review: HELD_REVIEW }),
+      expected: false,
+    },
+  ])(
+    'HasOpenWork_OpenItemsTheSessionCanWorkOn ($name)',
+    async ({ before, after, readable, expected }) => {
+      let flow = before;
+      const answer = await hasOpenWork(
+        {
+          ready: Promise.resolve(),
+          flowOf: () => flow,
+          workflowOf: () => null,
+          trackingWorkflowOf: () => null,
+          baseWorkflowOf: () => null,
+          runFinished: () => false,
+          planFormatOf: () => FORMAT,
+          reminderDue: () => false,
+          formOpen: () => false,
+          refreshTasks: async () => {
+            flow = after;
+          },
+          tasksReadable: () => readable ?? true,
+        },
+        's1',
+      );
+
+      expect(answer).toBe(expected);
+    },
+  );
 });
 
 describe('checklistHookHandler', () => {

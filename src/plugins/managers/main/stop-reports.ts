@@ -38,7 +38,12 @@ import type { ManagersState } from '../contract';
 import { ownsOpenForm } from './owns-open-form';
 import type { RunStart } from './run-starts';
 import { sendEvent } from './send-event';
-import { type StopGate, sentToManager, terminalActionOf } from './stop-gate';
+import {
+  hasAnswer,
+  type StopGate,
+  sentToManager,
+  terminalActionOf,
+} from './stop-gate';
 
 // The most lines of a worker's last reply a stop report quotes.
 export const STOP_REPORT_LINES = 6;
@@ -209,6 +214,8 @@ function terminalLine(terminal: TerminalAction | null): string {
       return 'It waits on an open form of its own.';
     case 'plan-hold':
       return 'Its plan is held for review.';
+    case 'answer':
+      return `It sent you an answer (#${terminal.message}) this turn.`;
     default:
       return `It sent you a ${terminal.on} (#${terminal.message}) this turn.`;
   }
@@ -602,6 +609,7 @@ export interface StopReportsDeps {
   flaggedWakeStreak(): number;
   factsOf: ChecksMainExports['factsOf'];
   gate: Pick<StopGate, 'outcomeOf' | 'eventSent'>;
+  hasOpenWork(workerId: string): Promise<boolean>;
   runStartOf(workerId: string): RunStart;
   // Hears each turn end of a row once its handling ends, with the turn it ended, null for a process end, and its
   // `stopBlock`: a report sent, or why none was. A stall mark tells nothing.
@@ -709,6 +717,8 @@ export function createStopReports(deps: StopReportsDeps): {
         : null,
       readSent(workerId, workerTitle, managerId, runStart),
     ]);
+    const hasOpenWork =
+      hasAnswer(mail.sent) && (await readOpenWork(workerId, workerTitle));
     const isCurrent = (): boolean =>
       (generations.get(workerId) ?? 0) === generation &&
       managerOf(workerId) === managerId;
@@ -726,6 +736,7 @@ export function createStopReports(deps: StopReportsDeps): {
         deps.flows.get(workerId),
         runStart.known ? runStart.at : null,
       ),
+      hasOpenWork,
     });
     // A failed mail read silences a turn end's wake, never a process end's.
     const isMailRead = mail.notRead === null;
@@ -965,6 +976,26 @@ export function createStopReports(deps: StopReportsDeps): {
         sent: sentToManager(mail, workerId, managerId, runStart),
         notRead: null,
       };
+    } catch (error) {
+      return notRead(errorText(error));
+    }
+  }
+
+  async function readOpenWork(
+    workerId: string,
+    workerTitle: string,
+  ): Promise<boolean> {
+    const notRead = (reason: string): boolean => {
+      log(`stop report: open work of ${workerTitle} not read: ${reason}`);
+      return false;
+    };
+    try {
+      const hasOpenWork = await withinDeadline(
+        deps.hasOpenWork(workerId),
+        deps.timers,
+        FACTS_WAIT_MS,
+      );
+      return hasOpenWork === TIMED_OUT ? notRead('timed out') : hasOpenWork;
     } catch (error) {
       return notRead(errorText(error));
     }

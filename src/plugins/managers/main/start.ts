@@ -2170,6 +2170,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
       ownsOpenForm: (rowId) => ownsOpenForm(held, sessions, rowId),
       reviewerAtTurnEnd: (rowId) => workflow.reviewerAtTurnEnd(rowId),
+      hasOpenWork: (rowId) => workflow.hasOpenWork(rowId),
       background: (rowId) => chatSessions.get(rowId)?.background ?? 0,
       checked: (rowId) => flows.get(rowId)?.plan?.progress?.checked ?? null,
       runStartOf: (rowId) => runStarts.of(rowId),
@@ -2199,6 +2200,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       flaggedWakeStreak: () => api.settings().flaggedWakeStreak,
       factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
       gate: stopGate,
+      hasOpenWork: (workerId) => workflow.hasOpenWork(workerId),
       runStartOf: (workerId) => runStarts.of(workerId),
       stopped: (workerId, turn, block) =>
         resultHold.stopped(workerId, turn, block),

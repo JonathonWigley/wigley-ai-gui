@@ -282,6 +282,22 @@ function deletedTestsOf(
   return deleted;
 }
 
+const WORD_CHARACTER = /[\w$]/;
+
+function holdsMarker(text: string, marker: string): boolean {
+  const startsWithWord = WORD_CHARACTER.test(marker.charAt(0));
+  let at = text.indexOf(marker);
+  while (at !== -1) {
+    const continuesAWord =
+      startsWithWord && WORD_CHARACTER.test(text.charAt(at - 1));
+    if (!continuesAWord) {
+      return true;
+    }
+    at = text.indexOf(marker, at + 1);
+  }
+  return false;
+}
+
 // Each line added to a test file that holds a skip marker of a test files
 // entry matching that file, as `path:line`. In a file whose syntax
 // `code-text.ts` knows, a marker counts only in the line's code text, read
@@ -307,7 +323,7 @@ async function skippedTestsOf(
       .filter(({ files }) => matchesAny(files, path))
       .flatMap(({ skipMarkers }) => skipMarkers);
   const marked = added.filter(({ path, text }) =>
-    markersOf(path).some((marker) => text.includes(marker)),
+    markersOf(path).some((marker) => holdsMarker(text, marker)),
   );
   // Each file a marked line is in, read once, as its code lines; null for a
   // file with no known syntax or none at `contentId`.
@@ -331,7 +347,7 @@ async function skippedTestsOf(
   const skipped = await Promise.all(
     marked.map(async ({ path, line, text }) => {
       const code = (await codeLinesIn(path))?.[line - 1] ?? text;
-      return markersOf(path).some((marker) => code.includes(marker))
+      return markersOf(path).some((marker) => holdsMarker(code, marker))
         ? `${path}:${String(line)}`
         : null;
     }),

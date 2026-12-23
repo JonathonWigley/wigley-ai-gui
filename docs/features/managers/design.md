@@ -920,7 +920,8 @@ each event is delivered (§ Delivery there).
   once the hold ends. A process end (`rested`) reports at once.
 - **The wake rule**: a worker's stop wakes its manager only when the worker went silent. A worker's **terminal
   action** is a message it already sends that hands the work on: a `result`, a `blocker` or a `question` to its
-  manager, an open form, or a plan hold. The board hears each one and moves the card (Card links and moves), so the
+  manager, an `answer` to it when the worker has no open work left (`docs/features/worker-stop-gates/design.md`), an
+  open form, or a plan hold. The board hears each one and moves the card (Card links and moves), so the
   manager needs no stop event to learn of it.
   - **The run** is the worker's work since its run start: the turn start chat's `turnStarted` reported. With no turn
     start heard (the app started or reloaded mid-turn, or the worker's state was forgotten), the run starts at the
@@ -1377,7 +1378,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
   it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no mailbox rows, the composer's box alone).
 - **A worker's stop is an event, not a message**: the manager gets a typed stop event for each stopped worker, so a
   worker's `progress` is only recorded and its `note` waits for the manager's next turn; an `interrupt` kind, such as
-  a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests.
+  a `question`, `answer`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests.
 - **Only silence wakes a manager** (R46.4): 89 of 98 worker-stop wakes in 3 days needed nothing, at $0.20–0.30 each.
   A stop after a terminal action moves the card and rides the manager's next turn; only a worker that ends with none
   after its two nudges, or dies mid-turn, wakes it.
