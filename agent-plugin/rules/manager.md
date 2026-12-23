@@ -193,8 +193,7 @@ follow-ups. Keep it open only when a change already owed to it passes the amend 
   form about anything that does not follow the intent, or needs changing or reconfirming, with the evidence and a
   recommendation. When everything holds, it says nothing to the user. The free manager check scripts run as part of each
   manager's intent check, and each real miss becomes a card: `python3
-  ~/Documents/ai/wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_facts.py facts --manager "<your title>"
-  --since <last check, ISO>`.
+  <wigley plugin>/scripts/retro/manager_facts.py facts --manager "<your title>" --since <last check, ISO>`.
 - At the start, after a compaction and at each worker finish, run `intake due <ledger>` and do each duty it lists. Then
   chase each open card with no event in 24 h (`updated` in `intake show <ledger> --json`), apart from one parked, waiting
   on the user, or on a `--due` or `--when` not yet reached: move it on, park it with `--why`, or ask about it in your
