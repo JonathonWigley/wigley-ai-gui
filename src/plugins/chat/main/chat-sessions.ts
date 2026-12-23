@@ -9,6 +9,7 @@ import {
   CONTROL_ROLES,
   type ChatEntry,
   type HarnessProfile,
+  type InterruptOptions,
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
@@ -2520,8 +2521,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Interrupts the process so the running compaction ends and the held row and
   // those behind it go out.
-  function skipCompaction(session: HeldSession) {
-    session.process?.interrupt();
+  function skipCompaction(session: HeldSession, options?: InterruptOptions) {
+    clearCompactionDeadline(session);
+    session.process?.interrupt(options);
     log(`skipping the compaction in ${session.sessionId}`);
   }
 
@@ -4924,7 +4926,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // A compaction that hangs would hold every queued row, mail included, until
   // the harness gives up on its own, which has taken hours: past the deadline
-  // chat interrupts it as a user's skip does, and its end writes the queue.
+  // chat interrupts it, and its end writes the queue.
   function armCompactionDeadline(session: HeldSession) {
     clearCompactionDeadline(session);
     const deadlineMs = currentCompactionDeadlineMs(session.sessionId);
@@ -4942,7 +4944,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       log(
         `compaction in ${session.sessionId} passed its ${deadlineMs} ms deadline: interrupting it`,
       );
-      skipCompaction(session);
+      skipCompaction(session, { keepsBackgroundTasks: true });
     }, deadlineMs);
   }
 
@@ -6815,6 +6817,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.interruptHold = 'interruptedTurn';
       session.isTurnStopped = true;
     }
+    clearCompactionDeadline(session);
     session.process?.interrupt();
   }
 

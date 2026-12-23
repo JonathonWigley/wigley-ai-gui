@@ -526,12 +526,15 @@ export interface SendOptions {
   now?: boolean;
 }
 
+export interface InterruptOptions {
+  keepsBackgroundTasks?: boolean;
+}
+
 // `send`, `interrupt`, `setControl` and `compact` throw after `end`. `setControl` also
 // throws for a control or choice the harness did not declare, or when the
 // harness cannot change that control now. `interrupt` always ends the running
 // turn: the adapter ends it within a grace period whatever the agent answers,
-// and a second `interrupt` while that grace is pending ends the process. It also
-// stops every running subagent and background task, with a turn running or none.
+// and a second `interrupt` while that grace is pending ends the process.
 export interface AgentProcess {
   // Returns the id of the user entry the harness emits for `message`. That
   // entry arrives through `entry` once the agent takes the message in, which
@@ -547,7 +550,7 @@ export interface AgentProcess {
   // sent now back to back run as one turn. Chat passes `now` only to a harness whose `capabilities.midTurnSend` is
   // true; to any other it writes the message plainly.
   send(message: UserMessage, options?: SendOptions): string;
-  interrupt(): void;
+  interrupt(options?: InterruptOptions): void;
   setControl(id: string, value: string): void;
   // Starts a compaction with trigger `app`. It makes no user entry. It throws while the process is not idle. A
   // `compact()` that returns is always followed by a `compactionStarted` and `compactionEnded` pair, even when none ran.

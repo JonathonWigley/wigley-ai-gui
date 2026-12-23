@@ -31,8 +31,6 @@ export function withAgentEvent(
   return dropped;
 }
 
-// The deadline chat interrupts an auto compaction at, from the
-// `deadlineMinutes` setting; null for 0, which sets none.
 export function compactionDeadlineMs(deadlineMinutes: number): number | null {
   return deadlineMinutes > 0 ? deadlineMinutes * 60_000 : null;
 }

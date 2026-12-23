@@ -11343,6 +11343,55 @@ describe('createChatSessions send gate and hold', () => {
     ]);
   });
 
+  it.each<{
+    given: string;
+    skip(test: Awaited<ReturnType<typeof started>>): void;
+  }>([
+    {
+      given: 'interrupt on a hold',
+      skip: (test) => test.chat.interrupt(ROW_ID),
+    },
+    {
+      given: 'sendNow on the held row',
+      skip: (test) => test.chat.sendNow(ROW_ID, 'queued-1'),
+    },
+    {
+      given: 'sendAllNow on a hold',
+      skip: (test) => void test.chat.sendAllNow(ROW_ID, null),
+    },
+  ])('hold_SkipBeforeDeadline_LeavesNoneArmed: $given', async ({ skip }) => {
+    const test = await started();
+    test.harness.holdCompactions();
+    test.chat.addSendGate(answerA);
+    test.chat.addCompactionDeadline(() => DEADLINE_MS);
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flush();
+
+    skip(test);
+
+    expect(
+      [...test.retryTimers.armed.values()].filter(
+        (timer) => timer.ms === DEADLINE_MS,
+      ),
+    ).toEqual([]);
+  });
+
+  it('interrupt_TurnCompactingBeforeDeadline_LeavesNoneArmed', async () => {
+    const test = await started();
+    test.chat.addCompactionDeadline(() => DEADLINE_MS);
+    await test.chat.send(ROW_ID, { text: FAKE_HOLD_TEXT, images: [] });
+    await flush();
+    test.process.events.agentEvent(compactionStartedEvent('harness'));
+
+    test.chat.interrupt(ROW_ID);
+
+    expect(
+      [...test.retryTimers.armed.values()].filter(
+        (timer) => timer.ms === DEADLINE_MS,
+      ),
+    ).toEqual([]);
+  });
+
   it('hold_DeadlinePasses_InterruptsAndWritesTheQueueInOrder', async () => {
     const test = await started();
     test.harness.holdCompactions();
@@ -11360,7 +11409,7 @@ describe('createChatSessions send gate and hold', () => {
     );
     expect(test.process.calls).toEqual([
       { method: 'compact' },
-      { method: 'interrupt' },
+      { method: 'interrupt', keepsBackgroundTasks: true },
       sendCall(IDLE_SEND),
       sendCall(LATER),
     ]);
@@ -11403,7 +11452,7 @@ describe('createChatSessions send gate and hold', () => {
 
     expect(test.harness.processes[1].calls).toEqual([
       { method: 'compact' },
-      { method: 'interrupt' },
+      { method: 'interrupt', keepsBackgroundTasks: true },
       sendCall(LATER),
     ]);
     expect(noticesOf(test)).toContainEqual({
@@ -12748,7 +12797,7 @@ describe('createChatSessions compact', () => {
 
     expect(test.process.calls).toEqual([
       { method: 'compact' },
-      { method: 'interrupt' },
+      { method: 'interrupt', keepsBackgroundTasks: true },
     ]);
     expect(test.chat.sessions()[0].compaction).toBeNull();
   });

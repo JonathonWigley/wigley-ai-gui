@@ -100,8 +100,8 @@ export const FAKE_STEPS_TEXT = 'fake: steps';
 // end (no `agentFinished`). An interrupt or send queued before the end still
 // finishes them. The turn also starts two tasks, one owned by `main` and one by
 // the first subagent; the next send leaves them running, and an interrupt, with a
-// turn open or none, ends them (failed); the process's end sends no
-// `taskFinished`, since `sessionEnded` ends a roster's running items. Real Claude
+// turn open or none, ends them (failed) unless it keeps them; the process's end
+// sends no `taskFinished`, since `sessionEnded` ends a roster's running items. Real Claude
 // keeps a launched subagent running past a send, and fills its Agent entry's
 // result at the receipt; the fake's launched subagent ends with the other and
 // its entry keeps `result: null`, so a self-test here does not prove a background
@@ -180,7 +180,7 @@ type PermissionEntry = Extract<ChatEntry, { kind: 'permission' }>;
 
 export type FakeAgentCall =
   | { method: 'send'; text: string; imageCount: number; now?: true }
-  | { method: 'interrupt' }
+  | { method: 'interrupt'; keepsBackgroundTasks?: true }
   | { method: 'setControl'; id: string; value: string }
   | { method: 'compact' }
   | { method: 'end' }
@@ -2108,11 +2108,17 @@ export function createFakeAgentHarness(
         });
         return `user-${sentTurn}`;
       },
-      interrupt() {
-        calls.push({ method: 'interrupt' });
+      interrupt(options) {
+        const keepsBackgroundTasks = options?.keepsBackgroundTasks === true;
+        calls.push(
+          keepsBackgroundTasks
+            ? { method: 'interrupt', keepsBackgroundTasks: true }
+            : { method: 'interrupt' },
+        );
         requireRunning();
         const finishBackgroundWork = () => {
-          for (const taskId of runningTasks) {
+          const stoppedTasks = keepsBackgroundTasks ? [] : runningTasks;
+          for (const taskId of stoppedTasks) {
             events.agentEvent({
               type: 'taskFinished',
               at: clock.now(),
@@ -2120,7 +2126,7 @@ export function createFakeAgentHarness(
               outcome: 'failed',
             });
           }
-          runningTasks = [];
+          runningTasks = keepsBackgroundTasks ? runningTasks : [];
           finishSubagents(events, emitEntry, clock, runningSubagents, {
             text: 'Interrupted',
             isError: true,
@@ -2128,7 +2134,8 @@ export function createFakeAgentHarness(
           runningSubagents = [];
         };
         if (!isTurnOpen) {
-          if (runningTasks.length > 0 || runningSubagents.length > 0) {
+          const stopsTasks = !keepsBackgroundTasks && runningTasks.length > 0;
+          if (stopsTasks || runningSubagents.length > 0) {
             const lastTurn = turnCount;
             queueMicrotask(() => {
               finishBackgroundWork();

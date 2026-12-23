@@ -139,11 +139,13 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
 - The process ending during a hold returns the held row to the box, as every pending row is returned today.
 - Every compaction but a typed `/compact` (trigger `manual`) has the deadline: an app compaction's (a send gate's,
   `compact`'s, a restart's) counts from the app's call, and a harness compaction's, mid-turn or idle, from its start
-  event, one replayed while attaching to a running process included. One still running when the deadline passes is
-  interrupted, as a skip interrupts a hold's: chat logs
+  event; one replayed while attaching to a running process counts from the attach. One still running when the deadline
+  passes is interrupted: the session's background shell tasks keep running, and its subagents stop, since Claude's own
+  interrupt stops them. Chat logs
   `compaction in <row> passed its <ms> ms deadline: interrupting it`, and the compaction's end writes the held row
   and every row behind it, mail included. A harness compaction interrupted mid-turn ends that turn, and the queue
-  goes out. The timer is cleared when the compaction ends first.
+  goes out; its first message may start another automatic compaction, which gets its own deadline. The timer is
+  cleared when the compaction ends first, and when a user interrupts or skips.
 - A held row across a relaunch is saved as a plain pending row, and its reason is not kept.
 - A hold whose process goes from working to idle with no compaction running has no end coming: chat logs it, releases
   the held row and writes it. A `compactionEnded` after that finds no hold.
@@ -201,7 +203,8 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
 - **A deadline on every compaction but a typed `/compact`** (2026-12-16) — a manager's cold-cache compaction hung for 3 h 38 min
   until Claude's request timed out, and every message to it, mail included, waited behind it. Ten minutes by
   default, from `deadlineMinutes`, caps that wait well past a healthy compaction's length; the interrupt is the
-  measured way to stop `/compact` (`docs/features/agent-chat/claude-stream.md` § Interrupt during /compact).
+  measured way to stop one (`docs/features/agent-chat/claude-stream.md` § Interrupt during /compact and § Interrupt
+  during an automatic compaction).
 - **A deadline adds no notice of its own** (2026-12-16) — chat logs it, and the messages going out are the visible
   sign, beside what the interrupt itself shows: a restart's failed-compaction notice, or the end of the turn a
   harness compaction ran in.
