@@ -40,6 +40,21 @@ describe('createLoginRetries', () => {
     expect(loginRetries.isDue('s1', 3000 + 5 * MINUTE + 1)).toBe(true);
   });
 
+  it('refused_ReadBackOutOfOrder_KeepsTheWait', () => {
+    const loginRetries = createLoginRetries();
+    loginRetries.refused('s1', 1000);
+    loginRetries.freed('s1');
+    loginRetries.refused('s1', 3000);
+    loginRetries.refused('s1', 5000);
+
+    loginRetries.refused('s1', 3000);
+    loginRetries.turnEnded('s1', 4000);
+    loginRetries.turnEnded('s1', 5000);
+    loginRetries.refused('s1', 5000);
+
+    expect(loginRetries.isDue('s1', 5001)).toBe(false);
+  });
+
   it.each<{
     by: string;
     at: number;

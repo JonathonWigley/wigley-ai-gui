@@ -118,7 +118,7 @@ export function createLoginRetries(): LoginRetries {
       forget(sessionId);
       const earlier = before?.refusedAfterLogin ?? 0;
       rows.set(sessionId, {
-        refusedAt: at,
+        refusedAt: Math.max(at, before?.refusedAt ?? at),
         refusedAfterLogin: before?.isFreed === true ? earlier + 1 : earlier,
         isFreed: false,
       });
