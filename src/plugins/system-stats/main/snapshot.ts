@@ -88,10 +88,10 @@ const RATE_UNITS = [
 export function formatRate(bytesPerSecond: number): string {
   const unit = RATE_UNITS.find(({ size }) => bytesPerSecond >= size);
   if (unit === undefined) {
-    return `${Math.round(bytesPerSecond)} B/s`;
+    return `${Math.round(bytesPerSecond)}\u00a0B/s`;
   }
   const value = bytesPerSecond / unit.size;
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${unit.unit}`;
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)}\u00a0${unit.unit}`;
 }
 
 // Each of `next`'s processes with its CPU and GPU share over `elapsedMs`. `prev` lists every process, so a pid with no
@@ -174,12 +174,12 @@ export function buildSnapshot(
     network: rateMeter(
       networkRate,
       nextHistory.networkRate,
-      `${formatRate(received / seconds)} ↓ ${formatRate(sent / seconds)} ↑`,
+      `${formatRate(received / seconds)}\u00a0↓ ${formatRate(sent / seconds)}\u00a0↑`,
     ),
     disk: rateMeter(
       diskRate,
       nextHistory.diskRate,
-      `${formatRate(read / seconds)} r ${formatRate(written / seconds)} w`,
+      `${formatRate(read / seconds)}\u00a0r ${formatRate(written / seconds)}\u00a0w`,
     ),
     memoryNote: memoryNoteOf(memory.pressure, memory.swapUsedBytes),
     rows: [...rows, otherRow(cpu, rows)],

@@ -96,8 +96,8 @@ The panel is shown by default. `Space v y` hides or shows it, and the choice is 
 Network, Disk), each with its value and a sparkline (a shared UI primitive, redrawn on each
 snapshot), then the process list under a heading row: one row per group or process, with CPU, RAM and
 GPU columns, sorted by one of them. RAM's memory note is its row's tooltip. Under a 360px container query,
-each meter keeps one line (label, meter, value) and hides its sparkline, and a row's cells drop under
-its name.
+each meter hides its sparkline, a pair of rates too long for the line wraps between the two, and a row's
+cells drop under its name and share the row's width.
 
 With the panel focused (Alt+l, as in the unity-pool panel), `j`/`k`/`gg`/`G` move the cursor, `s`
 cycles the sort column through CPU, RAM and GPU, Enter or `l` opens a group, and `h` closes it.
