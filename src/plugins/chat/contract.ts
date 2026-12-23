@@ -268,6 +268,32 @@ export interface ResumeRequest {
 // sent from the row's composer, which fires `typedSent` when it is written.
 export interface OutgoingMessage extends UserMessage {
   typed?: true;
+  approvals?: readonly PostedApproval[];
+}
+
+export interface PostedApproval {
+  roundId: string | null;
+  action: string;
+  text: string;
+}
+
+export interface RestartFacts {
+  hostSessionId: string;
+  harness: string;
+  profileDir: string | null;
+  projectDir: string;
+  title: string;
+  role: string | null;
+  model: string | null;
+  isUnattended: boolean;
+  hosts: readonly string[];
+  approvals: readonly PostedApproval[];
+  busy: {
+    turn: boolean;
+    subagents: number;
+    background: number;
+    pendingPrompt: boolean;
+  };
 }
 
 // A message sent while its session's turn ran, held by chat main until the
@@ -787,6 +813,18 @@ export type HistoryLoad =
   | { kind: 'unreadable'; reason: string }
   | { kind: 'gone' };
 
+export interface ConversationCarried {
+  sessionId: string;
+  fromHostSessionId: string;
+  toHostSessionId: string;
+  projectDir: string;
+  profile: string;
+  titles: SessionTitles;
+  sent: boolean;
+  at: number;
+  ephemeral?: true;
+}
+
 // `agentEvent`: one agent event of a session chat owns, still sent after the
 // row closes for its process's `sessionEnded`; also a restored or resumed
 // row's saved usage, read from its transcript rather than sent by a process,
@@ -919,6 +957,8 @@ export interface ChatMainEvents extends EventShape {
     sent: boolean;
     ephemeral?: true;
   };
+  conversationCarried: ConversationCarried;
+  noteTurnFinished: { sessionId: string };
   processEnded: {
     sessionId: string;
     hostSessionId: string;
@@ -1060,7 +1100,7 @@ export interface ChatMainExports {
   // runs, and an idle send can be held by a send gate. A message with `mail`
   // is written as is and never returns to the box.
   // Rejects for a session chat does not hold, the layout preview included.
-  send(sessionId: string, message: UserMessage): Promise<void>;
+  send(sessionId: string, message: OutgoingMessage): Promise<void>;
   // While the session's turn runs, writes `message` to the agent at once, so
   // the running turn takes it in after its running tool returns, before the
   // agent's next step; it shows in `chat.queued` until the agent takes it in.
@@ -1074,7 +1114,7 @@ export interface ChatMainExports {
   // or run as a turn of its own after an interrupt. Rejects for a session chat
   // does not hold at the call; resolves false for one that closes while the
   // call waits on its attach.
-  sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  sendIntoTurn(sessionId: string, message: OutgoingMessage): Promise<boolean>;
   // Writes `message` into the session's turn as `sendIntoTurn` does when one
   // takes it in, and otherwise sends it as `send` does. Resolves with the
   // `turn` of the `turnStarted` that took it in: the running turn's when its
@@ -1090,7 +1130,7 @@ export interface ChatMainExports {
   // that closes while the call waits on its attach resolves null.
   sendForReview(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
   ): Promise<number | null>;
   // The messages the user sent from the row's composer by their own key or
   // click, oldest first, the newest USER_TYPED_LIMIT kept and saved with the
@@ -1210,6 +1250,7 @@ export interface ChatMainExports {
     gate: (row: { rowId: string; hostSessionId: string }) => boolean,
   ): Disposable;
   addRestartGate(gate: RestartGate): Disposable;
+  restartFacts(rowId: string): RestartFacts | null;
   // Compacts an idle session chat holds (trigger `app`), its dock showing
   // `reason` from the call until the compaction ends; messages sent meanwhile
   // queue behind it, and a working stretch that ran only it raises no

@@ -65,6 +65,7 @@ import {
   type SessionCloseReason,
   type SessionOrigin,
 } from '../contract';
+import { CARRIED_CONVERSATIONS_FILE } from './carried-conversations';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
 import { OPEN_SESSIONS_FILE } from './open-sessions';
 import { PREVIEW_CARRIED_TEXT } from './preview/preview-session';
@@ -512,12 +513,12 @@ function startChatPart(
     ) => {
       contributions.push({ tools, start, options: toolOptions });
     },
-    open: () => {
+    open: (info: SessionInfo) => {
       rows += 1;
       const id = `row-${rows}`;
       titles.set(id, { user: null, agent: null, firstMessage: null });
       return {
-        session: { id },
+        session: { id, info },
         end: () => {
           ended.push(id);
           listeners.get('sessions.ended')?.({ sessionId: id });
@@ -1969,6 +1970,35 @@ describe('chat main part', () => {
     await settle();
 
     expect(saveAttempts()).toBe(before + 1);
+  });
+
+  it('start_CarriedRecord_LoadedBeforeTheRestore', async () => {
+    const memory = await dataWithSavedRow();
+    let finishRead = () => undefined as void;
+    const carriedReadable = new Promise<void>((resolve) => {
+      finishRead = resolve;
+    });
+    const chat = startChatPart({
+      data: {
+        ...memory,
+        read: async (name: string) => {
+          if (name === CARRIED_CONVERSATIONS_FILE) {
+            await carriedReadable;
+          }
+          return memory.read(name);
+        },
+      } as Files,
+    });
+    await settle();
+    const rowsBeforeTheRead = chat.sessionsInSlots();
+
+    finishRead();
+    await settle();
+
+    expect(rowsBeforeTheRead).toEqual([]);
+    expect(chat.sessionsInSlots().map((state) => state.sessionId)).toEqual([
+      'row-1',
+    ]);
   });
 
   it('dispose_SaveInFlight_HoldsForTheWrite', async () => {

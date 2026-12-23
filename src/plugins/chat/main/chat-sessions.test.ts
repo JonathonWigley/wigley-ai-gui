@@ -71,7 +71,9 @@ import {
   HEADLESS_NOTE,
   type HistoryLoad,
   type PoolProvider,
+  type PostedApproval,
   type QueuedMessage,
+  type RestartFacts,
   type ReturnedMessage,
   type SendGate,
   type SendGateInput,
@@ -87,6 +89,7 @@ import {
   ARCHIVED_SESSIONS_FILE,
   createArchivedSessions,
 } from './archived-sessions';
+import { createCarriedConversations } from './carried-conversations';
 import {
   type ChatSessions,
   type ChatSessionsDeps,
@@ -364,6 +367,8 @@ function record(
     owner: null,
     unblockedAt: null,
     pins: NO_PINS,
+    pastHostSessionIds: [],
+    approvals: [],
     ...fields,
   };
 }
@@ -577,6 +582,7 @@ function setUp(
   harness.info = () => ({ ...fakeInfo(), profiles });
   const archived = createArchivedSessions(data);
   const saved = fakeOpenSessions();
+  const carried = createCarriedConversations(data, log);
   // Every `setTitle` call, and the titles of each row opened.
   const titleCalls: [string, TitleSource, string | null][] = [];
   const titles = new Map<string, SessionTitles>();
@@ -593,17 +599,24 @@ function setUp(
       openOptions.push(requested);
       const id = requested?.rowId ?? `row-${opened.length}`;
       titles.set(id, { ...NO_TITLES });
+      const session: AgentSession = { id, info: { ...info } };
       return {
-        session: { id, info },
+        session,
         end: () => {
           ownedEnds++;
           onOwnedEnd();
         },
-        setHostSessionId: (hostSessionId) => {
+        setHostSessionId: (hostSessionId, changes) => {
           if (refusedHostIds.has(hostSessionId)) {
             throw new Error(`host ${hostSessionId} is held by another row`);
           }
           hostIdChanges.push(hostSessionId);
+          const { sessionId: oldHostId, pastSessionIds = [] } = session.info;
+          session.info.sessionId = hostSessionId;
+          session.info.pastSessionIds =
+            changes?.carried === true && oldHostId !== null
+              ? [...pastSessionIds, oldHostId]
+              : [];
         },
         keep: () => {
           keptRows.push(id);
@@ -660,6 +673,7 @@ function setUp(
     }),
     archived,
     saved: saved.store,
+    carried,
     slots: createChatSlots({
       session: store.publish(chatSessionSlot),
       entries: store.publish(chatEntriesSlot),
@@ -736,6 +750,7 @@ function setUp(
     notesAndEmits,
     archived,
     saved,
+    carried,
     titleCalls,
     titlesOf: (sessionId: string) => titles.get(sessionId),
     // Changes a row's titles as sessions would, recording no call.
@@ -881,6 +896,12 @@ function userEntry(
 }
 
 const REFUSED_TEXT = 'refused write';
+
+const PUSH_APPROVAL: PostedApproval = {
+  roundId: 'round-1',
+  action: 'push main to origin',
+  text: 'Approved in form: push main to origin',
+};
 
 // A started session whose process throws on a write of REFUSED_TEXT.
 async function startedRefusing() {
@@ -1085,6 +1106,7 @@ describe('createChatSessions', () => {
     expect(test.opened).toEqual([
       {
         sessionId: null,
+        pastSessionIds: [],
         projectDir: PROJECT_DIR,
         harness: FAKE_HARNESS_ID,
         rowId: null,
@@ -1760,6 +1782,7 @@ describe('createChatSessions', () => {
     expect(test.opened).toEqual([
       {
         sessionId: hostId,
+        pastSessionIds: [],
         projectDir: '/w/app',
         harness: FAKE_HARNESS_ID,
         rowId: null,
@@ -5034,6 +5057,8 @@ describe('createChatSessions saved sessions', () => {
         owner: null,
         unblockedAt: null,
         pins: { held: [], launch: [], due: false },
+        pastHostSessionIds: [],
+        approvals: [],
       },
     ]);
   });
@@ -6725,6 +6750,8 @@ describe('createChatSessions clear', () => {
           owner: null,
           unblockedAt: null,
           pins: { held: [], launch: [], due: false },
+          pastHostSessionIds: [],
+          approvals: [],
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -6982,6 +7009,75 @@ describe('createChatSessions clear', () => {
 
     expect(test.marked).toEqual([]);
   });
+
+  it('clear_IdReported_SavesNoPastIds', async () => {
+    const test = setUp();
+    restoreOne(
+      test,
+      record('host-b', {
+        pastHostSessionIds: ['host-a'],
+        approvals: [PUSH_APPROVAL],
+      }),
+      [],
+    );
+
+    await test.chat.clear(ROW_ID);
+    await flush();
+
+    expect(test.saved.last()?.sessions[0]).toMatchObject({
+      hostSessionId: 'fake-session-1',
+      pastHostSessionIds: [],
+      approvals: [],
+    });
+  });
+
+  it.each([
+    { given: 'one clear', clearsAgain: false, reported: 'fake-session-1' },
+    { given: 'a second clear', clearsAgain: true, reported: 'fake-session-2' },
+  ])(
+    'clear_BeforeTheIdReport_SavesTheOldListAndApprovals: $given',
+    async ({ clearsAgain, reported }) => {
+      const { harness, releaseIds } = idHoldingHarness();
+      const test = setUp({ harnesses: [harness] });
+      restoreOne(
+        test,
+        record('host-b', {
+          pastHostSessionIds: ['host-a'],
+          approvals: [PUSH_APPROVAL],
+        }),
+        [],
+      );
+      await test.chat.clear(ROW_ID);
+      await flush();
+      if (clearsAgain) {
+        await test.chat.send(ROW_ID, {
+          ...IDLE_SEND,
+          approvals: [{ ...PUSH_APPROVAL, roundId: 'round-between' }],
+        });
+        await flush();
+        await test.chat.clear(ROW_ID);
+        await flush();
+      }
+      const newApproval = { ...PUSH_APPROVAL, roundId: 'round-new' };
+
+      await test.chat.send(ROW_ID, { ...IDLE_SEND, approvals: [newApproval] });
+      await flush();
+      const savedBefore = test.saved.last()?.sessions[0];
+      releaseIds();
+      await flush();
+
+      expect(savedBefore).toMatchObject({
+        hostSessionId: 'host-b',
+        pastHostSessionIds: ['host-a'],
+        approvals: [PUSH_APPROVAL],
+      });
+      expect(test.saved.last()?.sessions[0]).toMatchObject({
+        hostSessionId: reported,
+        pastHostSessionIds: [],
+        approvals: [newApproval],
+      });
+    },
+  );
 });
 
 const RESTART_REASON = 'Restart: loading current rules';
@@ -7090,6 +7186,31 @@ function idDroppingHarness() {
     },
   };
   return { harness, control };
+}
+
+function idHoldingHarness() {
+  const fake = createFakeAgentHarness(
+    { now: () => 1000 },
+    createMemoryFiles(),
+    FAKE_MICROTASK_TIMERS,
+  );
+  const heldReports: (() => void)[] = [];
+  const harness: FakeAgentHarness = {
+    ...fake,
+    start: (request, events) =>
+      fake.start(request, {
+        ...events,
+        sessionId: (id) => {
+          heldReports.push(() => events.sessionId(id));
+        },
+      }),
+  };
+  const releaseIds = () => {
+    for (const report of heldReports.splice(0)) {
+      report();
+    }
+  };
+  return { harness, releaseIds };
 }
 
 // A harness whose resumed processes hold back their first idle until
@@ -18018,5 +18139,342 @@ describe('a row whose turns are refused', () => {
 
     expect(atIdle).toBe(0);
     expect(eventsOf(test, 'turnInterrupted')).toHaveLength(1);
+  });
+});
+
+describe('createChatSessions past ids and approvals', () => {
+  it('restore_PastIds_ReachSessions', () => {
+    const test = setUp();
+
+    restoreOne(
+      test,
+      record('host-c', { pastHostSessionIds: ['host-a', 'host-b'] }),
+      [],
+    );
+    test.chat.setHeadless(ROW_ID, true);
+
+    expect(test.opened.map((info) => info.pastSessionIds)).toEqual([
+      ['host-a', 'host-b'],
+    ]);
+    expect(test.saved.last()?.sessions[0].pastHostSessionIds).toEqual([
+      'host-a',
+      'host-b',
+    ]);
+  });
+
+  const APPROVED_SEND = { ...IDLE_SEND, approvals: [PUSH_APPROVAL] };
+  const OTHER_ROUND: PostedApproval = { ...PUSH_APPROVAL, roundId: 'round-2' };
+
+  it.each<{
+    given: string;
+    arrange?: typeof startedRefusing;
+    write(test: Awaited<ReturnType<typeof started>>): Promise<void>;
+    approvals: PostedApproval[];
+  }>([
+    {
+      given: 'an idle send',
+      write: (test) => test.chat.send(ROW_ID, APPROVED_SEND),
+      approvals: [PUSH_APPROVAL],
+    },
+    {
+      given: 'a queued send',
+      write: async (test) => {
+        test.activity('working');
+        await test.chat.send(ROW_ID, APPROVED_SEND);
+        test.activity('idle');
+      },
+      approvals: [PUSH_APPROVAL],
+    },
+    {
+      given: 'a write into the turn',
+      write: async (test) => {
+        test.activity('working');
+        void test.chat.sendIntoTurn(ROW_ID, APPROVED_SEND);
+      },
+      approvals: [PUSH_APPROVAL],
+    },
+    {
+      given: 'the same one twice',
+      write: async (test) => {
+        await test.chat.send(ROW_ID, APPROVED_SEND);
+        await flush();
+        await test.chat.send(ROW_ID, APPROVED_SEND);
+      },
+      approvals: [PUSH_APPROVAL],
+    },
+    {
+      given: 'the same action from two rounds',
+      write: async (test) => {
+        await test.chat.send(ROW_ID, APPROVED_SEND);
+        await flush();
+        await test.chat.send(ROW_ID, {
+          ...IDLE_SEND,
+          approvals: [OTHER_ROUND],
+        });
+      },
+      approvals: [PUSH_APPROVAL, OTHER_ROUND],
+    },
+    {
+      given: 'an idle write that throws',
+      arrange: startedRefusing,
+      write: async (test) => {
+        await expect(
+          test.chat.send(ROW_ID, { ...APPROVED_SEND, text: REFUSED_TEXT }),
+        ).rejects.toThrow('write refused');
+      },
+      approvals: [],
+    },
+    {
+      given: 'a queued write that throws',
+      arrange: startedRefusing,
+      write: async (test) => {
+        test.activity('working');
+        await test.chat.send(ROW_ID, { ...APPROVED_SEND, text: REFUSED_TEXT });
+        test.activity('idle');
+      },
+      approvals: [],
+    },
+  ])(
+    'approvals_Written_SavedOnce: $given',
+    async ({ arrange = started, write, approvals }) => {
+      const test = await arrange();
+      test.chat.restore(NOTHING_SAVED, []);
+      test.chat.setHeadless(ROW_ID, true);
+
+      await write(test);
+      await flush();
+
+      expect(test.saved.last()?.sessions[0].approvals).toEqual(approvals);
+      expect(test.chat.restartFacts(ROW_ID)?.approvals).toEqual(approvals);
+    },
+  );
+
+  it('approvals_ReturnedToTheBox_NotKept', async () => {
+    const test = await started();
+    test.activity('working');
+    await test.chat.send(ROW_ID, APPROVED_SEND);
+
+    await test.chat.clear(ROW_ID);
+    await flush();
+
+    expect(test.chat.sessions()[0].returned).toEqual([
+      { id: 'returned-1', ...IDLE_SEND },
+    ]);
+  });
+});
+
+describe('createChatSessions restart facts', () => {
+  const START = {
+    harness: FAKE_HARNESS_ID,
+    projectDir: PROJECT_DIR,
+    profile: 'personal',
+    role: null,
+  };
+
+  it('restartFacts_Row_ReadsEachField', async () => {
+    const test = setUp();
+    const hostId = PAST_ONE.sessionId;
+    await test.carried.swapDone({
+      from: 'host-a',
+      to: hostId,
+      at: 900,
+      line: {
+        beforeTokens: 200_000,
+        afterTokens: 30_000,
+        reason: 'auto',
+        durationMs: 4000,
+        path: '/carried/r1.md',
+      },
+    });
+    restoreOne(
+      test,
+      record(hostId, {
+        profile: 'personal',
+        sent: true,
+        titles: {
+          user: 'own title',
+          agent: 'agent title',
+          firstMessage: 'first message',
+        },
+        role: 'reviewer',
+        unattended: true,
+        pastHostSessionIds: ['host-a', 'host-unused'],
+        approvals: [PUSH_APPROVAL],
+      }),
+      [],
+    );
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flushRestart();
+
+    const facts = test.chat.restartFacts(ROW_ID);
+
+    expect(facts).toEqual({
+      hostSessionId: hostId,
+      harness: FAKE_HARNESS_ID,
+      profileDir: '~/.claude-personal',
+      projectDir: '/w/app',
+      title: 'own title',
+      role: 'reviewer',
+      model: 'fake-small',
+      isUnattended: true,
+      hosts: ['host-a', hostId],
+      approvals: [PUSH_APPROVAL],
+      busy: {
+        turn: false,
+        subagents: 0,
+        background: 0,
+        pendingPrompt: false,
+      },
+    });
+  });
+
+  it.each<{
+    given: string;
+    arrange(): Promise<{ test: ReturnType<typeof setUp>; rowId: string }>;
+  }>([
+    {
+      given: 'a row chat does not hold',
+      arrange: async () => ({ test: await started(), rowId: 'row-9' }),
+    },
+    {
+      given: 'no host id',
+      arrange: async () => {
+        const { harness, control } = idDroppingHarness();
+        control.reportsIds = false;
+        const test = setUp({ harnesses: [harness] });
+        const rowId = await test.chat.start(START);
+        await flush();
+        return { test, rowId };
+      },
+    },
+    {
+      given: 'a clear pending',
+      arrange: async () => {
+        const { harness, control } = idDroppingHarness();
+        const test = setUp({ harnesses: [harness] });
+        const rowId = await test.chat.start(START);
+        await flush();
+        control.reportsIds = false;
+        await test.chat.clear(rowId);
+        await flush();
+        return { test, rowId };
+      },
+    },
+    {
+      given: 'an ephemeral row',
+      arrange: async () => {
+        const test = setUp();
+        const rowId = await test.chat.launch({
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          message: IDLE_SEND,
+          ephemeral: true,
+        });
+        await flush();
+        return { test, rowId };
+      },
+    },
+  ])('restartFacts_NoFacts_Null: $given', async ({ arrange }) => {
+    const { test, rowId } = await arrange();
+
+    expect(test.chat.restartFacts(rowId)).toBeNull();
+  });
+
+  const spawned = (agentId: string): AgentEvent => ({
+    type: 'agentSpawned',
+    at: 0,
+    agentId,
+    parentAgentId: MAIN_AGENT_ID,
+    agentType: 'general-purpose',
+    description: 'review',
+    name: 'review',
+    model: null,
+    effort: null,
+  });
+  const taskStarted = (taskId: string): AgentEvent => ({
+    type: 'taskStarted',
+    at: 0,
+    taskId,
+    agentId: MAIN_AGENT_ID,
+    description: 'build',
+    command: 'npm run build',
+    background: true,
+  });
+  const startedWithEvents = async (events: readonly AgentEvent[]) => {
+    const test = await startedAndSent();
+    for (const event of events) {
+      test.process.events.agentEvent(event);
+    }
+    return test;
+  };
+  const NOT_BUSY: RestartFacts['busy'] = {
+    turn: false,
+    subagents: 0,
+    background: 0,
+    pendingPrompt: false,
+  };
+
+  it.each<{
+    given: string;
+    arrange(): Promise<Pick<ReturnType<typeof setUp>, 'chat'>>;
+    busy: Partial<RestartFacts['busy']>;
+  }>([
+    {
+      given: 'a turn',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.activity('working');
+        return test;
+      },
+      busy: { turn: true },
+    },
+    {
+      given: 'one subagent',
+      arrange: () => startedWithEvents([spawned('agent-1')]),
+      busy: { subagents: 1 },
+    },
+    {
+      given: 'one task',
+      arrange: () => startedWithEvents([taskStarted('task-1')]),
+      busy: { background: 1 },
+    },
+    {
+      given: 'a subagent and two tasks',
+      arrange: () =>
+        startedWithEvents([
+          spawned('agent-1'),
+          taskStarted('task-1'),
+          taskStarted('task-2'),
+        ]),
+      busy: { subagents: 1, background: 2 },
+    },
+    {
+      given: 'one id seen as a subagent, then as a task',
+      arrange: () =>
+        startedWithEvents([spawned('shared-1'), taskStarted('shared-1')]),
+      busy: { subagents: 1 },
+    },
+    {
+      given: 'a permission card',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.activity('working');
+        await askBash(test);
+        return test;
+      },
+      busy: { turn: true, pendingPrompt: true },
+    },
+    {
+      given: 'an open gate wait',
+      arrange: () => startedAndWaiting(),
+      busy: {},
+    },
+  ])('restartFacts_Busy_CountsApart: $given', async ({ arrange, busy }) => {
+    const test = await arrange();
+
+    expect(test.chat.restartFacts(ROW_ID)?.busy).toEqual({
+      ...NOT_BUSY,
+      ...busy,
+    });
   });
 });

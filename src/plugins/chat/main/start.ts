@@ -57,6 +57,7 @@ import layoutTypes from '../layouts/layout.d.ts?raw';
 import { chatManifest } from '../manifest';
 import { createAccounts } from './accounts';
 import { createArchivedSessions } from './archived-sessions';
+import { createCarriedConversations } from './carried-conversations';
 import { type ChatSessions, createChatSessions } from './chat-sessions';
 import { createChatSlots } from './chat-slots';
 import { askFixturePermission } from './fixtures';
@@ -443,6 +444,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       log: services.log,
     });
     const saved = createOpenSessions(api.data, services.log);
+    const carried = createCarriedConversations(api.data, services.log);
     const entries = api.state.publish(chatEntriesSlot);
     const slots = createChatSlots({
       session: api.state.publish(chatSessionSlot),
@@ -462,6 +464,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       recent,
       archived: createArchivedSessions(api.data),
       saved,
+      carried,
       slots,
       send: (message, data) => api.channel.send(message, data),
       emit: (event, data) => api.events.emit(event, data),
@@ -757,6 +760,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       }),
       listHostedProcesses(services),
       firstRolesRead,
+      carried.load(),
     ])
       .then(([snapshot, hosted]) => chat.restore(snapshot, hosted))
       .catch((error: unknown) => {
@@ -926,6 +930,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       addRestartCompactGate: (gate) =>
         consumer.track(chat.addRestartCompactGate(gate)),
       addRestartGate: (gate) => consumer.track(chat.addRestartGate(gate)),
+      restartFacts: (rowId) => chat.restartFacts(rowId),
       compact: (sessionId, reason) => chat.compact(sessionId, reason),
       addResumeSection: (section) =>
         consumer.track(chat.addResumeSection(section)),

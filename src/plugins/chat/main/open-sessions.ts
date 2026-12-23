@@ -7,7 +7,11 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
 import { isJsonObject } from '../../../shared/json';
 import { type SessionTitles, TITLE_SOURCES } from '../../sessions/contract';
-import { carriesMail } from '../contract';
+import {
+  carriesMail,
+  type OutgoingMessage,
+  type PostedApproval,
+} from '../contract';
 import { UNRECORDED_HARNESS_ID } from './lookups';
 import { isRowPins, NO_PINS, type RowPins } from './row-pins';
 
@@ -32,7 +36,7 @@ export interface SavedSession {
   // The row's queued messages not yet sent, oldest first, images included and
   // no message carrying `mail`: the mailbox owes that again at app start. A
   // message saved with `mail` or an old `notice` is dropped on read.
-  queued: UserMessage[];
+  queued: OutgoingMessage[];
   // The messages returned to the box that the page had not placed, oldest
   // first, images included, read as `queued` is.
   returned: UserMessage[];
@@ -96,6 +100,8 @@ export interface SavedSession {
   // file written without it reads as NO_PINS, so the first resume carries
   // every current block.
   pins: RowPins;
+  pastHostSessionIds: string[];
+  approvals: PostedApproval[];
 }
 
 // The titles of a session that has none.
@@ -130,7 +136,9 @@ type LaterSavedField =
   | 'typed'
   | 'owner'
   | 'unblockedAt'
-  | 'pins';
+  | 'pins'
+  | 'pastHostSessionIds'
+  | 'approvals';
 
 type StoredSession = Omit<SavedSession, LaterSavedField> &
   Partial<Pick<SavedSession, LaterSavedField>>;
@@ -188,19 +196,74 @@ function isMailMessage(stored: UserMessage): boolean {
   return carriesMail(stored) || isOldNotice(stored);
 }
 
+function isPostedApproval(value: unknown): value is PostedApproval {
+  return (
+    isJsonObject(value) &&
+    (value.roundId === null || typeof value.roundId === 'string') &&
+    typeof value.action === 'string' &&
+    typeof value.text === 'string'
+  );
+}
+
+function isPostedApprovals(value: unknown): value is PostedApproval[] {
+  return Array.isArray(value) && value.every(isPostedApproval);
+}
+
+function logDroppedField(
+  name: string,
+  hostSessionId: string,
+  log: PluginLog,
+): void {
+  log(`saved ${name} of ${hostSessionId} not read, so it is left out`);
+}
+
+export function savedFieldOf<Name extends LaterSavedField>(
+  stored: StoredSession,
+  name: Name,
+  isValid: (value: unknown) => value is SavedSession[Name],
+  fallback: SavedSession[Name],
+  log: PluginLog,
+): SavedSession[Name] {
+  const value: unknown = stored[name];
+  if (value === undefined) {
+    return fallback;
+  }
+  if (isValid(value)) {
+    return value;
+  }
+  logDroppedField(name, stored.hostSessionId, log);
+  return fallback;
+}
+
 // A saved message as chat holds it, `byUser` only when true.
-function savedMessageOf(stored: UserMessage): UserMessage {
+function savedMessageOf(
+  stored: OutgoingMessage,
+  hostSessionId: string,
+  log: PluginLog,
+): OutgoingMessage {
   const { text, images, byUser } = stored;
-  return { text, images, ...(byUser === true ? { byUser } : {}) };
+  const approvals: unknown = stored.approvals;
+  const hasApprovals = isPostedApprovals(approvals);
+  if (approvals !== undefined && !hasApprovals) {
+    logDroppedField('message approvals', hostSessionId, log);
+  }
+  return {
+    text,
+    images,
+    ...(byUser === true ? { byUser } : {}),
+    ...(hasApprovals ? { approvals } : {}),
+  };
 }
 
 // The saved messages that are not mail, each as chat holds it.
 function savedMessagesOf(
-  stored: readonly UserMessage[] | undefined,
-): UserMessage[] {
+  stored: readonly OutgoingMessage[] | undefined,
+  hostSessionId: string,
+  log: PluginLog,
+): OutgoingMessage[] {
   return (stored ?? [])
     .filter((message) => !isMailMessage(message))
-    .map(savedMessageOf);
+    .map((message) => savedMessageOf(message, hostSessionId, log));
 }
 
 // How many saved messages of `sessions` match `matches`.
@@ -358,8 +421,8 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
       busy: stored.busy,
       titles: stored.titles ?? NO_TITLES,
       processId: stored.processId ?? null,
-      queued: savedMessagesOf(stored.queued),
-      returned: savedMessagesOf(stored.returned),
+      queued: savedMessagesOf(stored.queued, stored.hostSessionId, log),
+      returned: savedMessagesOf(stored.returned, stored.hostSessionId, log),
       launchControls: stored.launchControls ?? {},
       launchResume: stored.launchResume ?? false,
       launchHeadless: stored.launchHeadless ?? stored.headless ?? false,
@@ -378,6 +441,14 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
       owner: stored.owner ?? null,
       unblockedAt: stored.unblockedAt ?? null,
       pins: stored.pins ?? NO_PINS,
+      pastHostSessionIds: savedFieldOf(
+        stored,
+        'pastHostSessionIds',
+        isStrings,
+        [],
+        log,
+      ),
+      approvals: savedFieldOf(stored, 'approvals', isPostedApprovals, [], log),
     })),
     selectedHostSessionId,
   };

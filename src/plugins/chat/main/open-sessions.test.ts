@@ -47,6 +47,15 @@ const TWO_SESSIONS: SavedSessions = {
       owner: 'practice',
       unblockedAt: 5000,
       pins: { held: ['rules v1'], launch: ['rules v2'], due: true },
+      pastHostSessionIds: ['s-alpha-0', 's-alpha-1'],
+      approvals: [
+        {
+          roundId: 'round-1',
+          action: 'push main',
+          text: 'Approved: push main',
+        },
+        { roundId: null, action: 'install', text: 'Approved: install' },
+      ],
     },
     {
       hostSessionId: 's-beta',
@@ -80,6 +89,8 @@ const TWO_SESSIONS: SavedSessions = {
       owner: null,
       unblockedAt: null,
       pins: NO_PINS,
+      pastHostSessionIds: [],
+      approvals: [],
     },
   ],
   selectedHostSessionId: 's-beta',
@@ -116,6 +127,8 @@ const ONE_SESSION: SavedSessions = {
       owner: null,
       unblockedAt: null,
       pins: NO_PINS,
+      pastHostSessionIds: [],
+      approvals: [],
     },
   ],
   selectedHostSessionId: null,
@@ -191,6 +204,8 @@ describe('createOpenSessions', () => {
             owner: null,
             unblockedAt: null,
             pins: NO_PINS,
+            pastHostSessionIds: [],
+            approvals: [],
           },
         ],
         selectedHostSessionId: null,
@@ -283,6 +298,68 @@ describe('createOpenSessions', () => {
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], pins: undefined }]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], pins: NO_PINS }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without pastHostSessionIds',
+      text: withSessions([
+        { ...TWO_SESSIONS.sessions[0], pastHostSessionIds: undefined },
+      ]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], pastHostSessionIds: [] }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without approvals',
+      text: withSessions([
+        { ...TWO_SESSIONS.sessions[0], approvals: undefined },
+      ]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], approvals: [] }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a queued message holding an approval',
+      text: withSessions([
+        {
+          ...TWO_SESSIONS.sessions[0],
+          queued: [
+            {
+              text: 'Approved: push main',
+              images: [],
+              approvals: [
+                {
+                  roundId: 'round-2',
+                  action: 'push main',
+                  text: 'Approved: push main',
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+      expected: {
+        sessions: [
+          {
+            ...TWO_SESSIONS.sessions[0],
+            queued: [
+              {
+                text: 'Approved: push main',
+                images: [],
+                approvals: [
+                  {
+                    roundId: 'round-2',
+                    action: 'push main',
+                    text: 'Approved: push main',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
         selectedHostSessionId: null,
       },
     },
@@ -394,6 +471,49 @@ describe('createOpenSessions', () => {
     }
 
     expect(await test.open.load()).toEqual(row.expected);
+  });
+
+  it.each([
+    {
+      field: 'pastHostSessionIds',
+      stored: { pastHostSessionIds: ['s-alpha-0', 7] },
+      read: { pastHostSessionIds: [] },
+    },
+    {
+      field: 'approvals',
+      stored: { approvals: 'push main' },
+      read: { approvals: [] },
+    },
+    {
+      field: 'message approvals',
+      stored: {
+        queued: [
+          { text: 'next', images: [], approvals: [{ action: 'push main' }] },
+          { text: 'after', images: [] },
+        ],
+      },
+      read: {
+        queued: [
+          { text: 'next', images: [] },
+          { text: 'after', images: [] },
+        ],
+      },
+    },
+  ])('load_NewFieldDoesNotParse_DropsTheFieldAlone: $field', async (row) => {
+    const test = setUp();
+    const [alpha, beta] = TWO_SESSIONS.sessions;
+    await test.data.write(
+      OPEN_SESSIONS_FILE,
+      withSessions([{ ...alpha, ...row.stored }, beta]),
+    );
+
+    expect(await test.open.load()).toEqual({
+      sessions: [{ ...alpha, ...row.read }, beta],
+      selectedHostSessionId: null,
+    });
+    expect(test.logged).toHaveLength(1);
+    expect(test.logged[0]).toContain(row.field);
+    expect(test.logged[0]).toContain('s-alpha');
   });
 
   // Breaks if a saved mail message is delivered again by chat beside the

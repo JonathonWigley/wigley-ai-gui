@@ -62,6 +62,7 @@ import {
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
+  editableTitle,
   type OpenOptions,
   type OwnedSession,
   type SessionsMainExports,
@@ -83,10 +84,12 @@ import {
   type PastSessionRow,
   type PermissionAnswer,
   type PoolProvider,
+  type PostedApproval,
   type PreparedLaunch,
   type ProcessEndReason,
   type ProjectPastSessionRow,
   type QueuedMessage,
+  type RestartFacts,
   type RestartGate,
   type ResumeRequest,
   type ReturnedMessage,
@@ -104,6 +107,7 @@ import {
   type WaitVerdict,
 } from '../contract';
 import type { ArchivedSessions } from './archived-sessions';
+import type { CarriedConversations } from './carried-conversations';
 import type { ChatSlots, SessionSlots } from './chat-slots';
 import {
   type ChatHarnesses,
@@ -167,6 +171,7 @@ export interface ChatSessionsDeps {
   recent: RecentFolders;
   archived: ArchivedSessions;
   saved: OpenSessions;
+  carried: CarriedConversations;
   slots: ChatSlots;
   send: MainChannel<ChatChannel>['send'];
   emit: PluginEvents<ChatMainEvents>['emit'];
@@ -236,6 +241,7 @@ export interface ChatSessions {
   // fresh process reports its id; null for a row chat does not hold, and for a
   // held row whose harness has not reported an id yet.
   hostSessionIdOf(sessionId: string): string | null;
+  restartFacts(sessionId: string): RestartFacts | null;
   // The held session's host id once it holds one and no clear is pending: at
   // once when it does, else when its harness reports an id. Rejects with
   // `chat holds no session <id>` for a row chat does not hold, and with
@@ -479,7 +485,7 @@ export interface ChatSessions {
   // resolves false; `send`'s refusal still rejects. A line already written may
   // still fold into the turn after the caller gave up on it, or run as a turn
   // of its own after an interrupt.
-  sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
+  sendIntoTurn(sessionId: string, message: OutgoingMessage): Promise<boolean>;
   // As `sendIntoTurn` while the turn takes messages, writing the same queued
   // row; otherwise as `send`. Resolves once, with the turn number of the
   // `turnStarted` that took the message in: the shown turn at its entry
@@ -492,7 +498,7 @@ export interface ChatSessions {
   // throws.
   sendForReview(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
   ): Promise<number | null>;
   // Records `text` as a message the user sent from the row's composer by their
   // own key or click, dropping the oldest past USER_TYPED_LIMIT, and saves the
@@ -789,7 +795,7 @@ interface PendingPermission {
 
 // `message` is as sent, without the send prefix texts the write led it with.
 interface WrittenMessage {
-  message: UserMessage;
+  message: OutgoingMessage;
   order: number;
 }
 
@@ -819,6 +825,8 @@ interface RestartRun {
   compaction: 'ask' | 'never' | { reason: string };
 }
 
+type BackgroundKind = 'subagent' | 'task';
+
 interface SendGateRegistration {
   gate: SendGate;
   isFirst: boolean;
@@ -843,8 +851,13 @@ interface HeldSession {
     launchPicks: Readonly<Record<string, string>>;
   } | null;
   // A clear whose fresh process has not reported its id: the row keeps its old
-  // host id until then, and `sent` is the row's before the clear.
-  pendingClear: { sent: boolean } | null;
+  // host id until then, and `sent` and `approvals` are the row's before the
+  // clear.
+  pendingClear: {
+    sent: boolean;
+    approvals: readonly PostedApproval[];
+  } | null;
+  isCarriedStart: boolean;
   // The `hostSessionIdSettled` calls waiting on the harness's report.
   hostIdWaiters: {
     resolve(hostId: string): void;
@@ -867,8 +880,8 @@ interface HeldSession {
   historyRead: Promise<void> | null;
   harnessActivity: ProcessActivity;
   // Ids of the subagents and background tasks the running process has started
-  // that have not finished.
-  backgroundIds: Set<string>;
+  // that have not finished, each with the kind it was first seen as.
+  backgroundIds: Map<string, BackgroundKind>;
   // By the card's row entry id.
   pending: Map<string, PendingPermission>;
   noticeCount: number;
@@ -1044,6 +1057,7 @@ interface HeldSession {
   // start passed, and whether its next turn compares them with the current
   // ones (`row-pins.ts`). Saved with the row.
   pins: RowPins;
+  approvals: readonly PostedApproval[];
   // A process start records the row's folder in the recent folders; false for
   // a row started from a project, whose folder the Project step already offers,
   // and for an ephemeral row.
@@ -1351,6 +1365,8 @@ function adoptedRecordOf(
     owner: run.owner,
     unblockedAt: null,
     pins: NO_PINS,
+    pastHostSessionIds: [],
+    approvals: [],
   };
 }
 
@@ -1387,17 +1403,37 @@ function dropPicksOfUnsetControls(
   }
 }
 
-// The message of a queued or returned row, its `mail`, `wholeText` and `byUser`
-// kept.
-function userMessageOf(held: UserMessage): UserMessage {
-  const { text, images, mail, wholeText, byUser } = held;
+// The message of a queued or returned row, its `mail`, `wholeText`, `byUser`
+// and `approvals` kept.
+function userMessageOf(held: OutgoingMessage): OutgoingMessage {
+  const { text, images, mail, wholeText, byUser, approvals } = held;
   return {
     text,
     images,
     ...(mail === undefined ? {} : { mail }),
     ...(wholeText === undefined ? {} : { wholeText }),
     ...(byUser === true ? { byUser } : {}),
+    ...(approvals === undefined ? {} : { approvals }),
   };
+}
+
+function withApprovals(
+  saved: readonly PostedApproval[],
+  posted: readonly PostedApproval[],
+): readonly PostedApproval[] {
+  const merged = [...saved];
+  for (const approval of posted) {
+    const isSaved = merged.some(
+      (held) =>
+        held.roundId === approval.roundId &&
+        held.action === approval.action &&
+        held.text === approval.text,
+    );
+    if (!isSaved) {
+      merged.push(approval);
+    }
+  }
+  return merged;
 }
 
 // For a dropped message chat holds no record of, from the harness's text: the
@@ -1464,6 +1500,19 @@ function reportedSent(session: HeldSession): boolean {
   return session.pendingClear?.sent ?? session.sent;
 }
 
+function savedApprovalsOf(session: HeldSession): readonly PostedApproval[] {
+  return session.pendingClear?.approvals ?? session.approvals;
+}
+
+function pastHostSessionIdsOf(session: HeldSession): readonly string[] {
+  return session.owned.session.info.pastSessionIds ?? [];
+}
+
+function backgroundCountOf(session: HeldSession, kind: BackgroundKind): number {
+  return [...session.backgroundIds.values()].filter((held) => held === kind)
+    .length;
+}
+
 // Whether the main agent's last entry is a reply, so its turn came to its own
 // end; notices, compactions and lines outside the conversation say nothing of
 // the turn.
@@ -1523,6 +1572,8 @@ function savedSessionOf(
     owner: session.owner,
     unblockedAt: session.unblockedAt,
     pins: session.pins,
+    pastHostSessionIds: [...pastHostSessionIdsOf(session)],
+    approvals: [...savedApprovalsOf(session)],
   };
 }
 
@@ -1807,6 +1858,41 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return session.backgroundIds.size > 0 || session.pending.size > 0;
   }
 
+  function restartFactsOf(sessionId: string): RestartFacts | null {
+    const session = held.get(sessionId);
+    if (
+      session === undefined ||
+      session.hostId === null ||
+      session.pendingClear !== null ||
+      session.ephemeral
+    ) {
+      return null;
+    }
+    const { hostId } = session;
+    const { harness, projectDir } = session.slots.info();
+    const modelControl = session.slots
+      .controls()
+      .find((control) => control.role === CONTROL_ROLES.model);
+    return {
+      hostSessionId: hostId,
+      harness,
+      profileDir: session.processProfileDir,
+      projectDir,
+      title: editableTitle(sessions.titles(sessionId) ?? NO_TITLES),
+      role: session.role,
+      model: modelControl?.value ?? null,
+      isUnattended: session.unattended,
+      hosts: [...deps.carried.chainOf(hostId).map(({ from }) => from), hostId],
+      approvals: session.approvals,
+      busy: {
+        turn: isTurnWorkRunning(session),
+        subagents: backgroundCountOf(session, 'subagent'),
+        background: backgroundCountOf(session, 'task'),
+        pendingPrompt: session.pending.size > 0,
+      },
+    };
+  }
+
   // The session's held state while its process runs, or null after logging
   // that the call was ignored.
   function liveFor(method: string, sessionId: string): HeldSession | null {
@@ -1972,11 +2058,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // turn that ends while any runs marks nothing.
   function trackBackground(session: HeldSession, event: AgentEvent) {
     const ids = session.backgroundIds;
-    if (event.type === 'agentSpawned') {
-      ids.add(event.agentId);
+    if (event.type === 'agentSpawned' && !ids.has(event.agentId)) {
+      ids.set(event.agentId, 'subagent');
     }
-    if (event.type === 'taskStarted') {
-      ids.add(event.taskId);
+    if (event.type === 'taskStarted' && !ids.has(event.taskId)) {
+      ids.set(event.taskId, 'task');
     }
     if (event.type === 'agentFinished') {
       ids.delete(event.agentId);
@@ -2208,18 +2294,22 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     });
   }
 
-  // Puts messages in `chat.returned`, without their written-by mark, for the
-  // page to place in the box. Each stays in the slot and the row's record until
-  // the page reports it placed: with no page to hear the write, the page reads
-  // it at mount.
-  function returnToBox(session: HeldSession, messages: readonly UserMessage[]) {
+  // Puts messages in `chat.returned`, without their written-by mark and their
+  // approvals, for the page to place in the box. Each stays in the slot and the
+  // row's record until the page reports it placed: with no page to hear the
+  // write, the page reads it at mount.
+  function returnToBox(
+    session: HeldSession,
+    messages: readonly OutgoingMessage[],
+  ) {
     if (messages.length === 0) {
       return;
     }
     const returned = messages.map((message): ReturnedMessage => {
       session.returnedCount += 1;
+      const { approvals: _approvals, ...typedMessage } = userMessageOf(message);
       return {
-        ...userMessageOf(message),
+        ...typedMessage,
         text: withoutMark(message.text),
         id: `returned-${session.returnedCount}`,
       };
@@ -2232,7 +2322,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // goes nowhere, since the mailbox owes it again.
   function returnMessages(
     session: HeldSession,
-    messages: readonly UserMessage[],
+    messages: readonly OutgoingMessage[],
   ) {
     returnToBox(
       session,
@@ -3296,6 +3386,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       owner: string | null;
       unblockedAt: number | null;
       pins: RowPins;
+      pastHostSessionIds: readonly string[];
+      approvals: readonly PostedApproval[];
       recordsRecentFolder: boolean;
       ephemeral: boolean;
       isTitledAtLaunch: boolean;
@@ -3306,6 +3398,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const owned = sessions.open(
       {
         sessionId: hostId,
+        pastSessionIds: opening.pastHostSessionIds,
         projectDir,
         harness: harnessId,
         rowId: null,
@@ -3379,6 +3472,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       hostId,
       pendingOpened,
       pendingClear: null,
+      isCarriedStart: false,
       hostIdWaiters: [],
       hostIdRefusal: null,
       isTitledAtLaunch: opening.isTitledAtLaunch,
@@ -3387,7 +3481,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       historyPending: opening.historyPending,
       historyRead: null,
       harnessActivity: 'idle',
-      backgroundIds: new Set(),
+      backgroundIds: new Map(),
       pending: new Map(),
       noticeCount: 0,
       queuedCount: 0,
@@ -3449,6 +3543,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       owner,
       unblockedAt: opening.unblockedAt,
       pins: opening.pins,
+      approvals: opening.approvals,
       recordsRecentFolder: opening.recordsRecentFolder,
       ephemeral: opening.ephemeral,
     };
@@ -3462,21 +3557,28 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // The row's process reported `id` as its session id, under `profileDir`:
   // chat notes the process as `id`'s, and the row moves to it, fires the
   // `sessionOpened` or `sessionCleared` it held back, settles its
-  // `hostSessionIdSettled` waiters and saves. A move with no clear pending
+  // `hostSessionIdSettled` waiters and saves. A carried start's report keeps
+  // the row's past ids (`setCarriedHostId`). A move with no clear pending
   // forgets the process as the old id's: it now runs `id`. An id another
   // session holds is logged, leaves the row as it was and rejects its
   // `hostSessionIdSettled` waiters with the logged text, which the row keeps
   // as its refusal until a reported id moves it or a new process starts.
   function adoptHostId(session: HeldSession, id: string, profileDir: string) {
-    const { sessionId, pendingClear } = session;
+    const { sessionId, pendingClear, hostId: oldHostId } = session;
     if (session.processId !== null) {
       processIdsOfHost.set(id, session.processId);
     }
     if (id === session.hostId && pendingClear === null) {
       return;
     }
+    const isCarriedMove = session.isCarriedStart && pendingClear === null;
+    session.isCarriedStart = false;
     try {
-      session.owned.setHostSessionId(id);
+      if (isCarriedMove) {
+        setCarriedHostId(session, id);
+      } else {
+        session.owned.setHostSessionId(id);
+      }
     } catch (error) {
       const notMoved = `session ${sessionId} not moved to host ${id}: ${errorText(error)}`;
       log(notMoved);
@@ -3485,7 +3587,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     session.hostIdRefusal = null;
-    const oldHostId = session.hostId;
     session.hostId = id;
     session.pendingClear = null;
     const isStaleEntry =
@@ -3526,6 +3627,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       waiter.resolve(id);
     }
     save();
+  }
+
+  function setCarriedHostId(session: HeldSession, id: string): void {
+    session.owned.setHostSessionId(id, { carried: true });
+    session.hostId = id;
+    if (session.process !== null && session.processId !== null) {
+      processIdsOfHost.set(id, session.processId);
+    }
   }
 
   function emitSessionOpened(
@@ -4771,6 +4880,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         owner: opening.owner,
         unblockedAt: null,
         pins: NO_PINS,
+        pastHostSessionIds: [],
+        approvals: [],
         recordsRecentFolder: opening.recordsRecentFolder,
         ephemeral: opening.ephemeral,
         isTitledAtLaunch: opening.launchTitle !== undefined,
@@ -4853,6 +4964,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         owner: opening.owner,
         unblockedAt: null,
         pins: NO_PINS,
+        pastHostSessionIds: [],
+        approvals: [],
         recordsRecentFolder: true,
         ephemeral: false,
       },
@@ -5589,7 +5702,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   async function sendIntoTurn(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
   ): Promise<boolean> {
     return afterAttach(held.get(sessionId), () =>
       sendIntoTurnSettled(sessionId, message),
@@ -5598,7 +5711,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function sendIntoTurnSettled(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
   ): Promise<boolean> {
     const session = held.get(sessionId);
     if (session === undefined) {
@@ -5640,7 +5753,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // when the write throws, which leaves no row.
   function writeIntoTurn(
     session: HeldSession,
-    message: UserMessage,
+    message: OutgoingMessage,
   ): string | null {
     const row = appendQueued(session, message);
     session.intoTurnRowIds.add(row.id);
@@ -5663,7 +5776,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // settles null.
   async function sendForReview(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
   ): Promise<number | null> {
     const taken = Promise.withResolvers<number | null>();
     const review: ReviewCall = {
@@ -5688,7 +5801,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   async function sendForReviewSettled(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
     review: ReviewCall,
   ) {
     const session = held.get(sessionId);
@@ -5762,10 +5875,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Writes `message` led by the send `prefixes`, as `writtenMessageOf` lays
   // them out, to the agent and returns the harness's id of the entry the agent
   // adds when it takes it in, which `takeIn` matches. The title candidate is
-  // `message`'s own text, unless `isTitleCandidate` is false.
+  // `message`'s own text, unless `isTitleCandidate` is false. The row keeps
+  // the message's approvals once the write returned.
   function deliver(
     session: HeldSession,
-    message: UserMessage,
+    message: OutgoingMessage,
     isNow = false,
     prefixes: readonly SendPrefix[] = [],
     isTitleCandidate = true,
@@ -5789,8 +5903,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         wasSent: false,
       });
     }
-    if (!session.sent) {
+    const approvals = withApprovals(session.approvals, message.approvals ?? []);
+    const hasNewApproval = approvals.length > session.approvals.length;
+    const isFirstMessage = !session.sent;
+    if (isFirstMessage || hasNewApproval) {
       session.sent = true;
+      session.approvals = approvals;
       save();
     }
     deps.emit('messageSent', {
@@ -5816,7 +5934,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // without them until its entry arrives under `order`; returns the entry id.
   function deliverWritten(
     session: HeldSession,
-    message: UserMessage,
+    message: OutgoingMessage,
     order: number,
     prefixes: readonly SendPrefix[],
   ): string {
@@ -5832,7 +5950,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // `returned` and rethrows. Returns the entry id.
   function deliverStartingTurn(
     session: HeldSession,
-    message: UserMessage,
+    message: OutgoingMessage,
     order: number,
     review: ReviewCall | null,
   ): string {
@@ -6186,6 +6304,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           owner: record.owner,
           unblockedAt: record.unblockedAt,
           pins: record.pins,
+          pastHostSessionIds: record.pastHostSessionIds,
+          approvals: record.approvals,
           recordsRecentFolder: true,
           ephemeral: false,
         },
@@ -6898,12 +7018,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     clearCompaction(session, profileDirOf(profile));
     session.pending.clear();
     letGoOfProcess(session);
-    // A clear already pending keeps the `sent` from before it. A row with no
-    // host id has nothing reported to clear.
+    // A clear already pending keeps the `sent` and `approvals` from before it.
+    // A row with no host id has nothing reported to clear.
     if (session.hostId !== null && session.pendingClear === null) {
-      session.pendingClear = { sent: session.sent };
+      session.pendingClear = {
+        sent: session.sent,
+        approvals: session.approvals,
+      };
     }
     session.sent = false;
+    session.approvals = [];
     session.historyPending = false;
     session.historyBefore = null;
     // A history try that listed the host while the clear dropped the row's
@@ -7486,6 +7610,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   return {
     sessions: () => [...held.values()].map((session) => session.slots.read()),
     hostSessionIdOf: (sessionId) => held.get(sessionId)?.hostId ?? null,
+    restartFacts: restartFactsOf,
     hostSessionIdSettled(sessionId) {
       const session = held.get(sessionId);
       if (session === undefined) {
