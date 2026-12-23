@@ -497,6 +497,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 21 · depth Full · the doc re-read · cites: docs/features/own-restart/design.md
 ### Review rounds
 - implementation review, 8 lanes · f34e1ac93 · NEEDS FIXES: 0 critical, 8 important, 21 minor, 1 pre-existing; no group escalated; 26 fixed, 2 left (a run saved before the change owes no reload; a reminder in flight named twice), 2 to the user (a final none with background work; where the swap code sits)
+- fix cycle 1, in progress · findings from f34e1ac93 · fixed: 1, 2 (2ec74f58b); 6, 18 for started rows, 20, 21, 22 (116c16f7e); 13, 14, 16, 23 (31409b2c6); 24-29 and the line of 17 (eb70a1b42) · running: 3, 9, 11, 12, then 7 with its doc lines · next in chat-sessions.ts: 4, 5, 10, 19, 30 and an attach event for 18 · left: 15, 17 · 8 to the backend redesign
 ### Test gate
 
 ## Hand-off
