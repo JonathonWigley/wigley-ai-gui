@@ -72,7 +72,7 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   - A `chat.sessionCleared` with `sent` true: the conversation the clear ended. A clear of a conversation that sent
     nothing queues nothing.
   - `managerCompaction`, a live `chat.agentEvent` `compactionEnded` that
-    finished, for a row `managers.state` lists as a manager. Its `until` is the compaction's time. Every other row's
+    finished, for a row `managers.everyRow` lists as a manager. Its `until` is the compaction's time. Every other row's
     compaction queues nothing.
   - `asked`, the `auto-retro.retroNow` command with `{ note: string }`, run through `run_command` by any session that
     has a profile, on the user's direct word: a correction, or directing language. It refuses with no calling session,

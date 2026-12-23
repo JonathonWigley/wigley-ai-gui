@@ -3146,6 +3146,17 @@ describe('block stops', () => {
       },
     },
     {
+      case: 'a block of a message holding an app note gives the whole message',
+      puts: [
+        userText('u', `${appNoteBlock('managers', 'held')}\n\none\n\ntwo`),
+      ],
+      act: (list) => list.first(),
+      source: {
+        text: `${appNoteBlock('managers', 'held')}\n\none\n\ntwo`,
+        blockCount: 1,
+      },
+    },
+    {
       case: 'a pending row gives its message',
       puts: [userText('u', 'ask')],
       queued: [queued('q1')],

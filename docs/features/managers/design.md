@@ -1303,7 +1303,7 @@ session):
 
 ## The board
 
-A worker's `BoardRow` carries its manager, read from `managers.state`, so a manager reading `read_board` sees which
+A worker's `BoardRow` carries its manager, read from `managers.everyRow`, so a manager reading `read_board` sees which
 rows are its workers (`docs/features/board/design.md` § The board).
 
 ## Decisions

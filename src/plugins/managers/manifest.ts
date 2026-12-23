@@ -3,11 +3,12 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 
 // Manager sessions: a row tagged as a manager holds worker rows, linked when the manager starts them with
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter route.
-// Its main part keeps the roles and links in `managers.json` and the `managers.state` and `managers.everyRow` slots, ends a link at the close of
-// either row or the end of a connected session, sends a manager a stop, stall or end event through the mailbox each
-// time one of its workers stops or ends, the mailbox holding a stop that needs no manager for the manager's next turn
-// instead of waking it, sends a manager back once through the `completion-check` Stop hook
-// (`managers.completionCheck`) when its turn took in a worker's result or stop and told the user nothing, blocks a worker's stop at most twice in a row through the `stop-gate` Stop hook while the work
+// Its main part keeps the roles and links in `managers.json` and the `managers.state` and `managers.everyRow` slots,
+// ends a link at the close of either row or the end of a connected session, sends a manager a stop, stall or end event
+// through the mailbox each time one of its workers stops or ends, the mailbox holding a stop that needs no manager for
+// the manager's next turn instead of waking it, sends a manager back once through the `completion-check` Stop hook
+// (`managers.completionCheck`) when its turn took in a worker's result or stop and told the user nothing, blocks a
+// worker's stop at most twice in a row through the `stop-gate` Stop hook while the work
 // since its last stop that went through changed a clone and reported nothing to its manager, or left a check the change
 // needs failed, stale or never run, or that ended with no result, blocker, question, open form or plan hold (the silent
 // stop, whose let-through wakes the manager), forwards into a manager's own worker, as the user's own message, an

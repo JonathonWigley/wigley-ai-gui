@@ -301,20 +301,19 @@ function ledgerStatesOf(
 }
 
 // Keeps the managers, their workers' links and the ended managers in `managers.json` and `managers.state`, and in
-// `managers.json` too the card wants, the last renumber applied per ledger and the token resets sent; the
-// manifest names what the part does. Its invariants: every change runs one at a time after the file's load, so none
-// lands on the empty state and is lost to the load, and a file it cannot read is never written in that run. The demo
-// step's managers and links replace the real ones in `managers.state` and the presenter route until the step ends, and
-// stand beside them in `managers.everyRow`, never in the file: a close, the prune, a stop event, the stop gate, a link note, the exemptions, the chat-only rows, the stop
-// hold, the review reminder, an approval's forward, a hand-off, a takeover and every board write act on the real
-// state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
-// flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
-// among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
-// worker's note at its process start reads the state holding its row, else the one holding its starter, the launching
-// manager's before the launch link lands.
-// A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
-// `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
-// the reconcile.
+// `managers.json` too the card wants, the last renumber applied per ledger and the token resets sent; the manifest
+// names what the part does. Its invariants: every change runs one at a time after the file's load, so none lands on the
+// empty state and is lost to the load, and a file it cannot read is never written in that run. The demo step's managers
+// and links replace the real ones in `managers.state` and the presenter route until the step ends, and stand beside
+// them in `managers.everyRow`, never in the file: a close, the prune, a stop event, the stop gate, a link note, the
+// exemptions, the chat-only rows, the stop hold, the review reminder, an approval's forward, a hand-off, a takeover and
+// every board write act on the real state only, and a page call naming a demo row is refused. Each real manager and
+// each demo manager is on the Manager flow base, a demo manager's with no initiatives, its stage read from the row's
+// top activity in `sessions.activity` among the rest, set only when it changed and taken off when the row stops being a
+// manager or the part stops. A worker's note at its process start reads the state holding its row, else the one holding
+// its starter, the launching manager's before the launch link lands. A real row holds a manager entry exactly while its
+// chat role is the `role` setting: every tag and untag runs through `applyRole`, with the row's chat role as the step
+// runs: from a role change, the page's toggle, a launch's start or the reconcile.
 // Model and effort are set at a tag, never for a manager the file already held and never over a value the row's launch
 // named, and by the `setWorkerModel` command on a manager's own worker.
 export const managersMainPart: MainPart<typeof managersManifest> = {
@@ -1788,10 +1787,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
-    // session's row goes; the second event of one close finds nothing.
-    // The closed row hears no link, role or standing note, and what it was told is forgotten. A worker's close is told
-    // before its link is dropped, so a listener reading `managers.everyRow` still finds the link, and its cards hear the
-    // close before they are unlinked. A manager's close records it as ended, unless a takeover is closing it.
+    // session's row goes; the second event of one close finds nothing. The closed row hears no link, role or standing
+    // note, and what it was told is forgotten. A worker's close is told before its link is dropped, so a listener
+    // reading `managers.everyRow` still finds the link, and its cards hear the close before they are unlinked. A
+    // manager's close records it as ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);

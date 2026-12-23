@@ -3303,9 +3303,10 @@ describe('managersMainPart', () => {
     );
   });
 
-  // Breaks if the switch line reads a stale switch, or the route stops carrying the hooks.
+  // Breaks if the switch line reads a stale switch, the route stops carrying the hooks, or a demo takes a real worker's
+  // route or leaves its own workers without one.
   it('route_PresentsAWorkerInItsManager', async () => {
-    const part = await startPart({ rows: ROWS });
+    const part = await startPart({ rows: [...ROWS, ...DEMO_ROWS] });
     const before = part.changes();
     const raised: number[] = [];
     // The worker's first `before-user` line after each call, as a hand-off reads it then.
@@ -3332,6 +3333,14 @@ describe('managersMainPart', () => {
         route === null ? [] : hookLines(route.hooks, beforeUser, noLog);
       switchLines.push(lines[0] ?? null);
     }
+    await part.enterDemo();
+    const real = part.route('w');
+    const inDemo = {
+      worker: real?.presentIn,
+      switchLine:
+        real === null ? null : hookLines(real.hooks, beforeUser, noLog)[0],
+      demoWorker: part.route('d2')?.presentIn,
+    };
 
     expect({
       raised,
@@ -3339,6 +3348,7 @@ describe('managersMainPart', () => {
       worker: part.route('w'),
       manager: part.route('m'),
       plain: part.route('p'),
+      inDemo,
     }).toEqual({
       // The second attach is the same link again and changes nothing.
       raised: [1, 2, 2, 3],
@@ -3356,6 +3366,11 @@ describe('managersMainPart', () => {
       },
       manager: null,
       plain: null,
+      inDemo: {
+        worker: 'm',
+        switchLine: expect.stringMatching(/^Answers forms switch: on\./),
+        demoWorker: 'd1',
+      },
     });
   });
 
