@@ -385,7 +385,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
 - To link a session that already runs, call `run_command` with the command `managers.attach`, `arg` this manager's
   row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
 - `read_board` shows each worker's state, workflow step, folder, branch, uncommitted files, claims and the manager it
-  reports to. Read the board before you ask a worker for its state.
+  reports to, and names the holder of the ledger writer lock on its first line. Read the board before you ask a worker for its state.
 - A start message or ruling for work with a look — a screen, a popup, a card — names the **reference** the render is
   judged against, by absolute path or exact id: an artist's prefab, a research doc's images saved to disk, a Figma node
   or a sibling screen. With no reference, the message says so, and the worker draws a layout mock before it renders. A
@@ -744,7 +744,8 @@ A worker that waits on something another session holds — a lock, a pool clone,
 `blocker` naming the resource and its holder (managers/D36). A worker left waiting there sits paused while the holder
 may have long gone idle, so act on it in the same turn:
 
-1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now. When the blocker names no
+1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now. For the ledger writer lock, the
+   board's first line names the holder while the lock is held. When the blocker names no
    holder, look for the session whose claims, touches or folder match the resource; when the board shows none, ask
    the user in your own form.
 2. Forward the worker's blocker (`forwardOf`) to the holder's manager, or to the holder itself when it has none, and

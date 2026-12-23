@@ -725,11 +725,11 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  page/ (the Messages section in every session's hub through chat's `addSidePart`: the session's own messages,
                  and on a manager's session every message to or from its workers, drawn by the `layout` setting's mailbox layout; `block-line.ts`: what blocks a session, on its row), layouts/ (its
                  Layout contract and `default` layout); `docs/features/mailbox/design.md`
-  board/         manifest.ts (the `claimMinutes` setting), contract.ts (`BoardRow`, `Claim`, `boardMainKey`,
-                 `BoardHookRequest`), main/ (the board fed from chat's session state, sessions' activity, workflow flows,
+  board/         manifest.ts (the `claimMinutes` setting), contract.ts (`BoardRow`, `BoardLock`, `Claim`,
+                 `boardMainKey`, `BoardHookRequest`), main/ (the board fed from chat's session state, sessions' activity, workflow flows,
                  `unity-pool.snapshot`, `managers.state` and git through `services.git`, read on change at most once per two
                  seconds per root; claims in `claims.json`, advisory and timed, an expired one gone from every read at once;
-                 the touches, each uncommitted file's writing session; the `read_board`, `claim` and `release_claim` tools; the
+                 the ledger writer lock's live holder, read by running `decision lock-holder` at each refresh; the touches, each uncommitted file's writing session; the `read_board`, `claim` and `release_claim` tools; the
                  `board.pre` and `board.post` hook handlers through sessions' `addHookHandler`); `docs/features/board/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,
                  keys `<Leader>bm`, `<Leader>ba` and `<Leader>bf`, the `managers.takeOver` command, with no key, the page command `managers.toggleHubFold` (one of the Initiatives folds: At token reset, Parked or Done today), which acts on its run's target, else the focused pane's session, and the `layout`, `model`, `effort` and `role` settings),
