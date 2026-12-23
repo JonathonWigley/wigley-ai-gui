@@ -12,6 +12,7 @@ import {
   type SendGate,
 } from '../../chat/contract';
 import { type SessionFlow, workflowFlowsSlot } from '../../workflow/contract';
+import { autoCompactMinTokensSlot } from '../contract';
 import { autoCompactMainPart } from './start';
 
 type RestartGate = Parameters<ChatMainExports['addRestartCompactGate']>[0];
@@ -153,6 +154,18 @@ describe('autoCompactMainPart', () => {
     part.setting.minTokens = 0;
     expect(gate(ASK)).toBeNull();
     expect(reader()).toBeNull();
+  });
+
+  it('minTokensSlot_FollowsTheSetting', () => {
+    const { harness, setting } = startPart();
+    const slot = harness.state.read(autoCompactMinTokensSlot, 'test');
+    const atStart = slot.get();
+
+    harness.pushSettings({ ...setting, minTokens: 90_000 });
+    const afterAChange = slot.get();
+    harness.pushSettings({ ...setting, minTokens: 0 });
+
+    expect([atStart, afterAChange, slot.get()]).toEqual([150_000, 90_000, 0]);
   });
 
   it('compactionDeadline_ReadsTheSettingPerAsk', () => {

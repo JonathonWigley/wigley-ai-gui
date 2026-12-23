@@ -9,7 +9,7 @@ export const ownRestartManifest = definePlugin({
     main: ['chat', 'sessions', 'forms', 'workflow', 'board'],
     page: [],
   },
-  reads: { main: ['managers'], page: [] },
+  reads: { main: ['auto-compact', 'managers'], page: [] },
   commands: {},
   scopes: {},
   settings: { on: false },

@@ -7,6 +7,7 @@ import type {
 import { type LatestUsage, withAgentEvent } from '../../../shared/latest-usage';
 import { type ChatMainEvents, chatMainKey } from '../../chat/contract';
 import { workflowFlowsSlot } from '../../workflow/contract';
+import { autoCompactMinTokensSlot } from '../contract';
 import { autoCompactManifest } from '../manifest';
 import {
   type AgentWaits,
@@ -45,6 +46,9 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
   start(api: AutoCompactApi) {
     const chat = api.dependency(chatMainKey);
     const flows = api.state.read(workflowFlowsSlot);
+    const minTokensSlot = api.state.publish(autoCompactMinTokensSlot);
+    minTokensSlot.set(api.settings().minTokens);
+    api.onSettingsChanged(({ minTokens }) => minTokensSlot.set(minTokens));
     let latest: LatestUsage = new Map();
     // Chat row id → the host session id its agent events carry now.
     const hostIds = new Map<string, string>();

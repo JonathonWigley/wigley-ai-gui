@@ -113,7 +113,8 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   text does not start with `/`; a `/compact` is the user's own instruction and would compact twice); the plugin has a main-agent `usage` event for it;
   that event's `cacheExpiresAt` is not null and is at or before now; its `contextTokens` is above
   `minTokens`; and `minTokens` is not 0. Its reason reads
-  `auto · cache cold · <tokens>`, the tokens in the usage plugin's `182k` format.
+  `auto · cache cold · <tokens>`, the tokens in the usage plugin's `182k` format. The value of `minTokens` is
+  published in the `auto-compact.minTokens` slot for own-restart, where 0 turns the restart at a cold send off.
 - A message sent while the hold is up queues behind the held row, in order.
 - An agent wait compacts when all hold: `agentWaitMinTokens` is not 0; the flow has a workflow; its turn is not
   running and `runningSubagents` is not empty; the plugin has a main-agent `usage` for the session's current host id;

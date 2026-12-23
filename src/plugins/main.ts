@@ -30,6 +30,7 @@ import { liveViewMainPart } from './live-view/main/start';
 import { mailboxMainPart } from './mailbox/main/start';
 import { managersMainPart } from './managers/main/start';
 import { notesMainPart } from './notes/main/start';
+import { ownRestartMainPart } from './own-restart/main/start';
 import { permissionReviewMainPart } from './permission-review/main/start';
 import { practiceMainPart } from './practice/main/start';
 import { primerMainPart } from './primer/main/start';
@@ -66,6 +67,7 @@ export const mainParts: readonly MainPart[] = [
   audioPickerMainPart,
   chatMainPart,
   autoCompactMainPart,
+  ownRestartMainPart,
   // Before session-log, so chat lists Stashed above Recently closed.
   sessionStashMainPart,
   sessionLogMainPart,
