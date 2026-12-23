@@ -167,7 +167,10 @@ export function ownRestartSelfTestScript(
               text: JSON.stringify({ 'own-restart': { on: true } }),
             },
             keys: [],
-            expect: `[chat] restart entry added in ${PROJECT_NAME}`,
+            expect: `[chat] ${PROJECT_NAME} compaction ended`,
+            alsoExpect: [
+              new RegExp(`^\\[chat\\] \\d+ entries read in ${PROJECT_NAME}$`),
+            ],
             screenshot: 'restarted',
             timeoutMs: 15_000,
           },

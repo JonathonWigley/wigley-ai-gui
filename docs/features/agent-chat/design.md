@@ -460,9 +460,8 @@ interview on 2026-10-23; this file is the record of both.
       `sendForReview` call resolves null or its prefix hears `returned`, and the mailbox puts those messages at the
       front of its queue (the mailbox owns requeueing, so chat holds no mail across an interrupt). A drop chat holds
       no record of returns the rest of the message to the box and leaves the mail to the mailbox's own logs.
-    - **Taken in late.** A let-go a replay can undo settles each written message's call null, so the mailbox owes
-      its mail again. Chat emits `mailTakenInLate { sessionId, ids, turn }`, with the ids of the mail the text holds and
-      the
+    - **Taken in late.** A let-go a replay can undo settles each written message's call null, so the mailbox owes its
+      mail again. Chat emits `mailTakenInLate { sessionId, ids, turn }`, with the ids of the mail the text holds and the
       row's turn then, and the mailbox counts that mail delivered. It fires when that replay shows the process received
       such a message after all, when a recovered swap finds its first message taken in, and for each later message or
       prefix that brings mail such a swap took in, which is then not written. One id can come more than once.
