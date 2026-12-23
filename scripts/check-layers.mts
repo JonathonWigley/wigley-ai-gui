@@ -96,6 +96,25 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
     // Its main joins paths with `node:path`.
     main: NODE_ONLY,
     sublayers: {
+      'src/plugins/chat/main/own-restart-forms.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/shared/paths',
+          'src/plugins/agent-form-fakes.test-support.ts',
+          'src/plugins/audio-picker/contract.ts',
+          'src/plugins/audio-picker/main',
+          'src/plugins/chat/contract.ts',
+          'src/plugins/chat/main',
+          'src/plugins/forms/contract.ts',
+          'src/plugins/forms/main',
+          'src/plugins/managers/main',
+          'src/plugins/primer/main',
+          'src/plugins/sessions/contract.ts',
+          'src/plugins/sessions/main',
+        ],
+        packages: [],
+      },
       // Checks that no default bind names a click's command.
       'src/plugins/chat/page/chat-commands.test.ts': {
         layers: [
