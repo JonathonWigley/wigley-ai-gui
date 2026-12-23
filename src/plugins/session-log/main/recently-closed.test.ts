@@ -90,6 +90,20 @@ describe('recentlyClosed', () => {
     { name: 'a close never sent to', entry: closed('a', 10, { sent: false }) },
     { name: 'a clear never sent to', entry: cleared('a', 10, false) },
     {
+      name: 'a carried conversation',
+      entry: {
+        at: 10,
+        event: 'carried',
+        sessionId: 'row-10',
+        oldHostSessionId: 'a',
+        newHostSessionId: 'b',
+        projectDir: '/projects/a',
+        profile: 'profile-a',
+        titles: titled('a at 10'),
+        sent: true,
+      },
+    },
+    {
       name: 'an open',
       entry: {
         at: 10,

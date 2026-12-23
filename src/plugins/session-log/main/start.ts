@@ -66,6 +66,23 @@ export const sessionLogMainPart: MainPart<typeof sessionLogManifest> = {
       }
       void eventLog.append({ at: now(), event: 'cleared', ...cleared });
     });
+    api.events.on('chat.conversationCarried', (carried) => {
+      if (carried.ephemeral === true) {
+        return;
+      }
+      const { at, sessionId, projectDir, profile, titles, sent } = carried;
+      void eventLog.append({
+        at,
+        event: 'carried',
+        sessionId,
+        oldHostSessionId: carried.fromHostSessionId,
+        newHostSessionId: carried.toHostSessionId,
+        projectDir,
+        profile,
+        titles,
+        sent,
+      });
+    });
     api.events.on('chat.processEnded', (ended) => {
       if (ended.ephemeral === true) {
         return;

@@ -48,6 +48,17 @@ export type SessionLogEntry =
     }
   | {
       at: number;
+      event: 'carried';
+      sessionId: string;
+      oldHostSessionId: string;
+      newHostSessionId: string;
+      projectDir: string;
+      profile: string;
+      titles: SessionTitles;
+      sent: boolean;
+    }
+  | {
+      at: number;
       event: 'processEnded';
       sessionId: string;
       hostSessionId: string;
@@ -111,6 +122,15 @@ const EVENT_FIELDS: EventFields = {
     'reason',
   ],
   cleared: [
+    'sessionId',
+    'oldHostSessionId',
+    'newHostSessionId',
+    'projectDir',
+    'profile',
+    'titles',
+    'sent',
+  ],
+  carried: [
     'sessionId',
     'oldHostSessionId',
     'newHostSessionId',
