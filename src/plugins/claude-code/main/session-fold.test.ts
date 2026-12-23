@@ -801,6 +801,7 @@ describe('session-fold', () => {
         type: 'usage',
         at: 9500,
         cacheExpiresAt: 9500 + 3_600_000,
+        cacheLifetimeSeconds: 3600,
       }),
     });
     expect(plan.effects).toContainEqual({
@@ -1359,21 +1360,45 @@ describe('session-fold', () => {
       saved: SAVED_WRITE_AT_100,
       log: [outLine(lifecycleInit, 2000), outLine(CACHE_READ_LINE, 5000)],
       usage: [
-        { at: 2000, contextTokens: 500, cacheExpiresAt: 100 + HOUR_MS },
-        { at: 5000, contextTokens: 40123, cacheExpiresAt: 5000 + HOUR_MS },
+        {
+          at: 2000,
+          contextTokens: 500,
+          cacheExpiresAt: 100 + HOUR_MS,
+          cacheLifetimeSeconds: 3600,
+        },
+        {
+          at: 5000,
+          contextTokens: 40123,
+          cacheExpiresAt: 5000 + HOUR_MS,
+          cacheLifetimeSeconds: 3600,
+        },
       ],
     },
     {
       case: 'an empty log',
       saved: SAVED_WRITE_AT_100,
       log: [],
-      usage: [{ at: 4000, contextTokens: 500, cacheExpiresAt: 100 + HOUR_MS }],
+      usage: [
+        {
+          at: 4000,
+          contextTokens: 500,
+          cacheExpiresAt: 100 + HOUR_MS,
+          cacheLifetimeSeconds: 3600,
+        },
+      ],
     },
     {
       case: 'no saved replies',
       saved: null,
       log: [outLine(lifecycleInit, 2000), outLine(CACHE_READ_LINE, 5000)],
-      usage: [{ at: 5000, contextTokens: 40123, cacheExpiresAt: null }],
+      usage: [
+        {
+          at: 5000,
+          contextTokens: 40123,
+          cacheExpiresAt: null,
+          cacheLifetimeSeconds: null,
+        },
+      ],
     },
   ])(
     'replayPipeLog_SavedReplies_FoldFirst ($case)',

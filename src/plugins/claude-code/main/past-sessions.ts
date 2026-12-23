@@ -167,6 +167,24 @@ async function readTranscript(
   return files.read(transcriptPath(paths, projectsFolder, sessionId));
 }
 
+export async function savedTranscriptPath(
+  deps: PastSessionsDeps,
+  projectsFolder: string,
+  sessionId: string,
+): Promise<string | null> {
+  if (!SESSION_ID.test(sessionId)) {
+    return null;
+  }
+  const path = transcriptPath(deps.paths, projectsFolder, sessionId);
+  try {
+    const stat = await deps.files.stat(path);
+    return stat === null || stat.isFolder ? null : path;
+  } catch (error) {
+    deps.log('claude', `transcript ${path} unreadable: ${errorText(error)}`);
+    return null;
+  }
+}
+
 // The session id a `<id>.jsonl` file name carries, or null for any other file.
 function transcriptSessionId(fileName: string): string | null {
   if (!fileName.endsWith(TRANSCRIPT_EXTENSION)) {

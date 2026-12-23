@@ -175,6 +175,8 @@ export function usageEvent(
     contextWindow,
     autocompact: { configured, reported: state.reported },
     cacheExpiresAt: state.cacheExpiresAt,
+    cacheLifetimeSeconds:
+      state.cacheTtlMs === null ? null : state.cacheTtlMs / 1000,
     spendUsd: state.spendUsd,
   };
 }

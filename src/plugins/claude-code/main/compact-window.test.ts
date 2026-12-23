@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { CompactWindowSettings } from '../manifest';
+import type { CompactWindowSettings, RestartSizeSettings } from '../manifest';
 import {
   compactWindowOf,
   familyTierSource,
   launchSettings,
+  restartPlanOf,
   settingsModelKey,
 } from './compact-window';
 
@@ -39,6 +40,123 @@ describe('compactWindowOf', () => {
     const source = familyTierSource(SETTINGS.families);
 
     expect(compactWindowOf(model, source, SETTINGS)).toBe(window);
+  });
+});
+
+describe('restartPlanOf', () => {
+  const WINDOWS: CompactWindowSettings = {
+    tiers: {
+      weakest: 150_000,
+      weak: 200_000,
+      strong: 300_000,
+      strongest: 400_000,
+    },
+    unplaced: 250_000,
+    families: [
+      { match: 'haiku', tier: 'weakest' },
+      { match: 'sonnet', tier: 'weak' },
+      { match: 'opus', tier: 'strong' },
+      { match: 'fable', tier: 'strongest' },
+    ],
+  };
+  const SIZES: RestartSizeSettings = {
+    tiers: {
+      weakest: 90_000,
+      weak: 120_000,
+      strong: 210_000,
+      strongest: 220_000,
+    },
+    unplaced: 130_000,
+  };
+  const source = familyTierSource(WINDOWS.families);
+
+  it.each([
+    { name: 'Alias', model: 'opus', tier: 'strong' },
+    { name: 'FullId', model: 'claude-opus-5-6', tier: 'strong' },
+    { name: 'ContextSuffix', model: 'claude-fable-5-2[1m]', tier: 'strongest' },
+    { name: 'DatedId', model: 'claude-haiku-4-5-20251001', tier: 'weakest' },
+    { name: 'DefaultWord', model: 'default', tier: 'unplaced' },
+    { name: 'Null', model: null, tier: 'unplaced' },
+  ])('restartPlanOf_Model_TierAndSizes ($name)', ({ model, tier }) => {
+    expect(restartPlanOf(model, source, SIZES, WINDOWS)).toEqual({
+      tier,
+      sizes: {
+        weakest: 90_000,
+        weak: 120_000,
+        strong: 210_000,
+        strongest: 220_000,
+        unplaced: 130_000,
+      },
+    });
+  });
+
+  const refusedStrong = (size: number) => ({
+    tier: 'strong',
+    size,
+    window: 300_000,
+  });
+  const plannedFor = (tier: string, strong: number) => ({
+    tier,
+    sizes: { ...SIZES.tiers, strong, unplaced: 130_000 },
+  });
+  it.each([
+    {
+      name: 'SizeEqualsWindow',
+      model: 'opus',
+      size: 300_000,
+      window: 300_000,
+      expected: refusedStrong(300_000),
+    },
+    {
+      name: 'SizeAboveWindow',
+      model: 'opus',
+      size: 310_000,
+      window: 300_000,
+      expected: refusedStrong(310_000),
+    },
+    {
+      name: 'OneTokenUnderWindow_Plan',
+      model: 'opus',
+      size: 299_999,
+      window: 300_000,
+      expected: plannedFor('strong', 299_999),
+    },
+    {
+      name: 'SizeZero',
+      model: 'opus',
+      size: 0,
+      window: 300_000,
+      expected: refusedStrong(0),
+    },
+    {
+      name: 'WindowZero_Plan',
+      model: 'opus',
+      size: 310_000,
+      window: 0,
+      expected: plannedFor('strong', 310_000),
+    },
+    {
+      name: 'AnotherTiersBadPair_Plan',
+      model: 'sonnet',
+      size: 310_000,
+      window: 300_000,
+      expected: plannedFor('weak', 310_000),
+    },
+  ])('restartPlanOf_Refuses ($name)', ({ model, size, window, expected }) => {
+    const answer = restartPlanOf(
+      model,
+      source,
+      { ...SIZES, tiers: { ...SIZES.tiers, strong: size } },
+      { ...WINDOWS, tiers: { ...WINDOWS.tiers, strong: window } },
+    );
+
+    expect(answer).toEqual(expected);
+  });
+
+  it('restartPlanOf_UnplacedSizeAtItsWindow_Refused', () => {
+    expect(
+      restartPlanOf(null, source, { ...SIZES, unplaced: 250_000 }, WINDOWS),
+    ).toEqual({ tier: 'unplaced', size: 250_000, window: 250_000 });
   });
 });
 

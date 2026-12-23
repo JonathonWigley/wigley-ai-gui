@@ -20,6 +20,7 @@ import {
   claudeCodeManifest,
   DEFAULT_COMPACT_WINDOWS,
   DEFAULT_PROFILES,
+  DEFAULT_RESTART_SIZES,
 } from '../manifest';
 import { NO_PROCESS_TEXT, PERMISSION_TOOLS } from './permission-route';
 import { claudeCodeMainPart } from './start';
@@ -198,6 +199,7 @@ describe('claudeCodeMainPart', () => {
         profiles: DEFAULT_PROFILES,
         askModel: 'sonnet',
         compactWindows: DEFAULT_COMPACT_WINDOWS,
+        restartSizes: DEFAULT_RESTART_SIZES,
       },
       agentHomeDir: '/Users/u',
       agentEnvironment: { PATH: '/bin', WIGLEY_AI_GUI_ENDPOINT_DIR: '/e' },
@@ -215,6 +217,7 @@ describe('claudeCodeMainPart', () => {
       profiles: DEFAULT_PROFILES,
       askModel: 'sonnet',
       compactWindows: DEFAULT_COMPACT_WINDOWS,
+      restartSizes: DEFAULT_RESTART_SIZES,
     });
     void registered.accountStatus(null);
     await settle();
@@ -242,10 +245,59 @@ describe('claudeCodeMainPart', () => {
       profiles: lab,
       askModel: 'sonnet',
       compactWindows: DEFAULT_COMPACT_WINDOWS,
+      restartSizes: DEFAULT_RESTART_SIZES,
     });
 
     expect(counts.refreshes).toBe(1);
     expect(registered.info().profiles).toEqual(lab);
+  });
+
+  it('restartPlan_ReadsSettingsLive_LogsARefusalOnce', () => {
+    const sizesWith = (strong: number) => ({
+      weakest: 90_000,
+      weak: 120_000,
+      strong,
+      strongest: 220_000,
+    });
+    const settingsWith = (strong: number) => ({
+      command: '',
+      profiles: DEFAULT_PROFILES,
+      askModel: 'sonnet',
+      compactWindows: {
+        tiers: {
+          weakest: 150_000,
+          weak: 200_000,
+          strong: 300_000,
+          strongest: 400_000,
+        },
+        unplaced: 250_000,
+        families: [
+          { match: 'sonnet', tier: 'weak' },
+          { match: 'opus', tier: 'strong' },
+        ],
+      },
+      restartSizes: { tiers: sizesWith(strong), unplaced: 130_000 },
+    });
+    const { harness, harnesses } = started({ settings: settingsWith(300_000) });
+    const [registered] = harnesses;
+    const refusals = () =>
+      harness.logs.filter(({ message }) => message.includes('restart size'));
+
+    expect(registered.restartPlan?.('opus')).toBeNull();
+    expect(registered.restartPlan?.('opus')).toBeNull();
+    expect(refusals()).toHaveLength(1);
+    expect(registered.restartPlan?.('sonnet')).toEqual({
+      tier: 'weak',
+      sizes: { ...sizesWith(300_000), unplaced: 130_000 },
+    });
+
+    harness.pushSettings(settingsWith(210_000));
+
+    expect(registered.restartPlan?.('opus')).toEqual({
+      tier: 'strong',
+      sizes: { ...sizesWith(210_000), unplaced: 130_000 },
+    });
+    expect(refusals()).toHaveLength(1);
   });
 
   it('ask_RunsOnTheAskModelSettingInTheFirstTempFolder', async () => {
@@ -255,6 +307,7 @@ describe('claudeCodeMainPart', () => {
         profiles: DEFAULT_PROFILES,
         askModel: 'haiku',
         compactWindows: DEFAULT_COMPACT_WINDOWS,
+        restartSizes: DEFAULT_RESTART_SIZES,
       },
       tempFolders: ['/tmp/a', '/tmp/b'],
     });

@@ -21,6 +21,7 @@ import {
   type PlanRowUpdate,
   type PlanUsage,
   type ProjectFolder,
+  type RestartPlan,
   type SessionControl,
   type TurnBlock,
   type UsageAgentEvent,
@@ -58,7 +59,8 @@ import { typedSkill } from './typed-skill';
 // time: `sessionStarted` first, `userMessage` after each user entry's first
 // version, then `skillStarted` for a typed `/<skill>` message and
 // `turnStarted` for every send that runs a turn, tool and subagent events
-// (`agentReplied` included) beside their entries, `taskStarted` and
+// (`agentReplied` included) beside their entries, `replyEnded` after the last
+// reply of an echo, one-tool or scripted turn, `taskStarted` and
 // `taskFinished` for background tasks, `contextBreakdown` after
 // `FAKE_CONTEXT_TEXT`'s turn's `usage`, `compactionStarted` and one
 // `compactionEnded` for each compaction (`compact()`, `/compact`,
@@ -66,7 +68,7 @@ import { typedSkill } from './typed-skill';
 // interrupted, and `sessionEnded` just before each `ended`. A started process
 // reports its session id (`FakeAgentProcessRecord.sessionId`) before every
 // other event, and `FAKE_AGENT_PID` through `pid` right after
-// `sessionStarted`. A process `attach` resolves reports the request's session
+// `sessionStarted`, unless `failNextStartLate` ends it there. A process `attach` resolves reports the request's session
 // id, then the test's replay, and opens with none of `start`'s emissions, its
 // pid included: the replay stands for them. An `attach` with a null session id
 // rejects. Once a process has detached, it emits nothing. The workflow sends
@@ -188,7 +190,7 @@ export type FakeAgentCall =
   | { method: 'interrupt'; keepsBackgroundTasks?: true }
   | { method: 'setControl'; id: string; value: string }
   | { method: 'compact' }
-  | { method: 'end' }
+  | { method: 'end'; termAfterMs?: number }
   | { method: 'kill' }
   | { method: 'detach' }
   | {
@@ -231,8 +233,13 @@ export type FakeAttachScript =
       replay?(events: AgentProcessEvents): void;
     };
 
+export interface FakeScriptedReply {
+  text: string;
+  continuation?: string;
+}
+
 // The sessions `listSessions` returns for every folder and profile, newest
-// first; `history` answers for these ids alone.
+// first; `history` answers for these ids and for each `setHistory` was given.
 export const FAKE_PAST_SESSIONS: readonly PastSession[] = [
   {
     sessionId: '00000000-0000-4000-8000-000000000001',
@@ -340,6 +347,12 @@ export interface FakeAgentHarness extends AgentHarness {
   scriptAttach(processId: string, script: FakeAttachScript): void;
   readonly pastSessionCalls: readonly FakePastSessionCall[];
   failNextStart(message: string): void;
+  failNextStartLate(message: string): void;
+  scriptReply(reply: FakeScriptedReply): void;
+  useClaudeTurnOrder(): void;
+  setRestartPlan(plan: RestartPlan | null): void;
+  setTranscriptPath(sessionId: string, path: string | null): void;
+  setHistory(sessionId: string, entries: readonly ChatEntry[]): void;
   failNextHistory(message: string): void;
   failNextPlanUsage(message: string): void;
   setAskReply(text: string): void;
@@ -558,6 +571,7 @@ export function fakeUsageEvent(turn: number, at: number): UsageAgentEvent {
     contextWindow: 1_000_000,
     autocompact: { configured: 300_000, reported: 267_000 },
     cacheExpiresAt: at + 3_600_000,
+    cacheLifetimeSeconds: 3600,
     spendUsd: 0.25 * turn,
   };
 }
@@ -793,6 +807,22 @@ function finishFakeTool(
   events.agentEvent(toolFinishedEvent(clock, call, result));
 }
 
+const replyEndedEvent = (clock: Clock): AgentEvent => ({
+  type: 'replyEnded',
+  at: clock.now(),
+});
+
+function emitMainReply(emitEntry: EmitEntry, id: string, text: string) {
+  emitEntry({
+    kind: 'assistant',
+    id,
+    agentId: MAIN_AGENT_ID,
+    text,
+    streaming: false,
+    raw: [{ fake: 'assistant', text }],
+  });
+}
+
 // The entries, usage and activity that close turn `turn`.
 function emitTurnEnd(
   events: AgentProcessEvents,
@@ -834,15 +864,8 @@ function emitToolTurn(
   };
   startFakeTool(events, emitEntry, clock, tool, 'tool', false);
   finishFakeTool(events, emitEntry, clock, tool, 'tool', run.result);
-  const { reply } = run;
-  emitEntry({
-    kind: 'assistant',
-    id: `assistant-${turn}`,
-    agentId: MAIN_AGENT_ID,
-    text: reply,
-    streaming: false,
-    raw: [{ fake: 'assistant', text: reply }],
-  });
+  emitMainReply(emitEntry, `assistant-${turn}`, run.reply);
+  events.agentEvent(replyEndedEvent(clock));
   emitTurnEnd(events, emitEntry, emitTurnUsage, clock, turn);
 }
 
@@ -1102,6 +1125,23 @@ function finishSubagents(
   }
 }
 
+const FAKE_TURN_TEXTS: ReadonlySet<string> = new Set([
+  FAKE_HOLD_TEXT,
+  FAKE_TOOL_TEXT,
+  FAKE_PLAYTEST_TEXT,
+  FAKE_VISUAL_TEXT,
+  FAKE_BLOCKS_TEXT,
+  FAKE_STEPS_TEXT,
+  FAKE_AGENTS_TEXT,
+  FAKE_COMPACT_TEXT,
+  FAKE_COLD_TEXT,
+  FAKE_CONTEXT_TEXT,
+  FAKE_PERMISSION_TEXT,
+]);
+
+const runsFakeTurn = (text: string): boolean =>
+  FAKE_TURN_TEXTS.has(text) || text.includes(FAKE_TELL_TEXT);
+
 function fakeRefusal(text: string, now: number): TurnBlock | null {
   if (text.includes(FAKE_LIMIT_TEXT)) {
     return {
@@ -1252,6 +1292,7 @@ function emitEchoTurn(
     streaming: false,
     raw: [first, { fake: 'assistant', text }],
   });
+  events.agentEvent(replyEndedEvent(clock));
   emitTurnEnd(events, emitEntry, emitTurnUsage, clock, turn);
 }
 
@@ -1340,6 +1381,12 @@ export function createFakeAgentHarness(
   const attachScripts = new Map<string, FakeAttachScript>();
   const pastSessionCalls: FakePastSessionCall[] = [];
   let nextStartFailure: string | null = null;
+  let nextLateStartFailure: string | null = null;
+  let nextScriptedReply: FakeScriptedReply | null = null;
+  let isClaudeTurnOrder = false;
+  let restartPlan: RestartPlan | null = null;
+  const transcriptPaths = new Map<string, string | null>();
+  const setHistories = new Map<string, readonly ChatEntry[]>();
   // The session ids starts with a null `sessionId` minted.
   let mintedSessionIds = 0;
   const mintedIdPrefix =
@@ -1431,12 +1478,14 @@ export function createFakeAgentHarness(
   function startProcess(
     record: FakeAgentProcessRecord,
     turns: number,
+    startFailure: string | null,
   ): AgentProcess {
     const { calls } = record;
     const events = untilDetached(record);
     let controls = startingControls(record.request.controls);
     let turnCount = turns;
     let isTurnOpen = false;
+    let isOpeningPending = false;
     // Sends may overlap, so workflow turns are counted; `interrupt` leaves them run.
     let workflowTurnsRunning = 0;
     // The Agent entries of the subagents still running, in spawn order.
@@ -1465,6 +1514,20 @@ export function createFakeAgentHarness(
         throw new Error('fake agent process has ended');
       }
     };
+    const queueAfterOpening = (run: () => void) => {
+      queueMicrotask(() => {
+        if (isOpeningPending) {
+          queueAfterOpening(run);
+          return;
+        }
+        run();
+      });
+    };
+    const isStillOpenTurn = (turn: number) =>
+      !record.ended &&
+      isTurnOpen &&
+      turnCount === turn &&
+      openCompaction === null;
     // The permission requests waiting on an answer, by entry id.
     const waitingPermissions = new Map<
       string,
@@ -1680,6 +1743,9 @@ export function createFakeAgentHarness(
         streaming: true,
         raw: [first],
       });
+      if (!isStillOpenTurn(turn)) {
+        return;
+      }
       visualHold = timers.set(() => {
         visualHold = null;
         isTurnOpen = false;
@@ -1701,6 +1767,33 @@ export function createFakeAgentHarness(
       }, FAKE_VISUAL_HOLD_MS);
     };
 
+    const emitScriptedTurn = (turn: number, reply: FakeScriptedReply) => {
+      const { text, continuation } = reply;
+      if (continuation === undefined) {
+        emitMainReply(emitEntry, `assistant-${turn}`, text);
+        events.agentEvent(replyEndedEvent(clock));
+        emitTurnEnd(events, emitEntry, emitTurnUsage, clock, turn);
+        return;
+      }
+      if (!isStillOpenTurn(turn)) {
+        return;
+      }
+      emitMainReply(emitEntry, `assistant-${turn}`, text);
+      events.agentEvent(replyEndedEvent(clock));
+      if (!isStillOpenTurn(turn)) {
+        return;
+      }
+      emitMainReply(emitEntry, `assistant-${turn}-continued`, continuation);
+      queueMicrotask(() => {
+        if (!isStillOpenTurn(turn)) {
+          return;
+        }
+        isTurnOpen = false;
+        events.agentEvent(replyEndedEvent(clock));
+        emitTurnEnd(events, emitEntry, emitTurnUsage, clock, turn);
+      });
+    };
+
     // Starts the turn's tool, raises its permission request, then finishes the
     // tool with the decision and closes the turn, unless an interrupt, a later
     // send or the process's end came while the request waited.
@@ -1715,12 +1808,7 @@ export function createFakeAgentHarness(
       const result: ToolResult = decision.allowed
         ? { text: 'fake', isError: false }
         : { text: 'Permission denied', isError: true };
-      const isStillTheTurn =
-        !record.ended &&
-        isTurnOpen &&
-        turnCount === askedTurn &&
-        openCompaction === null;
-      if (!isStillTheTurn) {
+      if (!isStillOpenTurn(askedTurn)) {
         return;
       }
       isTurnOpen = false;
@@ -1927,7 +2015,18 @@ export function createFakeAgentHarness(
       );
       closeWorkflowTurn(turn, change, 'fake make closed the plan');
     };
-    if (!record.attached) {
+    if (startFailure !== null) {
+      endPromise = new Promise<void>((resolve) => {
+        queueMicrotask(() => {
+          record.ended = true;
+          events.sessionId(record.sessionId);
+          events.agentEvent({ type: 'sessionStarted', at: clock.now() });
+          emitSessionEnded();
+          events.ended({ code: null, error: startFailure });
+          resolve();
+        });
+      });
+    } else if (!record.attached) {
       queueMicrotask(() => {
         events.sessionId(record.sessionId);
         events.agentEvent({ type: 'sessionStarted', at: clock.now() });
@@ -1958,6 +2057,9 @@ export function createFakeAgentHarness(
         clearVisualHold();
         turnCount += 1;
         const sentTurn = turnCount;
+        if (startFailure !== null) {
+          return `user-${sentTurn}`;
+        }
         const emitUserEntryAt = (delivery: UserDelivery) => {
           emitEntry({
             kind: 'user',
@@ -1968,11 +2070,8 @@ export function createFakeAgentHarness(
             raw: [{ fake: 'user', text }],
           });
         };
-        // The user entry and its events; `startsTurn` is false for a send
-        // that ends the process instead of running a turn, which the process
-        // never receives.
-        const emitUserEntry = (startsTurn: boolean) => {
-          emitUserEntryAt(startsTurn ? 'sent' : 'notReceived');
+        const emitUserMessage = (delivery: UserDelivery) => {
+          emitUserEntryAt(delivery);
           events.agentEvent({ type: 'userMessage', at: clock.now() });
           const typed = typedSkill(text);
           if (typed !== null) {
@@ -1984,13 +2083,28 @@ export function createFakeAgentHarness(
               args: typed.args,
             });
           }
-          if (startsTurn) {
-            events.agentEvent({ type: 'turnStarted', at: clock.now() });
-          }
-          events.activity('working');
-          if (startsTurn && refusal === null) {
+        };
+        const emitReceived = () => {
+          if (refusal === null) {
             emitUserEntryAt('received');
           }
+        };
+        const openTurn = (run: () => void) => {
+          if (!isClaudeTurnOrder) {
+            events.agentEvent({ type: 'turnStarted', at: clock.now() });
+            events.activity('working');
+            emitReceived();
+            run();
+            return;
+          }
+          isOpeningPending = true;
+          events.activity('working');
+          queueMicrotask(() => {
+            isOpeningPending = false;
+            events.agentEvent({ type: 'turnStarted', at: clock.now() });
+            emitReceived();
+            run();
+          });
         };
         const refuseTurn = (block: TurnBlock) => {
           events.messageKept(`user-${sentTurn}`, message);
@@ -2015,8 +2129,9 @@ export function createFakeAgentHarness(
           record.ended = true;
           isTurnOpen = false;
           endPromise = new Promise<void>((resolve) => {
-            queueMicrotask(() => {
-              emitUserEntry(false);
+            queueAfterOpening(() => {
+              emitUserMessage('notReceived');
+              events.activity('working');
               emitCompactionFailed(cutShort);
               emitSessionEnded();
               events.ended({ code: 0, error: null });
@@ -2036,23 +2151,24 @@ export function createFakeAgentHarness(
           isTypedCompact || isHarnessCompact
             ? openNewCompaction(isTypedCompact ? 'manual' : 'harness', sentTurn)
             : null;
+        const takesScriptedReply =
+          refusal === null &&
+          startedCompaction === null &&
+          !runsFakeTurn(text) &&
+          workflowTurnOf(text, makeFolder, workflowPlans) === null;
+        const scriptedReply = takesScriptedReply ? nextScriptedReply : null;
+        if (scriptedReply !== null) {
+          nextScriptedReply = null;
+        }
         isTurnOpen =
           isHold ||
           isSteps ||
           isAgents ||
           isVisual ||
           isPermission ||
-          startedCompaction !== null;
-        queueMicrotask(() => {
-          if (cutShort !== null) {
-            emitCompactionDone(cutShort);
-          }
-          finishSubagents(events, emitEntry, clock, runningSubagents, {
-            text: 'fake subagent done',
-            isError: false,
-          });
-          runningSubagents = [];
-          emitUserEntry(true);
+          startedCompaction !== null ||
+          scriptedReply?.continuation !== undefined;
+        const runTurn = () => {
           if (refusal !== null) {
             refuseTurn(refusal);
             return;
@@ -2062,6 +2178,10 @@ export function createFakeAgentHarness(
           }
           if (startedCompaction !== null) {
             emitCompactionStarted(startedCompaction);
+            return;
+          }
+          if (scriptedReply !== null) {
+            emitScriptedTurn(sentTurn, scriptedReply);
             return;
           }
           const workflowTurn = workflowTurnOf(text, makeFolder, workflowPlans);
@@ -2129,6 +2249,18 @@ export function createFakeAgentHarness(
               text,
             );
           }
+        };
+        queueAfterOpening(() => {
+          if (cutShort !== null) {
+            emitCompactionDone(cutShort);
+          }
+          finishSubagents(events, emitEntry, clock, runningSubagents, {
+            text: 'fake subagent done',
+            isError: false,
+          });
+          runningSubagents = [];
+          emitUserMessage('sent');
+          openTurn(runTurn);
         });
         return `user-${sentTurn}`;
       },
@@ -2156,7 +2288,7 @@ export function createFakeAgentHarness(
           const stopsTasks = !keepsBackgroundTasks && runningTasks.length > 0;
           if (stopsTasks || runningSubagents.length > 0) {
             const lastTurn = turnCount;
-            queueMicrotask(() => {
+            queueAfterOpening(() => {
               finishBackgroundWork();
               emitEntry({
                 kind: 'notice',
@@ -2173,7 +2305,7 @@ export function createFakeAgentHarness(
         isTurnOpen = false;
         const interruptedTurn = turnCount;
         const interrupted = takeOpenCompaction();
-        queueMicrotask(() => {
+        queueAfterOpening(() => {
           // The interrupt ends the waiting tool call's ask, as Claude's ends its
           // `permission_prompt` call.
           cancelWaitingPermissions(true);
@@ -2211,6 +2343,9 @@ export function createFakeAgentHarness(
         if (!control.choices.some((choice) => choice.value === value)) {
           throw new Error(`fake agent control ${id} has no choice ${value}`);
         }
+        if (startFailure !== null) {
+          return;
+        }
         controls = controls.map((declared) =>
           declared.id === id ? { ...declared, value } : declared,
         );
@@ -2223,16 +2358,24 @@ export function createFakeAgentHarness(
         if (isTurnOpen || openCompaction !== null || workflowTurnsRunning > 0) {
           throw new Error('fake agent is running a turn');
         }
+        if (startFailure !== null) {
+          return;
+        }
         isTurnOpen = true;
         const compaction = openNewCompaction('app', turnCount);
-        queueMicrotask(() => {
+        queueAfterOpening(() => {
           events.agentEvent({ type: 'turnStarted', at: clock.now() });
           events.activity('working');
           emitCompactionStarted(compaction);
         });
       },
-      end() {
-        calls.push({ method: 'end' });
+      end(options) {
+        const termAfterMs = options?.termAfterMs;
+        calls.push(
+          termAfterMs === undefined
+            ? { method: 'end' }
+            : { method: 'end', termAfterMs },
+        );
         clearVisualHold();
         if (endPromise !== null) {
           return endPromise;
@@ -2254,7 +2397,7 @@ export function createFakeAgentHarness(
           if (isHeld) {
             heldEnds.set(record, exit);
           } else {
-            queueMicrotask(exit);
+            queueAfterOpening(exit);
           }
         });
         return endPromise;
@@ -2269,7 +2412,7 @@ export function createFakeAgentHarness(
         isTurnOpen = false;
         const cutShort = takeOpenCompaction();
         endPromise = new Promise<void>((resolve) => {
-          queueMicrotask(() => {
+          queueAfterOpening(() => {
             emitCompactionFailed(cutShort);
             emitSessionEnded();
             events.ended({ code: null, error: null });
@@ -2356,6 +2499,8 @@ export function createFakeAgentHarness(
     pastSessionCalls,
     start(request, events) {
       throwStartFailure();
+      const startFailure = nextLateStartFailure;
+      nextLateStartFailure = null;
       const record: FakeAgentProcessRecord = {
         request,
         sessionId:
@@ -2368,7 +2513,7 @@ export function createFakeAgentHarness(
       };
       processes.push(record);
       recordStart(request);
-      return startProcess(record, 0);
+      return startProcess(record, 0, startFailure);
     },
     async attach(request, events) {
       attachCalls.push(request);
@@ -2402,13 +2547,30 @@ export function createFakeAgentHarness(
       processes.push(record);
       events.sessionId(sessionId);
       script.replay(events);
-      return startProcess(record, script.turns ?? 0);
+      return startProcess(record, script.turns ?? 0, null);
     },
     scriptAttach(processId, script) {
       attachScripts.set(processId, script);
     },
     failNextStart(message) {
       nextStartFailure = message;
+    },
+    failNextStartLate(message) {
+      nextLateStartFailure = message;
+    },
+    scriptReply(reply) {
+      nextScriptedReply = reply;
+    },
+    useClaudeTurnOrder() {
+      isClaudeTurnOrder = true;
+    },
+    restartPlan: () => restartPlan,
+    setRestartPlan(plan) {
+      restartPlan = plan;
+    },
+    transcriptPath: async (sessionId) => transcriptPaths.get(sessionId) ?? null,
+    setTranscriptPath(sessionId, path) {
+      transcriptPaths.set(sessionId, path);
     },
     async prepareRun(request, firstMessage, env) {
       throwStartFailure();
@@ -2464,12 +2626,16 @@ export function createFakeAgentHarness(
       const isSaved = FAKE_PAST_SESSIONS.some(
         (session) => session.sessionId === sessionId,
       );
-      if (!isSaved) {
+      const entries =
+        setHistories.get(sessionId) ??
+        (isSaved ? fakeHistory(sessionId) : null);
+      if (entries === null) {
         throw new Error(`fake agent has no saved session ${sessionId}`);
       }
-      return fakeHistory(sessionId).filter(
-        (entry) => before === null || entry.at < before,
-      );
+      return entries.filter((entry) => before === null || entry.at < before);
+    },
+    setHistory(sessionId, entries) {
+      setHistories.set(sessionId, entries);
     },
     failNextHistory(message) {
       nextHistoryFailure = message;

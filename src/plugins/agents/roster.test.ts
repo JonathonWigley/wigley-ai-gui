@@ -576,6 +576,12 @@ describe('foldAgentEvent', () => {
       same: true,
     },
     {
+      case: 'ReplyEnded',
+      before: roster([a]),
+      event: { type: 'replyEnded', at: 7000 },
+      same: true,
+    },
+    {
       case: 'TurnEnded',
       before: roster([a]),
       event: { type: 'turnEnded', at: 7000 },

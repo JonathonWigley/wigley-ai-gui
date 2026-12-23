@@ -338,6 +338,7 @@ export interface UsageAgentEvent {
   contextWindow: number | null;
   autocompact: AutocompactLimits;
   cacheExpiresAt: number | null;
+  cacheLifetimeSeconds?: number | null;
   spendUsd: number | null;
 }
 
@@ -491,6 +492,7 @@ export type AgentEvent =
   // A turn of the main conversation started. Every turn emits it, a turn the harness runs with no user message
   // included (Claude: each turn's `system/init`, the turn after a background subagent ends included).
   | { type: 'turnStarted'; at: number }
+  | { type: 'replyEnded'; at: number }
   // The main conversation's turn ended, done, failed or interrupted.
   | { type: 'turnEnded'; at: number }
   // The main conversation's turn that just ended was refused as `block` says. It comes right after that turn's
@@ -580,7 +582,7 @@ export interface AgentProcess {
   // The pair arrives asynchronously, after `compact()` returns.
   compact(): void;
   // Resolves once the process has exited, after `ended` has fired.
-  end(): Promise<void>;
+  end(options?: { termAfterMs?: number }): Promise<void>;
   // Stops the process at once, mid-turn included, for a caller that cannot
   // wait for `end`; `ended` follows once it exits.
   kill(): void;
@@ -690,6 +692,13 @@ export interface InstalledPlugin {
   listedAt: { path: string; line: number } | null;
 }
 
+export type ModelTierName = 'weakest' | 'weak' | 'strong' | 'strongest';
+
+export interface RestartPlan {
+  tier: ModelTierName | 'unplaced';
+  sizes: Readonly<Record<ModelTierName | 'unplaced', number>>;
+}
+
 export interface AgentHarness {
   readonly id: string;
   // The harness's declarations as they stand now; the registry publishes them at `register` and at each `refresh`.
@@ -745,6 +754,12 @@ export interface AgentHarness {
     projectDir: string,
     profileDir: string | null,
   ): Promise<string | null>;
+  transcriptPath?(
+    sessionId: string,
+    projectDir: string,
+    profileDir: string | null,
+  ): Promise<string | null>;
+  restartPlan?(model: string | null): RestartPlan | null;
   // The config folder `profileDir` (as `AgentStart` holds it) names, as the harness resolves it; null names the
   // harness's own default folder, whatever the app's environment sets.
   configFolder(profileDir: string | null): string;

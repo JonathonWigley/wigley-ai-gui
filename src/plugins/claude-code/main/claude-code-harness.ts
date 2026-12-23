@@ -14,6 +14,7 @@ import {
   type PermissionDecision,
   type PlanUsage,
   type ProcessActivity,
+  type RestartPlan,
   type UserMessage,
 } from '../../../contracts/agent';
 import type { Clock, RandomUuid } from '../../../contracts/ambient';
@@ -85,6 +86,7 @@ import {
   readLastUsage,
   readSavedReplies,
   readSessionName,
+  savedTranscriptPath,
 } from './past-sessions';
 import { createPendingPipe } from './pending-pipe';
 import {
@@ -155,6 +157,7 @@ export interface ClaudeCodeHarnessDeps {
   compactWindow(model: string): number;
   // The auto-compact window of a model no tier rule places.
   unplacedCompactWindow(): number;
+  restartPlan(model: string | null): RestartPlan | null;
   tempFolders: readonly string[];
   permissions: PermissionRoute;
   env: Readonly<Record<string, string>>;
@@ -171,8 +174,8 @@ export interface ClaudeCodeHarnessDeps {
   randomUuid: RandomUuid;
 }
 
-// How long `end` waits after closing stdin before SIGTERM, and again before
-// SIGKILL.
+// How long `end` waits after closing stdin before SIGTERM when its caller gives
+// no `termAfterMs`, and after SIGTERM before SIGKILL.
 const END_GRACE_MS = 3000;
 // How long a `claude -p /usage` poll may run before it is killed.
 export const PLAN_USAGE_TIMEOUT_MS = 20_000;
@@ -730,7 +733,7 @@ function createClaudeSession(
         ),
       );
     },
-    end() {
+    end(options) {
       if (endPromise !== null) {
         return endPromise;
       }
@@ -740,12 +743,20 @@ function createClaudeSession(
         return endPromise;
       }
       endPromise = new Promise<void>((resolve) => closeWaiters.push(resolve));
+      const askedAt = deps.clock.now();
+      const sendSignal = (signal: 'SIGTERM' | 'SIGKILL') => {
+        deps.log(
+          'claude',
+          `${signal} sent to row ${request.rowId}, conversation ${request.sessionId}, ${deps.clock.now() - askedAt} ms after its end was asked`,
+        );
+        pipe.kill(signal);
+      };
       pipe.endInput();
       timers.push(
         setTimeout(() => {
-          pipe.kill('SIGTERM');
-          timers.push(setTimeout(() => pipe.kill('SIGKILL'), END_GRACE_MS));
-        }, END_GRACE_MS),
+          sendSignal('SIGTERM');
+          timers.push(setTimeout(() => sendSignal('SIGKILL'), END_GRACE_MS));
+        }, options?.termAfterMs ?? END_GRACE_MS),
       );
       return endPromise;
     },
@@ -1575,6 +1586,13 @@ export function createClaudeCodeHarness(
         projectsFolder(deps, projectDir, profileDir),
         sessionId,
       ),
+    transcriptPath: (sessionId, projectDir, profileDir) =>
+      savedTranscriptPath(
+        { files: deps.files, paths: deps.paths, log: deps.log },
+        projectsFolder(deps, projectDir, profileDir),
+        sessionId,
+      ),
+    restartPlan: (model) => deps.restartPlan(model),
     configFolder: (profileDir) => profileConfigFolder(deps, profileDir),
     accountStatus: (profileDir) => readAuthStatus(deps, profileDir),
     logIn: (profileDir, events) => startLogIn(deps, profileDir, events),

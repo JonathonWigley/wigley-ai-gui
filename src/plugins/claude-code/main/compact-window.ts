@@ -1,8 +1,10 @@
+import type { RestartPlan } from '../../../contracts/agent';
 import {
   type CompactWindowSettings,
   type FamilyRule,
   MODEL_TIERS,
   type ModelTier,
+  type RestartSizeSettings,
 } from '../manifest';
 import { asJson, type Json } from './json-fields';
 import { CONTEXT_SUFFIX } from './model-prices';
@@ -41,6 +43,33 @@ export function compactWindowOf(
 ): number {
   const tier = source.tierOf(model);
   return tier === null ? settings.unplaced : settings.tiers[tier];
+}
+
+export interface RestartRefusal {
+  tier: RestartPlan['tier'];
+  size: number;
+  window: number;
+}
+
+function isTokenCount(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+export function restartPlanOf(
+  model: string | null,
+  source: ModelTierSource,
+  sizes: RestartSizeSettings,
+  windows: CompactWindowSettings,
+): RestartPlan | RestartRefusal {
+  const placed = model === null ? null : source.tierOf(model);
+  const tier = placed ?? 'unplaced';
+  const size = placed === null ? sizes.unplaced : sizes.tiers[placed];
+  const window = placed === null ? windows.unplaced : windows.tiers[placed];
+  const compactsFirst = isTokenCount(window) && size >= window;
+  if (!isTokenCount(size) || compactsFirst) {
+    return { tier, size, window };
+  }
+  return { tier, sizes: { ...sizes.tiers, unplaced: sizes.unplaced } };
 }
 
 // The name Claude Code keys `modelSettings` by: the model without a context

@@ -69,7 +69,7 @@ unchanged. Each event carries `at`, epoch milliseconds from the adapter's inject
 | `taskBackgrounded` | task id, agent id; a foreground task moved to the background | — |
 | `taskFinished` | task id, done or failed | — |
 | `toolStarted` / `toolFinished` | agent id, tool call id, tool name, one-line summary (started only), success or failure (finished only) | attack / player hurt |
-| `usage` | agent id, context tokens used, context window size (null until the harness reports it), autocompact limit (configured and reported, each tokens or null), cache expiry (null when unknown), session spend in USD (null until the first result) | fatigue bar (context fill) |
+| `usage` | agent id, context tokens used, context window size (null until the harness reports it), autocompact limit (configured and reported, each tokens or null), cache expiry (null when unknown), cache lifetime in seconds (null when unknown), session spend in USD (null until the first result) | fatigue bar (context fill) |
 | `contextBreakdown` | agent id (the main agent only), context tokens, context window and autocompact limit (each null when unknown), deferred tokens (loadable, not in context), and the sources in context largest first, each an id, label, tokens and its items (label, tokens, whether the label is a path); after each `get_context_usage` reply | — (the hub's Context section) |
 | `compactionStarted` | trigger: `app` (the app called `compact()`), `manual` (the user sent `/compact`) or `harness` (the harness's own autocompact) | rest begins |
 | `compactionEnded` | trigger, outcome (done, failed or interrupted), context tokens before (null when the harness does not report it, and unless the outcome is done), duration in ms (null when unknown); one for each `compactionStarted`. The after-size is the next `usage` | rest / heal |
@@ -77,6 +77,7 @@ unchanged. Each event carries `at`, epoch milliseconds from the adapter's inject
 | `skillStarted` | agent id, skill (`wigley:make`), args; a Skill call or a slash command the user typed | — (the workflow plugin's stages) |
 | `fileWritten` | agent id, the full path of a Write or Edit | — (the workflow plugin's plan detection) |
 | `turnStarted` | —; every turn of the main conversation, a turn the harness runs with no user message included (Claude: each turn's `system/init`) | — (the workflow plugin's busy state) |
+| `replyEnded` | —; a reply of the main agent ended with no tool call (Claude: its `message_delta` with `end_turn`), before any Stop hook runs. A hook that continues the turn gives another before the one `turnEnded`; an interrupted reply gives none | — |
 | `turnEnded` | — | — (the workflow plugin's plan ready) |
 
 Events with no producer yet join this union when one exists: plan created or revised (ordered plan steps, optional

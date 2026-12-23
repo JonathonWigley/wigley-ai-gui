@@ -3,7 +3,11 @@ import { agentPluginDir } from '../../../shared/agent-plugin';
 import { sessionsMainKey } from '../../sessions/contract';
 import { claudeCodeManifest } from '../manifest';
 import { createClaudeCodeHarness } from './claude-code-harness';
-import { compactWindowOf, familyTierSource } from './compact-window';
+import {
+  compactWindowOf,
+  familyTierSource,
+  restartPlanOf,
+} from './compact-window';
 import {
   createPermissionRoute,
   PERMISSION_OFFLINE,
@@ -19,7 +23,9 @@ import {
 // spawn unwrapped, so it starts the one-shots, the ask included, but no
 // session. A settings change refreshes the registration, so the registry
 // re-reads the `profiles` setting. Each launch reads the `compactWindows`
-// setting into its `--settings`. An ask reads the `askModel` setting at each
+// setting into its `--settings`. Each `restartPlan` call reads the
+// `restartSizes` and `compactWindows` settings, logging each refused tier, size
+// and window once. An ask reads the `askModel` setting at each
 // ask and runs in a folder of its own inside the first of
 // `services.tempFolders`. Contributes `permission_prompt` to every session,
 // routed by the row id to the row's process, denying while the app is closed
@@ -31,6 +37,7 @@ export const claudeCodeMainPart: MainPart<typeof claudeCodeManifest> = {
   start(api) {
     const { services } = api;
     const permissions = createPermissionRoute();
+    const loggedRefusals = new Set<string>();
     const harness = createClaudeCodeHarness({
       command: async () => {
         const setting = api.settings().command;
@@ -67,6 +74,25 @@ export const claudeCodeMainPart: MainPart<typeof claudeCodeManifest> = {
         );
       },
       unplacedCompactWindow: () => api.settings().compactWindows.unplaced,
+      restartPlan: (model) => {
+        const { restartSizes, compactWindows } = api.settings();
+        const answer = restartPlanOf(
+          model,
+          familyTierSource(compactWindows.families),
+          restartSizes,
+          compactWindows,
+        );
+        if ('sizes' in answer) {
+          return answer;
+        }
+        const { tier, size, window } = answer;
+        const refusal = `restart size ${size} of tier ${tier} refused: it must be above 0 and under the tier's compact window ${window}`;
+        if (!loggedRefusals.has(refusal)) {
+          loggedRefusals.add(refusal);
+          services.log(refusal);
+        }
+        return null;
+      },
       tempFolders: services.tempFolders,
     });
     const registration = services.agentHarnesses.register(harness);

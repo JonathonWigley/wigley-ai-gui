@@ -10,6 +10,7 @@ import {
   readHistory,
   readLastUsage,
   readSessionName,
+  savedTranscriptPath,
   TRANSCRIPT_READ_BATCH,
 } from './past-sessions';
 import {
@@ -483,8 +484,65 @@ describe('readLastUsage', () => {
       contextWindow: null,
       autocompact: { configured: null, reported: null },
       cacheExpiresAt: 1793120832500,
+      cacheLifetimeSeconds: 3600,
       spendUsd: null,
     });
+  });
+});
+
+describe('savedTranscriptPath', () => {
+  const path = `${FOLDER}/${OLD_ID}.jsonl`;
+
+  it.each([
+    { name: 'Present', sessionId: OLD_ID, stored: path, expected: path },
+    {
+      name: 'Missing',
+      sessionId: OLD_ID,
+      stored: `${FOLDER}/${NEW_ID}.jsonl`,
+      expected: null,
+    },
+    {
+      name: 'NotASessionId',
+      sessionId: '../notes',
+      stored: '/config/projects/notes.jsonl',
+      expected: null,
+    },
+    {
+      name: 'Folder',
+      sessionId: OLD_ID,
+      stored: `${path}/inner.txt`,
+      expected: null,
+    },
+  ])('savedTranscriptPath_$name', async ({ sessionId, stored, expected }) => {
+    const files = createMemoryFiles();
+    await files.write(stored, transcript('/w/app', 'hello'));
+    const { log, logged } = recordingLog();
+
+    expect(
+      await savedTranscriptPath(
+        { files, paths: posixPaths, log },
+        FOLDER,
+        sessionId,
+      ),
+    ).toBe(expected);
+    expect(logged).toEqual([]);
+  });
+
+  it('savedTranscriptPath_StatThrows_NullAndLogged', async () => {
+    const files: Files = {
+      ...createMemoryFiles(),
+      stat: () => Promise.reject(new Error('boom')),
+    };
+    const { log, logged } = recordingLog();
+
+    expect(
+      await savedTranscriptPath(
+        { files, paths: posixPaths, log },
+        FOLDER,
+        OLD_ID,
+      ),
+    ).toBeNull();
+    expect(logged).toEqual([['claude', expect.stringContaining(path)]]);
   });
 });
 

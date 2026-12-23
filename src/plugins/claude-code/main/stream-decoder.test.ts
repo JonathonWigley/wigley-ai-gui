@@ -27,6 +27,15 @@ const textStart = (index: number, parent: string | null = null) =>
     parent,
   );
 
+const messageDelta = (
+  stopReason: string | null,
+  parent: string | null = null,
+) =>
+  streamLine(
+    { type: 'message_delta', delta: { stop_reason: stopReason } },
+    parent,
+  );
+
 const textDelta = (index: number, text: string) =>
   streamLine({
     type: 'content_block_delta',
@@ -1235,6 +1244,43 @@ describe('createStreamDecoder', () => {
     ]);
   });
 
+  it.each<{
+    case: string;
+    stopReason: string | null;
+    parent: string | null;
+    expected: object[];
+  }>([
+    {
+      case: "the main agent's end_turn",
+      stopReason: 'end_turn',
+      parent: null,
+      expected: [{ type: 'replyEnded' }],
+    },
+    {
+      case: 'a tool call',
+      stopReason: 'tool_use',
+      parent: null,
+      expected: [],
+    },
+    { case: 'an interrupt', stopReason: null, parent: null, expected: [] },
+    {
+      case: "a subagent's end_turn",
+      stopReason: 'end_turn',
+      parent: 'a1',
+      expected: [],
+    },
+  ])(
+    'messageDelta_StopReason_EndsTheReply ($case)',
+    ({ stopReason, parent, expected }) => {
+      const decoded = createStreamDecoder().decode(
+        messageDelta(stopReason, parent),
+      );
+
+      expect(decoded.agentEvents).toEqual(expected);
+      expect(decoded.entries).toEqual([]);
+    },
+  );
+
   const compactStatus = (fields: object) =>
     line({ type: 'system', subtype: 'status', ...fields });
 
@@ -2210,6 +2256,21 @@ describe('createStreamDecoder', () => {
       case: 'result ends the turn',
       lines: [RESULT_LINE],
       expected: [TURN_ENDED],
+    },
+    {
+      case: 'a Stop hook continues the turn',
+      lines: [
+        INIT_LINE,
+        messageDelta('end_turn'),
+        messageDelta('end_turn'),
+        RESULT_LINE,
+      ],
+      expected: [
+        TURN_STARTED,
+        { type: 'replyEnded' },
+        { type: 'replyEnded' },
+        TURN_ENDED,
+      ],
     },
     {
       case: 'init starts the turn',

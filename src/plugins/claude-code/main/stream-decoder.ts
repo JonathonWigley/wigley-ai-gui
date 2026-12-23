@@ -1132,6 +1132,14 @@ export function createStreamDecoder(
       out.responseStarted = stream === null;
       return;
     }
+    if (inner.type === 'message_delta') {
+      const isMainReplyEnd =
+        stream === null && asJson(inner.delta).stop_reason === 'end_turn';
+      if (isMainReplyEnd) {
+        out.agentEvents.push({ type: 'replyEnded' });
+      }
+      return;
+    }
     if (inner.type === 'content_block_start') {
       const kind = TEXT_KINDS[asString(asJson(inner.content_block).type)];
       if (kind === undefined) {

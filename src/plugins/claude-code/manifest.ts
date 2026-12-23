@@ -1,4 +1,4 @@
-import type { HarnessProfile } from '../../contracts/agent';
+import type { HarnessProfile, ModelTierName } from '../../contracts/agent';
 import { definePlugin } from '../../shared/define-plugin';
 
 // Each profile names a Claude config folder; a leading `~/` means the home
@@ -8,9 +8,15 @@ export const DEFAULT_PROFILES: HarnessProfile[] = [
   { name: 'personal', configDir: '~/.claude-personal' },
 ];
 
-// Model strength tiers, weakest first. Each tier holds one auto-compact window.
-export const MODEL_TIERS = ['weakest', 'weak', 'strong', 'strongest'] as const;
-export type ModelTier = (typeof MODEL_TIERS)[number];
+// Model strength tiers, weakest first. Each tier holds one auto-compact window
+// and one restart size.
+export const MODEL_TIERS = [
+  'weakest',
+  'weak',
+  'strong',
+  'strongest',
+] as const satisfies readonly ModelTierName[];
+export type ModelTier = ModelTierName;
 
 // Places every model whose name holds `match`, in any case, in `tier`.
 export interface FamilyRule {
@@ -44,6 +50,21 @@ export const DEFAULT_COMPACT_WINDOWS: CompactWindowSettings = {
   ],
 };
 
+export interface RestartSizeSettings {
+  tiers: Readonly<Record<ModelTier, number>>;
+  unplaced: number;
+}
+
+export const DEFAULT_RESTART_SIZES: RestartSizeSettings = {
+  tiers: {
+    weakest: 100_000,
+    weak: 150_000,
+    strong: 200_000,
+    strongest: 200_000,
+  },
+  unplaced: 150_000,
+};
+
 // The Claude Code harness: the adapter that runs agent sessions on the `claude`
 // CLI, registered in the core's harness registry. Main only: it has no surface,
 // no commands and no layout, and reads only services. It depends on sessions,
@@ -51,7 +72,9 @@ export const DEFAULT_COMPACT_WINDOWS: CompactWindowSettings = {
 // names the `claude` program, empty to look it up; its `profiles` setting is
 // the harness's profiles; its `askModel` setting is the model `ask` runs on,
 // empty for the CLI's default; its `compactWindows` setting is the auto-compact
-// window each session's main conversation gets by its model's tier.
+// window each session's main conversation gets by its model's tier; its
+// `restartSizes` setting is the context at which a session restarts as a fresh
+// conversation, by the same tiers.
 export const claudeCodeManifest = definePlugin({
   id: 'claude-code',
   label: 'Claude Code',
@@ -66,6 +89,7 @@ export const claudeCodeManifest = definePlugin({
     profiles: DEFAULT_PROFILES,
     askModel: 'sonnet',
     compactWindows: DEFAULT_COMPACT_WINDOWS,
+    restartSizes: DEFAULT_RESTART_SIZES,
   },
   settingInfo: {
     command: {
@@ -111,7 +135,32 @@ export const claudeCodeManifest = definePlugin({
     'compactWindows.families': {
       label: 'Model family tiers',
       description:
-        'Which tier a model is in: the first rule whose match the model name holds (any case) gives its tier, one of weakest, weak, strong or strongest. Applies to sessions started after the change.',
+        'Which tier a model is in: the first rule whose match the model name holds (any case) gives its tier, one of weakest, weak, strong or strongest. A compact window takes a change at the next session start, a restart size at the next check.',
+    },
+    'restartSizes.tiers.weakest': {
+      label: 'Restart size: weakest tier',
+      description:
+        "The context, in tokens, at which a session on a weakest-tier model (Haiku by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+    },
+    'restartSizes.tiers.weak': {
+      label: 'Restart size: weak tier',
+      description:
+        "The context, in tokens, at which a session on a weak-tier model (Sonnet by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+    },
+    'restartSizes.tiers.strong': {
+      label: 'Restart size: strong tier',
+      description:
+        "The context, in tokens, at which a session on a strong-tier model (Opus by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+    },
+    'restartSizes.tiers.strongest': {
+      label: 'Restart size: strongest tier',
+      description:
+        "The context, in tokens, at which a session on a strongest-tier model (Fable by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+    },
+    'restartSizes.unplaced': {
+      label: 'Restart size: unplaced model',
+      description:
+        'The context, in tokens, at which a session on a model no family rule places in a tier restarts as a fresh conversation. Read at each check. It must be under the compact window of an unplaced model. Acts only with own-restart.on.',
     },
   },
   themeTokens: {},

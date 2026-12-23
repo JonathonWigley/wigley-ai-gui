@@ -10,6 +10,7 @@ import {
   type ChatEntry,
   type LogInEvents,
   type PermissionDecision,
+  type RestartPlan,
   type UserDelivery,
 } from '../contracts/agent';
 import type { Timers } from '../contracts/ambient';
@@ -335,6 +336,63 @@ describe('createFakeAgentHarness', () => {
     expect((await harness.prepareRun(request, message, {})).id).toBe('p-1');
   });
 
+  it.each([
+    { case: 'alone', act: () => undefined, calls: [] },
+    {
+      case: 'sent to first',
+      act: (agent: AgentProcess) => {
+        agent.send({ text: 'hi', images: [] });
+        agent.compact();
+      },
+      calls: [
+        { method: 'send', text: 'hi', imageCount: 0 },
+        { method: 'compact' },
+      ],
+    },
+    {
+      case: 'ended first',
+      act: (agent: AgentProcess) => void agent.end(),
+      calls: [{ method: 'end' }],
+    },
+  ])(
+    'failNextStartLate_ReportsItsIdThenEnds_Once ($case)',
+    async ({ act, calls }) => {
+      const harness = createFakeAgentHarness(
+        clock,
+        createMemoryFiles(),
+        FAKE_MICROTASK_TIMERS,
+      );
+      harness.failNextStartLate('no model');
+      harness.scriptReply({ text: 'kept' });
+      const { timeline, sessionIds, firstEvents, events } = recordingEvents();
+
+      const agent = harness.start(request, events);
+      act(agent);
+      await flush();
+      await flush();
+
+      expect(firstEvents[0]).toBe('sessionId');
+      expect(sessionIds).toEqual(['s-1']);
+      expect(timeline).toEqual([
+        ['agentEvent', { type: 'sessionStarted', at: 1000 }],
+        ['agentEvent', { type: 'sessionEnded', at: 1000 }],
+        ['ended', { code: null, error: 'no model' }],
+      ]);
+      expect(harness.processes[0].calls).toEqual(calls);
+      expect(harness.processes[0].ended).toBe(true);
+      expect(() => agent.send({ text: 'x', images: [] })).toThrow();
+
+      const next = recordingEvents();
+      harness.start(request, next.events).send({ text: 'hi', images: [] });
+      await flush();
+      expect(next.heard).toContainEqual(['pid', FAKE_AGENT_PID]);
+      expect(next.heard).toContainEqual([
+        'entry',
+        expect.objectContaining({ kind: 'assistant', text: 'kept' }),
+      ]);
+    },
+  );
+
   it('prepareRun_ReturnsTheSpecAndRecordsIt_StartsNothing', async () => {
     const harness = createFakeAgentHarness(
       clock,
@@ -441,6 +499,219 @@ describe('createFakeAgentHarness', () => {
       { method: 'send', text: 'hi', imageCount: 0 },
     ]);
   });
+
+  const assistantTexts = (heard: readonly [string, unknown][]) =>
+    heard.flatMap(([name, payload]) => {
+      const entry = payload as ChatEntry;
+      return name === 'entry' && entry.kind === 'assistant' ? [entry.text] : [];
+    });
+
+  it('scriptReply_AnswersTheNextPlainSendOnce', async () => {
+    const { harness, agent, heard, timeline } = await startedProcess();
+    harness.scriptReply({ text: 'the note' });
+
+    agent.send({ text: FAKE_TOOL_TEXT, images: [] });
+    agent.send({ text: FAKE_COLD_TEXT, images: [] });
+    await flush();
+    expect(assistantTexts(heard)).not.toContain('the note');
+    heard.length = 0;
+    timeline.length = 0;
+
+    agent.send({ text: 'write it', images: [] });
+    await flush();
+    expect(assistantTexts(heard)).toEqual(['the note']);
+    expect(timeline.map(timelineLine)).toEqual([
+      'user user-3',
+      'userMessage',
+      'turnStarted',
+      'activity working',
+      'user user-3',
+      'assistant assistant-3',
+      'replyEnded',
+      'result result-3',
+      'usage main',
+      'planUsage',
+      'turnEnded',
+      'activity idle',
+    ]);
+
+    agent.send({ text: 'hi', images: [] });
+    await flush();
+    expect(assistantTexts(heard).at(-1)).toBe('fake agent heard: hi');
+  });
+
+  const continuedLines = [
+    'user user-1',
+    'userMessage',
+    'turnStarted',
+    'activity working',
+    'user user-1',
+    'assistant assistant-1',
+    'replyEnded',
+    'assistant assistant-1-continued',
+  ];
+  const interruptedLines = ['notice notice-1', 'turnEnded', 'activity idle'];
+
+  it.each([
+    {
+      case: 'left alone',
+      interruptsOn: null,
+      lines: [
+        ...continuedLines,
+        'replyEnded',
+        'result result-1',
+        'usage main',
+        'planUsage',
+        'turnEnded',
+        'activity idle',
+      ],
+    },
+    {
+      case: 'interrupted on the second entry',
+      interruptsOn: 'assistant assistant-1-continued',
+      lines: [...continuedLines, ...interruptedLines],
+    },
+    {
+      case: 'interrupted on the first replyEnded',
+      interruptsOn: 'replyEnded',
+      lines: [...continuedLines.slice(0, -1), ...interruptedLines],
+    },
+    {
+      case: 'interrupted before the reply',
+      interruptsOn: 'turnStarted',
+      lines: [...continuedLines.slice(0, 5), ...interruptedLines],
+    },
+  ])(
+    'scriptReply_Continuation_KeepsTheTurnOpen ($case)',
+    async ({ interruptsOn, lines }) => {
+      const harness = createFakeAgentHarness(
+        clock,
+        createMemoryFiles(),
+        FAKE_MICROTASK_TIMERS,
+      );
+      const { timeline, events } = recordingEvents();
+      let hasInterrupted = false;
+      const interruptOnLine = () => {
+        const line = timelineLine(timeline[timeline.length - 1]);
+        if (!hasInterrupted && line === interruptsOn) {
+          hasInterrupted = true;
+          agent.interrupt();
+        }
+      };
+      const agent = harness.start(request, {
+        ...events,
+        entry: (entry) => {
+          events.entry(entry);
+          interruptOnLine();
+        },
+        agentEvent: (event) => {
+          events.agentEvent(event);
+          interruptOnLine();
+        },
+      });
+      await flush();
+      timeline.length = 0;
+      harness.scriptReply({ text: 'the note', continuation: 'and more' });
+
+      agent.send({ text: 'write it', images: [] });
+      await flush();
+      await flush();
+
+      expect(timeline.map(timelineLine)).toEqual(lines);
+    },
+  );
+
+  const claudeOpening = ['user user-1', 'userMessage', 'activity working'];
+  const claudeEcho = [
+    'turnStarted',
+    'user user-1',
+    'assistant assistant-1',
+    'assistant assistant-1',
+    'replyEnded',
+    'result result-1',
+    'usage main',
+    'planUsage',
+    'turnEnded',
+    'activity idle',
+  ];
+
+  it('useClaudeTurnOrder_TurnStartsOneMicrotaskAfterTheUserEntry', async () => {
+    const { harness, agent, timeline } = await startedProcess();
+    harness.useClaudeTurnOrder();
+
+    agent.send({ text: 'hi', images: [] });
+    await Promise.resolve();
+    expect(timeline.map(timelineLine)).toEqual(claudeOpening);
+    await Promise.resolve();
+
+    expect(timeline.map(timelineLine)).toEqual([
+      ...claudeOpening,
+      ...claudeEcho,
+    ]);
+  });
+
+  it.each([
+    {
+      case: 'interrupt',
+      text: FAKE_HOLD_TEXT,
+      act: (agent: AgentProcess) => agent.interrupt(),
+      lines: ['turnStarted', 'user user-1', ...interruptedLines],
+    },
+    {
+      case: 'end',
+      text: 'hi',
+      act: (agent: AgentProcess) => void agent.end(),
+      lines: [...claudeEcho, 'sessionEnded', 'ended'],
+    },
+    {
+      case: 'kill',
+      text: 'hi',
+      act: (agent: AgentProcess) => agent.kill(),
+      lines: [...claudeEcho, 'sessionEnded', 'ended'],
+    },
+    {
+      case: 'end text',
+      text: 'hi',
+      act: (agent: AgentProcess) =>
+        void agent.send({ text: FAKE_END_TEXT, images: [] }),
+      lines: [
+        ...claudeEcho,
+        'user user-2',
+        'userMessage',
+        'activity working',
+        'sessionEnded',
+        'ended',
+      ],
+    },
+    {
+      case: 'compact',
+      text: 'hi',
+      act: (agent: AgentProcess) => agent.compact(),
+      lines: [
+        ...claudeEcho,
+        'turnStarted',
+        'activity working',
+        'compactionStarted app',
+        'compaction compaction-1',
+        'compactionEnded app done',
+        'turnEnded',
+        'activity idle',
+      ],
+    },
+  ])(
+    'useClaudeTurnOrder_CallInTheSameTick_WaitsForTheTurnStart ($case)',
+    async ({ text, act, lines }) => {
+      const { harness, agent, timeline } = await startedProcess();
+      harness.useClaudeTurnOrder();
+
+      agent.send({ text, images: [] });
+      act(agent);
+      await flush();
+      await flush();
+
+      expect(timeline.map(timelineLine)).toEqual([...claudeOpening, ...lines]);
+    },
+  );
 
   it.each([
     {
@@ -861,6 +1132,21 @@ describe('createFakeAgentHarness', () => {
       expect(entries.at(-1)?.[1]).toMatchObject(lastEntry);
     },
   );
+
+  it('send_VisualText_InterruptedInTheSameTick_HoldsNothing', async () => {
+    const timers = heldTimers();
+    const { agent, heard } = await startedProcess(
+      createMemoryFiles(),
+      timers.timers,
+    );
+
+    agent.send({ text: FAKE_VISUAL_TEXT, images: [] });
+    agent.interrupt();
+    await flush();
+
+    expect(timers.set).toEqual([]);
+    expect(heard.at(-1)).toEqual(['activity', 'idle']);
+  });
 
   it('send_BlocksText_RepliesWithEachBlockKindThenEndsTheTurn', async () => {
     const { agent, heard } = await startedProcess();
@@ -1297,6 +1583,7 @@ describe('createFakeAgentHarness', () => {
         'user user-2',
         'assistant assistant-2',
         'assistant assistant-2',
+        'replyEnded',
         'result result-2',
         'usage main',
         'planUsage',
@@ -1433,6 +1720,7 @@ describe('createFakeAgentHarness', () => {
       expected: [
         { type: 'userMessage', at: 1000 },
         { type: 'turnStarted', at: 1000 },
+        { type: 'replyEnded', at: 1000 },
         { type: 'turnEnded', at: 1000 },
       ],
     },
@@ -1454,6 +1742,7 @@ describe('createFakeAgentHarness', () => {
           args: 'x',
         },
         { type: 'turnStarted', at: 1000 },
+        { type: 'replyEnded', at: 1000 },
         { type: 'turnEnded', at: 1000 },
       ],
     },
@@ -1483,6 +1772,7 @@ describe('createFakeAgentHarness', () => {
           toolUseId: 'fake-tool-1',
           ok: true,
         },
+        { type: 'replyEnded', at: 1000 },
         { type: 'turnEnded', at: 1000 },
       ],
     },
@@ -1576,6 +1866,18 @@ describe('createFakeAgentHarness', () => {
     expect(heard).toEqual([['ended', { code: 0, error: null }]]);
     expect(record.ended).toBe(true);
     expect(() => agent.send({ text: 'x', images: [] })).toThrow();
+  });
+
+  it('end_TermAfterMs_IsRecordedOnlyWhenGiven', async () => {
+    const { agent, record } = await startedProcess();
+
+    await agent.end({ termAfterMs: 15_000 });
+    await agent.end({});
+
+    expect(record.calls).toStrictEqual([
+      { method: 'end', termAfterMs: 15_000 },
+      { method: 'end' },
+    ]);
   });
 
   it('send_EndText_EmitsUserEntryThenEnded', async () => {
@@ -1760,6 +2062,73 @@ describe('createFakeAgentHarness', () => {
         before: FAKE_HISTORY_AT_SECOND,
       },
     ]);
+  });
+
+  it('setHistory_AnswersItsEntriesCutByBefore', async () => {
+    const harness = createFakeAgentHarness(
+      clock,
+      createMemoryFiles(),
+      FAKE_MICROTASK_TIMERS,
+    );
+    const noticeAt = (at: number): ChatEntry => ({
+      kind: 'notice',
+      id: `n-${at}`,
+      at,
+      text: 'saved',
+      tone: 'info',
+      raw: [],
+    });
+    const entries = [noticeAt(10), noticeAt(20), noticeAt(30)];
+    harness.setHistory('s-old', entries);
+
+    expect(await harness.history('s-old', '/a', null, null)).toEqual(entries);
+    expect(await harness.history('s-old', '/a', null, 20)).toEqual([
+      noticeAt(10),
+    ]);
+    expect(await harness.listSessions('/a', null)).toEqual(FAKE_PAST_SESSIONS);
+    harness.failNextHistory('cannot read');
+    await expect(harness.history('s-old', '/a', null, null)).rejects.toThrow(
+      'cannot read',
+    );
+  });
+
+  it('setRestartPlan_AnswersEveryModel_NullBefore', () => {
+    const harness = createFakeAgentHarness(
+      clock,
+      createMemoryFiles(),
+      FAKE_MICROTASK_TIMERS,
+    );
+    const plan: RestartPlan = {
+      tier: 'weak',
+      sizes: {
+        weakest: 10,
+        weak: 20,
+        strong: 30,
+        strongest: 40,
+        unplaced: 50,
+      },
+    };
+
+    expect(harness.restartPlan?.('fake-small')).toBeNull();
+    harness.setRestartPlan(plan);
+    expect(harness.restartPlan?.('fake-small')).toEqual(plan);
+    expect(harness.restartPlan?.(null)).toEqual(plan);
+    harness.setRestartPlan(null);
+    expect(harness.restartPlan?.('fake-small')).toBeNull();
+  });
+
+  it('setTranscriptPath_AnswersItsIdOnly', async () => {
+    const harness = createFakeAgentHarness(
+      clock,
+      createMemoryFiles(),
+      FAKE_MICROTASK_TIMERS,
+    );
+    harness.setTranscriptPath('s-1', '/t/s-1.jsonl');
+
+    expect(await harness.transcriptPath?.('s-1', '/a', null)).toBe(
+      '/t/s-1.jsonl',
+    );
+    expect(await harness.transcriptPath?.('s-2', '/a', null)).toBeNull();
   });
 
   it('ask_AnswersTheScriptedReply_FailNextAskRejectsOnce', async () => {
@@ -2349,6 +2718,7 @@ describe('createFakeAgentHarness compaction', () => {
         'user user-2',
         'assistant assistant-2',
         'assistant assistant-2',
+        'replyEnded',
         'result result-2',
         'compaction compaction-1',
         'usage main',

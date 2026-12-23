@@ -248,6 +248,16 @@ describe('session usage', () => {
     }).toEqual(expected);
   });
 
+  it.each([
+    { name: 'OneHour', cacheTtlMs: 3_600_000, seconds: 3600 },
+    { name: 'FiveMinutes', cacheTtlMs: 300_000, seconds: 300 },
+    { name: 'Unknown', cacheTtlMs: null, seconds: null },
+  ])('usageEvent_CacheLifetime_$name', ({ cacheTtlMs, seconds }) => {
+    const state = foldReply(EMPTY_SESSION_USAGE, reply(cacheTtlMs, true), 2000);
+
+    expect(usageEvent(state, 4000)?.cacheLifetimeSeconds).toBe(seconds);
+  });
+
   it('usageEvent_ContextNotKnown_Null', () => {
     const state = {
       ...foldTurn(EMPTY_SESSION_USAGE, {
@@ -282,6 +292,7 @@ describe('session usage', () => {
       contextWindow: 200_000,
       autocompact: { configured: 90_000, reported: 193_000 },
       cacheExpiresAt: 3_602_000,
+      cacheLifetimeSeconds: 3600,
       spendUsd: 0.4,
     });
   });

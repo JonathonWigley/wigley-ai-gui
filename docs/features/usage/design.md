@@ -41,7 +41,7 @@ extra-usage credits.
   (1 hour for `ephemeral_1h_input_tokens`, 5 minutes for `ephemeral_5m_input_tokens`; a reply that wrote both counts
   5 minutes, since part of its context goes cold then). A reply that only read the cache restarts the expiry with the
   TTL last written; a session that has written none has no expiry. After it, the next message re-reads the whole
-  context at full price.
+  context at full price. The TTL last written is the **cache lifetime**, in seconds (3600 or 300).
 - **Session spend** — the session process's `total_cost_usd`, cumulative. On a subscription it is priced at API list
   rates (`modelUsage.<model>.costBasis: "list"`), not money billed.
 
@@ -130,13 +130,14 @@ In `src/contracts/agent.ts`, beside `AgentHarness`:
 - `AgentHarness.planUsage(profileDir)` — runs one poll and resolves its `PlanUsage`, or rejects with the reason.
 - `AgentHarness.lastUsage(sessionId, projectDir, profileDir)` — the main agent's `usage` event as the saved session's
   main replies left it, folded in order as a live process folds them: `at` is the last main reply's time,
-  `contextTokens` and `cacheExpiresAt` come from those replies, and
+  `contextTokens`, `cacheExpiresAt` and `cacheLifetimeSeconds` come from those replies, and
   the window, both limits and spend are null, since only a running process knows them. It resolves null when the
   session has no main reply, and rejects, naming the path, when the transcript is missing.
 - `AgentProcessEvents.planUsage(update)` and `AgentProcessEvents.agentEvent(event)`.
 - `AgentEvent` — the agent-tower union, built here with its first member, `usage`: `agentId` (`main`), `at`,
   `contextTokens`, `contextWindow` (null until the harness reports it), `autocompact` (`configured` and `reported`, each
-  tokens or null), `cacheExpiresAt` (epoch ms or null), `spendUsd` (null until the first result).
+  tokens or null), `cacheExpiresAt` (epoch ms or null), `cacheLifetimeSeconds` (3600, 300, or null before
+  a reply wrote the cache; one left out reads as null), `spendUsd` (null until the first result).
 - A process emits its first `usage` event once it knows the context. A new session knows it from the start (0 tokens),
   so its line gains the limit when `get_context_usage` replies. A resumed session first seeds the context from its
   saved transcript, the same read as `lastUsage`, unless a live reply came first, so it never reports a false 0.

@@ -383,6 +383,7 @@ function started(
     askModel: () => 'sonnet',
     compactWindow: (model) => (model.includes('haiku') ? 150_000 : 300_000),
     unplacedCompactWindow: () => 200_000,
+    restartPlan: () => null,
     tempFolders: [],
     env: {},
     log,
@@ -545,6 +546,7 @@ function idleHarness(
     askModel: () => 'sonnet',
     compactWindow: () => 300_000,
     unplacedCompactWindow: () => 200_000,
+    restartPlan: () => null,
     tempFolders: [],
     env: { CLAUDE_CONFIG_DIR: '/c' },
     log,
@@ -1111,12 +1113,14 @@ describe('createClaudeCodeHarness', () => {
       contextWindow: 1000000,
       autocompact: { configured: null, reported: 967000 },
       cacheExpiresAt: null,
+      cacheLifetimeSeconds: null,
       spendUsd: null,
     };
     const first = {
       ...contextReplied,
       contextTokens: 42123,
       cacheExpiresAt: 3601000,
+      cacheLifetimeSeconds: 3600,
     };
     const second = { ...first, spendUsd: 0.25 };
     const third = {
@@ -1153,6 +1157,7 @@ describe('createClaudeCodeHarness', () => {
       contextWindow: null,
       autocompact: { configured: null, reported: null },
       cacheExpiresAt,
+      cacheLifetimeSeconds: cacheExpiresAt === null ? null : 3600,
       spendUsd: null,
     });
 
@@ -1825,25 +1830,98 @@ describe('createClaudeCodeHarness', () => {
     await expect(run.agent.end()).resolves.toBeUndefined();
   });
 
-  it('end_EscalatesToSigtermThenSigkill', async () => {
+  async function startedOnMovingClock() {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const run = await startedQuiet();
-    let hasResolved = false;
-
-    const ending = run.agent.end().then(() => {
-      hasResolved = true;
-    });
+    let now = 1000;
+    const run = started(fakeChild(), createMemoryFiles(), { now: () => now });
     await settle();
-    expect(run.isStdinEnded()).toBe(true);
-    vi.advanceTimersByTime(3000);
-    expect(run.signals).toEqual(['SIGTERM']);
-    vi.advanceTimersByTime(3000);
-    expect(run.signals).toEqual(['SIGTERM', 'SIGKILL']);
-    expect(hasResolved).toBe(false);
-    run.emitter.emit('close', null, 'SIGKILL');
-    await ending;
+    run.heard.length = 0;
+    return {
+      ...run,
+      advance(ms: number) {
+        now += ms;
+        vi.advanceTimersByTime(ms);
+      },
+      signalLines: () =>
+        run.logged
+          .map(([, message]) => message)
+          .filter((message) => message.startsWith('SIG')),
+    };
+  }
 
-    expect(run.heard).toEqual([['ended', { code: null, error: null }]]);
+  it.each([
+    {
+      case: 'no option',
+      options: undefined,
+      quietUntil: 2900,
+      termAt: 3000,
+      killAt: 6000,
+    },
+    {
+      case: 'termAfterMs',
+      options: { termAfterMs: 15_000 },
+      quietUntil: 14_900,
+      termAt: 15_000,
+      killAt: 18_000,
+    },
+  ])(
+    'end_EscalatesToSigtermThenSigkill ($case)',
+    async ({ options, quietUntil, termAt, killAt }) => {
+      const run = await startedOnMovingClock();
+      let hasResolved = false;
+
+      const ending = run.agent.end(options).then(() => {
+        hasResolved = true;
+      });
+      await settle();
+      expect(run.isStdinEnded()).toBe(true);
+      run.advance(quietUntil);
+      expect(run.signals).toEqual([]);
+      expect(run.signalLines()).toEqual([]);
+      run.advance(termAt - quietUntil);
+      expect(run.signals).toEqual(['SIGTERM']);
+      run.advance(killAt - termAt - 1);
+      expect(run.signals).toEqual(['SIGTERM']);
+      run.advance(1);
+      expect(run.signals).toEqual(['SIGTERM', 'SIGKILL']);
+      expect(hasResolved).toBe(false);
+      run.emitter.emit('close', null, 'SIGKILL');
+      await ending;
+
+      expect(run.heard).toEqual([['ended', { code: null, error: null }]]);
+      expect(run.signalLines()).toEqual([
+        expect.stringMatching(new RegExp(`SIGTERM.*row-1.*s-1.* ${termAt} ms`)),
+        expect.stringMatching(new RegExp(`SIGKILL.*row-1.*s-1.* ${killAt} ms`)),
+      ]);
+    },
+  );
+
+  it('end_ExitsByItself_LogsNoSignal', async () => {
+    const run = await startedOnMovingClock();
+
+    const ending = run.agent.end({ termAfterMs: 15_000 });
+    run.advance(14_000);
+    run.emitter.emit('close', 0, null);
+    await ending;
+    run.advance(30_000);
+
+    expect(run.signals).toEqual([]);
+    expect(run.signalLines()).toEqual([]);
+  });
+
+  it('end_CalledTwice_KeepsTheFirstWait', async () => {
+    const run = await startedOnMovingClock();
+
+    const first = run.agent.end({ termAfterMs: 15_000 });
+    const second = run.agent.end({ termAfterMs: 1000 });
+    run.advance(14_900);
+    expect(run.signals).toEqual([]);
+    run.advance(100);
+
+    expect(second).toBe(first);
+    expect(run.signals).toEqual(['SIGTERM']);
+    run.emitter.emit('close', null, 'SIGTERM');
+    await first;
   });
 
   it.each([
@@ -2987,6 +3065,7 @@ describe('createClaudeCodeHarness past sessions', () => {
       askModel: () => 'sonnet',
       compactWindow: () => 300_000,
       unplacedCompactWindow: () => 200_000,
+      restartPlan: () => null,
       tempFolders: [],
       env,
       log: () => {},
@@ -3034,6 +3113,7 @@ describe('createClaudeCodeHarness past sessions', () => {
         askModel: () => 'sonnet',
         compactWindow: () => 300_000,
         unplacedCompactWindow: () => 200_000,
+        restartPlan: () => null,
         tempFolders: [],
         env: { CLAUDE_CONFIG_DIR: '/c' },
         log: () => {},
@@ -3051,6 +3131,18 @@ describe('createClaudeCodeHarness past sessions', () => {
       expect(harness.configFolder(profileDir)).toBe(folder);
     },
   );
+});
+
+describe('createClaudeCodeHarness restart facts', () => {
+  it('transcriptPath_SavedSession_ItsPathInTheProfile', async () => {
+    const files = createMemoryFiles();
+    const path = `/p/projects/-w-app/${SAVED_ID}.jsonl`;
+    await files.write(path, SAVED_REPLY_LINE);
+    const harness = idleHarness(undefined, files);
+
+    expect(await harness.transcriptPath?.(SAVED_ID, '/w/app', '/p')).toBe(path);
+    expect(await harness.transcriptPath?.(SAVED_ID, '/w/app', null)).toBeNull();
+  });
 });
 
 describe('createClaudeCodeHarness accounts', () => {
@@ -3113,6 +3205,7 @@ describe('createClaudeCodeHarness accounts', () => {
       askModel: () => 'sonnet',
       compactWindow: () => 300_000,
       unplacedCompactWindow: () => 200_000,
+      restartPlan: () => null,
       tempFolders: [],
       env: { HOME: '/Users/u', CLAUDECODE: '1' },
       log: () => {},
@@ -3641,6 +3734,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       askModel: () => 'sonnet',
       compactWindow: () => 300_000,
       unplacedCompactWindow: () => 200_000,
+      restartPlan: () => null,
       tempFolders: [],
       env: overrides.env ?? {},
       log: overrides.log ?? (() => {}),
@@ -4895,11 +4989,17 @@ describe('createClaudeCodeHarness on the session host', () => {
       case: 'saved replies read',
       transcript: SAVED_REPLY_LINE,
       cacheExpiresAt: 9000 + 3_600_000,
+      cacheLifetimeSeconds: 3600,
     },
-    { case: 'transcript missing', transcript: null, cacheExpiresAt: null },
+    {
+      case: 'transcript missing',
+      transcript: null,
+      cacheExpiresAt: null,
+      cacheLifetimeSeconds: null,
+    },
   ])(
     'attach_ResumedProcess_SavedRepliesFoldBeforeTheLog ($case)',
-    async ({ transcript, cacheExpiresAt }) => {
+    async ({ transcript, cacheExpiresAt, cacheLifetimeSeconds }) => {
       const cacheReadReply = {
         type: 'assistant',
         message: {
@@ -4939,6 +5039,7 @@ describe('createClaudeCodeHarness on the session host', () => {
           at: 9000,
           contextTokens: 40123,
           cacheExpiresAt,
+          cacheLifetimeSeconds,
         }),
       ]);
     },
