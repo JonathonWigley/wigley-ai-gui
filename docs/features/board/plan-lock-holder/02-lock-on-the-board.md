@@ -1,6 +1,6 @@
 # 02 — The lock on the board
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the `BoardLock` contract and an async read whose failure and stop paths the feed must hold
 Wave: 2 · Depends on: 01
@@ -68,3 +68,5 @@ Done when: `npm run typecheck`, `npm run lint` and the board plugin's tests pass
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 2d49b750c (app) · proof: diff read; typecheck and lint pass; 211 board tests pass · concerns: read_board waits up to 5 s on a hung decision; a command holding a backtick prints unescaped

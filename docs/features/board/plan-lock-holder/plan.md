@@ -84,10 +84,10 @@ Boundary: no app file names `~/wigley-agents`.
 Critical path: 01 → 02 → 03
 
 ### Wave 1
-- [ ] [decision lock-holder](01-decision-lock-holder.md)
+- [x] [decision lock-holder](01-decision-lock-holder.md)
 
 ### Wave 2
-- [ ] [The lock on the board](02-lock-on-the-board.md) — after 01
+- [x] [The lock on the board](02-lock-on-the-board.md) — after 01
 
 ### Wave 3
 - [ ] [Doc re-read](03-doc-re-read.md) — after 01, 02
@@ -95,11 +95,20 @@ Critical path: 01 → 02 → 03
 
 ## Run log
 
-Review base:
+Review base: caa4667756c9952f434c81a6dab6975e5a7f77a1
 
 ### Groups
+- 01 · standard · 3f08ea247 (ai) · diff read; both files parse; the _live_holder grep prints nothing; suites wait for the test gate · concerns: the held-lock test relies on the holder command being exactly "-c ."
+- 02 · hard → hard: compile, a test double in conflicts.test.ts lacked locks · 2d49b750c (app) · diff read; typecheck and lint pass; 211 board tests pass · concerns: read_board waits up to 5 s on a hung decision; a command holding a backtick prints unescaped
 ### Contract changes
+- BoardLock: the interface with a comment above it → the same fields with no comment · why: writing-code allows no comments · consumers: none · group 02
 ### Rulings
+- The ai repo's review base is 6e0563e24d0b1cb35c0090b69a84c1041277f9e3, the branch rebased onto origin/main before the first group; the app's is caa4667756c9952f434c81a6dab6975e5a7f77a1 — two repos, one Run log base line — nothing · main agent
+- main() sets tree to None for lock-holder and still dispatches through args.run — the plan only said it runs before loaded_tree — a few lines to restructure; a malformed DECISION_NOW still exits 2 · group 01 · group 01
+- The time formatter is private in board-tools.ts — src/shared has none in this format and one caller needs it — a move when a second caller appears · group 02 · group 02
+- A whole hour prints 1 h 0 min — follows 2 h 5 min — one line and one test row · group 02 · group 02
+- An ended row whose owner matches a tracked session names that session — the match order as written — one feed test row · group 02 · group 02
+- start.ts owns the lock reads and stops them after feed.stop(); the feed gets lockRecord() — keeps the feed free of process handling — none known · group 02 · group 02
 ### Fixes in place
 ### Review depth
 ### Review rounds

@@ -1,6 +1,6 @@
 # 01 — decision lock-holder
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 1
@@ -32,3 +32,5 @@ Done when: `python3 -m unittest discover` passes on both tools' test folders in 
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 3f08ea247 (ai) · proof: diff read; both files parse; the _live_holder grep prints nothing; suites wait for the test gate · concerns: the held-lock test relies on the holder command being exactly "-c ."

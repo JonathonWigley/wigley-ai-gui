@@ -1,6 +1,6 @@
 # 03 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 3 · Depends on: 01 (it reads the finished command), 02 (it reads the finished board text)
