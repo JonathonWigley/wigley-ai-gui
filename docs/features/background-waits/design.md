@@ -99,6 +99,10 @@ running turn, else it starts one. The harness itself starts no turn for a stoppe
 - A subagent's command adds: Subagent "<name>" started it and was told only that it was stopped, so pass the reason on
   if it still works.
 
+Claude Code's own notice of the stop reaches the session at the same time and says "When told to continue, leave this
+one off". In a live run (one task, Haiku 5.5) the session followed the app's message: it fixed the command and finished
+the task.
+
 ## The stated length
 
 Planned, not built yet. The grammar, texts and numbers:
