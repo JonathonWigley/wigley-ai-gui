@@ -38,7 +38,6 @@ const NOT_FOUND_MESSAGES: Record<ProgramName, string> = {
     'no shell was found: checked $SHELL and /bin/zsh, or pwsh and powershell.exe on Windows',
   intake: 'intake was not found on PATH or in ~/.local/bin',
   decision: 'decision was not found on PATH or in ~/.local/bin',
-  research: 'research was not found on PATH or in ~/.local/bin',
   'carry-over': 'carry-over was not found on PATH or in ~/.local/bin',
 };
 

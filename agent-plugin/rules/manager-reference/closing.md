@@ -59,7 +59,7 @@ On each worker `result` message, and on each `worker-stopped` event of finished 
 2. File each new follow-up as a card on the `follow-up` route with `--rank`, placed among the domain's follow-up
    cards, and re-rank others with `intake update --rank` when the new card moves them. Settle each rank without
    asking.
-3. A `later` from the user parks the card: `intake park <ledger> <id> --why "<the user's words>"`. Every other card
+3. Park a card the user put off: `intake park <ledger> <id> --why "<the user's words>"`. Every other card
    starts now, apart from one the user gave a time.
 4. Batch every follow-up card not started and not parked: one batch per domain and repo, in rank order. Start one
    fresh worker per batch with `start_session`, naming the cards in `cards` (`starting-workers.md`). Its start message

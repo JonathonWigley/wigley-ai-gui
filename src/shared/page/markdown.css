@@ -187,7 +187,8 @@
 }
 
 /* A local image or video, shown whole within the column and a phone-render
-   height; images and videos on one line sit side by side. */
+   height; images and videos on one line sit side by side. A form lifts the
+   height cap for the only picture in its paragraph. */
 .md-picture {
   display: inline-block;
   max-width: 100%;

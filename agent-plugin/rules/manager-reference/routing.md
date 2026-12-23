@@ -12,7 +12,7 @@
 ## The amend test
 
 A change added to a running worker skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
-answer, routes the ask to `worker`, or, when the user does not want it now, to `follow-up` tagged `later` or to `park`.
+answer, routes the ask to `worker`, or, when the user does not want it now, to `park`.
 
 For a worker in make or review (stage `make`):
 

@@ -283,8 +283,8 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>", "reason":
   "<one plain sentence>" }` — settles that item in the user's place: `choice` is the reviewer's pick (`0` on a finding
   whose action has no choices, as `answer_round` takes it), `action` (`fix_now`, `follow_up` or
-  `leave_it`) is required on a finding and refused on every other kind, `cite` is the non-blank cite line of the source
-  the settle rests on, which goes to the asking agent (its answer's `notes`) and the saved review, and `reason`,
+  `leave_it`) is required on a finding and refused on every other kind, `cite` is one non-blank line, the cite of the
+  source the settle rests on, which goes to the asking agent (its answer's `notes`) and the saved review, and `reason`,
   required and non-blank, is one plain sentence on why the source settles it, kept in the saved review for the agents'
   record. The entry then carries no `recommend`, `rationale` or `recommend_action`. The settled item
   leaves the form the user sees, and the user never sees the settle. The asking call gets the item answered

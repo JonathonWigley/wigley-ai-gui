@@ -38,7 +38,6 @@ const WINDOWS_PROGRAMS: PlatformPrograms = {
   ],
   intake: [{ command: 'intake', args: [] }],
   decision: [{ command: 'decision', args: [] }],
-  research: [{ command: 'research', args: [] }],
   'carry-over': [{ command: 'carry-over', args: [] }],
 };
 
@@ -75,10 +74,6 @@ function posixPrograms(env: NodeJS.ProcessEnv): PlatformPrograms {
     decision: [
       { command: 'decision', args: [] },
       { command: '~/.local/bin/decision', args: [] },
-    ],
-    research: [
-      { command: 'research', args: [] },
-      { command: '~/.local/bin/research', args: [] },
     ],
     'carry-over': [
       { command: 'carry-over', args: [] },

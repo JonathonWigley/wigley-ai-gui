@@ -27,7 +27,7 @@ import {
   type SettledItem,
 } from '../contract';
 import { BUILT_IN_KIND_SPECS } from '../item-kinds';
-import { userNotesOf } from './kinds/answer-results';
+import { holdsLineBreak, userNotesOf } from './kinds/answer-results';
 import {
   eitherList,
   fieldsOutside,
@@ -1354,16 +1354,16 @@ export function isRepeatQuestion(
 }
 
 // The entry the settle of `named` answers its item with, as the item's kind
-// reads it, the cite in `notes`. Throws a RoundError at the item for a settle
-// the item refuses: on a kind the user does not answer, beside a changed
-// recommendation, on the app's repeat question, a look sign-off, an item
-// with an approving choice or an item of a user-only kind, with a blank cite,
-// a blank reason when `requireReason` is set, an action the kind does not take
-// or lacks, or a pick that answers nothing.
+// reads it, the trimmed cite in `notes`. Throws a RoundError at the item for a
+// settle the item refuses: on a kind the user does not answer, beside a changed
+// recommendation, on the app's repeat question, a look sign-off, an item with an
+// approving choice or an item of a user-only kind, with a blank cite, on a live
+// call (`isLive`) a cite of more than one line or a blank reason, an action the
+// kind does not take or lacks, or a pick that answers nothing.
 function settleEntryOf(
   round: Round,
   named: NamedItem<SettleItem>,
-  requireReason: boolean,
+  isLive: boolean,
 ): Record<string, unknown> {
   const { entry, kind, item } = named;
   const { index, settle } = entry;
@@ -1402,10 +1402,16 @@ function settleEntryOf(
         'as its recommend.',
     );
   }
-  if (settle.cite.trim() === '') {
+  const cite = settle.cite.trim();
+  if (cite === '') {
     throw refusal('has a settle with no cite: name the source it rests on.');
   }
-  if (requireReason && settle.reason.trim() === '') {
+  if (isLive && holdsLineBreak(cite)) {
+    throw refusal(
+      'has a settle with a cite of more than one line: send the cite on one line.',
+    );
+  }
+  if (isLive && settle.reason.trim() === '') {
     throw refusal(
       'has a settle with no reason: give one plain sentence on why the source settles it.',
     );
@@ -1423,7 +1429,7 @@ function settleEntryOf(
     index,
     choice: settle.choice,
     ...(settle.action !== undefined ? { action: settle.action } : {}),
-    notes: settle.cite,
+    notes: cite,
   };
   const read = kind.readEntry(index, built, item);
   if (status(kind.result(item, read)) !== 'answered') {
@@ -1451,14 +1457,14 @@ export function itemTitleOf(
 // questions, a probe on a settled question dropped. `round` itself when no
 // entry has a `settle`. Throws a RoundError for a
 // `round` settled already or returned to the user, an entry `itemsNamed`
-// refuses or a settle its item refuses (settleEntryOf), a blank reason only
-// when `options.requireReason` is set: a settle saved before `reason` existed
-// replays with an empty one.
+// refuses or a settle its item refuses (settleEntryOf), a blank reason or a
+// cite of more than one line only when `options.isLive` is set: a replay from a
+// saved file keeps a settle saved before either rule.
 export function settledRound(
   kinds: readonly MainItemKind[],
   round: Round,
   items: readonly ReviewedItem[],
-  options: { requireReason: boolean },
+  options: { isLive: boolean },
 ): Round {
   const settles = items.filter(
     (item): item is SettleItem => item.settle !== undefined,
@@ -1489,7 +1495,7 @@ export function settledRound(
       kind: kind.spec.id,
       index: entry.index,
       item,
-      entry: settleEntryOf(round, named, options.requireReason),
+      entry: settleEntryOf(round, named, options.isLive),
     });
   }
   const shownItems: Record<string, readonly unknown[]> = { ...round.items };

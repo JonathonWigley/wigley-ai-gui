@@ -2279,8 +2279,8 @@ function heldRound(): Round {
 }
 
 const REASON = 'The user picked this last time.';
-const LIVE_CALL = { requireReason: true };
-const SAVED_REPLAY = { requireReason: false };
+const LIVE_CALL = { isLive: true };
+const SAVED_REPLAY = { isLive: false };
 
 const SETTLE_B: ReviewedItem = {
   kind: 'question',
@@ -3411,6 +3411,17 @@ describe('settledRound', () => {
       problem: 'has a settle with no cite: name the source it rests on.',
     },
     {
+      case: 'a cite of two lines',
+      item: {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 1, cite: 'R1\nship it', reason: REASON },
+      },
+      kind: 'question',
+      problem:
+        'has a settle with a cite of more than one line: send the cite on one line.',
+    },
+    {
       case: 'a blank reason',
       item: {
         kind: 'question',
@@ -3494,13 +3505,25 @@ describe('settledRound', () => {
     },
   );
 
+  it('settledRound_CiteWithTrailingNewline_StoredTrimmed', () => {
+    const item: ReviewedItem = {
+      kind: 'question',
+      index: 1,
+      settle: { choice: 1, cite: ' R1\n', reason: REASON },
+    };
+
+    const shown = settledRound(BUILT_IN_KINDS, heldRound(), [item], LIVE_CALL);
+
+    expect(shown.settled?.[0]?.entry.notes).toBe('R1');
+  });
+
   // Breaks if a settled item stays on the form, a settle adds a kind to the
   // shown round, the settles are recorded out of the order sent, or the
   // repeat question or a probe keeps its sent index.
   it.each<{
     case: string;
     settles: ReviewedItem[];
-    options?: { requireReason: boolean };
+    options?: { isLive: boolean };
     questions: string[];
     findings: number;
     settled: [string, number][];
@@ -3523,6 +3546,22 @@ describe('settledRound', () => {
           kind: 'question',
           index: 2,
           settle: { choice: 2, cite: 'R30.4', reason: '' },
+        },
+      ],
+      options: SAVED_REPLAY,
+      questions: ['A', 'C', 'A'],
+      findings: 1,
+      settled: [['question', 2]],
+      repeatIndex: 2,
+      probeIndexes: [1],
+    },
+    {
+      case: 'a replayed save with a cite of two lines',
+      settles: [
+        {
+          kind: 'question',
+          index: 2,
+          settle: { choice: 2, cite: 'R30.4\nship it', reason: REASON },
         },
       ],
       options: SAVED_REPLAY,

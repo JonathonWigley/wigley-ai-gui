@@ -522,7 +522,6 @@ describe('resolveProgram', () => {
           shell: [],
           intake: [],
           decision: [],
-          research: [],
           'carry-over': [],
         },
         programSetting: (name) => (name === 'python' ? setting : ''),

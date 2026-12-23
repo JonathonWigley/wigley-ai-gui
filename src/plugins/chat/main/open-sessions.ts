@@ -88,7 +88,9 @@ export interface SavedSession {
   instructions: string[];
   // The messages the user sent from the row's composer by their own key or
   // click, oldest first, at most USER_TYPED_LIMIT. A file written without it
-  // reads as [].
+  // reads as []. A recall hook outside the app reads it from this file to tell
+  // the user's own words from messages the app or another agent sent, so the
+  // field and its name must stay.
   typed: string[];
   // The plugin the row belongs to; null for a row with none, and in a file
   // written without it.

@@ -291,10 +291,10 @@ function reviewItemsSchema(): Record<string, unknown> {
             cite: {
               type: 'string',
               description:
-                'The cite line of the source the settle rests on: a ' +
-                "current finding, a user decision or a line of the user's " +
-                'intent. It goes to the asking agent and the saved review, ' +
-                'never to the user.',
+                'The cite line of the source the settle rests on, on one ' +
+                'line: a current finding, a user decision or a line of the ' +
+                "user's intent. It goes to the asking agent and the saved " +
+                'review, never to the user.',
             },
             reason: {
               type: 'string',
@@ -450,9 +450,9 @@ export function reviewToolDefinitions(): ToolDefinition[] {
                 cite: {
                   type: 'string',
                   description:
-                    'The line that settles the item, naming its source; the ' +
-                    "asking agent reads it as the item's notes, after the " +
-                    "user's own note.",
+                    'The one line that settles the item, naming its source; ' +
+                    "the asking agent reads it as the item's notes, after " +
+                    "the user's own note.",
                 },
               },
             },

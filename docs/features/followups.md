@@ -599,9 +599,7 @@ User-facing features, those other work builds on first.
 - **Research hits in a worker's form hand-off** — *needs a feature plan*, after the ai repo's **research: recall
   retrieval** follow-up: when the app holds a worker's form for its manager, put the cite lines of the current
   findings that answer each item into the hand-off message, so the manager reads them before it passes, answers or
-  returns the form. Research R30 gap G1, app half; the hook half (a `PreToolUse` hook on `ask_round`,
-  `agent-plugin/scripts/recall/`) is in the tree but not wired, because search on a form's text did not separate
-  answered forms from unrelated ones. Reuse the retrieval that follow-up settles rather than a second copy.
+  returns the form. Research R30 gap G1, app half. Reuse the retrieval that follow-up settles rather than a second copy.
 - **Recent topics pushed at manager start** — *needs a feature plan*: a manager recalls past conversations only by
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
@@ -953,11 +951,9 @@ Duplication and drift with no user-visible defect.
   land twice. The board-detail-pane plan settled that the two views share no page code, so the boundary question goes to
   the user: whether the pane code is shared at all. Proposal: `src/shared/page/detail-pane.ts`. Source session: Claude
   Code 8fcdd4ae-9a57-46be-b14f-8983301cd442 in /Users/jonathonwigley/Documents/ai.
-- **One per-session state helper for look-checks and recall** — *agent-ready*: about 20 lines of per-session state
-  handling are copied between `agent-plugin/scripts/look-checks/looks.py` and `agent-plugin/scripts/recall/hook.py`.
-  Move them into one shared helper both hooks import. With the move, key look-checks' once-per-heading state on the
-  heading plus the failing image paths, so that a new failing render under the same heading is checked again. Source: the
-  visual-validation step 1 review, Q6.
+- **Look-checks check a new failing render under the same heading** — *agent-ready*: key look-checks' once-per-heading
+  state (`agent-plugin/scripts/look-checks/looks.py`) on the heading plus the failing image paths, so that a new failing
+  render under the same heading is checked again. Source: the visual-validation step 1 review, Q6.
 - **Retro drops its read of the chatroom-era frame and wake** — *agent-ready*: the messaging rebuild (plan task 14)
   kept `LEGACY_FRAME` and `LEGACY_WAKE` in the `ai` repo's `wigley-ai-marketplace/plugins/wigley/scripts/retro/transcript.py`,
   so a transcript written before the mailbox's install reads its peer and chatroom words as `legacy` mail, never as the

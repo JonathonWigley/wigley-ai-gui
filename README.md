@@ -67,10 +67,9 @@ Settings mode: every setting, grouped by plugin, each with its description.
 - The `decision` command on `PATH` or in `~/.local/bin`, for the standing instructions and decisions pinned to a
   manager session and its workers, and for the ledger writer lock's holder on the board; without it none are read and
   the board shows no holder.
-- The `research` command on `PATH` or in `~/.local/bin`, for the research index in the note of a manager's worker;
-  without it no index is pinned.
 - The `carry-over` command on `PATH` or in `~/.local/bin`, for restarting long sessions with `own-restart.on`; without
   it no session restarts.
+- The `research` command on `PATH`, for agents to search past research; without it they search none.
 - The GitHub CLI (`gh`), logged in, for the Board's suggested moves from pull requests; without it those suggestions
   are skipped.
 

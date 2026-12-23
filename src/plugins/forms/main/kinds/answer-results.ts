@@ -84,6 +84,10 @@ export function answerResult(
   return result;
 }
 
+export function holdsLineBreak(text: string): boolean {
+  return /[\r\n]/.test(text);
+}
+
 // The notes of an item a reviewer answered for the user: the user's own note,
 // then the reviewer's one-line cite on a line of its own.
 export function notesWithCite(userNotes: string, cite: string): string {

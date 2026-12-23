@@ -10,6 +10,23 @@ changes for the user.
 
 - A long Claude session can restart as a fresh conversation in the same row, and Chat shows one line for it that opens to what was carried over. The `own-restart.on` setting, off by default, turns it on, and it needs the `carry-over` program.
 
+## 1.140.0 — 2026-12-23
+
+### Changed
+
+- The only picture in a paragraph of a form now uses the card's full width, however tall that makes it.
+- Workers of a manager now start with a line naming the research search commands instead of the whole research index, about 5,000 fewer tokens per start.
+
+### Fixed
+
+- A manager can no longer settle a form item with a source of more than one line.
+
+## 1.139.0 — 2026-12-23
+
+### Changed
+
+- A manager parks work you call a follow-up or put off with `later`, still starts an agent's own follow-ups at once, and keeps a spike's worker open for your next ask on that spike.
+
 ## 1.138.2 — 2026-12-23
 
 ### Fixed
