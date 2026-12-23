@@ -71,12 +71,14 @@ import {
   type ToolSession,
 } from '../../sessions/contract';
 import {
+  type DeclaredWorkflow,
   type FlowBase,
   MANAGER_WORKFLOW_ID,
   type SessionFlow,
   type StageReview,
   sampleFlow,
   type LaunchLinkReader,
+  workflowDeclaredSlot,
   workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
@@ -446,6 +448,10 @@ interface PartOptions {
   environment?: Record<string, string>;
   // Starts as the self-test's run.
   selfTest?: boolean;
+  installedVersion?: string;
+  devVersion?: string;
+  hostSessionIds?: Record<string, string>;
+  neverReadsMailOf?: string;
 }
 
 const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
@@ -468,7 +474,8 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // The fake sessions keeps each hook handler for `askHook`, the fake chat's `notice` records each call in `notices` and
 // its `isMailOnlyTurn` is true for every row, the fake forms' `hasOpenForm` reads `openForms`, and the fake mailbox's
 // `messagesOf` lists one `result` message from the app, `RESULT_MAIL_ID`, delivered to `m` in turn 1, for every row
-// until `setMail`, and records each send's `data` by its row in `sentData` and each important send in `importantSent`.
+// but `neverReadsMailOf`, whose read never settles, until `setMail`, and records each send's `data` by its row in
+// `sentData` and each important send in `importantSent`.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
 // `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
@@ -480,7 +487,10 @@ async function startPart(options: PartOptions = {}) {
   const rows = state.publish(sessionsRowsSlot);
   const chatSessions = state.publish(chatSessionSlot);
   for (const rowId of options.rows ?? []) {
-    rows.set(rowId, sessionRow(rowId, TITLES[rowId] ?? null));
+    rows.set(rowId, {
+      ...sessionRow(rowId, TITLES[rowId] ?? null),
+      hostSessionId: options.hostSessionIds?.[rowId] ?? null,
+    });
     if (!(options.connected ?? []).includes(rowId)) {
       chatSessions.set(
         rowId,
@@ -575,6 +585,11 @@ async function startPart(options: PartOptions = {}) {
       demoSteps,
       agentEnvironment: options.environment ?? {},
       selfTest: options.selfTest === true ? { run: () => undefined } : null,
+      appVersion: options.installedVersion ?? options.devVersion ?? '0.0.0',
+      appBuild:
+        options.installedVersion === undefined
+          ? null
+          : { commit: 'a1b2', cloneDir: '/clone' },
     },
     dependencies: [
       fakeDependency(sessionsMainKey, (consumer) => ({
@@ -770,7 +785,10 @@ async function startPart(options: PartOptions = {}) {
           return 2;
         },
         heldCount: (rowId: string) => options.held?.[rowId] ?? null,
-        messagesOf: async (): Promise<readonly RowMail[]> => mail,
+        messagesOf: (rowId: string): Promise<readonly RowMail[]> =>
+          rowId === options.neverReadsMailOf
+            ? new Promise(() => undefined)
+            : Promise.resolve(mail),
         holdResults: (test: (message: MailMessage) => boolean) => {
           holdTests.push(test);
           return {
@@ -1682,10 +1700,39 @@ const installArgs = (text: string, title: string) => [
 const CARD_OF_W = { ...ledgerItem('I1', 'in progress'), rows: ['w'] };
 // `CARD` as a read shows it once the links of `w` and `n` are written.
 const CARD_OF_W_AND_N = { ...CARD_OF_W, rows: ['w', 'n'] };
-// `w`'s link to `CARD`, sent again at a result's fresh ledger read of a show that lacks it.
+// `w`'s link to `CARD`, sent again at a result's or a close's fresh ledger read of a show that lacks it.
 const RELINK_W = linkArgs('I1', 'w');
 // `docs/I2` shown open with a link of `w` the manager added by hand.
 const HAND_LINKED_I2 = { ...ledgerItem('I2', 'in progress'), rows: ['w'] };
+
+const LARGE_WORKFLOW = {
+  id: 'p:large',
+  pluginName: 'p',
+  decl: { stages: [{ id: 'make', label: 'Make' }] },
+  planFormat: null,
+} as unknown as DeclaredWorkflow;
+const MAKING_FLOW = sampleFlow('w', '/p/w', {
+  workflow: 'p:large',
+  stage: 'make',
+  plan: {
+    dir: '/p/w/docs/plan-login',
+    reported: true,
+    unreportedDir: null,
+    progress: null,
+    snapshots: {},
+  },
+});
+const STOPPED_AT_MAKE =
+  'closed at Make; plan /p/w/docs/plan-login; last said: Half the login works';
+const cardsStopped = (
+  workerTitle: string,
+  ids: readonly string[],
+  stopped: string,
+) => ({
+  kind: 'cards-stopped',
+  workerTitle,
+  cards: ids.map((id) => ({ id, stopped })),
+});
 
 // What a scripted card write answers: intake's outcome line, or a run that rejects.
 type ScriptedOutcome =
@@ -1822,6 +1869,7 @@ function resultMail(
         kind: 'result',
         from: { agent: { rowId: from } },
         to: [to],
+        subject: body.split('\n')[0],
         body,
       } as unknown as MailMessage,
       receipts,
@@ -5958,7 +6006,12 @@ describe('managersMainPart', () => {
           openedEvent('n', { startedBy: 'm', cards: [CARD] }),
         );
       },
-      writes: [linkArgs('I1', 'n'), startArgs('I1'), unlinkArgs('I1', 'w')],
+      writes: [
+        linkArgs('I1', 'n'),
+        startArgs('I1'),
+        linkArgs('I1', 'n'),
+        unlinkArgs('I1', 'w', 'closed'),
+      ],
     },
     {
       given: 'a launch whose link the read still lacks',
@@ -6281,6 +6334,7 @@ describe('managersMainPart', () => {
     {
       given: 'a worker closing with its form with the user',
       items: [CARD_OF_W],
+      outcomes: [[clearArgs('I1', 'answer'), 'written']],
       act: async (part) => {
         part.openForms.add('w');
         await part.emit('chat.agentEvent', toolFinished('w'));
@@ -6290,7 +6344,7 @@ describe('managersMainPart', () => {
       writes: [
         waitsArgs('I1', 'answer'),
         clearArgs('I1', 'answer'),
-        unlinkArgs('I1', 'w'),
+        unlinkArgs('I1', 'w', 'closed'),
       ],
     },
     {
@@ -6309,18 +6363,14 @@ describe('managersMainPart', () => {
       given:
         'two workers on one card, one with its form with the user while the other closes',
       secondWorker: true,
-      items: [CARD_OF_W_AND_N],
+      items: [{ ...CARD_OF_W_AND_N, waits: [{ kind: 'answer', text: null }] }],
       act: async (part) => {
         part.openForms.add('w');
         await part.emit('chat.agentEvent', toolFinished('w'));
         part.rows.delete('n');
         await part.emit('sessions.closed', { sessionId: 'n' });
       },
-      writes: [
-        waitsArgs('I1', 'answer'),
-        unlinkArgs('I1', 'n'),
-        waitsArgs('I1', 'answer'),
-      ],
+      writes: [unlinkArgs('I1', 'n', 'closed')],
     },
     {
       given:
@@ -6894,7 +6944,16 @@ describe('managersMainPart', () => {
         await part.emit('sessions.closed', { sessionId: 'w' });
         settleFacts();
       },
-      writes: [RELINK_W, unlinkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
+      writes: [
+        RELINK_W,
+        RELINK_W,
+        unlinkArgs(
+          'I1',
+          'w',
+          'closed; last said: Status: done — Fixed the login.',
+        ),
+        closeArgs('I1', RESULT_TEXT),
+      ],
     },
     {
       given: "a worker's close",
@@ -6902,7 +6961,7 @@ describe('managersMainPart', () => {
         part.rows.delete('w');
         await part.emit('sessions.closed', { sessionId: 'w' });
       },
-      writes: [unlinkArgs('I1', 'w')],
+      writes: [RELINK_W, unlinkArgs('I1', 'w', 'closed')],
     },
     {
       given: "a demo worker's turn start",
@@ -7137,7 +7196,7 @@ describe('managersMainPart', () => {
     });
     for (const args of [
       linkArgs('I1', 'w'),
-      unlinkArgs('I1', 'w'),
+      unlinkArgs('I1', 'w', 'closed'),
       startArgs('I1'),
       waitsArgs('I1', 'answer'),
       clearArgs('I1', 'answer'),
@@ -7164,12 +7223,251 @@ describe('managersMainPart', () => {
     expect(part.intakeWrites().slice(writesBefore)).toEqual([
       linkArgs('I1', 'w'),
       clearArgs('I1', 'answer'),
-      unlinkArgs('I1', 'w'),
+      unlinkArgs('I1', 'w', 'closed'),
       linkArgs('I1', 'w'),
       startArgs('I1'),
       linkArgs('I1', 'w'),
       waitsArgs('I1', 'answer'),
     ]);
+  });
+
+  it.each<{
+    given: string;
+    workers?: Record<string, string>;
+    links?: Record<string, string[]>;
+    docs?: Record<string, unknown>[];
+    other?: Record<string, unknown>[];
+    hangs?: 'mail' | 'ledger';
+    closes?: string[];
+    unlinks: unknown[][];
+    stopped: [string, unknown][];
+    lines?: string[];
+  }>([
+    {
+      given: 'a worker at Make with a plan and a last message',
+      unlinks: [unlinkArgs('I1', 'w', STOPPED_AT_MAKE)],
+      stopped: [['m', cardsStopped('Fix login', [CARD], STOPPED_AT_MAKE)]],
+    },
+    {
+      given: 'two cards of different managers',
+      links: { w: [CARD, 'other/I1'] },
+      other: [CARD_OF_W],
+      unlinks: [
+        unlinkArgs('I1', 'w', STOPPED_AT_MAKE),
+        [
+          'unlink',
+          'other',
+          'I1',
+          '--row',
+          'w',
+          `--stopped=${STOPPED_AT_MAKE}`,
+          ...writeTail(0),
+        ],
+      ],
+      stopped: [
+        ['m', cardsStopped('Fix login', [CARD], STOPPED_AT_MAKE)],
+        ['p', cardsStopped('Fix login', ['other/I1'], STOPPED_AT_MAKE)],
+      ],
+    },
+    {
+      given: 'a card a second open row holds',
+      workers: { w: 'm', n: 'm' },
+      links: { w: [CARD], n: [CARD] },
+      docs: [CARD_OF_W_AND_N],
+      unlinks: [unlinkArgs('I1', 'w', STOPPED_AT_MAKE)],
+      stopped: [],
+    },
+    {
+      given: 'both rows of one card closing together',
+      workers: { w: 'm', n: 'm' },
+      links: { w: [CARD], n: [CARD] },
+      docs: [CARD_OF_W_AND_N],
+      closes: ['w', 'n'],
+      unlinks: [
+        unlinkArgs('I1', 'w', STOPPED_AT_MAKE),
+        unlinkArgs('I1', 'n', 'closed'),
+      ],
+      stopped: [['m', cardsStopped('New work', [CARD], 'closed')]],
+    },
+    {
+      given: 'a card its result closed',
+      docs: [{ ...ledgerItem('I1', 'done'), rows: ['w'] }],
+      unlinks: [unlinkArgs('I1', 'w', STOPPED_AT_MAKE)],
+      stopped: [],
+    },
+    {
+      given: 'a card not in progress',
+      docs: [{ ...ledgerItem('I1', 'routed'), rows: ['w'] }],
+      unlinks: [unlinkArgs('I1', 'w', STOPPED_AT_MAKE)],
+      stopped: [],
+    },
+    {
+      given: 'an ask card',
+      docs: [{ ...CARD_OF_W, ask: { kind: 'do', target: 'Sign in' } }],
+      unlinks: [unlinkArgs('I1', 'w', STOPPED_AT_MAKE)],
+      stopped: [],
+    },
+    {
+      given: 'a mailbox read that never settles',
+      hangs: 'mail',
+      unlinks: [
+        unlinkArgs('I1', 'w', 'closed at Make; plan /p/w/docs/plan-login'),
+      ],
+      stopped: [
+        [
+          'm',
+          cardsStopped(
+            'Fix login',
+            [CARD],
+            'closed at Make; plan /p/w/docs/plan-login',
+          ),
+        ],
+      ],
+      lines: ['close of Fix login: last message not read: timed out'],
+    },
+    {
+      given: 'a ledger read that never settles',
+      hangs: 'ledger',
+      unlinks: [unlinkArgs('I1', 'w', STOPPED_AT_MAKE)],
+      stopped: [['m', cardsStopped('Fix login', [CARD], STOPPED_AT_MAKE)]],
+      lines: ['close of Fix login: cards of Docs not read: timed out'],
+    },
+  ])('closedRow_UnlinksAndTellsManagers: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify({
+        ...TWO_MANAGERS,
+        workers: row.workers ?? TWO_MANAGERS.workers,
+        wants: wantsWith(row.links ?? { w: [CARD] }),
+      }),
+      neverReadsMailOf: row.hangs === 'mail' ? 'w' : undefined,
+    });
+    part.state.publish(workflowDeclaredSlot).set('p:large', LARGE_WORKFLOW);
+    const flows = part.state.publish(workflowFlowsSlot);
+    flows.set('w', MAKING_FLOW);
+    part.setMail([
+      ...resultMail('w', 'm', 'Started the login', []),
+      ...resultMail('w', 'm', 'Half the login works\nThe rest waits', []),
+      ...resultMail('w', 'n', 'A note to a peer', []),
+      ...resultMail('m', 'w', 'Go on', []),
+    ]);
+    await scriptLedgers(part, [
+      {
+        ledger: 'docs',
+        managerSession: 'Docs',
+        items: row.docs ?? [CARD_OF_W],
+      },
+      { ledger: 'other', managerSession: 'Plain', items: row.other ?? [] },
+    ]);
+    await settleRuns();
+    for (const args of row.unlinks) {
+      scriptWrite(part, args as string[], 'written');
+    }
+    if (row.hangs === 'ledger') {
+      part.harness.processes.script(
+        'intake',
+        ['show', 'docs', '--json'],
+        new Promise<ProcessResult>(() => undefined),
+      );
+    }
+
+    for (const rowId of row.closes ?? ['w']) {
+      part.rows.delete(rowId);
+      part.harness.emit('sessions.closed', { sessionId: rowId });
+      part.harness.emit('chat.sessionClosed', closedEvent(rowId));
+    }
+    flows.delete('w');
+    await settleRuns();
+    part.harness.advance(5_000);
+    await settleRuns();
+    await part.emit('sessions.ended', { sessionId: 'w' });
+    await settleRuns();
+
+    expect({
+      unlinks: part.intakeWrites().filter(([command]) => command === 'unlink'),
+      stopped: part.sentData.filter(
+        ([, data]) =>
+          (data as { kind: string } | null)?.kind === 'cards-stopped',
+      ),
+      lines: part.lines().filter((line) => line.startsWith('close of ')),
+    }).toEqual({
+      unlinks: row.unlinks,
+      stopped: row.stopped,
+      lines: row.lines ?? [],
+    });
+  });
+
+  it.each<{ given: string; isKnownAtStart: boolean }>([
+    { given: 'known at the start', isKnownAtStart: true },
+    { given: 'set while the row is open', isKnownAtStart: false },
+  ])('closedRow_KeepsCardsByHarnessSession: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
+      hostSessionIds: row.isKnownAtStart ? { w: 'host-w' } : {},
+    });
+    await scriptDocsLedger(part, [CARD_OF_W]);
+    await settleRuns();
+    if (!row.isKnownAtStart) {
+      part.rows.set('w', {
+        ...sessionRow('w', 'Fix login'),
+        hostSessionId: 'host-w',
+      });
+    }
+
+    part.rows.delete('w');
+    await part.emit('sessions.closed', { sessionId: 'w' });
+    await settleRuns();
+
+    const { wants } = await savedCards(part);
+    expect(wants).toMatchObject({ rows: {}, kept: { 'host-w': [CARD] } });
+  });
+
+  it.each<{
+    given: string;
+    app: Pick<PartOptions, 'installedVersion' | 'devVersion'>;
+    closes: unknown[][];
+  }>([
+    {
+      given: 'an installed app at the asked version',
+      app: { installedVersion: '1.130.0' },
+      closes: [closeArgs('I9', 'Auri 1.130.0 is running')],
+    },
+    {
+      given: 'an installed app below the asked version',
+      app: { installedVersion: '1.129.0' },
+      closes: [],
+    },
+    {
+      given: 'a dev app at the asked version',
+      app: { devVersion: '1.130.0' },
+      closes: [],
+    },
+  ])('installAsks_CloseOncePerRun: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      ...row.app,
+    });
+    scriptWrite(part, closeArgs('I9', 'Auri 1.130.0 is running'), 'written');
+    const items = [
+      {
+        ...ledgerItem('I9', 'routed'),
+        ask: { kind: 'install', target: 'Auri 1.130.0' },
+      },
+    ];
+
+    await scriptDocsLedger(part, items);
+    await settleRuns();
+    await reshowDocs(part, items);
+    await reshowDocs(part, items);
+
+    expect(
+      part.intakeWrites().filter(([command]) => command === 'close'),
+    ).toEqual(row.closes);
   });
 
   // Breaks if a start keeps a linked card's `answer` or `review` waits that no form or held review is behind, or clears
