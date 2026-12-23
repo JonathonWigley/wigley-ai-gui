@@ -1429,12 +1429,14 @@ function reportedSent(session: HeldSession): boolean {
 }
 
 // Whether the main agent's last entry is a reply, so its turn came to its own
-// end; notices and compactions say nothing of the turn.
+// end; notices, compactions and lines outside the conversation say nothing of
+// the turn.
 function endsWithReply(entries: readonly ChatEntry[]): boolean {
   const last = entries.findLast(
     (entry) =>
       entry.kind !== 'notice' &&
       entry.kind !== 'compaction' &&
+      !('outsideConversation' in entry && entry.outsideConversation === true) &&
       !('agentId' in entry && entry.agentId !== MAIN_AGENT_ID),
   );
   return last?.kind === 'assistant';

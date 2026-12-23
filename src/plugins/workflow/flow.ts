@@ -8,6 +8,7 @@ import {
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
   type FlowBase,
+  isBusy,
   type MainWorkflow,
   type RunStart,
   type SessionFlow,
@@ -123,6 +124,14 @@ function applyRunningState(next: SessionFlow, signal: WorkflowSignal): void {
     case 'turnEnded':
       next.turnRunning = false;
       next.turnCut = false;
+      break;
+    case 'turnCut':
+      if (isBusy(next)) {
+        next.turnCut = true;
+        next.turnRunning = false;
+        next.turnStartedAt = null;
+        next.runningSubagents = [];
+      }
       break;
     case 'subagentStarted':
       if (!next.runningSubagents.includes(signal.agentId)) {

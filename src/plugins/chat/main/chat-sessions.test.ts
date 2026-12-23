@@ -10182,6 +10182,13 @@ describe('createChatSessions turns lost while their process is unheld', () => {
     tone: 'info',
     raw: [],
   };
+  const UNREAD: ChatEntry = {
+    kind: 'raw',
+    id: 'history:unread',
+    at: 6,
+    raw: [],
+  };
+  const OUTSIDE: ChatEntry = { ...UNREAD, outsideConversation: true };
   const COMPACTION: ChatEntry = {
     kind: 'compaction',
     id: 'history:compaction',
@@ -10208,6 +10215,16 @@ describe('createChatSessions turns lost while their process is unheld', () => {
       given: 'a reply, then a notice, a compaction and a subagent call',
       history: [reply(MAIN_AGENT_ID), NOTICE, COMPACTION, SUBAGENT_CALL],
       finished: true,
+    },
+    {
+      given: 'a reply, then a line outside the conversation',
+      history: [reply(MAIN_AGENT_ID), OUTSIDE],
+      finished: true,
+    },
+    {
+      given: 'a reply, then an unread line of the conversation',
+      history: [reply(MAIN_AGENT_ID), UNREAD],
+      finished: false,
     },
     {
       given: 'a tool call last',

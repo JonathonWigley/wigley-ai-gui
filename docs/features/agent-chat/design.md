@@ -152,7 +152,8 @@ interview on 2026-10-23; this file is the record of both.
 - A result entry's `costUsd` is the difference between consecutive results, since Claude's `total_cost_usd` is
   cumulative for the process; a total below the last one gives `null`.
 - **Locality**: listing a folder's past sessions and reading a transcript into chat entries are adapter
-  calls, so Claude's undocumented transcript format stays in the adapter. A line it cannot read becomes a raw entry.
+  calls, so Claude's undocumented transcript format stays in the adapter. A line it cannot read becomes a raw entry,
+  marked `outsideConversation` when it cannot tell that the line belongs to the conversation.
 - Slash commands typed in the chat run as in the terminal (`/model`, `/compact`, `/wigley:feature …`), except the
   app slash commands, which the app runs itself (§ Chat plugin).
 - **Commands**: `AgentProcessEvents.commands` reports the session's commands and skills as the whole list of
@@ -567,8 +568,9 @@ interview on 2026-10-23; this file is the record of both.
   whose process ended before chat held it again. Chat emits `turnLost` once for it, and `finished` says how the turn
   ended:
   - `true` when the process was last seen in an older app version's host, which ends a process only once it is idle,
-    or when the main agent's last transcript entry, notices and compactions aside, is a reply: the host ends an idle
-    process after the keep window, so a turn often finishes while the app is closed. The row shows no notice.
+    or when the main agent's last transcript entry, notices, compactions and `outsideConversation` entries aside, is a
+    reply: the host ends an idle process after the keep window, so a turn often finishes while the app is closed. The
+    row shows no notice.
   - `false` for any other last entry, no history, a failed read, or a missing harness or profile. The row gets the
     notice that the app quit during that turn.
 

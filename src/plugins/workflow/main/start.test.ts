@@ -646,6 +646,8 @@ function startWorkflowPart(
     savedAt,
     instructions,
     contributions,
+    state: store,
+    ready: () => part.ready?.(),
     callStepTool: (id: string, step: string) =>
       callTool(SET_WORKFLOW_STEP_TOOL, id, { step }),
     callPlanTool: (id: string, folder: string) =>
@@ -4231,6 +4233,95 @@ describe('workflowMainPart › stage review', () => {
     expect(workflow.lastFlow()).toMatchObject({
       stage: 'planReady',
       countdownEndsAt: START + 10_000,
+    });
+  });
+
+  // Breaks if a flow whose turn ended while the plugin was off stays cut on a
+  // row chat holds at rest, or one still at work or attaching counts as ended.
+  it.each<{
+    given: string;
+    row: Partial<ChatSessionInfo>;
+    stage: string;
+    turnCut: boolean;
+  }>([
+    { given: 'held at rest', row: {}, stage: 'planReady', turnCut: false },
+    {
+      given: 'still attaching',
+      row: { pid: null },
+      stage: 'plan',
+      turnCut: true,
+    },
+    {
+      given: 'working',
+      row: { activity: 'working' },
+      stage: 'plan',
+      turnCut: true,
+    },
+    {
+      given: 'with background work',
+      row: { background: 1 },
+      stage: 'plan',
+      turnCut: true,
+    },
+    {
+      given: 'with no process',
+      row: { running: false },
+      stage: 'plan',
+      turnCut: true,
+    },
+  ])(
+    'openRowsAlreadyOpen_CutPlanningTurn: a row $given',
+    async ({ row, stage, turnCut }) => {
+      const data = await savedFlowData({
+        workflow: LARGE_ID,
+        plan: SAVED_PLAN,
+        stage: 'plan',
+        turnRunning: true,
+      });
+      const workflow = startWithLarge({ data, autoStart: AUTO_START });
+      await workflow.project.write(PLAN_FILE, PLAN);
+      workflow.state.publish(coreAgentHarnessesSlot).set(
+        'claude',
+        harnessInfo({
+          profiles: [{ name: 'personal', configDir: '~/.c' }],
+        }),
+      );
+      workflow.state
+        .publish(sessionsRowsSlot)
+        .set('s1', sessionRow('s1', { hostSessionId: 'h1', projectDir: '/r' }));
+      workflow.state
+        .publish(chatSessionSlot)
+        .set('s1', { ...chatHeld('s1', 'personal'), pid: 12, ...row });
+
+      workflow.ready();
+      await settled();
+
+      expect(workflow.lastFlow()).toMatchObject({ stage, turnCut });
+    },
+  );
+
+  it('TurnLost_OfALiveTurn_LeavesTheFlowCut', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      plan: SAVED_PLAN,
+      stage: 'make',
+    });
+    const workflow = startWithLarge({ data });
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.agentEvent({ type: 'turnStarted', at: AFTER_SAVE });
+
+    await workflow.emit('chat.turnLost', {
+      sessionId: 's1',
+      hostSessionId: 'h1',
+      finished: false,
+    });
+    await settled();
+
+    expect(workflow.lastFlow()).toMatchObject({
+      stage: 'make',
+      turnRunning: false,
+      turnCut: true,
     });
   });
 

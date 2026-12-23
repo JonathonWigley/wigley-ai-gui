@@ -537,16 +537,17 @@ and subagents alone, so a cut flow offers them as an idle one does.
 
 Chat's `turnLost` names a turn that ended with its process while chat did not hold that process. When its `finished` is
 true, the turn came to its own end unseen: the flow's running subagents and turn end as replayed events, so a finished
-plan reaches plan ready and is held for its reviewer. A cut turn leaves the flow cut until a later turn, except under a
-`revising` review record (§ Review hold). A flow saved with only background subagents running gets no `turnLost` when
-its process dies, so it stays cut until its next turn.
+plan reaches plan ready and is held for its reviewer. A cut turn ends them too
+but leaves the flow cut until a later turn, except under a `revising` review record (§ Review hold). A flow saved with
+only background subagents running gets no `turnLost` when its process dies, so it stays cut until its next turn.
 
 A flow opens when chat opens its row (`chat.sessionOpened`, paired with the host id `sessions.connected` gave). The
 engine restarting on its own while chat and sessions run hears neither for the rows already open, so its `ready()`
 opens each row in `chat.session` whose profile is in chat's settings, under the host id and folder its
 `sessions.rows` entry holds, after `flows.json` loads; an open event for a row already opened under the same host id
-opens nothing more. Every change writes the whole file, and the part's stop waits for the last write, so the flow a
-restart opens is the one the stopped engine held.
+opens nothing more. A cut flow `ready()` opens on a row whose process chat holds idle, with no background work, ends its
+turn as a replayed event, since chat replays nothing for it. Every change writes the whole file, and the part's stop
+waits for the last write, so the flow a restart opens is the one the stopped engine held.
 
 ## Where it draws
 

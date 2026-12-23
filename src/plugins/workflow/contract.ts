@@ -327,6 +327,9 @@ export type WorkflowSignal =
   // Also from a sessionEnded of the flow's current host session (a crash
   // mid-turn).
   | { type: 'turnEnded' }
+  // The turn and subagents running are gone unfinished, as when chat lost a
+  // turn that was cut: the flow is left as a load leaves it.
+  | { type: 'turnCut' }
   // From agentSpawned of any agent, a subagent's own included.
   | { type: 'subagentStarted'; agentId: string }
   // From agentFinished for an id in runningSubagents.
