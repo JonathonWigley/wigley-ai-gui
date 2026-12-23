@@ -39,11 +39,6 @@ const LONG_FLAGS: readonly string[] = [
   '--colour',
 ];
 
-export interface RecursiveGrep {
-  pattern: string;
-  paths: string[];
-}
-
 export function parseOpenFiles(stdout: string): OpenFile[] {
   const files: OpenFile[] = [];
   let pid = 0;
@@ -101,7 +96,7 @@ export function parseMainThreadCall(stdout: string): string | null {
   return functionName.replace(/^_+/, '').replace(/_nocancel$/, '');
 }
 
-export function parseRecursiveGrep(commandLine: string): RecursiveGrep | null {
+export function parseRecursiveGrepPaths(commandLine: string): string[] | null {
   const words = commandLine.replace(/\n$/, '').split(' ');
   if (!words.every((word) => PRINTABLE_WORD.test(word))) {
     return null;
@@ -124,7 +119,7 @@ export function parseRecursiveGrep(commandLine: string): RecursiveGrep | null {
   if (pattern === undefined || paths.some((path) => path.includes('/..'))) {
     return null;
   }
-  return { pattern, paths: paths.length === 0 ? ['.'] : paths };
+  return paths.length === 0 ? ['.'] : paths;
 }
 
 export function parseWorkingFolder(stdout: string): string | null {

@@ -5,7 +5,7 @@ import { requiredStdout } from '../processes/required-stdout';
 import {
   parseMainThreadCall,
   parseOpenFiles,
-  parseRecursiveGrep,
+  parseRecursiveGrepPaths,
   parseWorkingFolder,
 } from './mac-inspector-parsers';
 
@@ -69,8 +69,8 @@ async function findPipeMetByGrep(
     ['-ww', '-o', 'args=', '-p', String(pid)],
     { timeoutMs: PS_TIMEOUT_MS },
   );
-  const search = parseRecursiveGrep(commandLine);
-  if (search === null) {
+  const searchPaths = parseRecursiveGrepPaths(commandLine);
+  if (searchPaths === null) {
     return null;
   }
   const workingFolder = parseWorkingFolder(
@@ -84,12 +84,10 @@ async function findPipeMetByGrep(
   if (workingFolder === null) {
     return null;
   }
-  const paths = search.paths.map((path) => resolveFrom(workingFolder, path));
-  const namedPipes = await findNamed(
-    processes,
-    [resolveFrom(workingFolder, search.pattern), ...paths],
-    ['-type', 'p'],
+  const paths = searchPaths.map((path) =>
+    posixPaths.isAbsolute(path) ? path : posixPaths.join(workingFolder, path),
   );
+  const namedPipes = await findNamed(processes, paths, ['-type', 'p']);
   if (namedPipes !== '') {
     return null;
   }
@@ -110,10 +108,6 @@ async function findPipeMetByGrep(
   ]);
   const [firstPipe] = metPipes.split('\n');
   return firstPipe === '' ? null : firstPipe;
-}
-
-function resolveFrom(folder: string, path: string): string {
-  return posixPaths.isAbsolute(path) ? path : posixPaths.join(folder, path);
 }
 
 function findNamed(
