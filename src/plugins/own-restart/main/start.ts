@@ -5,6 +5,7 @@ import type {
   MainPart,
   QualifiedEvents,
 } from '../../../contracts/plugin';
+import { FAKE_HARNESS_ID } from '../../../shared/fake-agent-harness';
 import { type LatestUsage, withAgentEvent } from '../../../shared/latest-usage';
 import { autoCompactMinTokensSlot } from '../../auto-compact/contract';
 import { boardMainKey } from '../../board/contract';
@@ -21,12 +22,16 @@ import {
   managersInitiativesSlot,
   managersStateSlot,
 } from '../../managers/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { workflowFlowsSlot } from '../../workflow/contract';
 import { ownRestartManifest } from '../manifest';
 import { createCarryOver } from './carry-over';
+import { addDriveActions } from './drive-actions';
 import type { DecideInput, LiveInput } from './facts';
 import { loadNoteStates } from './note-state';
 import { createRowRuns, type DecideAsk } from './row-runs';
+import { ownRestartSelfTestScript } from './selftest-script';
+import { withStandInCarryOver, writeStandIn } from './stand-in';
 import { createStartWatch, loadStartTokens } from './start-tokens';
 
 type OwnRestartApi = MainApi<
@@ -56,7 +61,16 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     let latest: LatestUsage = new Map();
 
     const carryOver = createCarryOver({
-      processes,
+      processes:
+        services.selfTest === null && api.drive === null
+          ? processes
+          : withStandInCarryOver(
+              processes,
+              writeStandIn(services, services.homeDir),
+              () =>
+                services.selfTest === null &&
+                agentHarnesses.get(FAKE_HARNESS_ID) === null,
+            ),
       files: services.files,
       tempFolders: services.tempFolders,
       dataFolder: api.dataFolder,
@@ -206,6 +220,25 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
         timers.set(() => runs.rest(sessionId), 0);
       }
     });
+
+    services.selfTest?.run(
+      ownRestartSelfTestScript({
+        homeDir: services.homeDir,
+        files: services.files,
+        paths: services.paths,
+        timers,
+        userConfig: services.userConfig,
+        harnesses: agentHarnesses,
+        chat,
+        sessions: api.dependency(sessionsMainKey),
+        onTurnFinished: (listener) =>
+          api.events.on('chat.turnFinished', listener),
+        isSwitchedOn: () => api.settings().on,
+      }),
+    );
+    if (api.drive !== null) {
+      addDriveActions(api.drive, agentHarnesses);
+    }
 
     return { commands: {}, dispose: () => runs.stop() };
   },

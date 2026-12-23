@@ -5,6 +5,7 @@ import {
   MAIN_AGENT_ID,
   type RestartPlan,
 } from '../../../contracts/agent';
+import type { MainServices } from '../../../contracts/plugin';
 import type { ProcessResult } from '../../../contracts/processes';
 import { harnessRegistryOf } from '../../../shared/agent-harness-registry.test-support';
 import {
@@ -39,6 +40,7 @@ import {
   type ManagersState,
   managersStateSlot,
 } from '../../managers/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { type SessionFlow, workflowFlowsSlot } from '../../workflow/contract';
 import type { DecideFacts, LiveFacts, Verdict } from './carry-over';
 import type { NoteState } from './note-state';
@@ -334,7 +336,14 @@ function plannedHarness(): FakeAgentHarness {
 function startPart({
   on = true,
   agentHarness = plannedHarness(),
-}: { on?: boolean; agentHarness?: AgentHarness } = {}) {
+  selfTest = null,
+  drive = false,
+}: {
+  on?: boolean;
+  agentHarness?: AgentHarness;
+  selfTest?: MainServices['selfTest'];
+  drive?: boolean;
+} = {}) {
   const sendGates: { gate: SendGate; options: SendGateOptions }[] = [];
   const restartGates: RestartGate[] = [];
   const swaps: { rowId: string; swap: Swap }[] = [];
@@ -344,7 +353,11 @@ function startPart({
   } = { facts: FACTS, swapOutcome: 'swapped' };
   const harness = startMainPart(ownRestartMainPart, {
     settings: { on },
-    services: { agentHarnesses: harnessRegistryOf([agentHarness]) },
+    drive,
+    services: {
+      agentHarnesses: harnessRegistryOf([agentHarness]),
+      selfTest,
+    },
     dependencies: [
       fakeDependency(chatMainKey, (consumer) => ({
         addSendGate(gate: SendGate, options?: SendGateOptions) {
@@ -377,6 +390,7 @@ function startPart({
         formsOf: async (rowId: string) => (rowId === ROW ? FORMS : []),
       })),
       fakeDependency(boardMainKey, () => ({ rows: () => BOARD })),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
   harness.processes.script('carry-over', ['decide'], noneVerdict(null));
@@ -422,12 +436,16 @@ function runSendGate(part: Part) {
 function decideAsks({ harness }: Part): DecideFacts[] {
   return harness.processes.runs
     .filter(({ args }) => args[0] === 'decide')
-    .map(({ input }) => JSON.parse(input) as DecideFacts);
+    .map(({ input }) => JSON.parse(input ?? '') as DecideFacts);
 }
 
 async function factsOfASend(part: Part): Promise<DecideFacts> {
   await runSendGate(part);
-  return decideAsks(part).at(-1);
+  const facts = decideAsks(part).at(-1);
+  if (facts === undefined) {
+    throw new Error('no decide was asked');
+  }
+  return facts;
 }
 
 async function restartWithNote({ harness }: Part, note: NoteState) {
@@ -459,6 +477,40 @@ describe('ownRestartMainPart', () => {
       startTokens: 24_000,
     });
   });
+
+  it.each<{
+    mode: string;
+    options: Parameters<typeof startPart>[0];
+    command: string;
+    isWritten: boolean;
+  }>([
+    { mode: 'live', options: {}, command: 'carry-over', isWritten: false },
+    {
+      mode: 'self-test',
+      options: { selfTest: { run: () => undefined } },
+      command: 'python3',
+      isWritten: true,
+    },
+    {
+      mode: 'drive',
+      options: { drive: true },
+      command: 'python3',
+      isWritten: true,
+    },
+  ])(
+    'start_RunMode_WrapsTheStandIn: $mode',
+    async ({ options, command, isWritten }) => {
+      const part = startPart(options);
+      const { files, processes } = part.harness;
+      const script = '/home/dev/own-restart-fixture/carry-over';
+      processes.script('python3', [script, 'decide'], noneVerdict(null));
+
+      await runSendGate(part);
+
+      expect(processes.runs.map((run) => run.command)).toEqual([command]);
+      expect((await files.stat(script)) !== null).toBe(isWritten);
+    },
+  );
 
   it('start_SavedNote_FirstMessageWaitsForTheFile', async () => {
     const part = startPart();

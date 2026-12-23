@@ -21,4 +21,6 @@ export const ownRestartManifest = definePlugin({
     },
   },
   themeTokens: {},
+  demoSkip:
+    'A demo session is never saved, so it never restarts; the chat preview shows the restart line.',
 });
