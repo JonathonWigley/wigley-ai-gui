@@ -1,6 +1,6 @@
 # 17 — The own-restart plugin
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · one run per row across async script calls and two chat calls, with timers, clears, stops, quits and app starts
 Wave: 6 · Depends on: 02, 04, 05, 06, 07, 08, 09, 14, 15
@@ -247,3 +247,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit 8ce3511ef · proof: own-restart tests pass, 189 of them again after the contract amend (431014c6a); typecheck and lint pass · concerns: start-tokens repeats the load and write shape of note-state; NoteStates.drop writes even with no state; a turn started and finished during build is not seen; auto-compact turned off leaves its last threshold in the slot until restart; ephemeral rows can get a start-tokens entry; latest keeps closed conversations' usage; an undone after gone answers taken; flush in start.test.ts is a real setTimeout(0)

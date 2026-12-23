@@ -310,8 +310,8 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [x] [The swap and its undo](15-swap.md) — after 05, 06, 08, 09
 
 ### Wave 6
-- [ ] [A quit during a swap](16-quit-recovery.md) — after 15
-- [ ] [The own-restart plugin](17-own-restart-plugin.md) — after 02, 04, 05, 06, 07, 08, 09, 14, 15
+- [x] [A quit during a swap](16-quit-recovery.md) — after 15
+- [x] [The own-restart plugin](17-own-restart-plugin.md) — after 02, 04, 05, 06, 07, 08, 09, 14, 15
 
 ### Wave 7
 - [ ] [History and the resume list](18-history-and-resume.md) — after 01, 08, 16
@@ -342,6 +342,8 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 10 · hard · d99e737a1 · 2518 tests of agent-forms, forms, forward-approval, primer and audio-picker and all of managers/main pass; lint owed at the wave's end · concerns: none
 - 09 · deep · 129ebb650 · 3,014 chat tests and the typecheck pass; the whole test run made before the last test file was finished failed only in that file and in one load-sensitive checks test that passes alone · concerns: noteTurnFinished goes out before the queue's gates are asked, so a listener's synchronous mail can go first; no deadline without addCompactionDeadline; an interrupt that brings no idle leaves the row in its note turn until the process ends; work Claude starts itself while save or noteEnded runs is swallowed; a harness that leaves and returns replays the note turn into Chat with the mark gone (16, 18); a failed save of the mark is only logged and the prompt still goes out
 - 15 · deep: context bound → deep, tests on hard · 87fd56a29 · 62 swap tests, the other chat tests, the typecheck and lint pass; in the whole run (27,503 tests) only the load-sensitive own-commits test failed · concerns: an end() that never settles hangs an undo; after the harness's plugin leaves mid-swap the row stays busy with its record until 16 lands; an undone new conversation whose sessionStarted went out gets no sessionEnded; usage, planUsage and turnBlocked events of the new process reach listeners even when undone; mailKept can go out before an undo rewrites the same mail; the busy rows of compact and sendIntoTurn are also refused by the open gate wait, so they do not isolate the swap check; noteTurnRefusal checks blocked last, so only the logged reason differs; a turn the old agent both starts and finishes during the build leaves it idle, so the swap goes on and the carried text lacks that turn
+- 16 · deep: context and call bounds → deep over 3 agents, tests on hard and standard · 86662ccaa · 101 swap, 1,042 chat-sessions and 154 chat start tests pass; typecheck and lint pass; whole run follows on the merged tree · concerns: an unreadable new history counts as not taken, so a taken message can be sent twice (plan accepts); keepOld can write to an old process told to end but still listed; a quit between the set-back save and the write leaves the message queued and visible, sent only with the next send; after 5 rejected attaches the row waits, and it can only be closed; another row holding the old id makes set-back throw each check; mailTakenInLate now also fires for recovered mail and each later delivery, so its contract.ts comment is to correct; history does not filter note spans until 18; the recovering branch of stopSwap is not reached by the stop test; a harness leaving during an ordinary note turn drops the mark; two messages queued on a resting row both lead with the changed-rules note, since the second is written before the first turn begins, as before this branch
+- 17 · deep: context and gap bounds → deep, tests on hard · 8ce3511ef · own-restart tests pass, 189 of them again after the contract amend (431014c6a); typecheck and lint pass · concerns: start-tokens repeats the load and write shape of note-state; NoteStates.drop writes even with no state; a turn started and finished during build is not seen; auto-compact turned off leaves its last threshold in the slot until restart; ephemeral rows can get a start-tokens entry; latest keeps closed conversations' usage; an undone after gone answers taken; flush in start.test.ts is a real setTimeout(0)
 ### Contract changes
 - NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
 - ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
@@ -429,6 +431,18 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - The new process's sessionEnded is held back while the swap runs and dropped after an undo that goes on — listeners close the row's log and roster on it — an unused conversation has a sessionStarted and no sessionEnded · group 15
 - An undo that finds the message taken in forgets a waiting /restart with no notice — the new conversation already loaded the rules — one missing notice in a rare case · group 15
 - A message pulled back before the swap is refused as no gate waits - the pull back closes the wait - only the logged reason differs · group 15
+- card-model-app is on main (auri 1.134.0, bb23fd302) and the landing slot is free: main is merged in once wave 6 is committed. build-spike-workflows renames SAMPLE_SMALL, SAMPLE_MEDIUM and SAMPLE_LARGE to SAMPLE_BUILD and SAMPLE_SPIKE; whoever lands second takes the rename · main agent
+- carry-over contract at ai own-restart 2e2b65e85 (manager amend 13623, 13639): LiveFacts drops title, manager, cards, directories and a worker row; RestartFacts.title goes with them; hosts already leaves out an undone conversation; memory reaches carry-over through the login shell PATH the app sets; one undo test each in auto-retro, mailbox and scoped-agents, managers already has one; tasks 08, 13, 14 and 17 as amended — the tool ignores the dropped keys, so a miss costs nothing — main agent
+- merge of main 1.136.0 (511f4e1b7, note 13656) comes after wave 6: remove the decisions half of managers carried-prefix.ts with its rows and doc lines, since changed instructions reach a session only through the changed-pins note; a pinned reader may also return UnreadPins; a commit that changes AGENTS.md or agent-plugin rules or skills names its Rule: and its Case: or No-case:, or wigley-push refuses — main agent
+- keepOld attaches, then sets the row back — the attach proves the old process is there — a failed save writes nothing · group 16
+- a failed set-back save keeps the record with no new id — the next start decides again — one more recovery pass · group 16
+- closing a row that waits on a note-turn mark also ends its process — nothing else would — none · group 16
+- after stopAll a recovery rests the row and starts nothing — the app is stopping — the message stays queued · group 16
+- a turn during the row's own open swap followed by refused drops the note — it is out of date — one more note turn · group 17
+- a verdict's checkAt sets the timer for a gate too — one clock — none · group 17
+- notePrompt takes the role from the facts just sent — they are the newest — none · group 17
+- an overtaken run whose notePrompt is null counts no failure — the tool did not fail — none · group 17
+- a second reset keeps the first excluded id — the usage of that id is what is stale — none · group 17
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11

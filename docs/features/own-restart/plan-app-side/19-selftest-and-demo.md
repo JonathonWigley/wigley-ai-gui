@@ -1,6 +1,6 @@
 # 19 — Self-test and demo
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 7 · Depends on: 17

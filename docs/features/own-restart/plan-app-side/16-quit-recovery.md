@@ -1,6 +1,6 @@
 # 16 — A quit during a swap
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · decides from the host, the disk and a replay which of two conversations stands, with no second delivery
 Wave: 6 · Depends on: 15
@@ -166,3 +166,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit 86662ccaa · proof: 101 swap, 1,042 chat-sessions and 154 chat start tests pass; typecheck and lint pass; whole run follows on the merged tree · concerns: an unreadable new history counts as not taken, so a taken message can be sent twice (plan accepts); keepOld can write to an old process told to end but still listed; a quit between the set-back save and the write leaves the message queued and visible, sent only with the next send; after 5 rejected attaches the row waits, and it can only be closed; another row holding the old id makes set-back throw each check; mailTakenInLate now also fires for recovered mail and each later delivery, so its contract.ts comment is to correct; history does not filter note spans until 18; the recovering branch of stopSwap is not reached by the stop test; a harness leaving during an ordinary note turn drops the mark; two messages queued on a resting row both lead with the changed-rules note, since the second is written before the first turn begins, as before this branch
