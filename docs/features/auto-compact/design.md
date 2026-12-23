@@ -99,7 +99,7 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   `reason` is a hold's gate reason or `compact`'s caller's.
 - Auto-compact's settings `minTokens` (the send gate, default 150000) and `agentWaitMinTokens` (the agent wait,
   default 200000); 0 turns either off. `deadlineMinutes` (default 10; 0 sets none) is the deadline
-  of every compaction but a typed `/compact`.
+  of every compaction.
 - Auto-compact's `AgentWaits`, by chat row id: `compacting` from a `compact` that returned true to the next
   `compactionEnded`, then `spent`; a `sessionEnded` re-arms either; absent is armed. A flow's `sessionId` is the chat row id, and
   the part maps it to the usage's host session id through the `hostSessionId` each `chat.agentEvent` but a `sessionEnded` carries, since a let-go process's end
@@ -137,9 +137,10 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   process and writes the held row when `compactionEnded` arrives. The adapter's interrupt grace makes that arrive
   within 5 s.
 - The process ending during a hold returns the held row to the box, as every pending row is returned today.
-- Every compaction but a typed `/compact` (trigger `manual`) has the deadline: an app compaction's (a send gate's,
-  `compact`'s, a restart's) counts from the app's call, and a harness compaction's, mid-turn or idle, from its start
-  event; one replayed while attaching to a running process counts from the attach. One still running when the deadline
+- Every compaction has the deadline: an app compaction's (a send gate's,
+  `compact`'s, a restart's) counts from the app's call, and a harness compaction's, mid-turn or idle, and a typed
+  `/compact`'s (trigger `manual`), from its start event; one replayed while attaching to a running process counts from
+  the attach. One still running when the deadline
   passes is interrupted: the main agent's background shell tasks keep running, and its subagents stop with their own
   shells, since Claude's own interrupt stops them. Chat logs
   `compaction in <row> passed its <ms> ms deadline: interrupting it`, and the compaction's end writes the held row
@@ -200,7 +201,7 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   workflow engine's flow, which tracks every running subagent, nested ones included. Background shell tasks do not count.
 - **Its own threshold** (2026-11-08) — `agentWaitMinTokens`, default 200000, 0 off, independent of `minTokens`, so
   either rule can be off while the other is on.
-- **A deadline on every compaction but a typed `/compact`** (2026-12-16) — a manager's cold-cache compaction hung for 3 h 38 min
+- **A deadline on every compaction** (2026-12-16) — a manager's cold-cache compaction hung for 3 h 38 min
   until Claude's request timed out, and every message to it, mail included, waited behind it. Ten minutes by
   default, from `deadlineMinutes`, caps that wait well past a healthy compaction's length; the interrupt is the
   measured way to stop one (`docs/features/agent-chat/claude-stream.md` § Interrupt during /compact and § Interrupt

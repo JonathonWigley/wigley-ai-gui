@@ -138,7 +138,8 @@ interview on 2026-10-23; this file is the record of both.
   its control, and `/effort auto` clears effort until the reply. Claude answers a value it refused with a `success`
   result too, so any other value leaves the control alone, and the reply shows what Claude applied. The model also
   comes from the init event, and a full model name shows as its alias. A failed `get_settings` is logged and changes
-  nothing.
+  nothing. The adapter marks the uuid of each `/model`, `/effort` and `/compact` message it writes itself
+  (`app-command-uuid.ts`), so a history read gives no user message for it.
 - **Interrupt**: Ctrl+C ends the running turn by an `interrupt` control request, and stops every running subagent and
   background task by that request and a `stop_task` for each, with a turn running or none (claude-stream.md § Subagents,
   Probe 7). An interrupt that keeps background tasks, as a compaction deadline's does, sends no `stop_task`, and a
@@ -151,7 +152,8 @@ interview on 2026-10-23; this file is the record of both.
 - A result entry's `costUsd` is the difference between consecutive results, since Claude's `total_cost_usd` is
   cumulative for the process; a total below the last one gives `null`.
 - **Locality**: listing a folder's past sessions and reading a transcript into chat entries are adapter
-  calls, so Claude's undocumented transcript format stays in the adapter. A line it cannot read becomes a raw entry.
+  calls, so Claude's undocumented transcript format stays in the adapter. A line it cannot read becomes a raw entry,
+  marked `outsideConversation` when it cannot tell that the line belongs to the conversation.
 - Slash commands typed in the chat run as in the terminal (`/model`, `/compact`, `/wigley:feature …`), except the
   app slash commands, which the app runs itself (§ Chat plugin).
 - **Commands**: `AgentProcessEvents.commands` reports the session's commands and skills as the whole list of
@@ -385,7 +387,8 @@ interview on 2026-10-23; this file is the record of both.
   - **A refused turn**: a turn the provider refuses until the user acts or a limit resets stands on the row as
     `ChatSessionInfo.blocked` (`docs/features/mailbox/design.md` § A refused turn). Chat adds one notice and stops
     nothing of the user's own: the user's next send, a compaction, a clear or a sign-in ends the block, and so does the
-    reset time, with the `unblocked` event.
+    reset time, with the `unblocked` event, which carries the block's `reason`. A `signIn` block also ends on a login that
+    works, made anywhere (`chat.loginWorked`), and the mailbox then tells the row to carry on (`signed-in`).
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
     own, registers a reader through `addSendPrefix` (the mailbox's `next-turn` mail). At each write
     that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a
@@ -396,13 +399,30 @@ interview on 2026-10-23; this file is the record of both.
     Chat keeps the message as sent without the prefix: the first-message title comes from it (a write into a running turn, `sendIntoTurn` or a prefix-only write into a turn the agent began, registers none), and a return to the box
     (an interrupt, a process end, a clear, a drop) puts it back without the prefix and calls each text's `returned`. A
     drop that a re-attach's replay finds has no record of its prefix and returns as written. A reader that throws
-    counts as null; it, and a `delivered` or `returned` that throws, is logged. The transcript draws the prefix as part
-    of the user's message, except, on a chat-only row, a text that carries mail (Mail, below) and an app note: a
-    block from `[note from app:<plugin>]` to `[end of note]` (`src/shared/app-note.ts`), written for the agent alone.
+    counts as null; it, and a `delivered` or `returned` that throws, is logged.
     A turn that starts with no write — Claude's own turn after a background task ends, with no write since the row
     last went idle — asks the readers at its `turnStarted` and writes their texts into that turn alone, never by
     `send`: `delivered` runs once the agent takes the write in, and a write it only queued in a turn that is then
     refused hears `returned`. While that write is unsettled chat asks no reader for the row. A `turnStarted` raised while a compaction runs asks no reader.
+  - **Marked text**: only text the user typed or submitted draws as the user's message. Everything else the app or an
+    agent writes into a session as a message carries a mark in the text itself, so a history read still knows it.
+    Mail has its envelope line (Mail, below); the two other marks are:
+    - **App note**: lines the app adds for the agent, in a block from `[note from app:<plugin>]` to `[end of note]`
+      (`src/shared/app-note.ts`).
+    - **Written-by mark**: a whole message the app or an agent wrote, such as a `start_session` prompt or a feature's
+      launch brief, carries the line `[written by app:<plugin>]` or `[written by "<session title>"]`
+      (`src/shared/written-by.ts`). It leads ordinary text. Slash text takes it as its last line, and a bare `/name`
+      on the same line, so the command still expands.
+
+    `Approved in form:` lines, the managers' forwarded approvals and the scoped-agents ask carry the user's own words
+    and stay unmarked.
+    - **Drawing**: a user message's input holds `injected` rows beside `mail`, one per app note (`note`) and one for
+      a written-by mark (`brief`), and `text` is what the user typed. The default layout draws collapsed rows above
+      that text: the notes, the mail, then the brief. An app's row reads `from the app` and draws dim; a session's
+      reads `from <title>`. A chat-only row leaves app notes out of its entries and draws briefs.
+    - **Titles**: a row's first-message title and a saved session's title read the message through `titleText`
+      (`src/shared/title-text.ts`): without app notes or the written-by mark, or the first mail's body when the
+      message opens on mail.
   - **Mail**: the mailbox (`docs/features/mailbox/design.md`) is chat's only sender of app and agent mail, through
     its chat transport (§ Delivery, The transport seam). Every message an agent or the app sends a session reaches
     chat that way; chat has no send of its own between sessions. A message that carries mail lists each mail message
@@ -418,8 +438,8 @@ interview on 2026-10-23; this file is the record of both.
       sender tag, kind and subject, opened to its body on click; an app event (`event`) draws dim. A chat-only row
       draws each user entry with its mail taken out, with its images; an entry left with no text and no images draws
       nothing, and neither does a pending row whose message carries mail. A harness turn that mail alone started (its
-      first message came before any work of the agent's, and each message it took in holds mail and no other text
-      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice and a message tool call excepted. A message of the user's that joins such a turn draws the whole
+      first message came before any work of the agent's, and each message it took in holds mail and, app notes
+      aside, no other text or image) draws nothing there from that message on: no steps, no reply, no result, an error notice and a message tool call excepted. A message of the user's that joins such a turn draws the whole
       turn, and the list rebuilds when one does. Every other turn mail started draws as before. A message tool call
       is the main agent's call of a tool another plugin adds through `addMessageTool`, whose input's `text` is a
       non-blank string and whose call did not fail: every row draws it as a plain assistant message holding that
@@ -497,62 +517,79 @@ interview on 2026-10-23; this file is the record of both.
   clear's fresh process, cannot be found again, so chat ends that process instead of detaching it, logs it, and the
   row waits with none. A record whose host id is already open, or whose open throws, is skipped and logged; a skipped record that holds queued or returned messages stays in the saved file, so the next start tries it again. A restored
   row that was ever sent to has its earlier conversation read from its transcript once, on the first show of its Chat
-  tab or the first send, whichever comes first, while its harness declares its profile, so start reads no transcripts; a
-  send reads it before starting the process, so the read never holds the new turn. A plugin that needs the history
-  read (auto-retro, for a restored retro row) waits on chat's `loadHistory` export, which resolves `read` only once
-  chat has read it, trying again after each read, harness return, harness refresh (a profile coming back), row close
-  or clear, session host connect (a list the host refused, for a host not started or a dropped link, may answer then),
-  5 s after a try the host's list refused (one shared timer, `HOST_LIST_RETRY_MS`, armed again only
-  while a try still sees a refusal, since a reply timeout on a link that stays up brings no connect) and chat stop; `unreadable`, with the reason, while the row's unheld process runs in another app
-  version, since chat cannot see it end; and `gone` once chat no longer holds the row. The first message sent in a resting
-  row starts its process (`--resume` when a message was ever sent, else `--session-id`); app slash commands run without
-  one, its controls show what the record held, and the agent's slash commands and the controls' current values fill in
-  once it runs. Every process start in a row passes, in `AgentStart.controls`, the `mode` the row holds now as
+  tab or the first send, whichever comes first, while its harness declares its profile, so start reads no transcripts,
+  except for a row whose turn was lost (**Lost turn**, below); a send reads it before starting the process, so the read
+  never holds the new turn. A plugin that needs the history read (auto-retro, for a restored retro row) waits on chat's
+  `loadHistory` export, which resolves `read` only once chat has read it, trying again after each read, harness return,
+  harness refresh (a profile coming back), row close or clear, session host connect (a list the host refused, for a host
+  not started or a dropped link, may answer then), 5 s after a try the host's list refused (one shared timer,
+  `HOST_LIST_RETRY_MS`, armed again only while a try still sees a refusal, since a reply timeout on a link that stays up
+  brings no connect) and chat stop; `unreadable`, with the reason, while the row's unheld process runs in another app
+  version, since chat cannot see it end; and `gone` once chat no longer holds the row. The first message sent in a
+  resting row starts its process (`--resume` when a message was ever sent, else `--session-id`); app slash commands run
+  without one, its controls show what the record held, and the agent's slash commands and the controls' current values
+  fill in once it runs. Every process start in a row passes, in `AgentStart.controls`, the `mode` the row holds now as
   `--permission-mode` (`auto` when the row holds none), whoever set it, since a mode narrows nothing: a `plan` Claude
   entered after the user approved its `EnterPlanMode` card carries over. Every start and attach also passes the row's
   `AgentStart.permissions`, the `permissions` it was launched with (`'default'` when left out), so a permissive row
-  launches in `bypassPermissions` at each start, whatever mode the row holds. It passes `model` as `--model` and `effort` as
-  `--effort` only once the user picked them through `setControl` in the row and a controls report from the same process
-  then held the picked value: a pick Claude refused, one a clear or exit cut short before it resolved, or one a newer
-  pick replaced is never passed. The picked value is what a start passes, and a report never changes it, so a typed
-  `/effort low` after a pick of High goes back to High at the next start. A report of no value for the control drops the
-  pick: after `/effort auto`, or on a model with no effort, the next start passes none for it. A typed value outside the
-  control's choices other than `/effort auto` reports nothing and leaves the pick alone, because Claude answers a value
-  it refused with a `success` result too: `/effort hihg` after a pick of High keeps High. A model or effort Claude
-  only reported is not passed, so a profile's own model (`opus[1m]`, `opusplan`, a pinned id), which the chip shows as
-  its alias, is never narrowed to the alias. So a row resumed after its process exits, or cleared, keeps its mode and
-  the model and effort the user picked, and its chips show them from the start. A restored row, re-attached or resting,
-  keeps them the same way: its record gives it the held controls and the picked values, a replay's one report, the
-  fold's final state, then replaces the held values and drops a pick only when its final value is null (a clear then a
-  settings reply inside the replay leaves the pick), and its next start passes the mode it holds and the picks. A
-  record with no controls opens with none and passes none, so its first start runs in `auto`.
-  Every start also passes `AgentStart.instructions`, the text plugins registered through `addInstructions` in
-  registration order, as one `--append-system-prompt` value joined with a blank line; no flag when none are
-  registered. On a resume the Claude CLI sends the system prompt it recorded on the conversation's first request until
-  compaction (`--system-prompt-snapshot`, on by default), so a resumed conversation keeps the instructions of its
-  first launch. After the global texts come the rules of the row's role (its `rules.md`, read again before each
-  start; none for a role without rules or one the roles folder lacks), then the row readers' texts
-  (`addRowInstructions`), in registration order, then the row's own: chat asks each reader at every start of a row's process, a launch, a relaunch, a resume, a
-  `/clear` and a Clear & make, with the row's id and `startedBy`, the launching row during a launch's first start (the
-  link a launcher makes on `sessionOpened` lands after that start), else null. A reader returns the row's text or null;
-  one that throws is logged and counts as null. The managers plugin reads a worker's note and its manager's rules this
-  way. A worker whose link or rules change while it rests gets the change at the start of its next turn's first message
-  (Send prefix), since a resume keeps the old system prompt. A `launch` or `resume` request's own `instructions` follow the global ones at every start of that session's
-  process, saved with the session, so they hold across `/clear` and a relaunch, and across a resume only when the
-  request carries them again or chat still holds the row.
+  launches in `bypassPermissions` at each start, whatever mode the row holds. It passes `model` as `--model` and
+  `effort` as `--effort` only once the user picked them through `setControl` in the row and a controls report from the
+  same process then held the picked value: a pick Claude refused, one a clear or exit cut short before it resolved, or
+  one a newer pick replaced is never passed. The picked value is what a start passes, and a report never changes it, so
+  a typed `/effort low` after a pick of High goes back to High at the next start. A report of no value for the control
+  drops the pick: after `/effort auto`, or on a model with no effort, the next start passes none for it. A typed value
+  outside the control's choices other than `/effort auto` reports nothing and leaves the pick alone, because Claude
+  answers a value it refused with a `success` result too: `/effort hihg` after a pick of High keeps High. A model or
+  effort Claude only reported is not passed, so a profile's own model (`opus[1m]`, `opusplan`, a pinned id), which the
+  chip shows as its alias, is never narrowed to the alias. So a row resumed after its process exits, or cleared, keeps
+  its mode and the model and effort the user picked, and its chips show them from the start. A restored row, re-attached
+  or resting, keeps them the same way: its record gives it the held controls and the picked values, a replay's one
+  report, the fold's final state, then replaces the held values and drops a pick only when its final value is null (a
+  clear then a settings reply inside the replay leaves the pick), and its next start passes the mode it holds and the
+  picks. A record with no controls opens with none and passes none, so its first start runs in `auto`. Every start also
+  passes `AgentStart.instructions`, the text plugins registered through `addInstructions` in registration order, as one
+  `--append-system-prompt` value joined with a blank line; no flag when none are registered. On a resume the Claude CLI
+  sends the system prompt it recorded on the conversation's first request until compaction (`--system-prompt-snapshot`,
+  on by default), so a resumed conversation keeps the instructions of its first launch. After the global texts come the
+  rules of the row's role (its `rules.md`, read again before each start; none for a role without rules or one the roles
+  folder lacks), then the row readers' texts (`addRowInstructions`), in registration order, then the row's own: chat
+  asks each reader at every start of a row's process, a launch, a relaunch, a resume, a `/clear` and a Clear & make,
+  with the row's id and `startedBy`, the launching row during a launch's first start (the link a launcher makes on
+  `sessionOpened` lands after that start), else null. A reader returns the row's text or null; one that throws is logged
+  and counts as null. The managers plugin reads a worker's note and its manager's rules this way. A worker whose link or
+  rules change while it rests gets the change at the start of its next turn's first message (Send prefix), since a
+  resume keeps the old system prompt. A `launch` or `resume` request's own `instructions` follow the global ones at
+  every start of that session's process, saved with the session, so they hold across `/clear` and a relaunch, and across
+  a resume only when the request carries them again or chat still holds the row.
   A session whose process exits while the app runs rests the same way, a notice in its chat giving the exit and its
   reason. `ChatSessionInfo.userStopped` is true from the exit of a process the user stopped (`chat.stopAll`) until the
   row's next process start, and false for every other rest, a row restored at app start and not started since
-  included; it is not saved. The mailbox reads it to leave a row the user stopped resting (`docs/features/mailbox/design.md` § The recipient's state). A restored session whose turn was running when its process was lost (a reboot or a host crash, since quit
-  ends none) gets a notice that the app quit during that turn; one whose
-  profile its harness no longer declares gets a notice naming both, and a send there toasts that the message was not sent
-  because the profile is missing, instead of starting. A message main refuses goes back into the box, above anything
-  typed since, with its images ahead of any attached since. A resting row looks like an idle one in the sidebar. A file
-  that cannot be read is logged (`open sessions not read`) and restores nothing, and the store refuses every save
-  (logged `open sessions not saved: … unreadable`) so the file is never overwritten: it is the user's state. A later
-  clean load lifts the refusal. Closing a row asks the end-session confirmation only while the agent is working, as before;
-  closing removes the row for good but touches no transcript, so the session stays in the start prompt's saved-session
-  list, unarchived.
+  included; it is not saved. The mailbox reads it to leave a row the user stopped resting
+  (`docs/features/mailbox/design.md` § The recipient's state).
+  `ChatSessionInfo.endedTurn` is true once an agent turn, a live app compaction being none, ended in the row's current
+  process, and the workflow engine reads it to tell a process at rest after a turn from one started since a cut turn.
+  **Lost turn**: a row whose turn was running when chat let go of its process, at quit or as its harness left, and
+  whose process ended before chat held it again. Chat emits `turnLost` once for it, and `finished` says how the turn
+  ended:
+  - `true` when the process was last seen in an older app version's host, which ends a process only once it is idle,
+    or when the main agent's last transcript entry, notices, compactions and `outsideConversation` entries aside, is a
+    reply: the host ends an idle process after the keep window, so a turn often finishes while the app is closed. The
+    row shows no notice.
+  - `false` for any other last entry, no history, a failed read, or a missing harness or profile. The row gets the
+    notice that the app quit during that turn.
+
+  Chat reads that transcript as the row's one history read, as soon as it learns the process ended. While the process
+  may still run unheld, the row stays saved as busy, so another relaunch keeps the turn, and chat checks the host by
+  itself (`session-host/design.md` § Re-attach). A clear, a close or a new process start drops the turn untold.
+
+  A restored session whose profile its harness no longer declares gets a notice naming both, and a send there toasts
+  that the message was not sent because the profile is missing, instead of starting. A message main refuses goes back
+  into the box, above anything typed since, with its images ahead of any attached since. A resting row looks like an
+  idle one in the sidebar. A file that cannot be read is logged (`open sessions not read`) and restores nothing, and the
+  store refuses every save (logged `open sessions not saved: … unreadable`) so the file is never overwritten: it is the
+  user's state. A later clean load lifts the refusal. Closing a row asks the end-session confirmation only while the
+  agent is working, as before; closing removes the row for good but touches no transcript, so the session stays in the
+  start prompt's saved-session list, unarchived.
 - **Controls**: raw `m` mode, `e` effort, `o` model in the chat scope (`<Leader>cm` / `ce` / `co` in the composer box),
   each opening a picker of its choices; raw `c` (`<Leader>cc` in the box) lists every control, so a control a new
   adapter declares is reachable before it gets a key (changed by ui-design plan C).
@@ -617,8 +654,9 @@ interview on 2026-10-23; this file is the record of both.
   start on a new conversation holds what it passed; a resumed start keeps what the conversation held and marks the
   row due; a finished compaction holds what the running process started with and marks it due. While due, chat's own
   send prefix, read before every `addSendPrefix` reader, compares the held blocks with the current ones (one
-  block per global text, role rules, row-reader text or list item, and own text) and leads the next turn with the
-  note `Pinned instructions changed since your system prompt was written`, carrying each current block the
+  block per global text, role rules, row-reader text or list item, and own text) and leads the next turn with an
+  app note from `chat` (§ Chat plugin, Marked text) headed
+  `Pinned instructions changed since your system prompt was written`, carrying each current block the
   conversation lacks and a `No longer in force` line naming the first line of each held block gone with no current
   block opening on that line. The readers are asked with `start` false, so they record nothing as given; a reader
   whose blocks have not ended a first read yet returns undefined, and the row stays due with no note until they have. Once a turn

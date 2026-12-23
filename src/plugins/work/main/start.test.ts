@@ -8,14 +8,12 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import {
-  type ChatMainExports,
   type ChatProject,
   chatMainKey,
   type ResumeRequest,
 } from '../../chat/contract';
 import {
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
 } from '../../sessions/contract';
 import {
@@ -219,11 +217,8 @@ async function open(options: OpenOptions = {}) {
   };
   const harness = startMainPart(workMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => chat as unknown as ChatMainExports),
-      fakeDependency(
-        sessionsMainKey,
-        () => sessions as unknown as SessionsMainExports,
-      ),
+      fakeDependency(chatMainKey, () => chat),
+      fakeDependency(sessionsMainKey, () => sessions),
     ],
     services: {
       runMode: options.runMode ?? 'selfTest',
@@ -322,14 +317,10 @@ describe('workMainPart', () => {
   it('start_emptySlot', async () => {
     const harness = startMainPart(workMainPart, {
       dependencies: [
-        fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
-        fakeDependency(
-          sessionsMainKey,
-          () =>
-            ({
-              contributeTools: () => ({ dispose() {} }),
-            }) as unknown as SessionsMainExports,
-        ),
+        fakeDependency(chatMainKey, () => ({})),
+        fakeDependency(sessionsMainKey, () => ({
+          contributeTools: () => ({ dispose() {} }),
+        })),
       ],
       services: { alerts: { setOpenCount() {} } },
     });

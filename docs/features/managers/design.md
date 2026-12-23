@@ -88,7 +88,9 @@ reference file on the trigger the core's table names.
   logged and leaves the rules out.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
-  links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
+  links the new row when the starter is a manager. A build session a worker starts with Make in new session is linked to
+  the worker's manager and cards (workflow's `addLaunchLink`) as soon as its row exists, so the plan session's close
+  comes after the link. A row action attaches any other row to a manager, or detaches it.
   A manager cannot be a worker, and a worker has one manager: a session a manager starts with the manager role is
   not linked, and carries no worker note.
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
@@ -343,8 +345,8 @@ domain's aliases, so the sync knows where every card it holds stands:
   links every non-manager row a manager starts), so it may start tied to no card.
 - **The worker's note names its cards**: the note's `Your cards:` line lists each card of the worker as `<id> —
   <label>`, the label being the card's title from the last good initiatives list, else its request cut to 80 code
-  points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards link to its row only once the row
-  opens, after its first start, so chat hands the launch's named cards to the row readers (`cards` on the row) and that
+  points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards may link to its row only
+  after its first start, so chat hands the launch's named cards to the row readers (`cards` on the row) and that
   first start names them.
 - **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
   read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
@@ -360,8 +362,8 @@ domain's aliases, so the sync knows where every card it holds stands:
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
   | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
   | its held stage is sent back | the `review` want ends; event `start` |
-  | a `result` whose `Status:` is `done`, whose `You need to:` holds only `install` items or `nothing`, and whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | event `close`, the result as the evidence (Result cards and install cards). A parked card closes too |
-  | a `result` with an unpushed commit, or with no commits named | nothing: the card stays `in progress` until the manager closes it with `intake close --evidence` once the push lands |
+  | a `result` whose `Status:` is `done`, whose `You need to:` holds only `install` items or `nothing`, and which is pushed (Result cards and install cards) | event `close`, the result as the evidence (Result cards and install cards). A parked card closes too |
+  | a `result` that is not pushed | the card stays `in progress` and the manager gets `cards-left-open`; it closes the card with `intake close --evidence` once the push lands |
   | a `partial` or `blocked` `result`, or one whose `You need to:` owes the user anything but installs | nothing: the card stays open until the manager closes it by hand |
   | a pushed `result` whose `You need to:` line holds an item beginning `install` | also an install card, whether its cards close or stay open (Result cards and install cards) |
   | it is closed with no result | nothing: the card stays open for the manager |
@@ -420,16 +422,27 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
   `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
   `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
-  and the facts show every commit pushed
-  (`resultPushed` in `start.ts`; a removed linked worktree reads in its main clone, so its commits count, per
-  `docs/features/worker-stop-gates/design.md` § Worker facts). A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
-  check, and one with an unpushed commit close no card: the manager closes those by hand once the work is done
+  and the result is pushed. A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
+  check, and one that is not pushed close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
-  open row, the links the result's fresh ledger read took in included. The ledger read
-  and the facts read run together, each within its 5 s deadline. A worker with cards whose result is not done or owes
-  the user more than installs logs `result of <worker title>: cards left open: not done or owes the user`, and an
-  unpushed one logs `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for
-  a result that keeps its cards open but names an install).
+  open row, the links the result's fresh ledger read took in included.
+- **When a result is pushed** (`unpushedReasonsOf` in `start.ts`): the checks' `commitsOf` returns, for the worker and
+  the shas its `Commits:` line names (7 to 40 lowercase hex characters holding a digit, read up to the next label), only
+  `pushed` commits and no `unread` reason, and that line does not hold `waiting on`. It judges the commits recorded for
+  the worker and those it names, so a peer's commit holds a card only when recorded with the worker's
+  (`docs/features/worker-stop-gates/design.md` § Check runs). A worker with no commits is pushed. A read that fails or
+  outlasts its 5 s deadline counts as not pushed. The push state read and the ledger read, under its own 5 s deadline,
+  run together.
+- **What is logged and mailed**: a worker with cards whose result is not done or owes the user more than installs logs
+  `result of <worker title>: cards left open: not done or owes the user`, and one that is not pushed logs
+  `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for a result that
+  keeps its cards open but names an install). A result not pushed that would close cards or open an install card also
+  sends the manager one `cards-left-open` event naming those cards and, a line each, why: the `Commits:` line saying
+  commits wait, a read that failed, an `unread` sentence, or a commit that is on no remote, on no branch with no copy,
+  or in no clone the worker used. Commits with one newest copy share a line. Each commit line names the commit holding
+  the card by its short sha, with its subject and branch where known, so the manager can
+  see when it is another session's. When the result also names an install, the event says its install card was not
+  opened and to tell the user of the install once the commits are pushed.
 - **Result cards** (`createResultCards` in `result-cards.ts`): `close(cards, text)` sends each closing card's `close`,
   the result as the evidence, and posts nothing to chat; the manager tells the user with `tell_user` (The completion
   check). It returns `firstWritten`, the first card whose close is written (null when none is), and `settled`. A close
@@ -453,7 +466,7 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   When the cards close, it opens once, on the first card whose close is written, on its first try or a later one;
   when no close is written, or every card stays open for another row, it opens on the worker's first card once the
   closes settle. When a pushed result keeps its cards open, it opens at once on the worker's
-  first card, since the user hears of every install; an unpushed result opens none, since an install builds from
+  first card, since the user hears of every install; a result not pushed opens none, since an install builds from
   `main`. While the app stops, none opens.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
@@ -894,6 +907,11 @@ each event is delivered (§ Delivery there).
   the stall time. The body names the worker, its project, how it stopped, its workflow stage and the closing lines of
   its last reply, then the `turn-end` hook lines of the worker's route. The typed `data` holds the worker's row id and
   stage, so a check joins events by field.
+- **A refused turn**: a turn the provider refused (login expired, usage limit, full context) is read from chat's
+  `ChatSessionInfo.blocked` as the finished turn's event is sent. Its `worker-stopped` carries it as `data.refusal`,
+  null for a turn not refused, and its body names the refusal, the provider's message and what ends the wait of the
+  messages to the worker, in the place of the line saying the turn ended with no terminal action. The line for a real
+  terminal action still follows it. Who the stop wakes is unchanged.
 - **A held stop sends nothing**: a worker whose flow is held for its manager's review (§ The plan-ready hold) already
   gave the manager a `stage-held` event, so its stop sends no `worker-stopped`. The turn-end fold that holds the flow
   can land after chat's `turnFinished`, because workflow first reads the plan again before it folds a plan-following
@@ -948,9 +966,9 @@ each event is delivered (§ Delivery there).
   clear drop the timer.
 - **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the
   same manager — the same way of stopping, the same stage, the same last reply entry, the same last message sent to
-  the worker, the same terminal action and the same need of the manager — is not sent, so a turn that wrote no new reply does not send the manager the same event again, while a
-  nudged turn that wrote nothing still sends one. A process end always sends, and a send the mailbox refused is not
-  counted as sent.
+  the worker, the same terminal action, the same need of the manager and the same refusal reason — is not sent, so a
+  turn that wrote no new reply does not send the manager the same event again, while a nudged turn that wrote nothing
+  still sends one. A process end always sends, and a send the mailbox refused is not counted as sent.
 - **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
   (check states, diff, deleted and skipped tests, commits since the last run-ending `worker-stopped`, whether or not it needed the manager), waited on
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not
@@ -1310,7 +1328,7 @@ session):
 
 ## The board
 
-A worker's `BoardRow` carries its manager, read from `managers.state`, so a manager reading `read_board` sees which
+A worker's `BoardRow` carries its manager, read from `managers.everyRow`, so a manager reading `read_board` sees which
 rows are its workers (`docs/features/board/design.md` § The board).
 
 ## Decisions

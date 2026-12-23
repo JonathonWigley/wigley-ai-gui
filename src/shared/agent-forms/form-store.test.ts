@@ -89,6 +89,7 @@ function foreignForm(
     review: null,
     sent_back: [],
     rework: null,
+    cancelled_by: null,
     session_id: 's1',
     project_dir: '/p',
     tool_use_id: null,
@@ -182,6 +183,7 @@ describe('createFolderFormStore', () => {
       review: null,
       sent_back: [],
       rework: null,
+      cancelled_by: null,
       session_id: 's1',
       project_dir: '/p',
       tool_use_id: 'toolu_1',
@@ -685,6 +687,68 @@ describe('createFolderFormStore', () => {
       rework,
     });
   });
+
+  // Breaks if the canceller never reaches the disk, lands out of the fields'
+  // order, or does not come back on a later load.
+  it('finish_WithACanceller_WritesCancelledByAfterReworkAndReadsItBack', async () => {
+    const cancelledBy = { by: 'Managers', reason: 'Superseded.' };
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, withNote('n'), null);
+    store.finish(record, 'cancelled', withNote('n'), 'user', null, cancelledBy);
+    await store.flushed();
+    const reloaded = storeIn(formsDir);
+
+    await reloaded.load();
+
+    const keys = Object.keys(await savedForm(record.id));
+    expect(keys.indexOf('cancelled_by')).toBe(keys.indexOf('rework') + 1);
+    expect(reloaded.unreturnedFinished(MINE, NONE)).toMatchObject([
+      { id: record.id, cancelled_by: cancelledBy },
+    ]);
+  });
+
+  // Breaks if a file from before the field, or with a value of another shape,
+  // fails to load or reads anything but null.
+  it.each<{
+    case: string;
+    file: Record<string, unknown>;
+    cancelledBy: unknown;
+  }>([
+    { case: 'no cancelled_by key', file: {}, cancelledBy: null },
+    {
+      case: 'a command no session ran',
+      file: { cancelled_by: { by: null, reason: 'Wrong feature.' } },
+      cancelledBy: { by: null, reason: 'Wrong feature.' },
+    },
+    { case: 'a string', file: { cancelled_by: 'me' }, cancelledBy: null },
+    {
+      case: 'no reason',
+      file: { cancelled_by: { by: 'Managers' } },
+      cancelledBy: null,
+    },
+    {
+      case: 'a by that is no title',
+      file: { cancelled_by: { by: 3, reason: 'Superseded.' } },
+      cancelledBy: null,
+    },
+  ])(
+    'cancelledBy_ReadsAFileOfAnyShape: $case',
+    async ({ file, cancelledBy }) => {
+      const { cancelled_by: _absent, ...older } = foreignForm(
+        '900-older',
+        'fp-older',
+      );
+      await files.write(
+        formPath('900-older'),
+        JSON.stringify({ ...older, outcome: 'cancelled', ...file }),
+      );
+      const store = storeIn(formsDir);
+
+      await store.load();
+
+      expect(store.newestFor('fp-older')?.cancelled_by).toEqual(cancelledBy);
+    },
+  );
 
   it("writes a form's fields at the top level after the shared ones, and reads them back as fields", async () => {
     const fields = { probes: [{ index: 0 }], settle_audit_due: false };

@@ -4,18 +4,15 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { chatMainKey } from '../../chat/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { agentSkillsMainPart } from './start';
 
 function startOnHarness() {
   return startMainPart(agentSkillsMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
-      fakeDependency(sessionsMainKey, () => ({}) as SessionsMainExports),
+      fakeDependency(chatMainKey, () => ({})),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
 }

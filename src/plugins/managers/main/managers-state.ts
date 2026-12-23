@@ -397,3 +397,28 @@ export function publishedState(
 ): ManagersState {
   return demo ?? real;
 }
+
+export function isHeld(state: ManagersState, rowId: string): boolean {
+  return (
+    Object.hasOwn(state.managers, rowId) || Object.hasOwn(state.workers, rowId)
+  );
+}
+
+// Both states in one: a row the demo holds takes the demo's role and link and none of the real state's.
+export function everyRowState(
+  real: ManagersState,
+  demo: ManagersState | null,
+): ManagersState {
+  if (demo === null) {
+    return real;
+  }
+  const isDemoRow = (rowId: string): boolean => isHeld(demo, rowId);
+  return {
+    managers: {
+      ...withoutEntries(real.managers, isDemoRow),
+      ...demo.managers,
+    },
+    workers: { ...withoutEntries(real.workers, isDemoRow), ...demo.workers },
+    ended: { ...real.ended, ...demo.ended },
+  };
+}

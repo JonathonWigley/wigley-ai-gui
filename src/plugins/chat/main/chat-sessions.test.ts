@@ -3,6 +3,7 @@ import type { ActiveTime } from '../../../contracts/active-time';
 import type { SlotChange } from '../../../contracts/state';
 import { NO_ACTIVE_TIME } from '../../../shared/active-time';
 import { harnessRegistryOf } from '../../../shared/agent-harness-registry.test-support';
+import { appNoteBlock } from '../../../shared/app-note';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import {
   type AgentCommand,
@@ -17,12 +18,14 @@ import {
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
+  type TaskProcesses,
   type TurnBlock,
   type UserDelivery,
   type UserMessage,
 } from '../../../contracts/agent';
 import type { GitWorktree } from '../../../contracts/git';
 import type { HostedProcessInfo } from '../../../contracts/session-host';
+import type { ProcessSample } from '../../../contracts/system-stats';
 import {
   createFakeAgentHarness,
   FAKE_AGENT_PID,
@@ -77,6 +80,7 @@ import {
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
 import { envelopeLine, MAIL_END_LINE } from '../../../shared/mail-envelope';
+import { writtenBy } from '../../../shared/written-by';
 import {
   ARCHIVED_SESSIONS_FILE,
   createArchivedSessions,
@@ -86,6 +90,8 @@ import {
   type ChatSessionsDeps,
   createChatSessions,
   HOST_LIST_RETRY_MS,
+  UNHELD_ATTACH_LIMIT,
+  UNHELD_CHECK_MS,
   PERMISSION_CANCELLED_REASON,
   UNATTENDED_REASON,
   USER_TYPED_LIMIT,
@@ -376,6 +382,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
   };
@@ -1117,6 +1124,7 @@ describe('createChatSessions', () => {
         worktrees: [],
         headless: false,
         userStopped: false,
+        endedTurn: false,
         blocked: null,
         chatOnly: false,
       },
@@ -3010,6 +3018,7 @@ describe('createChatSessions', () => {
       agentId: MAIN_AGENT_ID,
       description: 'build',
       command: 'npm run build',
+      background: true,
     });
     test.activity('idle');
 
@@ -3285,6 +3294,7 @@ describe('createChatSessions', () => {
       agentId: MAIN_AGENT_ID,
       description: 'server',
       command: null,
+      background: true,
     });
 
     test.process.events.ended({ code: 0, error: null });
@@ -3647,6 +3657,32 @@ describe('createChatSessions', () => {
 
     expect(test.messages()).toHaveLength(sentBefore);
     expect(test.logged).toContain(`queued message ${firstId} no longer queued`);
+  });
+
+  // Breaks if words typed under a pulled-back brief draw as its writer's.
+  it('pullBack_QueuedBrief_ReturnsItWithoutItsMarkToResendAsTyped', async () => {
+    const test = await started();
+    test.activity('working');
+    test.chat.send(ROW_ID, {
+      text: writtenBy({ app: 'workflow' }, 'Fix the report.'),
+      images: [],
+    });
+    const [{ id }] = test.chat.sessions()[0].queued;
+
+    test.chat.pullBack(ROW_ID, id);
+
+    expect(test.sentReturned()).toEqual([
+      {
+        sessionId: ROW_ID,
+        messages: [{ text: 'Fix the report.', images: [] }],
+      },
+    ]);
+
+    const typed = { text: 'Fix the report.\n\nUse the new data.', images: [] };
+    test.chat.send(ROW_ID, typed);
+    test.activity('idle');
+
+    expect(test.process.calls).toEqual([sendCall(typed)]);
   });
 
   it('interrupt_Queued_ReturnsAllThenInterrupts', async () => {
@@ -4704,16 +4740,36 @@ describe('createChatSessions saved sessions', () => {
         },
       ],
     },
+    {
+      given: 'a turn running at quit under a harness not registered',
+      saved: record('host-a', { harness: 'gone', busy: true }),
+      entries: [
+        {
+          kind: 'notice',
+          tone: 'info',
+          text: 'The app quit during this turn. Your next message resumes this session.',
+        },
+        {
+          kind: 'notice',
+          tone: 'info',
+          text: 'gone is not loaded. This session waits for it to load again.',
+        },
+      ],
+    },
     { given: 'neither', saved: record('host-a'), entries: [] },
-  ])('restore_RecordFlags_AddNotices given $given', ({ saved, entries }) => {
-    const test = setUp();
+  ])(
+    'restore_RecordFlags_AddNotices given $given',
+    async ({ saved, entries }) => {
+      const test = setUp();
 
-    test.chat.restore({ sessions: [saved], selectedHostSessionId: null }, []);
+      test.chat.restore({ sessions: [saved], selectedHostSessionId: null }, []);
+      await flush();
 
-    expect(test.chat.sessions()[0].entries).toEqual(
-      entries.map((entry) => expect.objectContaining(entry)),
-    );
-  });
+      expect(test.chat.sessions()[0].entries).toEqual(
+        entries.map((entry) => expect.objectContaining(entry)),
+      );
+    },
+  );
 
   it('restore_HarnessNotRegistered_WaitsAndAttachesWhenItRegisters', async () => {
     const test = setUp();
@@ -5680,7 +5736,6 @@ describe('createChatSessions saved sessions', () => {
       ids: [
         `history:${PAST_ONE.sessionId}-user`,
         `history:${PAST_ONE.sessionId}-assistant`,
-        'app-notice-1',
       ],
     },
     {
@@ -6996,7 +7051,7 @@ function sentTexts(process: { calls: readonly FakeAgentCall[] }): string[] {
 // The changed-pins note of a conversation holding `gone` where `added` is in
 // force now.
 function pinsNote(added: string, gone: string): string {
-  return pinsChangedNote([gone], [added]) ?? '';
+  return appNoteBlock('chat', pinsChangedNote([gone], [added]) ?? '');
 }
 
 // A running row whose first message's turn has ended.
@@ -7070,6 +7125,29 @@ function firstIdleHoldingHarness() {
   return { harness, releaseIdle };
 }
 
+function taskCallHarness(found: TaskProcesses) {
+  const fake = createFakeAgentHarness(
+    { now: () => 1000 },
+    createMemoryFiles(),
+    FAKE_MICROTASK_TIMERS,
+  );
+  const finds: [string, readonly ProcessSample[]][] = [];
+  const harness: FakeAgentHarness = {
+    ...fake,
+    start: (request, events) => ({
+      ...fake.start(request, events),
+      stopTask: () => {
+        throw new Error('refused');
+      },
+      findTask: (taskId, processes) => {
+        finds.push([taskId, processes]);
+        return Promise.resolve(found);
+      },
+    }),
+  };
+  return { harness, finds };
+}
+
 // A running row whose restart waits for its turn to end.
 async function waitingMidTurn() {
   const test = await startedAndSent();
@@ -7102,6 +7180,99 @@ function compactRefusingHarness() {
   };
   return harness;
 }
+
+describe('createChatSessions task calls', () => {
+  it.each([
+    {
+      given: 'a running session',
+      arrange: () => started(),
+      sessionId: ROW_ID,
+      answer: true,
+      calls: [{ method: 'stopTask', taskId: 'task-1' }],
+    },
+    {
+      given: 'an unknown session',
+      arrange: () => started(),
+      sessionId: 'row-x',
+      answer: false,
+      calls: [],
+    },
+    {
+      given: 'a resting session',
+      arrange: () => Promise.resolve(restoredResting()),
+      sessionId: ROW_ID,
+      answer: false,
+      calls: [],
+    },
+    {
+      given: 'an attaching session',
+      arrange: () => {
+        const test = setUp();
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          turns: 0,
+          replay: (events) => events.activity('working'),
+        });
+        restoreOne(test, hostedRecord(), [hostedP1()]);
+        return Promise.resolve(test);
+      },
+      sessionId: ROW_ID,
+      answer: false,
+      calls: [],
+    },
+    {
+      given: 'a process that throws',
+      arrange: () =>
+        started({
+          harnesses: [
+            taskCallHarness({ rootPid: 42, outputPath: '/tmp/task-1' }).harness,
+          ],
+        }),
+      sessionId: ROW_ID,
+      answer: false,
+      calls: [],
+    },
+  ])(
+    'stopTask_AsksOnlyARunningProcess given $given',
+    async ({ arrange, sessionId, answer, calls }) => {
+      const test = await arrange();
+
+      const asked = test.chat.stopTask(sessionId, 'task-1');
+      await flush();
+
+      expect(asked).toBe(answer);
+      expect(
+        test.harness.processes.flatMap((process) => process.calls),
+      ).toEqual(calls);
+    },
+  );
+
+  it('findTask_AnswersFromTheProcessAndNullWhenResting', async () => {
+    const found: TaskProcesses = { rootPid: 42, outputPath: '/tmp/task-1' };
+    const processes: ProcessSample[] = [
+      {
+        pid: 42,
+        ppid: 7,
+        name: 'sleep',
+        path: '/bin/sleep',
+        cpuTimeMs: 3,
+        rssBytes: 4096,
+        gpuTimeNs: null,
+      },
+    ];
+    const { harness, finds } = taskCallHarness(found);
+    const running = await started({ harnesses: [harness] });
+    const resting = restoredResting({ harnesses: [harness] });
+
+    await expect(
+      running.chat.findTask(ROW_ID, 'task-1', processes),
+    ).resolves.toEqual(found);
+    await expect(
+      resting.chat.findTask(ROW_ID, 'task-2', processes),
+    ).resolves.toBeNull();
+    expect(finds).toEqual([['task-1', processes]]);
+  });
+});
 
 describe('createChatSessions restart', () => {
   // Breaks if the restart starts before the old end settles, starts a new
@@ -8009,7 +8180,7 @@ describe('createChatSessions restart', () => {
     await flushRestart();
 
     expect(sentTexts(test.harness.processes[0])).toEqual([
-      `${pinsChangedNote(null, ['rules', 'standing'])}\n\n${LATER.text}`,
+      `${appNoteBlock('chat', pinsChangedNote(null, ['rules', 'standing']) ?? '')}\n\n${LATER.text}`,
     ]);
   });
 
@@ -8090,6 +8261,7 @@ function backgroundEvent(at: number, background: 0 | 1): AgentEvent {
         agentId: MAIN_AGENT_ID,
         description: 'server',
         command: null,
+        background: true,
       }
     : { type: 'taskFinished', at, taskId: 'task-1', outcome: 'done' };
 }
@@ -8379,6 +8551,7 @@ describe('createChatSessions active time', () => {
       agentId: MAIN_AGENT_ID,
       description: 'server',
       command: null,
+      background: true,
     });
     events.agentEvent({
       type: 'taskFinished',
@@ -8611,6 +8784,17 @@ describe('createChatSessions titles', () => {
       act: (chat: ChatSessions) =>
         chat.send(ROW_ID, { text: MAIL_FROM_PLANNER, images: [] }),
       expected: [[ROW_ID, 'firstMessage', 'run the tests']],
+    },
+    {
+      given: 'a note-only first message then a typed one',
+      act: async (chat: ChatSessions) => {
+        await chat.send(ROW_ID, {
+          text: appNoteBlock('chat', 'pinned rules'),
+          images: [],
+        });
+        await chat.send(ROW_ID, { text: 'fix it', images: [] });
+      },
+      expected: [[ROW_ID, 'firstMessage', 'fix it']],
     },
     {
       given: 'a whitespace-only first message',
@@ -8955,6 +9139,7 @@ describe('createChatSessions restoring hosted processes', () => {
       attaches: 0,
       notices: [{ kind: 'notice', tone: 'info', text: QUIT_NOTICE }],
       running: false,
+      lost: true,
     },
     {
       given: 'not listed',
@@ -8962,6 +9147,15 @@ describe('createChatSessions restoring hosted processes', () => {
       hosted: [],
       attaches: 0,
       notices: [{ kind: 'notice', tone: 'info', text: QUIT_NOTICE }],
+      running: false,
+      lost: true,
+    },
+    {
+      given: 'ended with no turn running',
+      fields: { busy: false },
+      hosted: [hostedP1({ running: false })],
+      attaches: 0,
+      notices: [],
       running: false,
     },
     {
@@ -8996,7 +9190,7 @@ describe('createChatSessions restoring hosted processes', () => {
     },
   ])(
     'restore_HostedProcess_PicksThePath given $given',
-    async ({ fields, hosted, attaches, notices, running }) => {
+    async ({ fields, hosted, attaches, notices, running, lost = false }) => {
       const test = setUp();
       test.harness.scriptAttach('p1', {
         outcome: 'process',
@@ -9016,6 +9210,11 @@ describe('createChatSessions restoring hosted processes', () => {
         });
       }
       expect(noticesOf(test)).toEqual(notices);
+      expect(emittedOf(test, 'turnLost')).toEqual(
+        lost
+          ? [{ sessionId: ROW_ID, hostSessionId: 'host-a', finished: false }]
+          : [],
+      );
       expect(test.chat.sessions()[0].running).toBe(running);
     },
   );
@@ -9689,17 +9888,24 @@ describe('createChatSessions attaching', () => {
       given: 'a null',
       script: { outcome: 'null' as const },
       logged: `session ${ROW_ID} not re-attached: process p1 is not running`,
-      notices: [QUIT_NOTICE],
+      notices: [
+        'Earlier conversation not read: fake agent has no saved session host-a',
+        QUIT_NOTICE,
+      ],
+      busy: false,
+      lost: [{ sessionId: ROW_ID, hostSessionId: 'host-a', finished: false }],
     },
     {
       given: 'a rejection, whose turn may still run',
       script: { outcome: 'reject' as const, message: 'host gone' },
       logged: `session ${ROW_ID} not re-attached: host gone`,
       notices: [],
+      busy: true,
+      lost: [],
     },
   ])(
     'attach_NullOrRejects_RestsWithQuitNoticeOnlyOnNull given $given',
-    async ({ script, logged, notices }) => {
+    async ({ script, logged, notices, busy, lost }) => {
       const test = setUp();
       test.harness.scriptAttach('p1', script);
       const attach = test.harness.attach.bind(test.harness);
@@ -9724,6 +9930,7 @@ describe('createChatSessions attaching', () => {
           agentId: MAIN_AGENT_ID,
           description: 'task',
           command: null,
+          background: true,
         });
         return attach(request, events);
       };
@@ -9734,7 +9941,7 @@ describe('createChatSessions attaching', () => {
       await flush();
 
       expect(test.chat.sessions()[0].background).toBe(0);
-      expect(test.saved.last()?.sessions[0].busy).toBe(false);
+      expect(test.saved.last()?.sessions[0].busy).toBe(busy);
       expect(test.chat.sessions()[0].running).toBe(false);
       expect(test.chat.sessions()[0].activity).toBe('idle');
       expect(
@@ -9750,6 +9957,7 @@ describe('createChatSessions attaching', () => {
         { sessionId: ROW_ID, error: null },
       ]);
       expect(noticesOf(test).map((notice) => notice.text)).toEqual(notices);
+      expect(emittedOf(test, 'turnLost')).toEqual(lost);
       expect(test.logged).toContain(logged);
       expect(test.harness.lastUsageCalls).toEqual(['host-a']);
       test.sessionHost.setList([]);
@@ -10063,6 +10271,543 @@ describe('createChatSessions unheld processes', () => {
   });
 });
 
+describe('createChatSessions turns lost while their process is unheld', () => {
+  const HOST_ID = PAST_ONE.sessionId;
+  const OLDER = hostedP1({ current: false });
+  const ENDED = hostedP1({ running: false });
+  const busyRecord = (fields: Partial<SavedSession> = {}) =>
+    record(HOST_ID, { processId: 'p1', busy: true, sent: true, ...fields });
+  const lostTurn = (finished: boolean) => ({
+    sessionId: ROW_ID,
+    hostSessionId: HOST_ID,
+    finished,
+  });
+  const noticeTexts = (test: ReturnType<typeof setUp>) =>
+    noticesOf(test).map((notice) => notice.text);
+  const savedBusy = (test: ReturnType<typeof setUp>) =>
+    test.saved.last()?.sessions[0]?.busy;
+  const checkTimers = (test: ReturnType<typeof setUp>) =>
+    [...test.retryTimers.armed.values()]
+      .map(({ ms }) => ms)
+      .filter((ms) => ms === HOST_LIST_RETRY_MS || ms === UNHELD_CHECK_MS);
+  const rejectNextAttach = (test: ReturnType<typeof setUp>) =>
+    test.harness.scriptAttach('p1', { outcome: 'reject', message: 'no' });
+
+  const TOOL_CALL = toolEntry('history:tool', 'Bash', {});
+  const SUBAGENT_CALL: ChatEntry = {
+    kind: 'tool',
+    id: 'history:subagent-tool',
+    at: 3,
+    agentId: 'a1',
+    toolUseId: 'tool-2',
+    name: 'Bash',
+    input: {},
+    summary: 'ls',
+    result: null,
+    raw: [],
+  };
+  const reply = (agentId: string): ChatEntry => ({
+    kind: 'assistant',
+    id: `history:reply-${agentId}`,
+    at: 2,
+    agentId,
+    text: 'done',
+    streaming: false,
+    raw: [],
+  });
+  const NOTICE: ChatEntry = {
+    kind: 'notice',
+    id: 'history:notice',
+    at: 4,
+    text: 'local output',
+    tone: 'info',
+    raw: [],
+  };
+  const UNREAD: ChatEntry = {
+    kind: 'raw',
+    id: 'history:unread',
+    at: 6,
+    raw: [],
+  };
+  const OUTSIDE: ChatEntry = { ...UNREAD, outsideConversation: true };
+  const COMPACTION: ChatEntry = {
+    kind: 'compaction',
+    id: 'history:compaction',
+    at: 5,
+    trigger: 'harness',
+    beforeTokens: null,
+    afterTokens: null,
+    durationMs: null,
+    raw: [],
+  };
+  const setHistory = (test: ReturnType<typeof setUp>, entries: ChatEntry[]) => {
+    test.harness.history = () => Promise.resolve([...entries]);
+  };
+
+  // Breaks if a turn that ended by itself gets the quit notice, or a cut one
+  // reads as finished.
+  it.each<{ given: string; history: ChatEntry[]; finished: boolean }>([
+    {
+      given: 'a reply last',
+      history: [TOOL_CALL, reply(MAIN_AGENT_ID)],
+      finished: true,
+    },
+    {
+      given: 'a reply, then a notice, a compaction and a subagent call',
+      history: [reply(MAIN_AGENT_ID), NOTICE, COMPACTION, SUBAGENT_CALL],
+      finished: true,
+    },
+    {
+      given: 'a reply, then a line outside the conversation',
+      history: [reply(MAIN_AGENT_ID), OUTSIDE],
+      finished: true,
+    },
+    {
+      given: 'a reply, then an unread line of the conversation',
+      history: [reply(MAIN_AGENT_ID), UNREAD],
+      finished: false,
+    },
+    {
+      given: 'a tool call last',
+      history: [reply(MAIN_AGENT_ID), TOOL_CALL],
+      finished: false,
+    },
+    {
+      given: "a subagent's reply after the main tool call",
+      history: [TOOL_CALL, reply('a1')],
+      finished: false,
+    },
+    { given: 'no history', history: [], finished: false },
+  ])(
+    'turnLost_AtLaunch_ReadsWhetherTheTurnFinished given $given',
+    async ({ history, finished }) => {
+      const test = setUp();
+      setHistory(test, history);
+
+      restoreOne(test, busyRecord(), []);
+      await flush();
+
+      expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(finished)]);
+      expect(noticeTexts(test).includes(QUIT_NOTICE)).toBe(!finished);
+      expect(savedBusy(test)).toBe(false);
+      expect(checkTimers(test)).toEqual([]);
+    },
+  );
+
+  it('turnLost_HistoryNotRead_CountsAsCut', async () => {
+    const test = setUp();
+    test.harness.failNextHistory('disk gone');
+
+    restoreOne(test, busyRecord(), []);
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(false)]);
+    expect(noticeTexts(test)).toContain(QUIT_NOTICE);
+  });
+
+  // Breaks if a turn whose process chat could not hold at launch is forgotten:
+  // whatever waits on its end then waits for ever.
+  it.each<{
+    given: string;
+    hosted: HostedProcessInfo[] | null;
+    fields?: Partial<SavedSession>;
+    rejectsAttach?: boolean;
+    history?: ChatEntry[];
+    finished: boolean;
+  }>([
+    { given: 'the host list unknown', hosted: null, finished: true },
+    {
+      given: 'the host list unknown and a cut turn',
+      hosted: null,
+      history: [TOOL_CALL],
+      finished: false,
+    },
+    {
+      given: 'a rejected attach',
+      hosted: [hostedP1()],
+      rejectsAttach: true,
+      finished: true,
+    },
+    {
+      given: 'a rejected attach and a cut turn',
+      hosted: [hostedP1()],
+      rejectsAttach: true,
+      history: [TOOL_CALL],
+      finished: false,
+    },
+    {
+      given: 'an older host, whose turn ran to its end',
+      hosted: [OLDER],
+      history: [TOOL_CALL],
+      finished: true,
+    },
+    {
+      given: 'a missing profile',
+      hosted: [hostedP1()],
+      fields: { profile: 'gone' },
+      finished: false,
+    },
+  ])(
+    'turnLost_UnheldProcessEndsLater_EmitsOnceWithNoSend given $given',
+    async ({ hosted, fields, rejectsAttach, history, finished }) => {
+      const test = setUp();
+      if (rejectsAttach === true) {
+        rejectNextAttach(test);
+      }
+      if (history !== undefined) {
+        setHistory(test, history);
+      }
+      restoreOne(test, busyRecord(fields), hosted);
+      await flush();
+      expect(emittedOf(test, 'turnLost')).toEqual([]);
+      expect(savedBusy(test)).toBe(true);
+      expect(checkTimers(test)).toEqual([HOST_LIST_RETRY_MS]);
+
+      test.sessionHost.setList([ENDED]);
+      test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+      await flush();
+      test.sessionHost.connectAgain();
+      await flush();
+
+      expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(finished)]);
+      expect(noticeTexts(test).includes(QUIT_NOTICE)).toBe(!finished);
+      expect(noticeTexts(test)).not.toContain(OLDER_HOST_NOTICE);
+      expect(savedBusy(test)).toBe(false);
+      expect(startsOf(test)).toEqual([]);
+      expect(checkTimers(test)).toEqual([]);
+    },
+  );
+
+  // Breaks if a row found in an older host only after launch is judged by its
+  // transcript once its process ends.
+  it('unheldCheck_FoundInAnOlderHost_WaitsThenFinishes', async () => {
+    const test = setUp();
+    setHistory(test, [TOOL_CALL]);
+    restoreOne(test, busyRecord(), null);
+    test.sessionHost.setList([OLDER]);
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+    expect(emittedOf(test, 'turnLost')).toEqual([]);
+    expect(savedBusy(test)).toBe(true);
+    expect(checkTimers(test)).toEqual([UNHELD_CHECK_MS]);
+
+    test.sessionHost.setList([]);
+    test.retryTimers.runAfter(UNHELD_CHECK_MS);
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  it('unheldCheck_HostConnects_ChecksAtOnce', async () => {
+    const test = setUp();
+    restoreOne(test, busyRecord(), null);
+    test.sessionHost.setList([]);
+
+    test.sessionHost.connectAgain();
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  it('unheldCheck_ListRejects_ChecksAgain', async () => {
+    const host = {
+      list: () => Promise.reject<HostedProcessInfo[]>(new Error('no host')),
+    };
+    const test = setUp({ sessionHost: { list: () => host.list() } });
+    restoreOne(test, busyRecord(), null);
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+    host.list = () => Promise.resolve<HostedProcessInfo[]>([]);
+
+    test.retryTimers.runAfter(UNHELD_CHECK_MS);
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  it('unheldCheck_EndedAfterAHistoryRead_JudgesAFreshRead', async () => {
+    const test = setUp();
+    rejectNextAttach(test);
+    restoreOne(test, busyRecord(), [hostedP1()]);
+    await flush();
+    test.sessionHost.setList([hostedP1()]);
+    rejectNextAttach(test);
+    await test.chat.loadHistory(ROW_ID);
+    setHistory(test, [TOOL_CALL]);
+    test.sessionHost.setList([]);
+
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(false)]);
+    expect(test.chat.sessions()[0].entries.map((entry) => entry.kind)).toEqual([
+      'tool',
+      'notice',
+    ]);
+  });
+
+  it('unheldCheck_SeveralRows_ListsTheHostOnce', async () => {
+    let lists = 0;
+    const test = setUp({
+      sessionHost: {
+        list: () => {
+          lists += 1;
+          return Promise.resolve([]);
+        },
+      },
+    });
+    test.chat.restore(
+      {
+        sessions: [
+          busyRecord(),
+          record(PAST_TWO.sessionId, { processId: 'p2', busy: true }),
+        ],
+        selectedHostSessionId: null,
+      },
+      null,
+    );
+
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+
+    expect(lists).toBe(1);
+    expect(
+      emittedOf(test, 'turnLost')
+        .map(({ hostSessionId }) => hostSessionId)
+        .toSorted(),
+    ).toEqual([HOST_ID, PAST_TWO.sessionId].toSorted());
+  });
+
+  // Breaks if a process still running here is left unheld, so the turn's end
+  // is never heard.
+  it('unheldCheck_RunsHere_ReattachesAndTheReplayTellsTheTurn', async () => {
+    const test = setUp();
+    restoreOne(test, busyRecord(), null);
+    test.sessionHost.setList([hostedP1()]);
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 0,
+      replay: (events) => events.activity('working'),
+    });
+
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+
+    expect(attachedOf(test)).toHaveLength(1);
+    expect(test.chat.sessions()[0].activity).toBe('working');
+    expect(emittedOf(test, 'turnLost')).toEqual([]);
+    expect(savedBusy(test)).toBe(true);
+    expect(checkTimers(test)).toEqual([]);
+    attachedOf(test)[0].events.activity('idle');
+    await flush();
+    expect(savedBusy(test)).toBe(false);
+  });
+
+  it('unheldCheck_AttachFindsNoProcess_EmitsTheLostTurn', async () => {
+    const test = setUp();
+    restoreOne(test, busyRecord(), null);
+    test.sessionHost.setList([hostedP1()]);
+    test.harness.scriptAttach('p1', { outcome: 'null' });
+
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  // Breaks if a process no attach can hold is asked for ever, or if giving up
+  // also stops chat from hearing that the process ended.
+  it('unheldCheck_AttachKeepsRejecting_GivesUpButStillHearsTheEnd', async () => {
+    const test = setUp();
+    rejectNextAttach(test);
+    restoreOne(test, busyRecord(), [hostedP1()]);
+    await flush();
+    test.sessionHost.setList([hostedP1()]);
+    for (let check = 0; check < UNHELD_ATTACH_LIMIT + 2; check++) {
+      rejectNextAttach(test);
+      test.retryTimers.runAfter(
+        check === 0 ? HOST_LIST_RETRY_MS : UNHELD_CHECK_MS,
+      );
+      await flush();
+    }
+
+    expect(test.harness.attachCalls).toHaveLength(UNHELD_ATTACH_LIMIT);
+    expect(
+      test.logged.filter((line) => line.includes('no longer re-attached')),
+    ).toHaveLength(1);
+    expect(savedBusy(test)).toBe(true);
+
+    test.sessionHost.setList([]);
+    test.retryTimers.runAfter(UNHELD_CHECK_MS);
+    await flush();
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  // Breaks if a history read while the process was unheld shows again beside
+  // the entries a later re-attach replays.
+  it('unheldCheck_ReattachAfterAHistoryRead_ShowsEachEntryOnce', async () => {
+    const test = setUp();
+    rejectNextAttach(test);
+    restoreOne(test, busyRecord(), [hostedP1()]);
+    await flush();
+    test.sessionHost.setList([hostedP1()]);
+    rejectNextAttach(test);
+    await test.chat.loadHistory(ROW_ID);
+    expect(test.chat.sessions()[0].entries).toHaveLength(2);
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 0,
+      replay: (events) => {
+        events.activity('working');
+        events.entry({ ...reply(MAIN_AGENT_ID), id: 'live-1' });
+      },
+    });
+    setHistory(test, [TOOL_CALL]);
+
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+
+    expect(test.chat.sessions()[0].entries.map((entry) => entry.kind)).toEqual([
+      'tool',
+      'assistant',
+    ]);
+  });
+
+  it.each([
+    { given: 'no turn', saved: busyRecord({ busy: false }) },
+    {
+      given: 'a harness not registered',
+      saved: busyRecord({ harness: 'gone' }),
+    },
+  ])('unheldCheck_NoRowNeedsIt_ArmsNoTimer given $given', async ({ saved }) => {
+    const test = setUp();
+
+    restoreOne(test, saved, null);
+    await flush();
+
+    expect(checkTimers(test)).toEqual([]);
+    expect(emittedOf(test, 'turnLost')).toEqual([]);
+  });
+
+  it.each<{
+    given: string;
+    act: (test: ReturnType<typeof setUp>) => unknown;
+    busy: boolean | undefined;
+  }>([
+    { given: 'detachAll', act: (test) => test.chat.detachAll(), busy: true },
+    { given: 'a clear', act: (test) => test.chat.clear(ROW_ID), busy: false },
+    {
+      given: 'a close',
+      act: (test) => test.chat.closed(ROW_ID, 'user'),
+      busy: undefined,
+    },
+  ])(
+    'unheldCheck_RowGone_LeavesNoTimerAndNoLostTurn given $given',
+    async ({ act, busy }) => {
+      const test = setUp();
+      restoreOne(test, busyRecord(), null);
+      test.sessionHost.setList([]);
+      expect(checkTimers(test)).toEqual([HOST_LIST_RETRY_MS]);
+
+      await act(test);
+      await flush();
+      expect(checkTimers(test)).toEqual([]);
+      test.sessionHost.connectAgain();
+      await flush();
+
+      expect(savedBusy(test)).toBe(busy);
+      expect(emittedOf(test, 'turnLost')).toEqual([]);
+    },
+  );
+
+  // Breaks if a transcript read that lands after the row moved on still tells
+  // the old turn's end.
+  it.each<{
+    given: string;
+    act: (test: ReturnType<typeof setUp>) => unknown;
+  }>([
+    { given: 'closed', act: (test) => test.chat.closed(ROW_ID, 'user') },
+    { given: 'cleared', act: (test) => test.chat.clear(ROW_ID) },
+    { given: 'detached', act: (test) => test.chat.detachAll() },
+  ])(
+    'turnLost_RowMovedOnDuringTheRead_EmitsNothing given $given',
+    async ({ act }) => {
+      const test = setUp();
+      const read = Promise.withResolvers<ChatEntry[]>();
+      test.harness.history = () => read.promise;
+      restoreOne(test, busyRecord(), []);
+
+      const acted = act(test);
+      read.resolve([TOOL_CALL]);
+      await acted;
+      await flush();
+
+      expect(emittedOf(test, 'turnLost')).toEqual([]);
+    },
+  );
+
+  it('send_RacingACheck_StartsOneProcessAndEmitsOnce', async () => {
+    const test = setUp();
+    restoreOne(test, busyRecord(), null);
+    test.sessionHost.setList([]);
+
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await test.chat.send(ROW_ID, { text: 'go on', images: [] });
+    await flush();
+
+    expect(startsOf(test)).toHaveLength(1);
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+    expect(
+      test.chat
+        .sessions()[0]
+        .entries.map((entry) => entry.kind)
+        .slice(0, 3),
+    ).toEqual(['user', 'assistant', 'user']);
+  });
+
+  it('harnessReturned_ProcessEndedMeanwhile_EmitsTheLostTurn', async () => {
+    const test = setUp();
+    restoreOne(test, busyRecord({ harness: 'other' }), null);
+    await flush();
+    expect(savedBusy(test)).toBe(true);
+    const other = createFakeAgentHarness(
+      { now: () => 1000 },
+      createMemoryFiles(),
+      FAKE_MICROTASK_TIMERS,
+      { id: 'other', label: 'Other', profiles: PROFILES },
+    );
+    test.sessionHost.setList([]);
+    test.register(other);
+
+    await test.chat.harnessReturned('other');
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  it('harnessLeft_MidTurn_KeepsTheTurnUntilTheHarnessReturns', async () => {
+    const test = setUp();
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 0,
+      replay: (events) => events.activity('working'),
+    });
+    restoreOne(test, busyRecord(), [hostedP1()]);
+    await flush();
+
+    test.leave(FAKE_HARNESS_ID);
+    await flush();
+    const busyWhileGone = savedBusy(test);
+    test.sessionHost.setList([]);
+    test.register(test.harness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flush();
+
+    expect(busyWhileGone).toBe(true);
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+});
+
 describe('createChatSessions stopAll', () => {
   it('stopAll_KillsEveryRunningProcess_RowsRestWithStoppedNotice', async () => {
     const test = setUp();
@@ -10169,6 +10914,42 @@ describe('createChatSessions stopAll', () => {
     await row.act(test);
 
     expect(test.chat.sessions()[0].userStopped).toBe(row.userStopped);
+  });
+
+  it.each([
+    {
+      given: 'a turn that ended',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.activity('working');
+        test.activity('idle');
+      },
+      endedTurn: true,
+    },
+    {
+      given: 'a process restarted after a turn, with none of its own',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        await test.chat.restart(ROW_ID);
+        await flushRestart();
+      },
+      endedTurn: false,
+    },
+    {
+      given: 'an app compaction alone',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.chat.compact(ROW_ID, 'a');
+        await flush();
+      },
+      endedTurn: false,
+    },
+  ])('updateActivity_TurnEnd_EndedTurn: $given', async (row) => {
+    const test = await started();
+
+    await row.act(test);
+
+    expect(test.chat.sessions()[0].endedTurn).toBe(row.endedTurn);
+    expect(test.chat.sessions()[0].activity).toBe('idle');
   });
 
   it('stopAll_RestoredRow_NotUserStopped', async () => {
@@ -11470,27 +12251,37 @@ describe('createChatSessions send gate and hold', () => {
 
   it.each<{
     trigger: CompactionTrigger;
+    deadlineMs: number | null;
     armed: number;
     activity: ProcessActivity;
     calls: string[];
   }>([
     {
       trigger: 'harness',
+      deadlineMs: DEADLINE_MS,
       armed: 1,
       activity: 'idle',
       calls: ['send', 'interrupt', 'send'],
     },
     {
       trigger: 'manual',
+      deadlineMs: DEADLINE_MS,
+      armed: 1,
+      activity: 'idle',
+      calls: ['send', 'interrupt', 'send'],
+    },
+    {
+      trigger: 'manual',
+      deadlineMs: null,
       armed: 0,
       activity: 'working',
       calls: ['send', 'send'],
     },
   ])(
-    'compactionStarted_MidTurn_DeadlineByTrigger: $trigger',
-    async ({ trigger, armed, activity, calls }) => {
+    'compactionStarted_MidTurn_Deadline: $trigger, $deadlineMs ms',
+    async ({ trigger, deadlineMs, armed, activity, calls }) => {
       const test = await started();
-      test.chat.addCompactionDeadline(() => DEADLINE_MS);
+      test.chat.addCompactionDeadline(() => deadlineMs);
       await test.chat.send(ROW_ID, { text: FAKE_HOLD_TEXT, images: [] });
       await flush();
       test.process.events.agentEvent(compactionStartedEvent(trigger));
@@ -13640,6 +14431,7 @@ describe('createChatSessions message and turn events', () => {
           agentId: MAIN_AGENT_ID,
           description: 'server',
           command: null,
+          background: true,
         });
         test.activity('idle');
       },
@@ -16039,7 +16831,9 @@ describe('a row whose turns are refused', () => {
 
     expect(atReset).not.toBeNull();
     expect(blockedOf(test)).toBeNull();
-    expect(eventsOf(test, 'unblocked')).toHaveLength(1);
+    expect(eventsOf(test, 'unblocked')).toEqual([
+      { event: 'unblocked', data: { sessionId: ROW_ID, reason: 'limit' } },
+    ]);
   });
 
   // Breaks if a limit still refusing past the reset it names is tried for ever,
@@ -16250,6 +17044,232 @@ describe('a row whose turns are refused', () => {
     },
   );
 
+  const PERSONAL_DIR = '~/.claude-personal';
+  // The row's latest process reports a turn refused at `at`.
+  const refuse = (test: Started, at: number, block = SIGNED_OUT) => {
+    test.harness.processes
+      .at(-1)
+      ?.events.agentEvent({ type: 'turnBlocked', at, block });
+  };
+
+  // Breaks if a working login frees a row it does not speak for, or leaves one
+  // it does.
+  it.each<{
+    case: string;
+    block: TurnBlock;
+    dir: string;
+    at: number;
+    frees: boolean;
+    isSignedOut: boolean;
+  }>([
+    {
+      case: 'LaterLogin',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 1001,
+      frees: true,
+      isSignedOut: true,
+    },
+    {
+      case: 'OtherProfile',
+      block: SIGNED_OUT,
+      dir: '~/.claude',
+      at: 1001,
+      frees: false,
+      isSignedOut: false,
+    },
+    {
+      case: 'LoginAtTheRefusal',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 1000,
+      frees: false,
+      isSignedOut: true,
+    },
+    {
+      case: 'LoginBeforeTheRefusal',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 999,
+      frees: false,
+      isSignedOut: true,
+    },
+    {
+      case: 'LimitBlock',
+      block: { reason: 'limit', message: FAKE_LIMIT_ERROR, resetsAt: null },
+      dir: PERSONAL_DIR,
+      at: 1001,
+      frees: false,
+      isSignedOut: false,
+    },
+  ])('loginWorked_$case', async ({ block, dir, at, frees, isSignedOut }) => {
+    const test = await started();
+    refuse(test, 1000, block);
+    const signedOutBefore = test.chat.isSignedOut(dir);
+
+    test.chat.loginWorked(dir, at);
+    test.chat.loginWorked(dir, at);
+
+    expect(signedOutBefore).toBe(isSignedOut);
+    expect(blockedOf(test) === null).toBe(frees);
+    const freed = {
+      event: 'unblocked',
+      data: { sessionId: ROW_ID, reason: 'signIn' },
+    };
+    expect(eventsOf(test, 'unblocked')).toEqual(frees ? [freed] : []);
+  });
+
+  // A row a working login freed at 2000 and refused again at 3000.
+  const refusedAfterLogin = async () => {
+    const test = await started();
+    refuse(test, 1000);
+    test.chat.loginWorked(PERSONAL_DIR, 2000);
+    test.process.events.agentEvent({ type: 'turnEnded', at: 3000 });
+    refuse(test, 3000);
+    return test;
+  };
+
+  // Breaks if a provider that answers usage yet refuses turns has each poll
+  // send the row's mail again.
+  it.each([
+    { after: 300_000, isFreed: false },
+    { after: 300_001, isFreed: true },
+  ])(
+    'loginWorked_RefusedAfterALogin_WaitsBeforeFreeing: $after',
+    async ({ after, isFreed }) => {
+      const test = await refusedAfterLogin();
+
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + after);
+
+      expect(blockedOf(test) === null).toBe(isFreed);
+    },
+  );
+
+  // Breaks if a row keeps its wait once its block ended some other way.
+  it.each<{ by: string; end: (test: Started) => Promise<void> | void }>([
+    {
+      by: 'a turn that goes through',
+      end: (test) => {
+        test.process.events.agentEvent({ type: 'turnEnded', at: 4000 });
+        test.process.events.agentEvent({ type: 'turnEnded', at: 5000 });
+      },
+    },
+    {
+      by: "the user's message",
+      end: (test) => {
+        test.chat.send(ROW_ID, { text: 'go', images: [], byUser: true });
+      },
+    },
+    { by: 'signedIn', end: (test) => test.chat.signedIn('personal') },
+    {
+      by: 'a compaction',
+      end: (test) => {
+        test.process.events.agentEvent({
+          ...compactionEndedEvent('done', 'harness'),
+          at: 4000,
+        });
+      },
+    },
+    {
+      by: 'a clear',
+      end: async (test) => {
+        await test.chat.clear(ROW_ID);
+        await flush();
+        test.chat.send(ROW_ID, { text: 'go', images: [] });
+        await flush();
+      },
+    },
+    {
+      by: 'a limit refusal',
+      end: (test) =>
+        refuse(test, 4000, {
+          reason: 'limit',
+          message: FAKE_LIMIT_ERROR,
+          resetsAt: null,
+        }),
+    },
+  ])('loginWorked_WaitStartsOverAfter $by', async ({ end }) => {
+    const test = await refusedAfterLogin();
+
+    await end(test);
+    refuse(test, 10_000);
+    test.chat.loginWorked(PERSONAL_DIR, 10_001);
+
+    expect(blockedOf(test)).toBeNull();
+  });
+
+  const reattachReplaying = async (test: Started, replayed: AgentEvent[]) => {
+    const { processId } = test.process.request;
+    test.leave(FAKE_HARNESS_ID);
+    test.sessionHost.setList([
+      { id: processId, startedAt: 500, running: true, current: true },
+    ]);
+    test.harness.scriptAttach(processId, {
+      outcome: 'process',
+      turns: 0,
+      replay(events) {
+        for (const event of replayed) {
+          events.agentEvent(event);
+        }
+      },
+    });
+    test.register(test.harness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flush();
+  };
+
+  it.each<{ replaying: string; before: AgentEvent }>([
+    { replaying: 'a turn end', before: { type: 'turnEnded', at: 1000 } },
+    {
+      replaying: 'a compaction',
+      before: compactionEndedEvent('done', 'harness'),
+    },
+  ])(
+    'loginWorked_ReattachReplaying($replaying)_KeepsTheWait',
+    async ({ before }) => {
+      const test = await refusedAfterLogin();
+
+      await reattachReplaying(test, [
+        before,
+        { type: 'turnBlocked', at: 1000, block: SIGNED_OUT },
+        { type: 'turnEnded', at: 3000 },
+        { type: 'turnBlocked', at: 3000, block: SIGNED_OUT },
+      ]);
+
+      test.chat.loginWorked(PERSONAL_DIR, 3001);
+      const rightAfter = blockedOf(test);
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + 300_001);
+
+      expect(test.harness.attachCalls).toHaveLength(1);
+      expect(rightAfter).toEqual(SIGNED_OUT);
+      expect(blockedOf(test)).toBeNull();
+    },
+  );
+
+  it.each<{ replaying: string; inTheGap: AgentEvent }>([
+    { replaying: 'a turn end', inTheGap: { type: 'turnEnded', at: 4000 } },
+    {
+      replaying: 'a compaction',
+      inTheGap: { ...compactionEndedEvent('done', 'harness'), at: 4000 },
+    },
+  ])(
+    'loginWorked_ReattachReplayingLater($replaying)_WaitStartsOver',
+    async ({ inTheGap }) => {
+      const test = await refusedAfterLogin();
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + 300_001);
+
+      await reattachReplaying(test, [inTheGap]);
+      test.harness.processes
+        .at(-1)
+        ?.events.agentEvent({ type: 'turnEnded', at: 10_000 });
+      refuse(test, 10_000);
+      test.chat.loginWorked(PERSONAL_DIR, 10_001);
+
+      expect(test.harness.attachCalls).toHaveLength(1);
+      expect(blockedOf(test)).toBeNull();
+    },
+  );
+
   it('clear_EndsTheBlockAndResetsTheContext', async () => {
     const test = await limited();
     const resetsBefore = eventsOf(test, 'contextReset').length;
@@ -16258,7 +17278,23 @@ describe('a row whose turns are refused', () => {
     await flush();
 
     expect(blockedOf(test)).toBeNull();
-    expect(eventsOf(test, 'contextReset').length).toBeGreaterThan(resetsBefore);
+    const resets = eventsOf(test, 'contextReset').slice(resetsBefore);
+    const reset = {
+      event: 'contextReset',
+      data: { sessionId: ROW_ID, isNewConversation: true },
+    };
+    expect(resets).toEqual([reset, reset]);
+  });
+
+  it('contextReset_SaysWhetherTheConversationIsNew', async () => {
+    const test = await started();
+
+    test.process.events.agentEvent(compactionEndedEvent('done', 'harness'));
+
+    expect(eventsOf(test, 'contextReset').map(({ data }) => data)).toEqual([
+      { sessionId: ROW_ID, isNewConversation: true },
+      { sessionId: ROW_ID, isNewConversation: false },
+    ]);
   });
 
   // Breaks if a queued retry goes out as a line naming mail the compaction

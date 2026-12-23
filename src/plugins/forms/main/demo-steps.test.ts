@@ -11,7 +11,7 @@ import {
   fakeMailbox,
   previewSessions,
 } from '../../agent-form-fakes.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type FormBody,
   type FormsMainExports,
@@ -63,17 +63,13 @@ function startForms() {
   const chat = { send: vi.fn(), close: vi.fn() };
   const harness = startMainPart(formsMainPart, {
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        () =>
-          ({
-            profileOf: () => 'claude',
-            isHeadless: () => false,
-            restored: () => Promise.resolve(),
-            send: chat.send,
-            close: chat.close,
-          }) as unknown as ChatMainExports,
-      ),
+      fakeDependency(chatMainKey, () => ({
+        profileOf: () => 'claude',
+        isHeadless: () => false,
+        restored: () => Promise.resolve(),
+        send: chat.send,
+        close: chat.close,
+      })),
       fakeMailbox(),
       sessions.dependency,
     ],

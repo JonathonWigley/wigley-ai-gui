@@ -4,7 +4,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FuzzyMatcher } from '../../contracts/fuzzy';
 import { CHIP_DRAWING, CHIP_PATHS } from './chip-paths.test-support';
 import { fileChipExtension } from './chip-decorations';
-import { createCodeMirrorVimHost, insertionOf } from './codemirror-vim-host';
+import {
+  createCodeMirrorVimHost,
+  editsTextOutsideInsert,
+  insertionOf,
+} from './codemirror-vim-host';
+
+// The view every hosted editor gets: node has no DOM to build a real one on.
+const hostedView = vi.hoisted(() => ({ current: {} as object }));
+
+vi.mock('codemirror', async (importOriginal) => {
+  const real = await importOriginal<typeof import('codemirror')>();
+  function FakeEditorView() {
+    return hostedView.current;
+  }
+  Object.setPrototypeOf(FakeEditorView, real.EditorView);
+  return { ...real, EditorView: FakeEditorView };
+});
 
 type VimEditor = Parameters<typeof Vim.handleEx>[0];
 
@@ -99,6 +115,127 @@ describe('defineEx', () => {
   });
 });
 
+// An editor in visual mode, as far as the host and vim's ex dispatch read one.
+function visualEditor() {
+  const start = { line: 0, ch: 0 };
+  return {
+    state: {
+      vim: {
+        visualMode: true,
+        insertMode: false,
+        inputState: { keyBuffer: [] },
+        sel: { anchor: start, head: { line: 0, ch: 3 } },
+        marks: {},
+      },
+    },
+    on: () => undefined,
+    operation: (run: () => void) => run(),
+    getCursor: () => start,
+    setCursor: () => undefined,
+    setBookmark: () => undefined,
+    firstLine: () => 0,
+    lastLine: () => 0,
+    getLine: () => 'one two',
+  };
+}
+
+describe('setKeymap', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('drops the default bind of each leader once', () => {
+    const unmap = vi.spyOn(Vim, 'unmap');
+    const leaderKeymap = (leader: string) => ({
+      leader,
+      remaps: [],
+      binds: [],
+    });
+    const host = createCodeMirrorVimHost(
+      leaderKeymap(','),
+      () => false,
+      () => undefined,
+      CHIP_DRAWING,
+      {} as FuzzyMatcher,
+    );
+
+    host.setKeymap(leaderKeymap(','));
+    host.setKeymap(leaderKeymap('Q'));
+    host.setKeymap(leaderKeymap(' '));
+
+    const leaders = unmap.mock.calls
+      .map(([keys]) => keys)
+      .filter((keys) => keys === ',' || keys === 'Q' || keys === ' ');
+    unmap.mockRestore();
+    expect(leaders).toEqual([',', 'Q']);
+  });
+
+  it('logs a remap whose keys name an ex command', () => {
+    const log = vi.fn();
+
+    createCodeMirrorVimHost(
+      {
+        leader: '<Space>',
+        remaps: [{ mode: 'normal', keys: ':W', to: ':w' }],
+        binds: [],
+      },
+      () => false,
+      log,
+      CHIP_DRAWING,
+      {} as FuzzyMatcher,
+    );
+
+    expect(log).toHaveBeenCalledWith(
+      'editor',
+      'vim cannot map :W, which names an ex command',
+    );
+  });
+
+  it('keeps the visual selection and the last ex command of an open editor', () => {
+    vi.stubGlobal('document', { body: {} });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+      },
+    );
+    const cm = visualEditor();
+    hostedView.current = {
+      cm,
+      dom: { addEventListener: () => undefined },
+      scrollDOM: {},
+    };
+    const host = createCodeMirrorVimHost(
+      { leader: '<Space>', remaps: [], binds: [] },
+      () => false,
+      () => undefined,
+      CHIP_DRAWING,
+      {} as FuzzyMatcher,
+    );
+    host.create({} as HTMLElement, '', {
+      changed: () => undefined,
+      modeChanged: () => undefined,
+      focused: () => undefined,
+      blurred: () => undefined,
+    });
+    cm.state.vim.visualMode = true;
+    const lastEx = Vim.getRegisterController().getRegister(':');
+    lastEx.setText('nohlsearch');
+
+    host.setKeymap({
+      leader: '<Space>',
+      remaps: [{ mode: 'normal', keys: 'gz', to: 'gg' }],
+      binds: [],
+    });
+
+    expect({
+      visualMode: cm.state.vim.visualMode,
+      lastEx: lastEx.toString(),
+      held: Vim.unmap('gz', 'normal'),
+    }).toEqual({ visualMode: true, lastEx: 'nohlsearch', held: true });
+  });
+});
+
 describe('insertionOf', () => {
   it.each([
     {
@@ -165,4 +302,42 @@ describe('insertionOf', () => {
     });
     expect(insertionOf(state, mode, text, CHIP_PATHS)).toEqual(insertion);
   });
+});
+
+describe('editsTextOutsideInsert', () => {
+  const unheld = {
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+  };
+
+  it.each([
+    { event: { key: ' ' }, edits: true },
+    { event: { key: 'x' }, edits: true },
+    { event: { key: 'X', shiftKey: true }, edits: true },
+    { event: { key: ' ', shiftKey: true }, edits: true },
+    { event: { key: 'Enter' }, edits: true },
+    { event: { key: 'Backspace' }, edits: true },
+    { event: { key: 'Delete' }, edits: true },
+    { event: { key: 'Enter', shiftKey: true }, edits: false },
+    { event: { key: 'Backspace', shiftKey: true }, edits: false },
+    { event: { key: 'Delete', shiftKey: true }, edits: false },
+    { event: { key: 'v', ctrlKey: true }, edits: false },
+    { event: { key: 'v', metaKey: true }, edits: false },
+    { event: { key: ' ', altKey: true }, edits: false },
+    { event: { key: 'Enter', metaKey: true }, edits: false },
+    { event: { key: 'ArrowLeft' }, edits: false },
+    { event: { key: 'Tab' }, edits: false },
+    { event: { key: 'Escape' }, edits: false },
+  ])('outside insert, $event gives $edits', ({ event, edits }) => {
+    expect(editsTextOutsideInsert({ ...unheld, ...event }, false)).toBe(edits);
+  });
+
+  it.each(['x', ' ', 'Enter', 'Backspace', 'Delete'])(
+    'leaves %j to insert mode',
+    (key) => {
+      expect(editsTextOutsideInsert({ ...unheld, key }, true)).toBe(false);
+    },
+  );
 });

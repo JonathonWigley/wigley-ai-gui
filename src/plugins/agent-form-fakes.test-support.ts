@@ -2,12 +2,8 @@ import { vi } from 'vitest';
 import type { UserMessage } from '../contracts/agent';
 import type { PresenterRoute } from '../contracts/presenter-route';
 import { fakeDependency } from '../shared/plugin-part-harness.test-support';
-import {
-  type ChatMainExports,
-  chatMainKey,
-  type ChatSessionInfo,
-} from './chat/contract';
-import { type FormsMainExports, formsMainKey } from './forms/contract';
+import { chatMainKey, type ChatSessionInfo } from './chat/contract';
+import { formsMainKey } from './forms/contract';
 import {
   type MailboxMainExports,
   mailboxMainKey,
@@ -19,7 +15,7 @@ import {
   type ConnectedSession,
   type ContributeToolsOptions,
   type SessionInfo,
-  type SessionsMainExports,
+  type PresenterChange,
   sessionsMainKey,
   type ToolDefinition,
   type ToolResult,
@@ -57,29 +53,25 @@ export function fakeChat(
     sent.push({ sessionId, text: message.text, into });
     sends.byUser?.push(message.byUser === true);
   };
-  return fakeDependency(
-    chatMainKey,
-    () =>
-      ({
-        profileOf: sends.profileOf ?? (() => null),
-        isHeadless,
-        restored: () => sends.restored ?? Promise.resolve(),
-        send: (sessionId: string, message: UserMessage) => {
-          record(sessionId, message, false);
-          return Promise.resolve();
-        },
-        sendIntoTurn: (sessionId: string, message: UserMessage) => {
-          record(sessionId, message, true);
-          return Promise.resolve(sends.intoTurn ?? false);
-        },
-        sendForReview: (sessionId: string, message: UserMessage) => {
-          record(sessionId, message, true);
-          return sends.reviewTurn === undefined
-            ? Promise.resolve(1)
-            : sends.reviewTurn(sessionId, message);
-        },
-      }) as unknown as ChatMainExports,
-  );
+  return fakeDependency(chatMainKey, () => ({
+    profileOf: sends.profileOf ?? (() => null),
+    isHeadless,
+    restored: () => sends.restored ?? Promise.resolve(),
+    send: (sessionId: string, message: UserMessage) => {
+      record(sessionId, message, false);
+      return Promise.resolve();
+    },
+    sendIntoTurn: (sessionId: string, message: UserMessage) => {
+      record(sessionId, message, true);
+      return Promise.resolve(sends.intoTurn ?? false);
+    },
+    sendForReview: (sessionId: string, message: UserMessage) => {
+      record(sessionId, message, true);
+      return sends.reviewTurn === undefined
+        ? Promise.resolve(1)
+        : sends.reviewTurn(sessionId, message);
+    },
+  }));
 }
 
 // A fake forms main part holding each `addOpenFormSource` registration until
@@ -88,24 +80,18 @@ export function fakeForms() {
   const sources = new Set<{ hasOpenForm(sessionId: string): boolean }>();
   const hasOpenForm = (sessionId: string) =>
     [...sources].some((source) => source.hasOpenForm(sessionId));
-  const dependency = fakeDependency(
-    formsMainKey,
-    (consumer) =>
-      ({
-        hasOpenForm,
-        addOpenFormSource: (
-          sourceHasOpenForm: (sessionId: string) => boolean,
-        ) => {
-          const entry = { hasOpenForm: sourceHasOpenForm };
-          sources.add(entry);
-          return consumer.track({
-            dispose: () => {
-              sources.delete(entry);
-            },
-          });
+  const dependency = fakeDependency(formsMainKey, (consumer) => ({
+    hasOpenForm,
+    addOpenFormSource: (sourceHasOpenForm: (sessionId: string) => boolean) => {
+      const entry = { hasOpenForm: sourceHasOpenForm };
+      sources.add(entry);
+      return consumer.track({
+        dispose: () => {
+          sources.delete(entry);
         },
-      }) as unknown as FormsMainExports,
-  );
+      });
+    },
+  }));
   return { dependency, hasOpenForm };
 }
 
@@ -178,6 +164,7 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
   };
@@ -234,32 +221,28 @@ export function previewSessions() {
     tools: ToolDefinition[];
     options: ContributeToolsOptions | undefined;
   }[] = [];
-  const dependency = fakeDependency(
-    sessionsMainKey,
-    (consumer) =>
-      ({
-        contributeTools: (
-          tools: ToolDefinition[],
-          _start: unknown,
-          options?: ContributeToolsOptions,
-        ) => {
-          contributions.push({ tools, options });
-          return consumer.track({ dispose() {} });
-        },
-        addCloseGuard: () => consumer.track({ dispose() {} }),
-        activate() {},
-        mark() {},
-        label: () => null,
-        release() {},
-        presenterOf: () => null,
-        onPresenterChanged: () => consumer.track({ dispose() {} }),
-        connect: (info: SessionInfo): ConnectedSession => ({
-          session: { id: 'preview-row', info },
-          call: () => Promise.reject(new Error('the preview calls no tool')),
-          end,
-        }),
-      }) as unknown as SessionsMainExports,
-  );
+  const dependency = fakeDependency(sessionsMainKey, (consumer) => ({
+    contributeTools: (
+      tools: ToolDefinition[],
+      _start: unknown,
+      options?: ContributeToolsOptions,
+    ) => {
+      contributions.push({ tools, options });
+      return consumer.track({ dispose() {} });
+    },
+    addCloseGuard: () => consumer.track({ dispose() {} }),
+    activate() {},
+    mark() {},
+    label: () => null,
+    release() {},
+    presenterOf: () => null,
+    onPresenterChanged: () => consumer.track({ dispose() {} }),
+    connect: (info: SessionInfo): ConnectedSession => ({
+      session: { id: 'preview-row', info },
+      call: () => Promise.reject(new Error('the preview calls no tool')),
+      end,
+    }),
+  }));
   return { end, contributions, dependency };
 }
 
@@ -281,55 +264,51 @@ export function toolSessionsFake(
     session: AgentSession;
     started: Map<Start, ToolSession>;
   }[] = [];
-  const listeners = new Set<() => void>();
-  const dependency = fakeDependency(
-    sessionsMainKey,
-    (consumer) =>
-      ({
-        contributeTools: (tools: ToolDefinition[], contributed: Start) => {
+  const listeners = new Set<(change: PresenterChange) => void>();
+  const dependency = fakeDependency(sessionsMainKey, (consumer) => ({
+    contributeTools: (tools: ToolDefinition[], contributed: Start) => {
+      for (const tool of tools) {
+        startsByTool.set(tool.name, contributed);
+      }
+      for (const { session, started } of connected) {
+        started.set(contributed, contributed(session));
+      }
+      return consumer.track({
+        dispose() {
           for (const tool of tools) {
-            startsByTool.set(tool.name, contributed);
+            if (startsByTool.get(tool.name) === contributed) {
+              startsByTool.delete(tool.name);
+            }
           }
-          for (const { session, started } of connected) {
-            started.set(contributed, contributed(session));
+          for (const { started } of connected) {
+            started.get(contributed)?.end();
+            started.delete(contributed);
           }
-          return consumer.track({
-            dispose() {
-              for (const tool of tools) {
-                if (startsByTool.get(tool.name) === contributed) {
-                  startsByTool.delete(tool.name);
-                }
-              }
-              for (const { started } of connected) {
-                started.get(contributed)?.end();
-                started.delete(contributed);
-              }
-            },
-          });
         },
-        addCloseGuard: () => consumer.track({ dispose() {} }),
-        mark() {},
-        label: () => null,
-        titles: (id: string) => ({
-          user: null,
-          agent: `${id} title`,
-          firstMessage: null,
-        }),
-        release() {},
-        presenterOf: (owner: string) => routes.get(owner) ?? null,
-        onPresenterChanged: (listener: () => void) => {
-          listeners.add(listener);
-          return consumer.track({ dispose: () => listeners.delete(listener) });
-        },
-      }) as unknown as SessionsMainExports,
-  );
+      });
+    },
+    addCloseGuard: () => consumer.track({ dispose() {} }),
+    mark() {},
+    label: () => null,
+    titles: (id: string) => ({
+      user: null,
+      agent: `${id} title`,
+      firstMessage: null,
+    }),
+    release() {},
+    presenterOf: (owner: string) => routes.get(owner) ?? null,
+    onPresenterChanged: (listener: (change: PresenterChange) => void) => {
+      listeners.add(listener);
+      return consumer.track({ dispose: () => listeners.delete(listener) });
+    },
+  }));
   return {
     dependency,
     routes,
     changed() {
       // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
       for (const listener of [...listeners]) {
-        listener();
+        listener({ removed: false });
       }
     },
     connect(id: string): ToolSession {

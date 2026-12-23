@@ -112,8 +112,43 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
   },
   checks: {
     sublayers: {
+      // Builds real temporary clones over the real git, process and file adapters.
+      'src/plugins/checks/main/git-repos.test-support.ts': {
+        layers: [
+          'src/shared',
+          'src/shared/paths',
+          'src/plugins/checks/main',
+          'src/main/git',
+          'src/main/processes/node-processes.test-support.ts',
+          'src/main/files',
+        ],
+        packages: ['node:'],
+      },
+      // Removes a clone's folder under the commits it reads.
+      'src/plugins/checks/main/commit-push-state.test.ts': {
+        layers: [
+          'src/plugins/checks/contract.ts',
+          'src/plugins/checks/main',
+          'src/plugins/checks/main/git-repos.test-support.ts',
+        ],
+        packages: ['node:'],
+      },
+      // Records commits from real temporary clones, and starts the part over contributions and sessions fakes.
+      'src/plugins/checks/main/own-commits.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/plugins/chat/contract.ts',
+          'src/plugins/contributions/contract.ts',
+          'src/plugins/sessions/contract.ts',
+          'src/plugins/checks/contract.ts',
+          'src/plugins/checks/main',
+          'src/plugins/checks/main/git-repos.test-support.ts',
+        ],
+        packages: ['node:'],
+      },
       // Reads facts from real temporary clones through the real git, process and file adapters, and starts the part
-      // over a contributions fake.
+      // over contributions and sessions fakes.
       'src/plugins/checks/main/session-facts.test.ts': {
         layers: [
           'src/contracts',
@@ -121,6 +156,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/shared/paths',
           'src/plugins/chat/contract.ts',
           'src/plugins/contributions/contract.ts',
+          'src/plugins/sessions/contract.ts',
           'src/plugins/checks/contract.ts',
           'src/plugins/checks/main',
           'src/main/git',
@@ -596,6 +632,18 @@ const CORE_LAYERS: Record<string, LayerRule> = {
     layers: ['src/contracts', 'src/shared', 'src/main/system-stats'],
     packages: [],
   },
+  'src/main/process-inspector': {
+    layers: ['src/contracts', 'src/main/processes', 'src/shared/paths'],
+    packages: [],
+  },
+  'src/main/process-inspector/mac-process-inspector.test.ts': {
+    layers: ['src/contracts', 'src/shared', 'src/main/process-inspector'],
+    packages: [],
+  },
+  'src/main/process-inspector/mac-inspector-parsers.test.ts': {
+    layers: ['src/contracts', 'src/shared', 'src/main/process-inspector'],
+    packages: [],
+  },
   // Electron's capture sources and the OS's own commands, through the
   // ProcessRunner; no `node:` import.
   'src/main/screen-capture': {
@@ -747,6 +795,7 @@ const CORE_LAYERS: Record<string, LayerRule> = {
       'src/main/alerts',
       'src/main/images',
       'src/main/system-stats',
+      'src/main/process-inspector',
       'src/main/screen-capture',
       'src/main/files',
       'src/main/processes',

@@ -4,17 +4,22 @@
 import type { UserMessage } from '../../../contracts/agent';
 import type { ActionDecl } from '../../../contracts/contributions';
 import type { PluginLog } from '../../../contracts/log';
+import { writtenBy } from '../../../shared/written-by';
 import type { ChatMainExports } from '../../chat/contract';
 import {
   actionCommandShortId,
   type DeclaredWorkflow,
+  type LaunchLinkReader,
   type SessionFlow,
   type WorkflowSignal,
 } from '../contract';
+import { workflowManifest } from '../manifest';
 import { renderTemplate, templateVariables } from './templates';
 import { allHold } from './triggers';
 
 export const CANCEL_COUNTDOWN_ACTION = 'cancelCountdown';
+
+const AGENT_CONTROL = /^\/(compact|clear|model|effort)(?:[ \t].*)?$/;
 
 export interface DeclaredActionsDeps {
   chat: Pick<
@@ -25,6 +30,7 @@ export interface DeclaredActionsDeps {
   // The declared workflows whose actions run.
   workflows(): readonly DeclaredWorkflow[];
   flowOf(sessionId: string): SessionFlow | null;
+  launchLinkOf: LaunchLinkReader;
   // Folds a live signal into the session's flow.
   signal(sessionId: string, signal: WorkflowSignal): void;
   cancelCountdown(sessionId: string): void;
@@ -65,7 +71,7 @@ export function createDeclaredActions(
     flow: SessionFlow,
     action: ActionDecl,
   ): Promise<void> => {
-    const text = renderTemplate(action.text ?? '', flow);
+    const text = markedText(renderTemplate(action.text ?? '', flow));
     switch (action.kind) {
       case 'send':
         await chat.send(sessionId, userMessage(text));
@@ -97,12 +103,17 @@ export function createDeclaredActions(
     if (profile === null) {
       throw new Error('The session is not a chat session');
     }
-    await chat.launch({
+    const link = deps.launchLinkOf(sessionId);
+    const launchedRow = await chat.launch({
       projectDir: flow.projectDir,
       profile,
       message: message(text),
       headless: chat.isHeadless(sessionId),
+      ...(link === null
+        ? {}
+        : { startedBy: link.startedBy, cards: link.cards }),
     });
+    link?.launched(launchedRow);
     if (then !== undefined && !deps.isStopped()) {
       deps.signal(sessionId, { type: 'event', event: then });
     }
@@ -166,12 +177,17 @@ function findAction(
   return null;
 }
 
+function markedText(text: string): string {
+  const isUnmarked = text === '' || AGENT_CONTROL.test(text.trim());
+  return isUnmarked ? text : writtenBy({ app: workflowManifest.id }, text);
+}
+
 function message(text: string): UserMessage {
   return { text, images: [] };
 }
 
-// A stage action's text sent into the row the user ran it on: the user's own
-// words, which a held row takes at once.
+// A stage action's text sent into the row the user ran it on: a send of the
+// user's, which a held row takes at once.
 function userMessage(text: string): UserMessage {
   return { ...message(text), byUser: true };
 }

@@ -9,7 +9,12 @@ function stopData(
     'needsManager' | 'terminal' | 'waitingOn'
   >,
 ): EventData {
-  return { kind: 'worker-stopped', worker: stoppedWorker('row-w1'), ...fields };
+  return {
+    kind: 'worker-stopped',
+    worker: stoppedWorker('row-w1'),
+    refusal: null,
+    ...fields,
+  };
 }
 
 function endedData(needsManager: boolean): EventData {
@@ -47,6 +52,7 @@ describe('deliveryOf', () => {
     { kind: 'decision', copy: false, expected: 'interrupt' },
     { kind: 'progress', copy: false, expected: 'record' },
     { kind: 'note', copy: false, expected: 'next-turn' },
+    { kind: 'signed-in', copy: false, expected: 'interrupt' },
     {
       kind: 'worker-stopped',
       copy: false,
@@ -124,6 +130,8 @@ describe('deliveryOf', () => {
     { kind: 'card-refused', copy: true, expected: 'next-turn' },
     { kind: 'ledger-unreadable', copy: false, expected: 'next-turn' },
     { kind: 'ledger-unreadable', copy: true, expected: 'next-turn' },
+    { kind: 'cards-left-open', copy: false, expected: 'next-turn' },
+    { kind: 'background-command', copy: false, expected: 'interrupt' },
     { kind: 'question', copy: true, expected: 'interrupt' },
     { kind: 'blocker', copy: true, expected: 'interrupt' },
     { kind: 'decision', copy: true, expected: 'interrupt' },

@@ -46,6 +46,10 @@ export interface CloneWarmup {
   error: string | null;
 }
 
+export interface CloneResetting {
+  startedAt: number;
+}
+
 export interface PoolClone {
   number: number;
   path: string;
@@ -56,6 +60,7 @@ export interface PoolClone {
   lastHolder: PoolHolder | null;
   lastReleasedAt: number | null;
   warmup: CloneWarmup | null;
+  resetting: CloneResetting | null;
 }
 
 export interface QueueTicket {

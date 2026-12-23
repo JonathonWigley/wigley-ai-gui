@@ -214,8 +214,11 @@ describe('createPendingTimeout', () => {
     const matcher = createSequenceMatcher(leaderBinds, TIMEOUT_MS);
     const { timers, fireAll } = fakeTimers();
     const reports: string[][] = [];
-    const timeout = createPendingTimeout(matcher, timers, TIMEOUT_MS, (keys) =>
-      reports.push(keys),
+    const timeout = createPendingTimeout(
+      matcher,
+      timers,
+      () => TIMEOUT_MS,
+      (keys) => reports.push(keys),
     );
     matcher.feed(' ', 'forms', 0);
     timeout.arm();
@@ -233,7 +236,7 @@ describe('createPendingTimeout', () => {
     const timeout = createPendingTimeout(
       matcher,
       timers,
-      TIMEOUT_MS,
+      () => TIMEOUT_MS,
       target.report,
     );
     feedPageKey(matcher, ' ', 0, target);
@@ -250,7 +253,12 @@ describe('createPendingTimeout', () => {
   it('sets no timer while nothing is pending', () => {
     const matcher = createSequenceMatcher(leaderBinds, TIMEOUT_MS);
     const { timers, armed } = fakeTimers();
-    const timeout = createPendingTimeout(matcher, timers, TIMEOUT_MS, () => {});
+    const timeout = createPendingTimeout(
+      matcher,
+      timers,
+      () => TIMEOUT_MS,
+      () => {},
+    );
 
     timeout.arm();
 
@@ -459,6 +467,46 @@ describe('installPageKeys', () => {
     vi.unstubAllGlobals();
 
     expect(runs).toEqual([['p.x', undefined, {}]]);
+  });
+
+  it.each([
+    {
+      name: 'the pending keys still begin a bind',
+      nextKeys: [' ', 'b'],
+      ran: ['p.next'],
+      reports: [[' '], []],
+    },
+    {
+      name: 'no bind begins with the pending keys',
+      nextKeys: ['g', 'b'],
+      ran: [],
+      reports: [[' '], []],
+    },
+    {
+      name: 'the pending keys are now a whole bind',
+      nextKeys: [' '],
+      ran: [],
+      reports: [[' '], []],
+    },
+  ])('setBinds_MidSequence_$name', ({ nextKeys, ran, reports }) => {
+    const { engine, pressKey, runs } = installed();
+    engine.setBinds(
+      [{ keys: [' ', 'x'], scope: 'any', command: 'p.x' }],
+      TIMEOUT_MS,
+    );
+    const heard: string[][] = [];
+    engine.onPendingKeys((keys) => heard.push(keys));
+
+    pressKey(' ');
+    engine.setBinds(
+      [{ keys: nextKeys, scope: 'any', command: 'p.next' }],
+      TIMEOUT_MS,
+    );
+    pressKey('b');
+    vi.unstubAllGlobals();
+
+    expect(runs.map(([command]) => command)).toEqual(ran);
+    expect(heard).toEqual(reports);
   });
 
   it('runBind_Arg_PassesItToTheRun', () => {

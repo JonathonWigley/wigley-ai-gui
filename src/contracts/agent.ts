@@ -1,5 +1,6 @@
 import type { Disposable } from './disposable';
 import type { HostedSpawn } from './session-host';
+import type { ProcessSample } from './system-stats';
 
 export interface ControlChoice {
   value: string;
@@ -192,7 +193,15 @@ export type ChatEntry =
       durationMs: number | null;
       raw: unknown[];
     }
-  | { kind: 'raw'; id: string; at: number; raw: unknown[] }
+  | {
+      kind: 'raw';
+      id: string;
+      at: number;
+      raw: unknown[];
+      // Set when the harness cannot tell that the line belongs to the
+      // conversation, so it says nothing of how a turn ended.
+      outsideConversation?: true;
+    }
   // A kind a harness adds, named `<harness id>:<kind>`. It carries only `raw`, which a renderer the harness's plugin
   // adds decodes; `default` draws it with its `raw` builder.
   | { kind: HarnessEntryKind; id: string; at: number; raw: unknown[] };
@@ -401,10 +410,6 @@ export type AgentEvent =
   // A subagent now runs in the background: its Agent call returned at launch, and it runs on until its `agentFinished`.
   // Its `agentFinished` comes only after every task it owns has its `taskFinished`.
   | { type: 'agentLaunched'; at: number; agentId: string }
-  // A process an agent started that runs apart from its turn (a background command). `agentId` is the agent that
-  // started it, MAIN_AGENT_ID or a subagent's id. A task outlives its turn and its agent, and a background subagent's
-  // end waits for it: it ends only on its own `taskFinished` or `sessionEnded`. `command` is the shell command the task
-  // runs, the whole text; null when the harness links the task to none.
   | {
       type: 'taskStarted';
       at: number;
@@ -412,7 +417,9 @@ export type AgentEvent =
       agentId: string;
       description: string;
       command: string | null;
+      background: boolean;
     }
+  | { type: 'taskBackgrounded'; at: number; taskId: string; agentId: string }
   // A task's end; nothing else ends a task but `sessionEnded`.
   | {
       type: 'taskFinished';
@@ -530,10 +537,15 @@ export interface InterruptOptions {
   keepsBackgroundTasks?: boolean;
 }
 
-// `send`, `interrupt`, `setControl` and `compact` throw after `end`. `setControl` also
-// throws for a control or choice the harness did not declare, or when the
-// harness cannot change that control now. `interrupt` always ends the running
-// turn: the adapter ends it within a grace period whatever the agent answers,
+export interface TaskProcesses {
+  rootPid: number;
+  outputPath: string;
+}
+
+// `send`, `interrupt`, `setControl`, `compact` and `stopTask` throw after `end`.
+// `setControl` also throws for a control or choice the harness did not declare, or
+// when the harness cannot change that control now. `interrupt` always ends the
+// running turn: the adapter ends it within a grace period whatever the agent answers,
 // and a second `interrupt` while that grace is pending ends the process.
 export interface AgentProcess {
   // Returns the id of the user entry the harness emits for `message`. That
@@ -568,6 +580,11 @@ export interface AgentProcess {
   // Answers the request `requestId` that `permission` raised. Does nothing for an id that is not waiting (answered,
   // cancelled or unknown), logging it; it does not throw after `end`, since an answer may race the process's end.
   answerPermission(requestId: string, decision: PermissionDecision): void;
+  stopTask(taskId: string): void;
+  findTask(
+    taskId: string,
+    processes: readonly ProcessSample[],
+  ): Promise<TaskProcesses | null>;
 }
 
 // A session the harness saved for a folder. `title` is its first user message, whitespace collapsed to

@@ -22,10 +22,10 @@ import {
   type SessionCloseReason,
 } from '../../chat/contract';
 import {
-  type ContributionsMainExports,
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
 import {
   type DocsMainExports,
   docsMainKey,
@@ -40,7 +40,6 @@ import {
 } from '../../scoped-agents/contract';
 import {
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
   type ToolDefinition,
 } from '../../sessions/contract';
@@ -263,6 +262,10 @@ function fakeGit() {
     changes: vi.fn<Git['changes']>(async () => []),
     addedLines: vi.fn<Git['addedLines']>(async () => []),
     commitsBetween: vi.fn<Git['commitsBetween']>(async () => []),
+    headMoves: vi.fn<Git['headMoves']>(async () => []),
+    hasRemote: vi.fn<Git['hasRemote']>(async () => false),
+    commitsOnRefs: vi.fn<Git['commitsOnRefs']>(async () => []),
+    authoredCommit: vi.fn<Git['authoredCommit']>(async () => null),
   } satisfies Git;
 }
 
@@ -349,7 +352,7 @@ function startBacklog(
       return { dispose: () => strategyListeners.delete(listener) };
     },
     ready: options.ready ?? Promise.resolve(),
-  } as unknown as ContributionsMainExports;
+  };
   const featuresHomes: (FeaturesHomes | null)[] = [];
   const settingsListeners: ((next: BacklogSettings) => void)[] = [];
   const held = new Set<string>();
@@ -390,7 +393,7 @@ function startBacklog(
       contributedOptions.push(toolOptions);
       return { dispose: () => undefined };
     },
-  } as unknown as SessionsMainExports;
+  };
   const docs: DocsMainExports = {
     addSource: () => ({ dispose: () => undefined }),
     addSampleDocs: async () => ({
@@ -574,29 +577,21 @@ function settle(): Promise<void> {
 // contributions fake serving the user's strategy; a drive run when `drive`. `watched` lists each live watch's path.
 function startBacklogOnHarness({ drive = false } = {}) {
   const watched: string[] = [];
-  const docs = fakeDependency(
-    docsMainKey,
-    (consumer) =>
-      ({
-        machineIndex: async () => indexRead([entry('followup', FOLLOWUPS)]),
-        setFeaturesHomes: () => undefined,
-        readDoc: async () => FOLLOWUPS_TEXT,
-        watchDoc: async (path: string) => {
-          watched.push(path);
-          return consumer.track({
-            dispose: () => watched.splice(watched.indexOf(path), 1),
-          });
-        },
-      }) as unknown as DocsMainExports,
-  );
-  const chat = fakeDependency(
-    chatMainKey,
-    () =>
-      ({
-        restored: async () => undefined,
-        profileOf: () => null,
-      }) as unknown as ChatMainExports,
-  );
+  const docs = fakeDependency(docsMainKey, (consumer) => ({
+    machineIndex: async () => indexRead([entry('followup', FOLLOWUPS)]),
+    setFeaturesHomes: () => undefined,
+    readDoc: async () => FOLLOWUPS_TEXT,
+    watchDoc: async (path: string) => {
+      watched.push(path);
+      return consumer.track({
+        dispose: () => watched.splice(watched.indexOf(path), 1),
+      });
+    },
+  }));
+  const chat = fakeDependency(chatMainKey, () => ({
+    restored: async () => undefined,
+    profileOf: () => null,
+  }));
   const scopedAgents = fakeDependency(
     scopedAgentsMainKey,
     (): ScopedAgentsMainExports => ({
@@ -609,23 +604,15 @@ function startBacklogOnHarness({ drive = false } = {}) {
       }),
     }),
   );
-  const sessions = fakeDependency(
-    sessionsMainKey,
-    () =>
-      ({
-        contributeTools: () => ({ dispose: () => undefined }),
-      }) as unknown as SessionsMainExports,
-  );
-  const contributions = fakeDependency(
-    contributionsMainKey,
-    (consumer) =>
-      ({
-        registerFeature: () => consumer.track({ dispose: () => undefined }),
-        strategies: () => [USER_STRATEGY],
-        onChanged: () => consumer.track({ dispose: () => undefined }),
-        ready: Promise.resolve(),
-      }) as unknown as ContributionsMainExports,
-  );
+  const sessions = fakeDependency(sessionsMainKey, () => ({
+    contributeTools: () => ({ dispose: () => undefined }),
+  }));
+  const contributions = fakeDependency(contributionsMainKey, (consumer) => ({
+    registerFeature: () => consumer.track({ dispose: () => undefined }),
+    strategies: fakeStrategies(() => [USER_STRATEGY]),
+    onChanged: () => consumer.track({ dispose: () => undefined }),
+    ready: Promise.resolve(),
+  }));
   const harness = startMainPart(backlogMainPart, {
     dependencies: [docs, chat, scopedAgents, sessions, contributions],
     services: { git: fakeGit(), runMode: 'live' },
@@ -1226,7 +1213,7 @@ describe('backlog main part', () => {
       projectDir: CLONE,
       profile: 'work',
       message: {
-        text: `Work these.\n\n## Alpha\n\nfirst thing\n\nAlpha body.\n\nFrom ${FOLLOWUPS}:7`,
+        text: `[written by app:backlog]\n\nWork these.\n\n## Alpha\n\nfirst thing\n\nAlpha body.\n\nFrom ${FOLLOWUPS}:7`,
         images: [],
       },
       headless: false,

@@ -8,7 +8,7 @@ import {
   fakeDependency,
   noCounts,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatPageExports, chatPageKey } from '../../chat/contract';
+import { chatPageKey } from '../../chat/contract';
 import type { AgentPane, ScopedAgentsPageExports } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import { scopedAgentsPagePart } from './start';
@@ -60,23 +60,19 @@ function startScopedAgentsPage(sessions: Record<string, string> = {}) {
   const harness = startDrawingPagePart(scopedAgentsPagePart, {
     services: { editor },
     dependencies: [
-      fakeDependency(
-        chatPageKey,
-        () =>
-          ({
-            mountChat(_element: HTMLElement, sessionId: string) {
-              const mount: FakeMount = { sessionId, disposed: 0 };
-              mounts.push(mount);
-              return {
-                shown: () => undefined,
-                hidden: () => undefined,
-                dispose: () => {
-                  mount.disposed += 1;
-                },
-              };
+      fakeDependency(chatPageKey, () => ({
+        mountChat(_element: HTMLElement, sessionId: string) {
+          const mount: FakeMount = { sessionId, disposed: 0 };
+          mounts.push(mount);
+          return {
+            shown: () => undefined,
+            hidden: () => undefined,
+            dispose: () => {
+              mount.disposed += 1;
             },
-          }) as unknown as ChatPageExports,
-      ),
+          };
+        },
+      })),
     ],
     invoke: async (method, ...args) => {
       invokes.push([method, ...args]);

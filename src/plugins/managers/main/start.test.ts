@@ -15,7 +15,12 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { checksMainKey, type ChecksMainExports } from '../../checks/contract';
+import {
+  checksMainKey,
+  type ChecksMainExports,
+  type SessionCommit,
+  type SessionCommits,
+} from '../../checks/contract';
 import {
   type CompactionTrigger,
   MAIN_AGENT_ID,
@@ -41,13 +46,11 @@ import {
 import { appNoteBlock } from '../../../shared/app-note';
 import { HOLD_REMINDER_HOOK, heldNote, holdReminderText } from './hold-note';
 import {
-  type FormsMainExports,
   formsCardsSlot,
   formsHeldSlot,
   formsMainKey,
 } from '../../forms/contract';
 import {
-  type MailboxMainExports,
   type MailKind,
   type MailMessage,
   type MessageSuffix,
@@ -66,7 +69,6 @@ import {
   type RowActivitySource,
   type SessionInfo,
   type SessionRow,
-  type SessionsMainExports,
   sessionsActivitySlot,
   sessionsMainKey,
   sessionsRowsSlot,
@@ -79,7 +81,7 @@ import {
   type SessionFlow,
   type StageReview,
   sampleFlow,
-  type WorkflowMainExports,
+  type LaunchLinkReader,
   workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
@@ -90,6 +92,7 @@ import {
   managersDomainPendingSlot,
   managersDomainsSlot,
   managersInitiativesSlot,
+  managersEveryRowSlot,
   managersStateSlot,
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
@@ -444,6 +447,8 @@ interface PartOptions {
   held?: Record<string, number>;
   // The checks' `factsOf`; no roots and no checks when not given.
   factsOf?: ChecksMainExports['factsOf'];
+  // The checks' `commitsOf`; everything pushed when not given.
+  commitsOf?: ChecksMainExports['commitsOf'];
   // `services.agentEnvironment`; empty when not given.
   environment?: Record<string, string>;
   // Starts as the self-test's run.
@@ -542,6 +547,7 @@ async function startPart(options: PartOptions = {}) {
   let changes = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
+  const launchLinks: LaunchLinkReader[] = [];
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
@@ -578,159 +584,144 @@ async function startPart(options: PartOptions = {}) {
       selfTest: options.selfTest === true ? { run: () => undefined } : null,
     },
     dependencies: [
-      fakeDependency(
-        sessionsMainKey,
-        (consumer) =>
-          ({
-            addPresenterRoute(
-              route: (ownerSessionId: string) => PresenterRoute | null,
-            ) {
-              routes.push(route);
-              return consumer.track({
-                changed: () => {
-                  changes++;
-                },
-                dispose: () => undefined,
-              });
+      fakeDependency(sessionsMainKey, (consumer) => ({
+        addPresenterRoute(
+          route: (ownerSessionId: string) => PresenterRoute | null,
+        ) {
+          routes.push(route);
+          return consumer.track({
+            changed: () => {
+              changes++;
             },
-            contributeTools(
-              tools: ToolDefinition[],
-              start: (session: AgentSession) => ToolSession,
-              toolOptions?: ContributeToolsOptions,
-            ) {
-              contributed.push({ tools, start, options: toolOptions });
-              return consumer.track({ dispose: () => undefined });
+            dispose: () => undefined,
+          });
+        },
+        contributeTools(
+          tools: ToolDefinition[],
+          start: (session: AgentSession) => ToolSession,
+          toolOptions?: ContributeToolsOptions,
+        ) {
+          contributed.push({ tools, start, options: toolOptions });
+          return consumer.track({ dispose: () => undefined });
+        },
+        reachesUser: (appTool: string) =>
+          OTHER_TOOLS_REACHING_USER.has(appTool) ||
+          contributed.some(
+            (contribution) =>
+              contribution.options?.reachesUser?.includes(appTool) === true,
+          ),
+        addHookHandler(name: string, handler: HookHandler) {
+          hookHandlers.set(name, handler);
+          return consumer.track({
+            dispose: () => {
+              hookHandlers.delete(name);
             },
-            reachesUser: (appTool: string) =>
-              OTHER_TOOLS_REACHING_USER.has(appTool) ||
-              contributed.some(
-                (contribution) =>
-                  contribution.options?.reachesUser?.includes(appTool) === true,
-              ),
-            addHookHandler(name: string, handler: HookHandler) {
-              hookHandlers.set(name, handler);
-              return consumer.track({
-                dispose: () => {
-                  hookHandlers.delete(name);
-                },
-              });
+          });
+        },
+        closeRefusal: () => null,
+        mark(sessionId: string, markOptions: MarkOptions) {
+          marks.push([sessionId, markOptions]);
+        },
+        label: (sessionId: string) => options.labels?.[sessionId] ?? null,
+        project: () => 'app',
+        presenterOf: (ownerSessionId: string) =>
+          routes.at(-1)?.(ownerSessionId) ?? null,
+        setTitle(sessionId: string, source: string, title: string | null) {
+          titlesSet.push([sessionId, source, title]);
+          const row = rows.get(sessionId);
+          if (row !== undefined) {
+            rows.set(sessionId, {
+              ...row,
+              titles: { ...row.titles, user: title },
+            });
+          }
+        },
+      })),
+      fakeDependency(chatMainKey, (consumer) => ({
+        restored: () => restored.promise,
+        launch: async () => 'launched',
+        close: async (sessionId: string, reason: string) => {
+          closes.push([sessionId, reason]);
+        },
+        profileOf: (sessionId: string) =>
+          chatSessions.get(sessionId)?.profile ?? null,
+        closeSessionsIn: async () => undefined,
+        addRowInstructions(read: RowReader) {
+          readers.push(read);
+          return consumer.track({
+            dispose: () => {
+              readers.splice(readers.indexOf(read), 1);
             },
-            closeRefusal: () => null,
-            mark(sessionId: string, markOptions: MarkOptions) {
-              marks.push([sessionId, markOptions]);
+          });
+        },
+        sendIntoTurn: async (sessionId: string, message: { text: string }) => {
+          intoTurn.push([sessionId, message.text]);
+          return true;
+        },
+        userTyped: (sessionId: string) =>
+          sessionId === 'm' ? ['yes, push it to origin'] : [],
+        notice: (sessionId: string, text: string, tone: string) => {
+          notices.push([sessionId, text, tone]);
+        },
+        restart: async (sessionId: string) => {
+          restarts.push(sessionId);
+          if (sessionId === 'p') {
+            throw new Error('the row is waiting on its harness');
+          }
+        },
+        isMailOnlyTurn: () => true,
+        addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
+          sendPrefixReaders.push(read);
+          return consumer.track({
+            dispose: () => {
+              sendPrefixReaders.splice(sendPrefixReaders.indexOf(read), 1);
             },
-            label: (sessionId: string) => options.labels?.[sessionId] ?? null,
-            project: () => 'app',
-            presenterOf: (ownerSessionId: string) =>
-              routes.at(-1)?.(ownerSessionId) ?? null,
-            setTitle(sessionId: string, source: string, title: string | null) {
-              titlesSet.push([sessionId, source, title]);
-              const row = rows.get(sessionId);
-              if (row !== undefined) {
-                rows.set(sessionId, {
-                  ...row,
-                  titles: { ...row.titles, user: title },
-                });
-              }
+          });
+        },
+        addLaunchCheck(check: LaunchCheck) {
+          launchChecks.push(check);
+          // Untracked, so only the part's own dispose removes the check, not the harness's stop.
+          return {
+            dispose: () => {
+              launchChecks.splice(launchChecks.indexOf(check), 1);
             },
-          }) as unknown as SessionsMainExports,
-      ),
-      fakeDependency(
-        chatMainKey,
-        (consumer) =>
-          ({
-            restored: () => restored.promise,
-            launch: async () => 'launched',
-            close: async (sessionId: string, reason: string) => {
-              closes.push([sessionId, reason]);
+          };
+        },
+        addChatOnly(read: ChatOnlyReader) {
+          chatOnlyReaders.push(read);
+          return consumer.track({
+            changed: () => {
+              chatOnlyChanges++;
             },
-            profileOf: (sessionId: string) =>
-              chatSessions.get(sessionId)?.profile ?? null,
-            closeSessionsIn: async () => undefined,
-            addRowInstructions(read: RowReader) {
-              readers.push(read);
-              return consumer.track({
-                dispose: () => {
-                  readers.splice(readers.indexOf(read), 1);
-                },
-              });
+            dispose: () => {
+              chatOnlyReaders.splice(chatOnlyReaders.indexOf(read), 1);
             },
-            sendIntoTurn: async (
-              sessionId: string,
-              message: { text: string },
-            ) => {
-              intoTurn.push([sessionId, message.text]);
-              return true;
+          });
+        },
+        pickControl: (sessionId: string, controlId: string, value: string) => {
+          picks.push([sessionId, controlId, value]);
+        },
+        setRole(rowId: string, role: string | null) {
+          setRoles.push([rowId, role]);
+          if (options.rolesUnheard === true) {
+            roles.set(rowId, role);
+            return;
+          }
+          setRole(rowId, role);
+        },
+        roleOf: (rowId: string) => roles.get(rowId) ?? null,
+        defaultRole: () => options.defaultRole ?? 'worker',
+        roleRules: async (role: string) =>
+          role === 'manager' ? MANAGER_RULES : null,
+        onRoleChanged(listener: RoleListener) {
+          roleListeners.push(listener);
+          return consumer.track({
+            dispose: () => {
+              roleListeners.splice(roleListeners.indexOf(listener), 1);
             },
-            userTyped: (sessionId: string) =>
-              sessionId === 'm' ? ['yes, push it to origin'] : [],
-            notice: (sessionId: string, text: string, tone: string) => {
-              notices.push([sessionId, text, tone]);
-            },
-            restart: async (sessionId: string) => {
-              restarts.push(sessionId);
-              if (sessionId === 'p') {
-                throw new Error('the row is waiting on its harness');
-              }
-            },
-            isMailOnlyTurn: () => true,
-            addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
-              sendPrefixReaders.push(read);
-              return consumer.track({
-                dispose: () => {
-                  sendPrefixReaders.splice(sendPrefixReaders.indexOf(read), 1);
-                },
-              });
-            },
-            addLaunchCheck(check: LaunchCheck) {
-              launchChecks.push(check);
-              // Untracked, so only the part's own dispose removes the check, not the harness's stop.
-              return {
-                dispose: () => {
-                  launchChecks.splice(launchChecks.indexOf(check), 1);
-                },
-              };
-            },
-            addChatOnly(read: ChatOnlyReader) {
-              chatOnlyReaders.push(read);
-              return consumer.track({
-                changed: () => {
-                  chatOnlyChanges++;
-                },
-                dispose: () => {
-                  chatOnlyReaders.splice(chatOnlyReaders.indexOf(read), 1);
-                },
-              });
-            },
-            pickControl: (
-              sessionId: string,
-              controlId: string,
-              value: string,
-            ) => {
-              picks.push([sessionId, controlId, value]);
-            },
-            setRole(rowId: string, role: string | null) {
-              setRoles.push([rowId, role]);
-              if (options.rolesUnheard === true) {
-                roles.set(rowId, role);
-                return;
-              }
-              setRole(rowId, role);
-            },
-            roleOf: (rowId: string) => roles.get(rowId) ?? null,
-            defaultRole: () => options.defaultRole ?? 'worker',
-            roleRules: async (role: string) =>
-              role === 'manager' ? MANAGER_RULES : null,
-            onRoleChanged(listener: RoleListener) {
-              roleListeners.push(listener);
-              return consumer.track({
-                dispose: () => {
-                  roleListeners.splice(roleListeners.indexOf(listener), 1);
-                },
-              });
-            },
-          }) as unknown as ChatMainExports,
-      ),
+          });
+        },
+      })),
       fakeDependency(
         agentCommandsMainKey,
         (consumer): AgentCommandsMainExports => ({
@@ -744,71 +735,62 @@ async function startPart(options: PartOptions = {}) {
           },
         }),
       ),
-      fakeDependency(
-        workflowMainKey,
-        () =>
-          ({
-            setBase(sessionId: string, base: FlowBase | null) {
-              baseCalls.push([sessionId, base]);
-            },
-            holdFoldsUntil(until: Promise<unknown>) {
-              foldHolds.push(until);
-            },
-            reviewerAtTurnEnd: () => null,
-          }) as unknown as WorkflowMainExports,
-      ),
+      fakeDependency(workflowMainKey, () => ({
+        setBase(sessionId: string, base: FlowBase | null) {
+          baseCalls.push([sessionId, base]);
+        },
+        holdFoldsUntil(until: Promise<unknown>) {
+          foldHolds.push(until);
+        },
+        addLaunchLink(linkOf: LaunchLinkReader) {
+          launchLinks.push(linkOf);
+          return { dispose() {} };
+        },
+        reviewerAtTurnEnd: () => null,
+      })),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
         factsOf: options.factsOf ?? (async () => ({ roots: [], checks: [] })),
+        commitsOf: options.commitsOf ?? (async () => ALL_PUSHED),
       })),
-      fakeDependency(
-        formsMainKey,
-        () =>
-          ({
-            approvedActions: async (hostSessionId: string, roundId: string) =>
-              hostSessionId === 'host-m' && roundId === 'r'
-                ? ['push main']
-                : null,
-            hasOpenForm: (sessionId: string) => openForms.has(sessionId),
-          }) as unknown as FormsMainExports,
-      ),
-      fakeDependency(
-        mailboxMainKey,
-        () =>
-          ({
-            send: async (request: SendRequest) => {
-              mailbox.push(['send', request.to[0], request.kind, request.body]);
-              sentData.push([request.to[0], request.data]);
-              if (request.important) {
-                importantSent.push([request.to[0], request.kind]);
-              }
-              return {
-                ok: true,
-                id: mailbox.length,
-                receipts: Promise.resolve([]),
-              };
+      fakeDependency(formsMainKey, () => ({
+        approvedActions: async (hostSessionId: string, roundId: string) =>
+          hostSessionId === 'host-m' && roundId === 'r' ? ['push main'] : null,
+        hasOpenForm: (sessionId: string) => openForms.has(sessionId),
+      })),
+      fakeDependency(mailboxMainKey, () => ({
+        send: async (request: SendRequest) => {
+          mailbox.push(['send', request.to[0], request.kind, request.body]);
+          sentData.push([request.to[0], request.data]);
+          if (request.important) {
+            importantSent.push([request.to[0], request.kind]);
+          }
+          return {
+            ok: true,
+            id: mailbox.length,
+            receipts: Promise.resolve([]),
+          };
+        },
+        hold: (rowId: string) => {
+          mailbox.push(['hold', rowId]);
+        },
+        release: async (rowId: string) => {
+          mailbox.push(['release', rowId]);
+          return 2;
+        },
+        heldCount: (rowId: string) => options.held?.[rowId] ?? null,
+        messagesOf: async (): Promise<readonly RowMail[]> => mail,
+        holdResults: (test: (message: MailMessage) => boolean) => {
+          holdTests.push(test);
+          return {
+            dispose: () => {
+              holdTests.splice(holdTests.indexOf(test), 1);
             },
-            hold: (rowId: string) => {
-              mailbox.push(['hold', rowId]);
-            },
-            release: async (rowId: string) => {
-              mailbox.push(['release', rowId]);
-              return 2;
-            },
-            heldCount: (rowId: string) => options.held?.[rowId] ?? null,
-            messagesOf: async (): Promise<readonly RowMail[]> => mail,
-            holdResults: (test: (message: MailMessage) => boolean) => {
-              holdTests.push(test);
-              return {
-                dispose: () => {
-                  holdTests.splice(holdTests.indexOf(test), 1);
-                },
-              };
-            },
-            releaseMessage: (id: number, suffix: MessageSuffix | null) => {
-              releasedMessages.push([id, suffix]);
-            },
-          }) as unknown as MailboxMainExports,
-      ),
+          };
+        },
+        releaseMessage: (id: number, suffix: MessageSuffix | null) => {
+          releasedMessages.push([id, suffix]);
+        },
+      })),
     ],
   });
   await flush();
@@ -851,6 +833,7 @@ async function startPart(options: PartOptions = {}) {
     chatOnlyChanges = 0;
   }
   const slot = harness.state.read(managersStateSlot, 'test');
+  const everyRow = harness.state.read(managersEveryRowSlot, 'test');
   return {
     harness,
     state,
@@ -922,10 +905,12 @@ async function startPart(options: PartOptions = {}) {
     changes: () => changes,
     baseCalls: () => baseCalls,
     foldHolds: () => foldHolds,
+    launchLinkOf: (sessionId: string) => launchLinks.at(-1)?.(sessionId),
     toolOptions: (name: string) =>
       contributed.find(({ tools }) => tools.some((tool) => tool.name === name))
         ?.options,
     slot: () => slot.get(),
+    everyRow: () => everyRow.get(),
     // Whether some live chat-only reader marks the row.
     isChatOnly: (rowId: string) =>
       chatOnlyReaders.some((read) => read({ rowId })),
@@ -1598,16 +1583,46 @@ function wantsWith(
   return { rows, unlinks: {}, waits, clears: {} };
 }
 
-type SessionFacts = Awaited<ReturnType<ChecksMainExports['factsOf']>>;
+const PUSHED_COMMIT: SessionCommit = {
+  sha: '5d6e7f8a9b0c1d2e',
+  latestSha: '5d6e7f8a9b0c1d2e',
+  subject: 'Add the login page',
+  branch: 'login-fix',
+  repo: '/r/app',
+  state: 'pushed',
+};
+// A commit and the amend of it, both ending in one newest copy.
+const AMENDED_COMMITS: SessionCommit[] = [
+  '0f1e2d3c4b5a6978',
+  '1a2b3c4d5e6f7a8b',
+].map((sha) => ({
+  sha,
+  latestSha: '1a2b3c4d5e6f7a8b',
+  subject: 'Fix the login check',
+  branch: 'login-fix',
+  repo: '/r/app',
+  state: 'unpushed',
+}));
 
-// Facts of one root whose one commit is pushed, or not.
-function factsWith(pushed: boolean): SessionFacts {
-  return {
-    roots: [
-      { unknown: null, commits: [{ sha: 'a1', subject: 'Fix', pushed }] },
-    ],
-    checks: [],
-  } as unknown as SessionFacts;
+const ALL_PUSHED: SessionCommits = { commits: [PUSHED_COMMIT], unread: [] };
+const UNPUSHED: SessionCommits = {
+  commits: [PUSHED_COMMIT, ...AMENDED_COMMITS],
+  unread: [],
+};
+const UNREAD_LINE = 'a commit made while the app was closed is not recorded';
+const UNPUSHED_LINE =
+  'commit 1a2b3c4d5 "Fix the login check" on login-fix is on no remote';
+
+// The `cards-left-open` mail to `m` over `CARD` for `Fix login`, holding `reason`.
+function leftOpenMail(reason: string): [string, string] {
+  return [
+    'm',
+    [
+      'The result of "Fix login" left docs/I1 open:',
+      reason,
+      'Close each card once its commits are pushed.',
+    ].join('\n'),
+  ];
 }
 
 // Worker `w` linked to card `docs/I1` of the `docs` ledger, which `Docs` (`m`) manages.
@@ -1782,6 +1797,14 @@ function finalResult(status: string, youNeedTo: string): string {
 }
 
 const RESULT_TEXT = finalResult('done — Fixed the login.', 'nothing');
+const TWO_SHAS_TEXT = RESULT_TEXT.replace(
+  'Commits: a1b2 (pushed)',
+  'Commits: app login-fix: 2, pushed\n- 1a2b3c4 Fix\n- 5d6e7f8 Test',
+);
+const WAITING_TEXT = RESULT_TEXT.replace(
+  'Commits: a1b2 (pushed)',
+  'Commits: app login-fix: 1, waiting on the push',
+);
 const INSTALL_TEXT = finalResult('done — Fixed the login.', 'install the app');
 const PARTIAL_TEXT = finalResult('partial — Fixed half the login.', 'nothing');
 const JUDGED_LINE = 'Judged: docs/I1 confirmed — 12 of 12 runs (r.md)';
@@ -2183,6 +2206,20 @@ describe('managersMainPart', () => {
     expect(await part.fileAfterStop()).toBe(text);
   });
 
+  it.each([
+    { row: 'w', startedBy: 'm' },
+    { row: 'm', startedBy: undefined },
+    { row: 'n', startedBy: undefined },
+  ])('launchLink_NamesARealWorkersManager: $row', async (given) => {
+    const part = await startPart({
+      rows: ['m', 'w', 'n'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+
+    expect(part.launchLinkOf(given.row)?.startedBy).toBe(given.startedBy);
+  });
+
   // Breaks if a change lands on the empty state before the load and is lost to it.
   it('load_RaceWithEvents', async () => {
     const part = await startPart({
@@ -2454,6 +2491,7 @@ describe('managersMainPart', () => {
 
     const stage = await part.enterDemo();
     const withDemo = part.slot();
+    const everyRowWithDemo = part.everyRow();
     const pendingWithDemo = pending.get();
     await expect(part.call('toggleManager', 'd1')).rejects.toThrow(
       'Auri Build Master is a demo session',
@@ -2465,6 +2503,7 @@ describe('managersMainPart', () => {
     const afterClose = { slot: part.slot(), released: part.released() };
     stage.dispose();
     const afterDispose = part.slot();
+    const everyRowAfterDispose = part.everyRow();
     const pendingAfterDispose = pending.get();
 
     const demoLinked: ManagersState = {
@@ -2478,22 +2517,48 @@ describe('managersMainPart', () => {
     expect({
       stage: stage.sessions,
       withDemo,
+      everyRowWithDemo,
       pendingWithDemo,
       afterClose,
       afterDispose,
+      everyRowAfterDispose,
       pendingAfterDispose,
     }).toEqual({
       stage: { boss: 'd1', audit: 'd5' },
       withDemo: demoLinked,
+      everyRowWithDemo: {
+        managers: { ...LINKED.managers, ...demoLinked.managers },
+        workers: { ...LINKED.workers, ...demoLinked.workers },
+        ended: {},
+      },
       pendingWithDemo: ['d5'],
       afterClose: {
         slot: demoLinked,
         released: { events: [], messages: [] },
       },
       afterDispose: LINKED,
+      everyRowAfterDispose: LINKED,
       pendingAfterDispose: ['m'],
     });
     expect(savedState(await part.fileAfterStop())).toEqual(LINKED);
+  });
+
+  it('demo_RealManagerClosed_ReleasesByItsTitle', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.rows.set('m', sessionRow('m', 'Docs manager'));
+
+    await part.enterDemo();
+    part.rows.set('m', sessionRow('m', 'API manager'));
+    part.rows.delete('m');
+    await part.emit('sessions.closed', { sessionId: 'm' });
+
+    expect(part.released().events).toEqual([
+      { managerId: 'm', managerTitle: 'API manager', workers: 1 },
+    ]);
   });
 
   // Breaks if `chat.turnFinished` is not wired to the stop report, or the report does not reach the mailbox.
@@ -3309,9 +3374,10 @@ describe('managersMainPart', () => {
     );
   });
 
-  // Breaks if the switch line reads a stale switch, or the route stops carrying the hooks.
+  // Breaks if the switch line reads a stale switch, the route stops carrying the hooks, or a demo takes a real worker's
+  // route or leaves its own workers without one.
   it('route_PresentsAWorkerInItsManager', async () => {
-    const part = await startPart({ rows: ROWS });
+    const part = await startPart({ rows: [...ROWS, ...DEMO_ROWS] });
     const before = part.changes();
     const raised: number[] = [];
     // The worker's first `before-user` line after each call, as a hand-off reads it then.
@@ -3338,6 +3404,14 @@ describe('managersMainPart', () => {
         route === null ? [] : hookLines(route.hooks, beforeUser, noLog);
       switchLines.push(lines[0] ?? null);
     }
+    await part.enterDemo();
+    const real = part.route('w');
+    const inDemo = {
+      worker: real?.presentIn,
+      switchLine:
+        real === null ? null : hookLines(real.hooks, beforeUser, noLog)[0],
+      demoWorker: part.route('d2')?.presentIn,
+    };
 
     expect({
       raised,
@@ -3345,6 +3419,7 @@ describe('managersMainPart', () => {
       worker: part.route('w'),
       manager: part.route('m'),
       plain: part.route('p'),
+      inDemo,
     }).toEqual({
       // The second attach is the same link again and changes nothing.
       raised: [1, 2, 2, 3],
@@ -3362,6 +3437,11 @@ describe('managersMainPart', () => {
       },
       manager: null,
       plain: null,
+      inDemo: {
+        worker: 'm',
+        switchLine: expect.stringMatching(/^Answers forms switch: on\./),
+        demoWorker: 'd1',
+      },
     });
   });
 
@@ -3908,6 +3988,59 @@ describe('managersMainPart', () => {
       );
     },
   );
+
+  // Breaks if a demo hides a real worker's note or a real manager's standing blocks, or a demo worker loses its note.
+  it('rowInstructions_Demo_LeavesRealRowsTheirOwn', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      pinnedRules: true,
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.script(
+      'decision',
+      workerRulesArgs('harness'),
+      exitedZero(`${HARNESS_RULES}\n`),
+    );
+    processes.script(
+      'decision',
+      STANDING_ARGS,
+      exitedZero(`${STANDING_LINES}\n`),
+    );
+    await scriptLedger(part, 'harness', 'Docs', []);
+    await settleRuns();
+    const reads = () => ({
+      workerStart: part.rowNote({ rowId: 'w', startedBy: null }),
+      workerChanged: part.noteRead('w'),
+      managerStart: part.rowNote({ rowId: 'm', startedBy: null }),
+      managerChanged: part.noteRead('m'),
+    });
+
+    const before = reads();
+    await part.enterDemo();
+    const during = reads();
+    const demoWorker = part.rowNote({ rowId: 'd2', startedBy: null });
+
+    expect({ before, during, demoWorker }).toEqual({
+      before: {
+        ...before,
+        workerStart: workerNote(
+          { title: 'Docs', rowId: 'm', rules: HARNESS_RULES_BLOCK },
+          PINNED_WORKER,
+          null,
+        ).join('\n\n'),
+        managerStart: `${PINNED_MANAGER_READ}\n\nStanding instructions (harness)\n${STANDING_LINES}`,
+      },
+      during: before,
+      demoWorker: workerNote(
+        { title: 'Auri Build Master', rowId: 'd1', rules: '' },
+        PINNED_WORKER,
+        null,
+      ).join('\n\n'),
+    });
+  });
 
   // Breaks if a worker's note misses a node's worker rules, takes them out of root-first order, repeats one, or heads
   // them other than by node.
@@ -5806,7 +5939,7 @@ describe('managersMainPart', () => {
 
   // Breaks if a worker event, a result, a typed message or a manager's form sends the wrong card writes or none, a write
   // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
-  // result is closed unpushed, not done, owing the user more than an install or on facts that never came, an install
+  // result is closed unpushed, not done, owing the user more than an install or on a push state that never came, a result that is not pushed mails no reason or the wrong one, an install
   // card is not opened for a pushed result that keeps its cards open, a worker's close loses the cards read at the
   // receipt, a result posts a chat notice, a link or event a
   // read still lacks is not sent again, a want change resends what the card's last read shows, a not-yet write is sent
@@ -5816,7 +5949,9 @@ describe('managersMainPart', () => {
   // ends a want another worker on the card still holds.
   it.each<{
     given: string;
-    facts?: 'unpushed' | 'never' | 'rejects' | 'held';
+    pushState?: 'unpushed' | 'unread' | 'never' | 'rejects' | 'held';
+    // The shas each push state read was asked about; unchecked when not given.
+    asked?: string[][];
     // The cards the saved wants link to `w`, `[CARD]` by default.
     cards?: string[];
     // `n` is a worker of `m` too, linked to `CARD`.
@@ -5833,7 +5968,7 @@ describe('managersMainPart', () => {
     outcomes?: [string[], ScriptedOutcome][];
     // The act runs once chat's restore settled, before the first list.
     beforeList?: true;
-    act(part: Part, settleFacts: () => void): Promise<unknown>;
+    act(part: Part, settlePush: () => void): Promise<unknown>;
     writes: unknown[][];
     mailed?: unknown[][];
     lines?: string[];
@@ -5846,6 +5981,21 @@ describe('managersMainPart', () => {
           openedEvent('n', { startedBy: 'm', cards: ['docs/I2'] }),
         ),
       writes: [linkArgs('I2', 'n'), startArgs('I2')],
+    },
+    {
+      given:
+        'a build session launched from a worker that closes before the build row opens',
+      items: [CARD_OF_W],
+      act: async (part) => {
+        part.launchLinkOf('w')?.launched('n');
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+        await part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: [CARD] }),
+        );
+      },
+      writes: [linkArgs('I1', 'n'), startArgs('I1'), unlinkArgs('I1', 'w')],
     },
     {
       given: 'a launch whose link the read still lacks',
@@ -6603,7 +6753,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'an unpushed result',
-      facts: 'unpushed',
+      pushState: 'unpushed',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -6611,6 +6761,85 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      mailed: [leftOpenMail(UNPUSHED_LINE)],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'an unpushed result whose only card another open worker shares',
+      pushState: 'unpushed',
+      secondWorker: true,
+      items: [CARD_OF_W_AND_N],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'a result whose commits could not all be known',
+      pushState: 'unread',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [leftOpenMail(UNREAD_LINE)],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'an unpushed done result naming an install',
+      pushState: 'unpushed',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [
+        [
+          'm',
+          [
+            'The result of "Fix login" left docs/I1 open:',
+            UNPUSHED_LINE,
+            'Close each card once its commits are pushed.',
+            'Its install card was not opened: tell the user of the install once the commits are pushed.',
+          ].join('\n'),
+        ],
+      ],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'a result whose Commits lines name two shas',
+      asked: [['1a2b3c4', '5d6e7f8']],
+      outcomes: [[closeArgs('I1', TWO_SHAS_TEXT), 'written']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', TWO_SHAS_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W, closeArgs('I1', TWO_SHAS_TEXT)],
+    },
+    {
+      given: 'a result whose Commits line says commits wait',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', WAITING_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [
+        leftOpenMail(
+          'its Commits: line says commits wait: "app login-fix: 1, waiting on the push"',
+        ),
+      ],
       lines: [NOT_PUSHED_LINE],
     },
     {
@@ -6672,7 +6901,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'an unpushed partial result owing an install and a /clear',
-      facts: 'unpushed',
+      pushState: 'unpushed',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', PARTIAL_INSTALL_TEXT, [
@@ -6682,6 +6911,16 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      mailed: [
+        [
+          'm',
+          [
+            'The install card on docs/I1 for the result of "Fix login" was not opened:',
+            UNPUSHED_LINE,
+            'Tell the user of the install once its commits are pushed.',
+          ].join('\n'),
+        ],
+      ],
       lines: [
         LEFT_OPEN_LINE,
         'result of Fix login: install card not opened: not pushed',
@@ -6737,8 +6976,8 @@ describe('managersMainPart', () => {
       writes: [],
     },
     {
-      given: 'a result whose facts never settle',
-      facts: 'never',
+      given: 'a result whose push state never settles',
+      pushState: 'never',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -6748,14 +6987,15 @@ describe('managersMainPart', () => {
         part.harness.advance(5_000);
       },
       writes: [RELINK_W],
+      mailed: [leftOpenMail('its commits could not be read: timed out')],
       lines: [
-        'result of Fix login: facts not read: timed out',
+        'result of Fix login: commits not read: timed out',
         NOT_PUSHED_LINE,
       ],
     },
     {
-      given: 'a result whose facts read rejects',
-      facts: 'rejects',
+      given: 'a result whose push state read rejects',
+      pushState: 'rejects',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -6763,23 +7003,24 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      mailed: [leftOpenMail('its commits could not be read: git broke')],
       lines: [
-        'result of Fix login: facts not read: git broke',
+        'result of Fix login: commits not read: git broke',
         NOT_PUSHED_LINE,
       ],
     },
     {
-      given: 'the worker closing while its facts are read',
-      facts: 'held',
+      given: 'the worker closing while its push state is read',
+      pushState: 'held',
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
-      act: async (part, settleFacts) => {
+      act: async (part, settlePush) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
         part.rows.delete('w');
         await part.emit('sessions.closed', { sessionId: 'w' });
-        settleFacts();
+        settlePush();
       },
       writes: [RELINK_W, unlinkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
     },
@@ -6836,16 +7077,22 @@ describe('managersMainPart', () => {
       ],
     },
   ])('boardWiring_MovesCards: $given', async (row) => {
-    const heldFacts = deferred<SessionFacts>();
-    const factsOf = {
-      pushed: async () => factsWith(true),
-      unpushed: async () => factsWith(false),
-      never: () => new Promise<SessionFacts>(() => undefined),
-      rejects: async (): Promise<SessionFacts> => {
+    const heldPush = deferred<SessionCommits>();
+    const read = {
+      pushed: async () => ALL_PUSHED,
+      unpushed: async () => UNPUSHED,
+      unread: async () => ({ commits: [], unread: [UNREAD_LINE] }),
+      never: () => new Promise<SessionCommits>(() => undefined),
+      rejects: async (): Promise<SessionCommits> => {
         throw new Error('git broke');
       },
-      held: () => heldFacts.promise,
-    }[row.facts ?? 'pushed'];
+      held: () => heldPush.promise,
+    }[row.pushState ?? 'pushed'];
+    const asked: (readonly string[])[] = [];
+    const commitsOf = (_: string, named: readonly string[]) => {
+      asked.push(named);
+      return read();
+    };
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -6858,7 +7105,7 @@ describe('managersMainPart', () => {
           ...(row.unlinkedCards === undefined ? {} : { n: row.unlinkedCards }),
         }),
       }),
-      factsOf,
+      commitsOf,
     });
     for (const [args, outcome] of row.outcomes ?? []) {
       scriptWrite(part, args, outcome);
@@ -6887,7 +7134,7 @@ describe('managersMainPart', () => {
     }
     const writesBefore = part.intakeWrites().length;
 
-    await row.act(part, () => heldFacts.resolve(factsWith(true)));
+    await row.act(part, () => heldPush.resolve(ALL_PUSHED));
     if (row.beforeList === true) {
       await listDocs();
     }
@@ -6899,7 +7146,9 @@ describe('managersMainPart', () => {
       mailed: part
         .mailed()
         .flatMap(([to, kind, body]) =>
-          kind === 'card-refused' || kind === 'ledger-unreadable'
+          kind === 'card-refused' ||
+          kind === 'ledger-unreadable' ||
+          kind === 'cards-left-open'
             ? [[to, body]]
             : [],
         ),
@@ -6917,6 +7166,9 @@ describe('managersMainPart', () => {
       mailed: row.mailed ?? [],
       lines: row.lines ?? [],
     });
+    if (row.asked !== undefined) {
+      expect(asked).toEqual(row.asked);
+    }
   });
 
   // Breaks if a stray held-kind mark is cleared on a ledger no manager row of this app manages, or left on one that does.
@@ -6936,7 +7188,6 @@ describe('managersMainPart', () => {
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify(LINKED),
-      factsOf: async () => factsWith(true),
     });
 
     await scriptLedger(part, 'docs', row.managerSession, [
@@ -6953,7 +7204,6 @@ describe('managersMainPart', () => {
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
-      factsOf: async () => factsWith(true),
     });
     part.setMail(
       resultMail('w', 'm', RESULT_TEXT, [

@@ -11,7 +11,7 @@
 // as one text in its Chat status line; each session's row line as its context
 // meter and used tokens; each session's row cache as a cache icon, its tooltip
 // the time left; and the details as one card per profile, its freshness beside
-// its name. In the status line and the details, the 5h and Week rows always show;
+// its name, then one per extra spend line. In the status line and the details, the 5h and Week rows always show;
 // any other row (a model-scoped limit) shows only while used, and extra usage,
 // the status line's last column until the window narrows, only while on and
 // spent.
@@ -135,6 +135,9 @@ const layout = {
         kit.el(card, 'p', 'usage-error', profile.error);
       }
     }
+    for (const line of input.spendLines) {
+      drawSpendLine(root, line, kit);
+    }
     return root;
   },
 };
@@ -159,6 +162,28 @@ function drawContextItems(line, input, kit) {
   kit.el(line, 'span', 'usage-text', input.context.text);
   if (input.cache !== null) {
     kit.el(line, 'span', 'usage-text', input.cache);
+  }
+}
+
+/**
+ * @param {HTMLElement} root
+ * @param {import('../layout').DetailsSpendLineInput} line
+ * @param {import('../layout').UsageKit} kit
+ */
+function drawSpendLine(root, line, kit) {
+  const card = kit.card(root, 'usage-profile');
+  const header = kit.sectionHeader(card, line.label);
+  kit.el(header, 'span', 'usage-freshness', line.freshness);
+  for (const spend of line.rows) {
+    const row = kit.row(card, {
+      density: 'list',
+      label: spend.label,
+      trailing: textTrailing(spend.amount, kit),
+    });
+    row.title = line.notCounted ?? '';
+  }
+  if (line.error !== null) {
+    kit.el(card, 'p', 'usage-error', line.error);
   }
 }
 

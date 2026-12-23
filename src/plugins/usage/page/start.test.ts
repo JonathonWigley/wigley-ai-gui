@@ -14,11 +14,10 @@ import {
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
-import { type ChatPageExports, chatPageKey } from '../../chat/contract';
+import { chatPageKey } from '../../chat/contract';
 import {
   type SessionPart,
   sessionsActiveSlot,
-  type SessionsPageExports,
   sessionsPageKey,
 } from '../../sessions/contract';
 import {
@@ -41,12 +40,17 @@ const USAGE: UsageAgentEvent = {
 
 const SNAPSHOT: UsageSnapshot = {
   plans: [],
+  spendLines: [],
   sessions: [
     { sessionId: 's1', profileDir: null, usage: USAGE, compaction: null },
   ],
 };
 
-const EMPTY_SNAPSHOT: UsageSnapshot = { plans: [], sessions: [] };
+const EMPTY_SNAPSHOT: UsageSnapshot = {
+  plans: [],
+  spendLines: [],
+  sessions: [],
+};
 
 const PLAN_SNAPSHOT: UsageSnapshot = {
   plans: [
@@ -60,6 +64,7 @@ const PLAN_SNAPSHOT: UsageSnapshot = {
       stale: false,
     },
   ],
+  spendLines: [],
   sessions: [],
 };
 
@@ -73,25 +78,17 @@ function startOnHarness(
   const harness = startPagePart(usagePagePart, {
     services,
     dependencies: [
-      fakeDependency(
-        chatPageKey,
-        (consumer) =>
-          ({
-            addComposerPart: () => consumer.track({ dispose() {} }),
-            addStatusPart: () => consumer.track({ dispose() {} }),
-          }) as unknown as ChatPageExports,
-      ),
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addRowPart: (part: SessionPart) => {
-              rowParts.push(part);
-              return consumer.track({ dispose() {} });
-            },
-            activate: () => undefined,
-          }) as unknown as SessionsPageExports,
-      ),
+      fakeDependency(chatPageKey, (consumer) => ({
+        addComposerPart: () => consumer.track({ dispose() {} }),
+        addStatusPart: () => consumer.track({ dispose() {} }),
+      })),
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        addRowPart: (part: SessionPart) => {
+          rowParts.push(part);
+          return consumer.track({ dispose() {} });
+        },
+        activate: () => undefined,
+      })),
     ],
   });
   harness.state.publish(sessionsActiveSlot).set('s1');
@@ -146,6 +143,19 @@ describe('usagePagePart', () => {
     expect(removed.map((node) => node.className)).toEqual([
       'usage-status-line',
       'usage-details',
+    ]);
+  });
+
+  it('toggleDetails_Opening_AsksForDueSpendReads', () => {
+    const harness = startOnHarness();
+    const toggle = () =>
+      harness.started().commands.toggleDetails({ arg: undefined });
+
+    toggle();
+    toggle();
+
+    expect(harness.commandRuns.map(({ id }) => id)).toEqual([
+      'usage.refreshSpendLines',
     ]);
   });
 

@@ -58,18 +58,14 @@ function startOnHarness(parts: readonly PagePart[] = []) {
   return startPagePart(agentStripPagePart, {
     parts,
     dependencies: [
-      fakeDependency(
-        chatPageKey,
-        (consumer) =>
-          ({
-            addComposerPart(
-              part: Parameters<ChatPageExports['addComposerPart']>[0],
-            ) {
-              const built = part.build(asHtml(new FakeElement('div')), SESSION);
-              return consumer.track({ dispose: () => built.dispose?.() });
-            },
-          }) as unknown as ChatPageExports,
-      ),
+      fakeDependency(chatPageKey, (consumer) => ({
+        addComposerPart(
+          part: Parameters<ChatPageExports['addComposerPart']>[0],
+        ) {
+          const built = part.build(asHtml(new FakeElement('div')), SESSION);
+          return consumer.track({ dispose: () => built.dispose?.() });
+        },
+      })),
       fakeDependency(sessionsPageKey, () => ({
         cutToTitleLimit: (text: string) => text,
       })),

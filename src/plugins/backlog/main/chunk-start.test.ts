@@ -261,7 +261,7 @@ describe('chunk starter', () => {
       projectDir: '/dev/r',
       profile: 'work',
       message: {
-        text: `Brief.\n\n## b\n\nB body.\n\nFrom ${FOLLOWUPS}:9\n\n## a\n\na gist\n\na body.\n\nFrom ${FOLLOWUPS}:3`,
+        text: `[written by app:backlog]\n\nBrief.\n\n## b\n\nB body.\n\nFrom ${FOLLOWUPS}:9\n\n## a\n\na gist\n\na body.\n\nFrom ${FOLLOWUPS}:3`,
         images: [],
       },
       headless: true,

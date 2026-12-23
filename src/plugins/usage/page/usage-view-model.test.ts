@@ -4,7 +4,12 @@ import type {
   PlanRow,
   UsageAgentEvent,
 } from '../../../contracts/agent';
-import type { ProfilePlan, SessionUsage, UsageSnapshot } from '../contract';
+import type {
+  ProfilePlan,
+  SessionUsage,
+  SpendLine,
+  UsageSnapshot,
+} from '../contract';
 import type {
   DetailsInput,
   DetailsProfileInput,
@@ -12,6 +17,7 @@ import type {
   SessionLineInput,
   StatusLineInput,
 } from '../layouts/layout';
+import { detailsSpendLine } from './spend-line-details';
 import {
   contextLineInput,
   contextLineText,
@@ -31,6 +37,15 @@ const NOW = 50_000_000;
 const MINUTE = 60_000;
 const WORK_DIR = '~/.claude';
 const PERSONAL_DIR = '~/.claude-personal';
+
+const UNREAD_SPEND_LINE: SpendLine = {
+  key: 'team-bot',
+  label: 'Team bot',
+  report: null,
+  lastGoodAt: null,
+  error: 'no host',
+  stale: true,
+};
 
 function planRow(overrides: Partial<PlanRow> = {}): PlanRow {
   return {
@@ -98,19 +113,25 @@ function twoProfiles(sessions: readonly SessionUsage[]): UsageSnapshot {
         },
       }),
     ],
+    spendLines: [],
     sessions,
   };
 }
 
 // One session `s1` with `usage` on the work profile.
 function withSession(usage: UsageAgentEvent): UsageSnapshot {
-  return { plans: [plan()], sessions: [session('s1', WORK_DIR, usage)] };
+  return {
+    plans: [plan()],
+    spendLines: [],
+    sessions: [session('s1', WORK_DIR, usage)],
+  };
 }
 
 // `s1` with usage, `s2` before its first turn, and no `s9`.
 function snapshotWithoutUsage(): UsageSnapshot {
   return {
     plans: [plan()],
+    spendLines: [],
     sessions: [
       session('s1', WORK_DIR, usageEvent()),
       session('s2', WORK_DIR, null),
@@ -141,6 +162,7 @@ describe('statusLineInput', () => {
     {
       case: 'SessionWithUsageOnSecondProfile',
       shown: 's1',
+      spendLines: [],
       sessions: [session('s1', PERSONAL_DIR, usageEvent())],
       profileName: 'personal',
       rows: ['Week'],
@@ -148,6 +170,7 @@ describe('statusLineInput', () => {
     {
       case: 'NoShownSession',
       shown: null,
+      spendLines: [],
       sessions: [session('s1', PERSONAL_DIR, usageEvent())],
       profileName: 'work',
       rows: ['5h'],
@@ -155,6 +178,7 @@ describe('statusLineInput', () => {
     {
       case: 'ShownSessionWithNoUsage',
       shown: 's9',
+      spendLines: [],
       sessions: [session('s1', PERSONAL_DIR, usageEvent())],
       profileName: 'work',
       rows: ['5h'],
@@ -162,6 +186,7 @@ describe('statusLineInput', () => {
     {
       case: 'ShownSessionBeforeItsFirstTurn',
       shown: 's1',
+      spendLines: [],
       sessions: [session('s1', PERSONAL_DIR, null)],
       profileName: 'personal',
       rows: ['Week'],
@@ -169,6 +194,7 @@ describe('statusLineInput', () => {
     {
       case: 'SessionOnAProfileNoPlanHolds',
       shown: 's1',
+      spendLines: [],
       sessions: [session('s1', '~/.claude-gone', usageEvent())],
       profileName: 'work',
       rows: ['5h'],
@@ -187,6 +213,7 @@ describe('statusLineInput', () => {
     const [work, personal] = twoProfiles([]).plans;
     const snapshot: UsageSnapshot = {
       plans: [work, { ...personal, stale: true }],
+      spendLines: [],
       sessions: [],
     };
 
@@ -217,6 +244,7 @@ describe('statusLineInput', () => {
         { ...work, usage: { rows: [], extraUsage: extra({}), at: NOW } },
         personal,
       ],
+      spendLines: [],
       sessions: [],
     };
 
@@ -260,7 +288,10 @@ describe('statusLineInput', () => {
       expected: { stale: false },
     },
   ])('statusLineInput_Notes_$case', ({ plans, expected }) => {
-    const input = statusLineInput({ plans, sessions: [] }, null);
+    const input = statusLineInput(
+      { plans, spendLines: [], sessions: [] },
+      null,
+    );
 
     expect(input).toMatchObject(expected);
   });
@@ -336,6 +367,7 @@ describe('sessionLineInput', () => {
   it('sessionLineInput_NoUsage_ZeroLine_Compacting', () => {
     const snapshot: UsageSnapshot = {
       plans: [plan()],
+      spendLines: [],
       sessions: [
         session('s1', WORK_DIR, null, { trigger: 'app', startedAt: NOW - 900 }),
       ],
@@ -385,6 +417,7 @@ describe('sessionLineInput', () => {
     ({ compaction, expected, expectedElapsedMs }) => {
       const snapshot: UsageSnapshot = {
         plans: [plan()],
+        spendLines: [],
         sessions: [session('s1', WORK_DIR, usageEvent(), compaction)],
       };
 
@@ -554,7 +587,11 @@ describe('detailsInput', () => {
       },
     },
   ])('detailsInput_Profiles_$case', ({ plan: shownPlan, expected }) => {
-    const input = detailsInput({ plans: [shownPlan], sessions: [] }, null, NOW);
+    const input = detailsInput(
+      { plans: [shownPlan], spendLines: [], sessions: [] },
+      null,
+      NOW,
+    );
 
     expect(input.profiles[0]).toMatchObject(expected);
   });
@@ -635,6 +672,7 @@ describe('detailsInput', () => {
   it('detailsInput_Session_NullBeforeTheFirstTurn', () => {
     const snapshot: UsageSnapshot = {
       plans: [plan()],
+      spendLines: [],
       sessions: [session('s1', WORK_DIR, null)],
     };
 
@@ -799,6 +837,7 @@ describe('log text', () => {
     ({ usage, compaction = null, context, spend }) => {
       const snapshot: UsageSnapshot = {
         plans: [],
+        spendLines: [],
         sessions: [{ sessionId: 's1', profileDir: null, usage, compaction }],
       };
 
@@ -817,13 +856,14 @@ describe('log text', () => {
           profileInput('work', 'fresh'),
           profileInput('personal', 'stale'),
         ],
+        spendLines: [detailsSpendLine(UNREAD_SPEND_LINE, NOW)],
         session: null,
       },
-      expected: 'work fresh, personal stale',
+      expected: 'work fresh, personal stale, Team bot error',
     },
     {
       case: 'NoProfiles',
-      input: { profiles: [], session: null },
+      input: { profiles: [], spendLines: [], session: null },
       expected: 'no profiles',
     },
   ])(

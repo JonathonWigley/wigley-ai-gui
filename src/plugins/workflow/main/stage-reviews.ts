@@ -9,6 +9,7 @@ import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import {
+  FINAL_RECEIPT_STATES,
   type MailboxMainExports,
   type MailRef,
   type Receipt,
@@ -37,7 +38,8 @@ export type ReviewOutcome =
 // `reviewersChanged` re-check records against `reviewerOf` and send a held
 // record with no hand-off its `stage-held` (none while the demo runs);
 // `workflowsChanged` does so for the flows with a reviewer only, so it releases
-// none. A hold that begins with no reviewer waits for one to send. `acted`
+// none. A hold that begins with no reviewer waits for one to send; one that
+// begins while the demo runs sends to its record's own reviewer. `acted`
 // ends the record before a main-run action runs; the returned settle takes
 // whether the action ran. The three decisions refuse unless the flow is held
 // for `callerId`. Every record written back outside a fold is re-checked at
@@ -74,6 +76,10 @@ export interface StageReviewsDeps {
   clock: Clock;
   flowOf(sessionId: string): SessionFlow | null;
   flows(): readonly SessionFlow[];
+  setReviewNow(
+    sessionId: string,
+    patch: Partial<Pick<SessionFlow, 'review' | 'reviewSendBacks'>>,
+  ): void;
   // Writes these fields with no fold, keeping the save time.
   setReview(
     sessionId: string,
@@ -93,7 +99,8 @@ export interface StageReviewsDeps {
   isDemoRunning(): boolean;
   // The row's name, else the row id.
   title(rowId: string): string;
-  mailbox: Pick<MailboxMainExports, 'send'>;
+  mailbox: Pick<MailboxMainExports, 'send' | 'messagesOf'>;
+  inOrder(sessionId: string, run: () => Promise<void> | null): void;
   onReceipt(listener: (receipt: Receipt) => void): Disposable;
   onTurnStarted(listener: (rowId: string, turn: number) => void): Disposable;
   // Runs a declared action by its short id; resolves whether it ran.
@@ -123,6 +130,51 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   // Each hold whose `stage-held` send has not resolved, as `holdKey` names it.
   const handOffsSending = new Set<string>();
 
+  const clearNote = (
+    sessionId: string,
+    messageId: number,
+    receipt: Receipt | null,
+  ) => {
+    const record = deps.flowOf(sessionId)?.review ?? null;
+    const awaitsTheNote =
+      record?.state === 'revising' && record.handOff?.messageId === messageId;
+    if (!awaitsTheNote) {
+      return;
+    }
+    if (receipt?.state === 'dropped') {
+      log(
+        `stage-sent-back to ${title(sessionId)} dropped: ${receipt.reason ?? 'no reason given'}`,
+      );
+    }
+    deps.setReview(sessionId, { review: { ...record, handOff: null } });
+  };
+
+  const takeNoteReceipt = (sessionId: string, receipt: Receipt) => {
+    if (settlesNote(receipt, sessionId)) {
+      deps.inOrder(sessionId, () => {
+        clearNote(sessionId, receipt.messageId, receipt);
+        return null;
+      });
+    }
+  };
+
+  const readMissedReceipt = (sessionId: string) => {
+    const record = deps.flowOf(sessionId)?.review ?? null;
+    if (record?.state !== 'revising' || record.handOff === null) {
+      return;
+    }
+    const { messageId } = record.handOff;
+    deps.inOrder(sessionId, async () => {
+      const mail = await deps.mailbox.messagesOf(sessionId, deps.clock.now());
+      const note = mail.find(({ message }) => message.id === messageId);
+      const receipt =
+        note?.receipts.find((each) => settlesNote(each, sessionId)) ?? null;
+      if (note === undefined || receipt !== null) {
+        clearNote(sessionId, messageId, receipt);
+      }
+    });
+  };
+
   const takeReceipt = (receipt: Receipt) => {
     const flow = deps
       .flows()
@@ -133,10 +185,15 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       flow === undefined ||
       record === null ||
       handOff === null ||
-      receipt.copy ||
-      record.reviewer !== receipt.rowId ||
-      handOff.takenInTurn !== null
+      receipt.copy
     ) {
+      return;
+    }
+    if (record.state === 'revising') {
+      takeNoteReceipt(flow.sessionId, receipt);
+      return;
+    }
+    if (record.reviewer !== receipt.rowId || handOff.takenInTurn !== null) {
       return;
     }
     if (receipt.state === 'dropped') {
@@ -274,7 +331,8 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   };
 
   // Matches the flow's record to its reviewer, then sends a held record with
-  // no hand-off its `stage-held`; skips a flow whose workflow is not
+  // no hand-off its `stage-held` and reads the mailbox for a revising one's
+  // note; skips a flow whose workflow is not
   // registered.
   const recheck = (flow: SessionFlow) => {
     if (deps.declOf(flow) === null) {
@@ -282,6 +340,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     }
     matchReviewer(flow);
     sendHandOff(flow.sessionId);
+    readMissedReceipt(flow.sessionId);
   };
 
   const recheckEach = (applies: (flow: SessionFlow) => boolean) => {
@@ -428,7 +487,10 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         record.handOff === null &&
         (before.review?.state !== 'held' ||
           before.review.heldAt !== record.heldAt);
-      if (holdBegan && deps.reviewerOf(after.sessionId) !== null) {
+      if (
+        holdBegan &&
+        (deps.isDemoRunning() || deps.reviewerOf(after.sessionId) !== null)
+      ) {
         sendHandOff(after.sessionId);
       }
     },
@@ -580,7 +642,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         };
       }
       const left = Math.max(0, cap - (used + 1));
-      deps.setReview(sessionId, {
+      deps.setReviewNow(sessionId, {
         review: { ...record, state: 'revising', handOff: null },
         reviewSendBacks: {
           ...flow.reviewSendBacks,
@@ -601,6 +663,22 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         }),
       );
       if (sent.ok) {
+        const revising = deps.flowOf(sessionId)?.review ?? null;
+        const isSameRevision =
+          revising?.state === 'revising' && revising.heldAt === record.heldAt;
+        if (isSameRevision) {
+          deps.setReview(sessionId, {
+            review: {
+              ...revising,
+              handOff: { messageId: sent.id, takenInTurn: null },
+            },
+          });
+        }
+        void sent.receipts.then((receipts) => {
+          for (const receipt of receipts) {
+            takeReceipt(receipt);
+          }
+        });
         return {
           ok: true,
           text: `Sent "${worker}" back with your note (${String(left)} of ${String(cap)} send-backs left). It comes back for your review when its turn ends.`,
@@ -652,6 +730,14 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       };
     },
   };
+}
+
+function settlesNote(receipt: Receipt, workerRowId: string): boolean {
+  return (
+    !receipt.copy &&
+    receipt.rowId === workerRowId &&
+    FINAL_RECEIPT_STATES.includes(receipt.state)
+  );
 }
 
 // One hold of a session, as its `heldAt` and reviewer name it.

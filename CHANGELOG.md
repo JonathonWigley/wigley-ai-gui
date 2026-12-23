@@ -14,6 +14,101 @@ changes for the user.
 
 - An app started from a manager session's shell no longer marks every session it starts as a manager.
 
+## 1.131.2 — 2026-12-23
+
+### Fixed
+
+- `/status` on a signed-out Claude profile says it is not signed in, instead of showing an error, and a sign-in you cancel or that fails no longer ends with that error.
+- A session committing in its own worktree no longer raises a file-overlap alert for files another session has open in the shared clone.
+- The Unity pool panel hides Hold on a clone while a reset runs on it, since a hold made then fails the reset.
+- Space, Enter and Backspace in vim's normal and visual modes no longer change the text when no command uses them, for example Space after you move the leader key off it.
+- A vim remap or key bind written with a space, such as `g x`, now uses all of it, not only the part before the space.
+
+## 1.131.1 — 2026-12-23
+
+### Fixed
+
+- A worker's finished result closes its cards once the worker's own commits, and any the result names, are on a remote, so another session's unpushed commits in the same clone no longer keep them open, and a manager whose cards stay open is told why.
+- A check run after a `cd` in an earlier command now counts for the folder it ran in, not the session's folder.
+- An edit inside a submodule now makes a passing check run out of date, for a check with no `paths` or with `paths` that match the submodule's folder.
+- A worker that ran without a manager and is linked to one again starts fresh at the stop gate, and a slow read can no longer make the gate judge a worker against old commits.
+
+## 1.131.0 — 2026-12-23
+
+### Added
+
+- On macOS, the app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
+
+## 1.130.0 — 2026-12-23
+
+### Changed
+
+- The Unity pool panel says `Resetting`, with a blue dot, on a clone a reset is running on, in place of `Free`, and leaves it out of the free count, so you can see why it blocks a waiting session.
+
+### Fixed
+
+- Changing a key binding or the leader key while text is selected in vim's visual mode keeps the selection, and `@:` still repeats your own last command.
+- A turn that ended while the app could not see its process is noticed by itself, without you opening the session, so a plan revision cut off that way goes back to its manager.
+- The notice that the app quit during a turn no longer shows for a turn that finished while the app was closed.
+- A session that died while writing its plan stays in planning when you open it, instead of showing ready to make.
+
+## 1.129.2 — 2026-12-23
+
+### Fixed
+
+- Signing in to Claude anywhere, a terminal included, now wakes every session of that profile that stopped when its login expired: each carries on by itself, even with no message waiting, and held messages go out.
+- When a worker stops because its login expired or its limit was reached, its manager is told that reason instead of only that the worker ended its turn with nothing to show.
+
+## 1.129.1 — 2026-12-23
+
+### Fixed
+
+- Make in new session keeps the plan session's manager and cards: the build session is linked to both before the plan session can close.
+- The System Stats panel fits its box in a narrow window: the process columns stay inside the panel, and a long Network or Disk value wraps between its two rates instead of breaking the label.
+
+## 1.129.0 — 2026-12-23
+
+### Changed
+
+- Forms no longer show you record ids, such as `R68` or `managers/D48`: a form, a manager's note or a callout that holds one goes back to the agent to say the point in plain words.
+
+### Fixed
+
+- A key sequence such as `Space b m` no longer does nothing when the app's config updates between its keys.
+- A manager closed while the demo plays is named by its title, not its row id, in the note that its workers were released.
+
+## 1.128.0 — 2026-12-23
+
+### Changed
+
+- A `/compact` you type now stops at the auto-compact deadline too, 10 minutes unless you change it, so a hung one no longer holds your messages and the mailbox's. The deadline setting at 0 turns the limit off for typed and automatic ones alike.
+
+### Fixed
+
+- A plan the manager sent back for changes is no longer held for review again unrevised, as it could be after an app restart or a compaction; it now waits for the worker to read the note and finish a turn.
+- A plan revision cut off because its session stopped while the app was closed goes back to the manager, where it used to wait for ever.
+- A plan revision that finishes while the managers demo runs now reaches the manager as a review request.
+- Pressing or dragging a project header in the side bar, its star included, no longer takes focus from the message box.
+- The Unity pool panel counts a clone under a running reset as blocking the queue.
+
+## 1.127.0 — 2026-12-23
+
+### Added
+
+- The usage details can show extra spend after the profiles, such as a team agent's: each entry of the new `usage.spendLines` setting names a command that prints a spend report, and its card shows what you spent today and in the last 7 days.
+
+## 1.126.0 — 2026-12-23
+
+### Changed
+
+- Text the app or another agent writes into a session no longer shows as your message: app notes, such as the changed pinned instructions, and launch briefs draw as collapsed rows reading "from the app" or "from" the session that wrote them, and open to the full text. Row titles skip app notes and show a brief's own words.
+
+### Fixed
+
+- The app's own `/compact`, `/model` and `/effort` no longer show as your messages after a session reloads.
+- A form a manager cancelled still says who cancelled it and why after the app restarts.
+- Playing the demo no longer changes what real managers and workers are told: their pinned rules, and where a worker's forms go, stay their own while it runs, and a message between real workers still copies their manager.
+
 ## 1.125.0 — 2026-12-23
 
 ### Added

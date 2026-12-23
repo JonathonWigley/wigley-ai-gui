@@ -19,8 +19,8 @@
   color: var(--wg-fg-secondary);
 }
 
-/* One row per message the mailbox delivered, above the message's text; an app
-   event's row dims. */
+/* One row per message the mailbox delivered, app note and written-by brief,
+   above the message's text; a row the app sent dims. */
 .chat-mail-row,
 .chat-mail-head {
   margin-bottom: var(--wg-space-1);

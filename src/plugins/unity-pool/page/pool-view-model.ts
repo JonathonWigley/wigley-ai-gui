@@ -49,6 +49,8 @@ const STRANDED_WORDS: Record<CloneStranded['reason'], string> = {
   'switch-failed': 'branch switch failed with changes',
 };
 
+const RESET_STALE_MS = 900_000;
+
 const ORDINAL_SUFFIXES: Readonly<Record<number, string>> = {
   1: 'st',
   2: 'nd',
@@ -144,7 +146,10 @@ export function panelInput(
     counts: {
       held: pool.clones.filter((clone) => clone.claim !== null).length,
       free: pool.clones.filter(
-        (clone) => isUnheld(clone) && clone.facts.dirty !== true,
+        (clone) =>
+          isUnheld(clone) &&
+          clone.facts.dirty !== true &&
+          runningResetMs(clone, now) === null,
       ).length,
       queued: queue.length,
       blocking: clones.filter((clone) => clone.blocking).length,
@@ -267,6 +272,17 @@ function isClaimableStranded(stranded: CloneStranded): boolean {
   return !isSwitchFailed && hasSessionEnded;
 }
 
+// How long the clone's running reset has run; null when none runs or its mark
+// is stale.
+function runningResetMs(clone: PoolClone, now: number): number | null {
+  const { resetting } = clone;
+  if (resetting === null) {
+    return null;
+  }
+  const ranMs = now - resetting.startedAt;
+  return ranMs < RESET_STALE_MS ? ranMs : null;
+}
+
 function cloneInput(
   pool: string,
   clone: PoolClone,
@@ -280,6 +296,7 @@ function cloneInput(
   const unheld = isUnheld(clone);
   const isClaimedOrHandedOff = clone.claim !== null || handoff !== null;
   const isKeptStranded = stranded !== null && !isClaimableStranded(stranded);
+  const resettingMs = runningResetMs(clone, now);
   return {
     title: `Unity ${clone.number}`,
     path: clone.path,
@@ -299,8 +316,11 @@ function cloneInput(
       warmup === null || warmup.state === 'done'
         ? null
         : { state: warmup.state, error: warmup.error },
-    blocking: longWait && (isClaimedOrHandedOff || isKeptStranded),
-    action: cloneAction(pool, clone, unheld, pending),
+    resettingMs,
+    blocking:
+      longWait &&
+      (isClaimedOrHandedOff || isKeptStranded || resettingMs !== null),
+    action: cloneAction(pool, clone, unheld, resettingMs !== null, pending),
     open: {
       command: unityPoolOpenCommand.id,
       arg: { pool, clone: clone.number },
@@ -314,11 +334,12 @@ function cloneAction(
   pool: string,
   clone: PoolClone,
   unheld: boolean,
+  isResetting: boolean,
   pending: PendingAction | null,
 ): PanelCloneInput['action'] {
   const running = pending?.running ?? false;
   const arg = { pool, clone: clone.number };
-  if (unheld) {
+  if (unheld && !isResetting) {
     return { label: 'Hold', command: unityPoolHoldCommand.id, arg, running };
   }
   if (clone.claim?.kind === 'hold') {

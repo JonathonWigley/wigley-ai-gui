@@ -7,12 +7,14 @@ import {
   RoundError,
   combinedRoundError,
 } from '../contract';
+import { linesOutsideFences } from './fences';
 import { eitherList } from './kinds/fields';
 import { findingKind } from './kinds/finding/finding-format';
 import {
   GATED_ACTION_WORDS,
   questionKind,
 } from './kinds/question/question-format';
+import { recordIdError, type ShownText } from './record-ids';
 import { parseRound } from './round';
 
 // The keys of the items a rule has sent back in one forms session.
@@ -188,55 +190,11 @@ export const determinedFixFinding: AskRoundRule = {
 // most three spaces in, as markdown reads a block's start.
 const HTML_PAGE_START = /^ {0,3}<(?:!doctype\s+html|html)(?=[\s/>]|$)/i;
 
-// A fenced code block's opening or closing line: three or more backticks or
-// tildes, after any list item or block quote markers, then the rest of the
-// line.
-const FENCE_LINE = /^(?:\s*(?:>|[-*+]\s|\d+[.)]\s))*\s*(`{3,}|~{3,})(.*)$/;
-
-// The fence a line opens, or null. A backtick run whose rest holds a backtick
-// is inline code, not a fence, as markdown reads it.
-function fenceOpenedBy(line: string): string | null {
-  const match = FENCE_LINE.exec(line);
-  if (match === null) {
-    return null;
-  }
-  const [, marker, rest] = match;
-  return marker[0] === '`' && rest.includes('`') ? null : marker;
-}
-
-// Whether `line` closes the fence `fence` opened: a run of its character at
-// least as long, with nothing after it.
-function closesFence(line: string, fence: string): boolean {
-  const match = FENCE_LINE.exec(line);
-  if (match === null) {
-    return false;
-  }
-  const [, marker, rest] = match;
-  return (
-    marker[0] === fence[0] &&
-    marker.length >= fence.length &&
-    rest.trim() === ''
-  );
-}
-
 // Whether `text` holds an HTML page start outside a fenced code block. Form
 // text is markdown with raw HTML off, so such a page shows as its source;
 // only a ```html fence draws it as a visual.
 export function holdsRawHtmlPage(text: string): boolean {
-  let fence: string | null = null;
-  for (const line of text.split('\n')) {
-    if (fence !== null) {
-      if (closesFence(line, fence)) {
-        fence = null;
-      }
-      continue;
-    }
-    fence = fenceOpenedBy(line);
-    if (fence === null && HTML_PAGE_START.test(line)) {
-      return true;
-    }
-  }
-  return false;
+  return linesOutsideFences(text).some((line) => HTML_PAGE_START.test(line));
 }
 
 // A parsed field's name as the ask_round call sends it: `actionReasons` is
@@ -248,24 +206,27 @@ function wireName(key: string): string {
 // Fields the user never sees as markdown: the reviewer's research notes.
 const UNSHOWN_FIELDS: readonly string[] = ['research'];
 
-// The path of every string under `value` that holds a raw HTML page, each
-// named as `field`, `field[2]` or `field.sub`, 1-based in lists.
-function rawHtmlPaths(value: unknown, path: string): string[] {
+function stringsUnder(
+  value: unknown,
+  path: string,
+  skipped: readonly string[],
+): { path: string; text: string }[] {
   if (typeof value === 'string') {
-    return holdsRawHtmlPage(value) ? [path] : [];
+    return [{ path, text: value }];
   }
   if (Array.isArray(value)) {
     return value.flatMap((entry, i) =>
-      rawHtmlPaths(entry, `${path}[${i + 1}]`),
+      stringsUnder(entry, `${path}[${i + 1}]`, skipped),
     );
   }
   if (typeof value === 'object' && value !== null) {
     return Object.entries(value).flatMap(([key, entry]) =>
-      UNSHOWN_FIELDS.includes(key)
+      skipped.includes(key)
         ? []
-        : rawHtmlPaths(
+        : stringsUnder(
             entry,
             path === '' ? wireName(key) : `${path}.${wireName(key)}`,
+            skipped,
           ),
     );
   }
@@ -277,21 +238,33 @@ function titleOf(item: unknown): string | null {
   return typeof title === 'string' ? title : null;
 }
 
+function shownTexts(round: Round, skipped: readonly string[]): ShownText[] {
+  const roundFields = (['heading', 'overview'] as const).map((field) => ({
+    name: field,
+    item: `${field} "${round.heading}"`,
+    text: round[field],
+  }));
+  const itemFields = Object.entries(round.items).flatMap(([kind, items]) =>
+    items.flatMap((item, i) => {
+      const title = titleOf(item);
+      const itemName = `${kind} ${i + 1}${title === null ? '' : ` "${title}"`}`;
+      return stringsUnder(item, '', skipped).map(({ path, text }) => ({
+        name: `${itemName} ${path}`,
+        item: title === null ? itemName : `${kind} "${title}"`,
+        text,
+      }));
+    }),
+  );
+  return [...roundFields, ...itemFields];
+}
+
 // Keeps no memory: a raw HTML page is refused on every send, in every text
 // field of the round and of every kind's items, until it is fenced.
 export const rawHtmlPage: AskRoundRule = {
   refusals: (round) => {
-    const roundFields = (['heading', 'overview'] as const).flatMap((field) =>
-      holdsRawHtmlPage(round[field]) ? [field] : [],
+    const sentBack = shownTexts(round, UNSHOWN_FIELDS).flatMap(
+      ({ name, text }) => (holdsRawHtmlPage(text) ? [name] : []),
     );
-    const itemFields = Object.entries(round.items).flatMap(([kind, items]) =>
-      items.flatMap((item, i) => {
-        const title = titleOf(item);
-        const name = `${kind} ${i + 1}${title === null ? '' : ` "${title}"`}`;
-        return rawHtmlPaths(item, '').map((path) => `${name} ${path}`);
-      }),
-    );
-    const sentBack = [...roundFields, ...itemFields];
     if (sentBack.length === 0) {
       return [];
     }
@@ -311,5 +284,23 @@ export const rawHtmlPage: AskRoundRule = {
           'there.',
       }),
     ];
+  },
+};
+
+const FIELDS_WITHOUT_RECORD_ID_CHECK: readonly string[] = [
+  ...UNSHOWN_FIELDS,
+  'layout',
+  'record',
+  'keptInForm',
+];
+
+export const recordIdInText: AskRoundRule = {
+  refusals: (round, memory) => {
+    const refusal = recordIdError(
+      shownTexts(round, FIELDS_WITHOUT_RECORD_ID_CHECK),
+      memory,
+      'research',
+    );
+    return refusal === null ? [] : [refusal];
   },
 };

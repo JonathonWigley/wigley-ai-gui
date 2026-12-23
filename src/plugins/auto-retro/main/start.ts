@@ -12,6 +12,7 @@ import type {
 } from '../../../contracts/plugin';
 import { errorText } from '../../../shared/error-text';
 import { registeredProfiles } from '../../../shared/harness-profiles';
+import { writtenBy } from '../../../shared/written-by';
 import {
   type ChatMainEvents,
   type ChatSessionInfo,
@@ -30,7 +31,7 @@ import {
 import { mailboxMainKey, type RowMail } from '../../mailbox/contract';
 import {
   type ManagersMainEvents,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import { schedulingStateSlot } from '../../scheduling/contract';
 import {
@@ -128,10 +129,10 @@ function isAgentEntry(entry: ChatEntry): boolean {
 type RetroPick = StrategyPick<RetroContribution>;
 
 // Registers the `retro` reader with `contributions`, then queues a retro for each session the user closes, and each
-// conversation a `/clear` ends, after it sent a message, each finished live compaction of a row `managers.state` lists
+// conversation a `/clear` ends, after it sent a message, each finished live compaction of a row `managers.everyRow` lists
 // as a manager, and each `retroNow` run, when the picked retro strategy's `on` holds that trigger, in `queue.json` in
 // the plugin data. A closing worker's item carries its manager, from `managers.workerClosed` or the link in
-// `managers.state`, whichever the close finds. It launches one unattended row at a time, in the picked strategy's
+// `managers.everyRow`, whichever the close finds. It launches one unattended row at a time, in the picked strategy's
 // folder with its command: the queued items, asked ones included, as one row per profile once the batch is due,
 // `batchLeadMinutes` before the scheduled retro task in `scheduling.state` runs, held while that task is paused or
 // missing. A timer wakes it at the next batch time. It first writes the run's request file in `requests/` when the
@@ -205,7 +206,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     // The running launch's preparation (its request file's write), so `dispose` waits for it.
     let preparing: Promise<unknown> = Promise.resolve();
     const mailbox = api.dependency(mailboxMainKey);
-    const managersSlot = api.state.read(managersStateSlot);
+    const managersSlot = api.state.read(managersEveryRowSlot);
     const schedulingSlot = api.state.read(schedulingStateSlot);
     // The timer that wakes the queue at the batch's next batch time; null while none is set.
     let batchTimer: number | null = null;
@@ -659,10 +660,13 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           ),
           profile: items[0].profile,
           message: {
-            text: retroCommandText(
-              command,
-              items.flatMap((item) => item.hostIds),
-              requestPath,
+            text: writtenBy(
+              { app: autoRetroManifest.id },
+              retroCommandText(
+                command,
+                items.flatMap((item) => item.hostIds),
+                requestPath,
+              ),
             ),
             images: [],
           },
@@ -705,7 +709,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     };
 
     // The manager of row `rowId` at its close: the one `managers.workerClosed` kept, else the row's link in
-    // `managers.state`, which the managers part drops only after that event; null for a row no manager holds. Its
+    // `managers.everyRow`, which the managers part drops only after that event; null for a row no manager holds. Its
     // title is the manager row's editable title, else its label, as the managers part titles it.
     const managerAtClose = (rowId: string): ManagerRef | null => {
       const kept = workerManagers.get(rowId);
@@ -807,7 +811,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
 
     // Read at the emit: before the step runs, chat deletes the row's `chat.session` entry right after the emit, and
     // `endClosed` ends a session that is not running at once, dropping its sessions row; either clears the wait.
-    // The manager is read here too: the managers part drops the link from `managers.state` in its own step.
+    // The manager is read here too: the managers part drops the link from `managers.everyRow` in its own step.
     api.events.on('chat.sessionClosed', (event) => {
       if (skipsDemoSession(event)) {
         return;

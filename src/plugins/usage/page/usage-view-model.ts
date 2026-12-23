@@ -20,14 +20,14 @@ import type {
   StatusLineInput,
   StatusLinePlanInput,
 } from '../layouts/layout';
+import { freshness, readState } from './read-status';
+import { detailsSpendLine } from './spend-line-details';
 import {
   formatDuration,
   formatMinor,
   formatPercent,
   formatUsd,
 } from './usage-format';
-
-const MINUTE_MS = 60_000;
 
 const COMPACTING_CHIPS: Record<CompactionTrigger, string> = {
   app: 'compacting · auto',
@@ -163,7 +163,8 @@ export function rowCacheText(input: RowCacheInput | null): string {
   return input.isCold ? 'cache cold' : 'cache warm';
 }
 
-// The details bar: every profile's plan, and the shown session's usage.
+// The details bar: every profile's plan, every extra spend line, and the shown
+// session's usage.
 export function detailsInput(
   snapshot: UsageSnapshot,
   shownSessionId: string | null,
@@ -172,6 +173,7 @@ export function detailsInput(
   const usage = findSession(snapshot, shownSessionId)?.usage ?? null;
   return {
     profiles: snapshot.plans.map((plan) => detailsProfile(plan, now)),
+    spendLines: snapshot.spendLines.map((line) => detailsSpendLine(line, now)),
     session: usage === null ? null : detailsSession(usage, now),
   };
 }
@@ -211,14 +213,17 @@ export function spendLineText(input: SpendLineInput): string {
   return input.spend ?? 'none';
 }
 
-// Each profile's state as the page log writes it: `work fresh, personal stale`.
+// Each profile's state, then each spend line's, as the page log writes it:
+// `work fresh, personal stale`.
 export function detailsStatesText(input: DetailsInput): string {
-  if (input.profiles.length === 0) {
-    return 'no profiles';
-  }
-  return input.profiles
-    .map((profile) => `${profile.name} ${profile.state}`)
-    .join(', ');
+  const profiles =
+    input.profiles.length === 0
+      ? ['no profiles']
+      : input.profiles.map((profile) => `${profile.name} ${profile.state}`);
+  const spendLines = input.spendLines.map(
+    (line) => `${line.label} ${line.state}`,
+  );
+  return [...profiles, ...spendLines].join(', ');
 }
 
 function findSession(
@@ -331,36 +336,16 @@ function rowMeter(row: PlanRow): MeterInput {
 }
 
 function detailsProfile(plan: ProfilePlan, now: number): DetailsProfileInput {
+  const readAt = plan.usage?.at ?? null;
   return {
     name: plan.name,
     isDefault: plan.isDefault,
-    state: profileState(plan),
+    state: readState(plan, readAt),
     rows: plan.usage?.rows.map((row) => detailsRow(row, now)) ?? [],
     extraUsage: extraUsageText(plan),
-    freshness: freshness(plan, now),
+    freshness: freshness(plan, readAt, now),
     error: plan.error,
   };
-}
-
-function profileState(plan: ProfilePlan): DetailsProfileInput['state'] {
-  if (plan.usage === null) {
-    return plan.error === null ? 'loading' : 'error';
-  }
-  return plan.stale ? 'stale' : 'fresh';
-}
-
-function freshness(plan: ProfilePlan, now: number): string {
-  if (plan.usage === null) {
-    return plan.error === null ? 'loading' : 'no good read yet';
-  }
-  if (plan.stale) {
-    return `stale, last good ${ago(now - (plan.lastGoodAt ?? plan.usage.at))}`;
-  }
-  return `updated ${ago(now - plan.usage.at)}`;
-}
-
-function ago(ms: number): string {
-  return ms < MINUTE_MS ? 'just now' : `${formatDuration(ms)} ago`;
 }
 
 function extraUsageText(plan: ProfilePlan | null): string | null {

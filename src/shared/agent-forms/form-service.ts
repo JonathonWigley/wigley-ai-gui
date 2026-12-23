@@ -28,6 +28,7 @@ import {
 } from '../../contracts/agent-forms';
 import type { Clock, Timers } from '../../contracts/ambient';
 import type { PluginLog } from '../../contracts/log';
+import { appNoteBlock } from '../app-note';
 import { errorText } from '../error-text';
 import {
   type AgentFormStore,
@@ -143,8 +144,7 @@ interface FinishedForm<Form, Body> {
   answeredBy: AgentFormAnsweredBy;
   // As the end that finished it held it.
   rework: unknown;
-  // As the end that finished it held it; null for a form read back from its
-  // file, which does not save it.
+  // As the end that finished it held it.
   cancelledBy: AgentFormCanceller | null;
   fingerprint: string;
   // An open call for another form returned it with `earlier_heading`, so a
@@ -790,7 +790,7 @@ function finishedFromRecord<Form, Body, Payload>(
     messagePosted: record.message_posted,
     answeredBy: record.answered_by,
     rework: record.rework,
-    cancelledBy: null,
+    cancelledBy: record.cancelled_by,
     fingerprint: record.fingerprint,
     handedBack: false,
     autoAnswered: record.auto_answered,
@@ -1105,7 +1105,10 @@ function wakeForFinishedForm<Form, Body, Payload>(
   endedBy: FormEndedBy,
   message: string | null,
 ): void {
-  const wakeLine = wakeLineOf(session.type, open, end, endedBy);
+  const wakeLine = appNoteBlock(
+    session.type.plugin,
+    wakeLineOf(session.type, open, end, endedBy),
+  );
   if (message === null) {
     void session.wake.formFinishedUnheard(session.sessionId, wakeLine);
     return;
@@ -1161,6 +1164,7 @@ function endForm<Form, Body, Payload>(
     bodyToSave(session.type, open.form, body),
     answeredBy,
     rework,
+    cancelledBy,
   );
   closeInWindow(open, session.presenter);
   const noCallWaits = open.callers === 0 && session.askTurn === null;

@@ -5,6 +5,7 @@ import type { Paths } from '../../../contracts/paths';
 import type { PluginEvents } from '../../../contracts/plugin';
 import { errorText } from '../../../shared/error-text';
 import { SHRINK_REFUSED, shrinkToFit } from '../../../shared/shrink-image';
+import { writtenBy } from '../../../shared/written-by';
 import type {
   BacklogMainExports,
   BacklogWriteResult,
@@ -18,6 +19,7 @@ import type {
   NotesMainEvents,
 } from '../contract';
 import { sendRefusal } from '../draft';
+import { notesManifest } from '../manifest';
 import { sessionLine } from '../session-ref';
 import type { DraftStore } from './draft-store';
 import { firstSentence, followupText, launchText } from './note-text';
@@ -219,7 +221,10 @@ export function createNoteSender(deps: NoteSenderDeps): NoteSender {
       }
       const line = await lineOf(draft);
       const message = {
-        text: launchText(deps.launchBrief(), draft, line),
+        text: writtenBy(
+          { app: notesManifest.id },
+          launchText(deps.launchBrief(), draft, line),
+        ),
         images: images.map(asPng),
       };
       try {

@@ -11,9 +11,9 @@ import {
 // `after` with its review moved by the fold from `before`: a record ends when
 // the fold changes the workflow, leaves the record's stage or reaches a stage
 // whose `spec` is null; a fold entering a stage with a `spec` holds it for
-// `reviewer`; a revising record holds again when an idle turn ends, for
-// `reviewer`, or with none for the reviewer it names. Each record it writes
-// clears `countdownEndsAt`.
+// `reviewer`; a revising record awaiting no note holds again when an idle turn
+// ends, for `reviewer`, or with none for the reviewer it names. Each record it
+// writes clears `countdownEndsAt`.
 // Returns `after` itself when nothing changed.
 export function reviewAfterFold(
   before: SessionFlow,
@@ -64,6 +64,7 @@ export function revisionHeldAgain(
   const record = flow.review;
   const revisedTurnEnded =
     record?.state === 'revising' &&
+    record.handOff === null &&
     signal.type === 'turnEnded' &&
     !isBusy(flow);
   const holder = reviewer ?? record?.reviewer ?? null;

@@ -37,6 +37,7 @@ import {
   type RoundRework,
   type RoundReworkItem,
 } from '../contract';
+import type { RuleMemory } from './ask-round-rules';
 import { type CriticReport, readCriticReport } from './critic-report';
 import type { FormSendBackLine, FormSendBacks } from './form-send-backs';
 import { notesWithCite } from './kinds/answer-results';
@@ -62,6 +63,7 @@ import {
   ROUND_SEND_BACK_TOOL,
   roundErrorText,
 } from './mcp-wording';
+import { recordIdError, type ShownText } from './record-ids';
 import { ownerTitle } from './review';
 import {
   type AnsweredRound,
@@ -129,6 +131,9 @@ const RELEASE_ARGS_TEXT =
 const RETURN_ARGS_TEXT =
   `${ROUND_RETURN_TOOL} takes round_id (string) and callouts (a list of ` +
   '{kind, index, text}, at least one).';
+
+const PASS_ID_PLACE = "research, or a settle's cite";
+const RETURN_ID_PLACE = 'a message to the asking session';
 
 // The fields of an answer's `entry` a reviewer's answer carries; the user's
 // own signals, such as dont_ask, stay out.
@@ -576,6 +581,35 @@ function partialAnswerText(left: number): string {
     "rationale: an answer filled in the user's form is only ever the user's " +
     'own.'
   );
+}
+
+function passTexts(read: ReviewArgs): ShownText[] {
+  const rationales = read.items.flatMap(({ kind, index, rationale }, i) =>
+    rationale === undefined
+      ? []
+      : [
+          {
+            name: `items[${i + 1}].rationale`,
+            item: `${read.roundId} ${kind} ${index}`,
+            text: rationale,
+          },
+        ],
+  );
+  return [
+    ...rationales,
+    { name: 'note', item: `${read.roundId} note`, text: read.note },
+  ];
+}
+
+function calloutTexts(
+  roundId: string,
+  callouts: readonly RoundCallout[],
+): ShownText[] {
+  return callouts.map(({ kind, index, text }, i) => ({
+    name: `callouts[${i + 1}].text`,
+    item: `${roundId} ${kind} ${index}`,
+    text,
+  }));
 }
 
 // A RoundError's text for the tool's error: an item's text with its prefix,
@@ -1276,6 +1310,7 @@ export function createReviewTools(deps: {
   const passRound = async (
     caller: AgentSession,
     args: unknown,
+    refusedIds: RuleMemory,
   ): Promise<ToolResult> => {
     const read = readReviewArgs(args);
     if (read === null) {
@@ -1348,6 +1383,10 @@ export function createReviewTools(deps: {
       settledCount === sentAnswerableCount(kinds, held.form);
     if (settlesEveryItem) {
       return errorResult(SETTLES_EVERY_ITEM_TEXT);
+    }
+    const idRefusal = recordIdError(passTexts(read), refusedIds, PASS_ID_PLACE);
+    if (idRefusal !== null) {
+      return roundRefusal(kinds, idRefusal);
     }
     const review = reviewOf(caller, { items, note: read.note }, null);
     if (service.present(read.roundId, shown, review) === 'not-held') {
@@ -1718,7 +1757,11 @@ export function createReviewTools(deps: {
     );
   };
 
-  const returnRound = (callerId: string, args: unknown): ToolResult => {
+  const returnRound = (
+    callerId: string,
+    args: unknown,
+    refusedIds: RuleMemory,
+  ): ToolResult => {
     const roundId = readRoundId(args);
     const callouts = readCallouts(args);
     if (roundId === null || callouts === null) {
@@ -1735,6 +1778,14 @@ export function createReviewTools(deps: {
       trimmed = trimmedCallouts(kinds, whole.round, callouts);
     } catch (error) {
       return roundRefusal(kinds, error);
+    }
+    const idRefusal = recordIdError(
+      calloutTexts(roundId, trimmed),
+      refusedIds,
+      RETURN_ID_PLACE,
+    );
+    if (idRefusal !== null) {
+      return roundRefusal(kinds, idRefusal);
     }
     const shown = returnedRound(kinds, whole.round, whole.body, trimmed);
     if (service.returnAnswers(roundId, shown, trimmed) === 'not-held') {
@@ -1753,10 +1804,11 @@ export function createReviewTools(deps: {
     caller: AgentSession,
     name: string,
     args: unknown,
+    refusedIds: RuleMemory,
   ): ToolResult | Promise<ToolResult> => {
     switch (name) {
       case ROUND_PASS_TOOL:
-        return passRound(caller, args);
+        return passRound(caller, args, refusedIds);
       case ROUND_SEND_BACK_TOOL:
         return sendBackRound(caller, args);
       case ROUND_ANSWER_TOOL:
@@ -1764,17 +1816,20 @@ export function createReviewTools(deps: {
       case ROUND_RELEASE_TOOL:
         return releaseRound(caller, args);
       case ROUND_RETURN_TOOL:
-        return returnRound(caller.id, args);
+        return returnRound(caller.id, args, refusedIds);
       default:
         throw new Error(`no review tool ${name}`);
     }
   };
 
   return {
-    start: (session) => ({
-      call: (name, args) =>
-        Promise.resolve().then(() => call(session, name, args)),
-      end: () => undefined,
-    }),
+    start: (session) => {
+      const refusedIds = new Set<string>();
+      return {
+        call: (name, args) =>
+          Promise.resolve().then(() => call(session, name, args, refusedIds)),
+        end: () => undefined,
+      };
+    },
   };
 }

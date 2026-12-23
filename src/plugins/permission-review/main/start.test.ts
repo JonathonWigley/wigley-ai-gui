@@ -27,7 +27,6 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import {
-  type FormsMainExports,
   formsConfirmsSlot,
   formsMainKey,
   type OpenConfirm,
@@ -94,6 +93,7 @@ function chatSession(
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
     ...session,
@@ -179,9 +179,9 @@ function startReviewing(
   const claude: Pick<AgentHarness, 'id' | 'ask'> = { id: 'claude', ask };
   const harness = startMainPart(permissionReviewMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => CHAT as ChatMainExports),
-      fakeDependency(formsMainKey, () => ({}) as FormsMainExports),
-      fakeDependency(sessionsMainKey, () => SESSIONS as SessionsMainExports),
+      fakeDependency(chatMainKey, () => CHAT),
+      fakeDependency(formsMainKey, () => ({})),
+      fakeDependency(sessionsMainKey, () => SESSIONS),
     ],
     services: { agentHarnesses: harnessRegistryOf([claude as AgentHarness]) },
     state: slots.state,

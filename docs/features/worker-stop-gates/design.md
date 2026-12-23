@@ -4,7 +4,8 @@
 
 - **Intent** — why a worker's stop is gated and its result checked.
 - **Practice** — where this follows other harnesses and where it differs (research R44).
-- **Check runs** — the `checks` plugin: which Bash calls are checks, and when a check is fresh.
+- **Check runs** — the `checks` plugin: which Bash calls are checks, when a check is fresh, and which of a session's
+  commits reached a remote.
 - **The stop gate** — what blocks a worker's stop, the nudge text, and the two-nudge limit.
 - **Worker facts** — what a `worker-stopped` event carries, read from git and the check runs.
 - **The manager's send-back** — what the manager does with the facts.
@@ -70,10 +71,12 @@ every installed plugin's `auri.json` (merged, like `liveView`; the `writing-auri
 A **check run** is a main-agent or subagent Bash call of a session whose command matches a `commands` entry, read
 from the chat's tool entry when its result arrives: its kind, the command, `passed` (the result is not an error, which
 Claude Code sets on a non-zero exit), the time, and the **root**, the clone the command ran in (the folder its line
-`cd`s into, else the session's folder, taken to its git top folder; a line whose `cd` the matcher cannot read, such
-as `cd "$X"`, records no run, since the root is unknown). Brackets end a segment: a `cd` inside `( … )` does not
+`cd`s into, else the folder the call started in, taken to its git top folder; a line whose `cd` the matcher cannot
+read, such as `cd "$X"`, records no run, since the root is unknown). Brackets end a segment: a `cd` inside `( … )` does not
 reach the segments after the `)`, a `cd` inside `{ … }` does, and an unquoted `#` at a word's start comments out the
-rest of the line. A `cd` carried across Bash calls is not read (a follow-up). When the run finishes the plugin records the
+rest of the line. The folder a call started in is the one the `checks.bashCall` hook
+(`agent-plugin/scripts/checks/hook.py`, before each Bash call) reports, so a `cd` carried over from an earlier call
+counts; a call with no report starts in the session's folder. When the run finishes the plugin records the
 root's **content id**: the tree id of the working tree, untracked files included and ignored files left out, written
 through a temporary index so the clone's own index is untouched.
 
@@ -97,6 +100,49 @@ A session's **roots** are the clones it may change: the git top folder of the se
 agents wrote (`fileWritten`), and of each check run. A session's record starts when chat opens the session, so a
 session opened before the checks plugin started (the plugin enabled or restarted at runtime) has no record.
 
+The plugin also records the **commits** each session's own Bash calls make (`own-commits.ts`), in `commits.jsonl` in
+its data folder (`commit-store.ts`), each with the session, clone and branch, kept 30 days and past the session's end.
+It reads git when a call that runs `git commit`, `cherry-pick` or `revert` (after a shell keyword such as `then` too),
+or prints git's `[<branch> <sha>]` commit line, gets its result or ends without one, one call of a session at a time.
+It fails closed, since a commit missed reads as pushed:
+
+- A commit command records every commit its folders' HEAD reflogs got while the call ran, a peer's in the same
+  checkout included. An unreadable folder adds the session's clones, unless the call runs `git init`.
+- A printed sha no reflog gave is looked up in the clones the session and the call used, and recorded if no older than
+  the call. If none holds it, a commit command without `git init` keeps it as unresolved.
+- A commit in a clone with no remote is left out everywhere: it could never be pushed.
+- A commit command leaves an **unread** sentence, saved until the call is dealt with, when git cannot be read for it
+  (retried on each `commitsOf` until a restart), or when: no commit or printed sha; a folder's reflog does not reach
+  back past its start; no `nothing to commit`, `git init` or failure with output. With a spelled-out folder in no clone,
+  another clone's commit does not count, nor a failure that does not call the folder or repository missing. An
+  unreadable saved file leaves one too.
+- A re-attach replays the calls made while the app was closed, skipping those dealt with. A replayed call older than the
+  record leaves no unresolved sha or sentence. Check runs drop replayed calls: the content they ran on is gone.
+
+`commitsOf` answers with the recorded commits and the shas its caller names, each `pushed`, `unpushed`, `lost` or
+`unknown`, and the `unread` sentences. It first waits for the session's commit commands running when it is asked, until
+their result, or their turn or process ends. A session chat has not opened since the app or this plugin started, with
+nothing on record, is unread.
+
+It judges (`commit-push-state.ts`) by the refs each clone holds, with no fetch:
+
+- A commit a remote holds is `pushed`.
+- Otherwise the newest of its copies on refs (same author, author date and subject, itself included) decides,
+  `unpushed` winning a tie.
+- With no copy, its rewordings (same author and author date) are `pushed` only when all of them are; failing those,
+  the newest later commit with its author and subject, a `fixup! ` or `squash! ` prefix aside, decides.
+- Otherwise it is `lost`, as when neither its checkout nor main clone is still one.
+- An unresolved or named sha no clone holds is `unknown`, but a named run of digits is skipped as a count.
+
+A recorded commit judged pushed is saved and never judged again, so a squash-merge or deleted branch cannot make it `lost`.
+
+Known gaps:
+
+- A commit a background Bash run makes after its call settles is not recorded (a follow-up).
+- Two sessions committing in one checkout at once each record, and are held by, the other's commit.
+- A quiet commit in a folder the command does not spell out goes unnoticed when the call records another from the
+  session's clones, made in the same seconds.
+
 A kind is **required** in a root when the root's files changed since its base (below) match the `paths` of the kind's
 entries (pooled; a rename counts by its old and new path), or when the kind has no `paths` and its last run failed.
 Its **state** in that root is `passed` when its last run there passed and no file matching its `paths` changed between
@@ -117,8 +163,9 @@ A stop is **blocked** when either holds:
 Both rules judge the work since the worker's last stop that went through, its **window**: a blocked stop's
 continuation is the same piece of work, and a let-through or a clean stop closes it. The gate compares each root's
 HEAD and content id with a **baseline**. A baseline is read at a window's start only for the worker's first window or
-after a forget; after that it carries from the last stop that went through, judged or not, so a change made by a Bash
-call alone counts. Two limits follow, both as built: a change another session makes to the clone between windows
+after a forget (the session closed, ended or cleared, or the gate heard an event of it while it had no manager);
+after that it carries from the last stop that went through, judged or not, so a change made by a Bash call alone
+counts. Of the baseline reads started for a worker, only the last one records. Two limits follow, both as built: a change another session makes to the clone between windows
 counts against the worker, and a Bash edit in a root the gate first sees, made before its first baseline read
 settles, is in that baseline and so missed. A stop whose read spans a forget or a
 finished turn answers no block and records nothing.
@@ -174,8 +221,11 @@ event is built and waited on for 5 s (past that: `Facts not read: timed out.`), 
   `origin/main`); with no such branch or no common ancestor (an unrelated or shallow history), the first HEAD the
   session saw; with an unborn HEAD, the empty tree. `base` is never null for a root that reads.
 - `diff`: files changed, lines added and removed, from `base` to the working tree, untracked files included.
-  Uncommitted edits inside a submodule do not change the clone's content id, so they show in neither the diff nor
-  the freshness of a check run (a follow-up folds each submodule's id in).
+  A submodule whose files differ from its checked-out commit counts in the content id by its own content id, nested
+  submodules included. The diff and the changed paths show it as one path, the submodule's own, never the files inside
+  it: a kind's `paths` and the `testFiles.files` globs match that path alone. So an edit inside it makes a passing run
+  stale for a kind with no `paths` or with `paths` that match the submodule's path, and a test deleted or skipped
+  inside it shows in neither list below.
 - `deletedTests`: test files (`testFiles.files`) deleted since `base`, and test files renamed to a path no
   `testFiles.files` glob matches, by their old path.
 - `skippedTests`: lines added since `base` in test files that hold a `skipMarkers` text, as `path:line`. In a
@@ -184,7 +234,8 @@ event is built and waited on for 5 s (past that: `Facts not read: timed out.`), 
   marker a test writes into a fixture string or names in a comment is no skipped test. In a file of any other
   extension the text counts anywhere on the line.
 - `commits`: the commits since the HEAD of the worker's last run-ending `worker-stopped` event, whether or not it
-  needed the manager (since `base` on the first), newest first, each with its subject and `pushed`, true when a remote branch holds it.
+  needed the manager (since `base` on the first), newest first, each with its subject and `pushed`, true when a remote
+  branch holds it. It lists every commit of the clone in that range, the worker's own or not.
 
 and for the worker: `checks`, each required kind's state per root with its last command, time and the changed paths
 that require it; `gate`, the outcome (`nudges`, `letThrough`, `missing`) of the stop the gate last blocked or let
@@ -234,7 +285,8 @@ the result and its stop in one message (`managers/main/result-hold.ts`; the mail
 `releaseMessage`).
 
 - **When it holds**: a main-agent `result` from a real worker row to the manager it is linked to. The message is stored
-  and logged as sent and its cards close at send, on the worker's own text; only delivery waits.
+  and logged as sent, and its cards close from the send, not the release, by the result's text and the push state of
+  the worker's commits (`docs/features/managers/design.md` § Result cards and install cards); only delivery waits.
 - **The release**: each turn end of the worker tells the hold once its stop report is handled, whether a report was sent
   or not. A held result is tied to its turn: the stop releases only the results sent in that turn or earlier, in send
   order. A stall mark releases nothing; only the stop or the cap does. The last result released carries `Stop of this

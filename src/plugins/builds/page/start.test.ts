@@ -25,13 +25,11 @@ import {
   type ChatComposerPart,
   type ChatSidePart,
   chatPageKey,
-  type ChatPageExports,
   type ComposerStop,
 } from '../../chat/contract';
 import {
   type RowActivity,
   type SessionPart,
-  type SessionsPageExports,
   sessionsPageKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
@@ -210,7 +208,7 @@ function startBuildsPage(
     },
     shownSessionId: () => shown.sessionId,
     activate() {},
-  } as Partial<SessionsPageExports> as SessionsPageExports;
+  };
   const fakeChat = {
     addSidePart(part: ChatSidePart) {
       sideParts.push(part);
@@ -221,7 +219,7 @@ function startBuildsPage(
       return { dispose() {} };
     },
     showHubForNow: () => ({ dispose() {} }),
-  } as Partial<ChatPageExports> as ChatPageExports;
+  };
   const harness = startDrawingPagePart(buildsPagePart, {
     firstModeTaken: true,
     state,

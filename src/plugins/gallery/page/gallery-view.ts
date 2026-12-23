@@ -44,7 +44,7 @@ import {
 } from '../../../shared/page/ui/key-anchors';
 import { keyPrompt } from '../../../shared/page/ui/key-prompt';
 import { type MeterTone, meter } from '../../../shared/page/ui/meter';
-import { row } from '../../../shared/page/ui/row';
+import { keepFocusOnPress, row } from '../../../shared/page/ui/row';
 import { sectionHeader } from '../../../shared/page/ui/section-header';
 import { sheet } from '../../../shared/page/ui/sheet';
 import { sparkline } from '../../../shared/page/ui/sparkline';
@@ -1394,6 +1394,7 @@ function dragReorderCells(kept: KeptDragReorder): SampleCell[][] {
         const item = row({ density: 'list', label: key });
         zone.element.append(item);
         reorder.item(item, item, key, zone.id);
+        keepFocusOnPress(item);
       }
     }
   };

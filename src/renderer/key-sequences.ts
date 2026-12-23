@@ -23,8 +23,10 @@ export interface SequenceResult {
 
 // `pendingKeys` are the keys waiting for more, `[]` when none. `hold` keeps
 // them past the timeout until no keys are pending: a bind runs, a break leaves
-// nothing waiting, or `reset`. `isHeld` reads whether a hold is in force.
+// nothing waiting, `setBinds` drops them, or `reset`. `isHeld` reads whether a
+// hold is in force.
 export interface SequenceMatcher {
+  setBinds(binds: PageBind[], timeoutMs: number, scope: ViewScope): void;
   feed(key: string, scope: ViewScope, now: number): SequenceResult;
   reset(): void;
   pendingKeys(): string[];
@@ -86,15 +88,26 @@ function consumeKeys(
 // keys back one at a time, after running its bind, in the scope that bind
 // left.
 export function createSequenceMatcher(
-  binds: PageBind[],
-  timeoutMs: number,
+  initialBinds: PageBind[],
+  initialTimeoutMs: number,
 ): SequenceMatcher {
-  requireUnambiguousBinds(binds);
+  requireUnambiguousBinds(initialBinds);
+  let binds = initialBinds;
+  let timeoutMs = initialTimeoutMs;
   let pending: string[] = [];
   let lastKeyAt = 0;
   let isHeld = false;
 
   return {
+    setBinds(nextBinds, nextTimeoutMs, scope) {
+      requireUnambiguousBinds(nextBinds);
+      binds = nextBinds;
+      timeoutMs = nextTimeoutMs;
+      if (matchKeys(binds, pending, scope).kind !== 'pending') {
+        pending = [];
+        isHeld = false;
+      }
+    },
     feed(key, scope, now) {
       const isInTime = isHeld || now - lastKeyAt <= timeoutMs;
       const isContinuing = pending.length > 0 && isInTime;

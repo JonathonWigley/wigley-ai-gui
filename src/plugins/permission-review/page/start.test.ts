@@ -12,19 +12,15 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   type ChatEntryPart,
-  type ChatPageExports,
+  type ChatEntryPartContext,
   chatPageKey,
 } from '../../chat/contract';
 import {
   type FormsCardPart,
   formsConfirmsSlot,
-  type FormsPageExports,
   formsPageKey,
 } from '../../forms/contract';
-import {
-  type SessionsPageExports,
-  sessionsPageKey,
-} from '../../sessions/contract';
+import { sessionsPageKey } from '../../sessions/contract';
 import {
   chatReviewKey,
   confirmReviewKey,
@@ -46,49 +42,41 @@ function startOnHarness() {
   const cardWrappers: FakeElement[] = [];
   const harness = startPagePart(permissionReviewPagePart, {
     dependencies: [
-      fakeDependency(
-        chatPageKey,
-        (consumer) =>
-          ({
-            addEntryPart(part: ChatEntryPart<'permission'>) {
-              const wrapper = new FakeElement('div');
-              wrappers.push(wrapper);
-              part.build(asHtml(wrapper), {
-                sessionId: SESSION,
-                input: {
-                  kind: 'permission',
-                  id: ENTRY,
-                  toolName: 'Bash',
-                  summary: 'git push',
-                  input: { command: 'git push' },
-                  answer: null,
-                  raw: [],
-                },
-              });
-              return consumer.track({ dispose: () => undefined });
-            },
-          }) as unknown as ChatPageExports,
-      ),
-      fakeDependency(
-        formsPageKey,
-        (consumer) =>
-          ({
-            addCardPart(part: FormsCardPart) {
-              const wrapper = new FakeElement('div');
-              cardWrappers.push(wrapper);
-              part.build(asHtml(wrapper), {
-                roundId: ROUND,
-                kind: 'question',
-                index: 1,
-              });
-              return consumer.track({ dispose: () => undefined });
-            },
-          }) as unknown as FormsPageExports,
-      ),
-      fakeDependency(
-        sessionsPageKey,
-        () => ({ activate: () => undefined }) as unknown as SessionsPageExports,
-      ),
+      fakeDependency(chatPageKey, (consumer) => ({
+        addEntryPart<K extends ChatEntryPart['kinds'][number]>(
+          part: ChatEntryPart<K>,
+        ) {
+          const wrapper = new FakeElement('div');
+          wrappers.push(wrapper);
+          const entry: ChatEntryPartContext<'permission'>['input'] = {
+            kind: 'permission',
+            id: ENTRY,
+            toolName: 'Bash',
+            summary: 'git push',
+            input: { command: 'git push' },
+            answer: null,
+            raw: [],
+          };
+          part.build(asHtml(wrapper), {
+            sessionId: SESSION,
+            input: entry as ChatEntryPartContext<K>['input'],
+          });
+          return consumer.track({ dispose: () => undefined });
+        },
+      })),
+      fakeDependency(formsPageKey, (consumer) => ({
+        addCardPart(part: FormsCardPart) {
+          const wrapper = new FakeElement('div');
+          cardWrappers.push(wrapper);
+          part.build(asHtml(wrapper), {
+            roundId: ROUND,
+            kind: 'question',
+            index: 1,
+          });
+          return consumer.track({ dispose: () => undefined });
+        },
+      })),
+      fakeDependency(sessionsPageKey, () => ({ activate: () => undefined })),
     ],
   });
   // The heading the latest of `drawn` shows, undefined while it is empty.

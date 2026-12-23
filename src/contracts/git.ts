@@ -57,6 +57,36 @@ export interface GitPushedCommit {
   pushed: boolean;
 }
 
+// One commit with its author and both its times.
+export interface GitAuthoredCommit {
+  sha: string;
+  // Git's folded subject line; empty for a commit with no message.
+  subject: string;
+  // `Name <email>`.
+  author: string;
+  // Unix seconds; a rebased or cherry-picked copy keeps it.
+  authoredAt: number;
+  // Unix seconds.
+  committedAt: number;
+}
+
+// One reflog entry of a checkout's HEAD.
+export interface GitHeadMove {
+  // The commit HEAD moved to.
+  commit: GitAuthoredCommit;
+  // The reflog message before its first `: `, such as `commit`,
+  // `commit (amend)` or `reset`; the whole message when it has none.
+  action: string;
+  // Unix seconds of the reflog entry.
+  movedAt: number;
+}
+
+// One commit some ref reaches. `pushed` when a remote-tracking branch reaches
+// it.
+export interface GitRefCommit extends GitAuthoredCommit {
+  pushed: boolean;
+}
+
 // One branch of a clone, local or remote-tracking.
 export interface GitBranch {
   // Without `refs/heads/`; a remote branch keeps its remote (`origin/x`).
@@ -93,6 +123,8 @@ export interface Git {
   // The git folder every checkout of the clone at `root` shares, a full path.
   commonDir(root: string): Promise<string>;
   hasUpstream(root: string): Promise<boolean>;
+  // True when the clone at `root` has any remote configured.
+  hasRemote(root: string): Promise<boolean>;
   // Files changed from HEAD or untracked, under `pathspec`; a rename names
   // both its paths.
   changedPaths(root: string, pathspec: string): Promise<string[]>;
@@ -173,8 +205,10 @@ export interface Git {
   // The id of a tree holding the clone's working files as they are now,
   // staged, unstaged and untracked alike, ignored files left out; the same
   // files give the same id. Writes blobs to the object store, never the
-  // clone's index or working files. A submodule counts by its checked-out
-  // commit, so uncommitted edits inside it leave the id unchanged.
+  // clone's index or working files, nor a submodule's. A submodule counts by
+  // its checked-out commit while its own files match it, else by its own
+  // content id, nested submodules included; an uninitialized one counts by the
+  // commit the index holds.
   worktreeContentId(root: string): Promise<string>;
   // The id of the empty tree in the object format of the clone at `root`,
   // written to its object store.
@@ -207,4 +241,15 @@ export interface Git {
     from: string | null,
     to: string,
   ): Promise<GitPushedCommit[]>;
+  // The newest `limit` entries of the HEAD reflog of the checkout at `root`,
+  // newest first; a linked worktree has its own. `[]` when HEAD has no commit
+  // yet or no reflog.
+  headMoves(root: string, limit: number): Promise<GitHeadMove[]>;
+  // Every commit any ref but the stash reaches, committed at or after `since`
+  // (unix seconds).
+  commitsOnRefs(root: string, since: number): Promise<GitRefCommit[]>;
+  // The commit `sha`, full or short, names in the clone at `root`; null when
+  // it names no commit there, and for a `sha` that is not 4 to 40 hex
+  // characters (nothing runs).
+  authoredCommit(root: string, sha: string): Promise<GitAuthoredCommit | null>;
 }

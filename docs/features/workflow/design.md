@@ -95,7 +95,9 @@ Running means the flow is busy: a turn or a subagent at any depth runs. A permis
 - **Clear & make** clears the session (the row and its tabs stay, a new conversation starts) and sends
   `/wigley:make <plan folder>`. It is disabled while the session is busy: a turn or a subagent runs.
 - **Make in new session** starts a background session in the same folder with `/wigley:make <plan folder>` through
-  chat's `launch`, hands the plan to it, and returns this session to idle. One plan shows in one session.
+  chat's `launch`, hands the plan to it, and returns this session to idle. One plan shows in one session. A plugin
+  that ties a session to others adds a reader with `addLaunchLink`: the launch carries the starter and cards the reader
+  gives for the plan session, and the reader hears the new row's id as soon as the row exists.
 - **Resume make** shows when the plan has open boxes, and is enabled only when the session is not busy, as after a
   relaunch or a crash. It clears and sends make again; make reads its own Run log back.
 - **Open plan** opens `plan.md` in Docs mode (`openDoc`).
@@ -521,17 +523,32 @@ ahead of $0.36 of spend: the log compares levels. A level whose runs are often o
 written at the turn's end before its cost can be compared.
 
 A re-attach replays its process's whole log, each event flagged `replayed`, over the saved flow. `flows.json` holds each
-flow's save time, stamped by a change from a live event or from Make in new session or Dismiss, not by a plan read, a
-replay or a countdown's Cancel or firing. A replayed event
+flow's save time, stamped by a change from a live event or from Make in new session, Dismiss or a review send-back, not
+by a plan read, a replay or a countdown's Cancel or firing. A replayed event
 at or before that time is already in the flow, so it updates only the running turn and subagents; a later one, from a
 turn that ended while the app was closed, folds as usual. A flow saved without the time counts as saved when it loaded.
+
+**Cut turns.** A cut turn holds stage moves, never the user's or the manager's actions. A flow loads with no turn and no
+subagent running, so `turnCut` records that it was saved with either one, or that chat lost its turn as cut, and that
+what the turn left, such as a plan half written, is unfinished. It is saved with the flow, and a turn start, a turn end
+or a clear ends it. While it is set, no stage trigger whose `when` lists `idle` matches: the flow keeps its stage, so it
+starts no countdown and no review hold. The actions gated on `idle` (Resume make, Clear & make, Retro, a manager's
+approve) read the running turn and subagents alone, so a cut flow offers them as an idle one does.
+
+Chat's `turnLost` names a turn that ended with its process while chat did not hold that process. When its `finished` is
+true, the turn came to its own end unseen: the flow's running subagents and turn end as replayed events, so a finished
+plan reaches plan ready and is held for its reviewer. A cut turn ends them too but leaves the flow cut until a later
+turn, except under a `revising` review record (§ Review hold). A flow saved with only background subagents running gets
+no `turnLost` when its process dies, so it stays cut until its next turn.
 
 A flow opens when chat opens its row (`chat.sessionOpened`, paired with the host id `sessions.connected` gave). The
 engine restarting on its own while chat and sessions run hears neither for the rows already open, so its `ready()`
 opens each row in `chat.session` whose profile is in chat's settings, under the host id and folder its
 `sessions.rows` entry holds, after `flows.json` loads; an open event for a row already opened under the same host id
-opens nothing more. Every change writes the whole file, and the part's stop waits for the last write, so the flow a
-restart opens is the one the stopped engine held.
+opens nothing more. A cut flow `ready()` opens on a row whose process chat holds idle, with no background work and a turn
+ended in it, ends its turn as a replayed event, since chat replays nothing for it; a process started since the cut has
+ended none, so the flow stays cut. Every change writes the whole file, and the part's stop waits for the last write, so
+the flow a restart opens is the one the stopped engine held.
 
 ## Where it draws
 
@@ -632,17 +649,23 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   - `released` — the user holds it again; the manager tells the user why in its own form or chat
 
   `subject` is the stage's `review.subject` rendered when the hold starts (Large: the plan file, `{plan.file}`), `''` for
-  none. `handOff` is the `stage-held` mail's id and the reviewer's turn that took it. `reviewSendBacks` counts per
-  subject, capped by the declared `sendBacks`: a claim never resets it, and a new plan folder is a new subject.
+  none. While `held`, `handOff` is the `stage-held` mail's id and the reviewer's turn that took it. While `revising`, it
+  names the `stage-sent-back` note the worker has not taken in, and is null once the worker takes it in, once it drops,
+  or when none is on its way. `reviewSendBacks` counts per subject, capped by the declared `sendBacks`: a claim never resets it, and a new plan folder is a new subject.
 - **When it starts and ends.**
   - A fold that enters the stage writes `held`, in `apply` before the observers hear the fold, so no countdown starts. A turn
     that ended while the app was closed holds on restart, as a replayed fold. A live turn end of a flow that follows a
     plan folds after the plan watch reads the plan again (§ Signals), so a plan written in the turn enters the stage
     held in the turn-end write itself, unless the read passes `PLAN_READ_WAIT_MS` (5 s): the turn end then folds without it.
-  - A `revising` record holds again when the worker's turn ends idle in the stage, with a new `heldAt` and a re-rendered
-    subject; with no reviewer route it is held for the reviewer it names, its mail waiting for the next re-check that
+  - A `revising` record whose `handOff` is null holds again when the worker's turn ends idle in the stage, with a new
+    `heldAt` and a re-rendered subject, so a turn end before the worker reads the note (an app compaction's) holds
+    nothing. The note's receipt folds in order with the worker's turn events, and each re-check of the flow (The hand-off)
+    reads the mailbox for one written while the workflow plugin was stopped. With no reviewer route the record is held for the reviewer it names, its mail waiting for the next re-check that
     finds a reviewer. While its workflow is turned off or not yet declared it holds with its subject unchanged, its mail
     waiting for the workflow.
+  - A `revising` record whose turn ended with its process unheld also holds on `chat.turnLost`, cut or finished, which
+    ends the flow's running subagents and turn as replayed events, so no countdown starts; one still awaiting its note
+    stays `revising`.
   - Leaving the stage, a workflow change or a stage that no longer declares `review` clears the record. `reviewSendBacks`
     stays.
 - **Saving.** `review` and `reviewSendBacks` are saved in `flows.json` with the flow, so a hold outlasts a stopped manager
@@ -655,18 +678,18 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   switch-off) is not an unlink and changes no record, so a hold survives a restart; the next open, route change or
   demo end re-checks it. A declared-workflow sync re-checks only the flows that have a reviewer, so it releases none.
 - **Demo guard.** While the managers demo runs (`demo.run` reads `running`), the workflow ignores presenter-route changes, so
-  the demo cannot release a real hold, and a `revising` record keeps its reviewer. A worker that enters a reviewed stage
+  the demo cannot release a real hold, and a `revising` record keeps its reviewer. A revision that ends during the demo is
+  held for the record's own reviewer, and its `stage-held` is sent. A worker that enters a reviewed stage
   during the demo waits with no record, because `presenterOf` answers with the demo's links and the real
   reviewer is unknown. Its countdown shows during the demo but does not fire: a timer that ends then leaves the countdown
   set and runs nothing, and the demo's end arms it again. When the demo ends, the workflow re-checks every record, and
   every such idle worker is held when it has a reviewer, or counts down when it has none.
 - **The hand-off.** `stage-held` is a mailbox event that interrupts the manager and names the worker's row, the subject and
   the three commands; `stage-sent-back` interrupts the worker with the note; `stage-released` is only recorded
-  (managers/D20: the user's override never interrupts the manager). `handOff.takenInTurn` is set from the reviewer's
-  receipt, and a held record whose mail the mailbox refused or dropped sends it again on every re-check of the flow: when it
-  opens, when its presenter changes, when the declared workflows sync with a reviewer there, when the demo ends, and
-  after a put-back or a rolled-back send-back. One send is
-  under way at a time. The review reminder names it (`docs/features/managers/design.md`). A held stop sends no `worker-stopped`.
+  (managers/D20: the user's override never interrupts the manager). A held record's `handOff.takenInTurn` is set from
+  the reviewer's receipt, and a held record whose mail the mailbox refused or dropped sends it again on every re-check of
+  the flow: when it opens, when its presenter changes, when the declared workflows sync with a reviewer there, when the
+  demo ends, and after a put-back or a rolled-back send-back. One send is under way at a time. The review reminder names it (`docs/features/managers/design.md`). A held stop sends no `worker-stopped`.
 - **Commands.** Three main commands, `workflow.approveReview`, `workflow.sendBackReview` and `workflow.handReviewToUser`,
   each risky with `targets: true`, so the manager exemption runs them with no Allow. The target is the worker's row id and
   the caller is the manager's session. `approveReview` takes the action id as `arg` (`""` for the first declared

@@ -4,7 +4,7 @@ import { definePlugin } from '../../shared/define-plugin';
 // a session, kept in day files in its plugin data and delivered by kind. Main
 // names `sessions` for the rows, titles and tools, and `chat` for the
 // transport into each session's agent, and reads `managers` for the reporting
-// lines (`managers.state`) and `checks` for the worker facts a stop event
+// lines (`managers.everyRow`) and `checks` for the worker facts a stop event
 // carries. The page draws each session's Messages section
 // through chat's side parts and the `layout` setting's mailbox layout, and
 // names `sessions` for the titles and the row a sender click opens; main's

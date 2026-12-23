@@ -4,11 +4,7 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
-import {
-  type ChatMainExports,
-  chatMainKey,
-  type LaunchRequest,
-} from '../../chat/contract';
+import { chatMainKey, type LaunchRequest } from '../../chat/contract';
 import type {
   ScopedAgentRecord,
   ScopedAgentSpec,
@@ -64,7 +60,7 @@ function startScopedAgents() {
     },
     defaultProfile: () => 'default',
     profileOf: () => null,
-  } as unknown as ChatMainExports;
+  };
   const harness = startMainPart(scopedAgentsMainPart, {
     dependencies: [fakeDependency(chatMainKey, () => chat)],
   });

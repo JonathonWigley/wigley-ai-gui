@@ -35,6 +35,7 @@ function clone(number: number, changes: Partial<PoolClone> = {}): PoolClone {
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
     ...changes,
   };
 }
@@ -368,6 +369,7 @@ const BASE_EXPECTED = {
   handoffMs: null,
   stranded: null,
   warmup: null,
+  resettingMs: null,
   blocking: false,
   action: null,
   result: null,
@@ -675,6 +677,15 @@ describe('panelInput', () => {
       rowClosed: true,
     }),
     strandedClone(12, { row: 'row-y', reason: 'session-ended-dirty' }),
+    {
+      ...strandedClone(13, { reason: 'session-ended-dirty' }),
+      resetting: { startedAt: NOW - 899_999 },
+    },
+    {
+      ...strandedClone(14, { reason: 'session-ended-dirty' }),
+      resetting: { startedAt: NOW - 900_000 },
+    },
+    clone(15, { resetting: { startedAt: NOW - 1_000 } }),
   ];
 
   it.each<{
@@ -697,13 +708,16 @@ describe('panelInput', () => {
         false,
         true,
         true,
+        true,
+        false,
+        true,
       ],
       longWait: true,
     },
     {
       name: 'no long wait',
       queue: [ticket()],
-      blocking: Array<boolean>(10).fill(false),
+      blocking: Array<boolean>(13).fill(false),
       longWait: false,
     },
   ])(
@@ -721,11 +735,91 @@ describe('panelInput', () => {
     },
   );
 
+  it.each<{
+    name: string;
+    startedAt: number;
+    heldByUser?: boolean;
+    longWait: boolean;
+    resettingMs: number | null;
+    blocking: boolean;
+    free: number;
+    action: string | null;
+  }>([
+    {
+      name: 'running, long wait',
+      startedAt: NOW - 5_000,
+      longWait: true,
+      resettingMs: 5_000,
+      blocking: true,
+      free: 0,
+      action: null,
+    },
+    {
+      name: 'running, no long wait',
+      startedAt: NOW - 5_000,
+      longWait: false,
+      resettingMs: 5_000,
+      blocking: false,
+      free: 0,
+      action: null,
+    },
+    {
+      name: 'stale',
+      startedAt: NOW - 900_000,
+      longWait: true,
+      resettingMs: null,
+      blocking: false,
+      free: 1,
+      action: 'Hold',
+    },
+    {
+      name: 'running, held by the user',
+      startedAt: NOW - 5_000,
+      heldByUser: true,
+      longWait: false,
+      resettingMs: 5_000,
+      blocking: false,
+      free: 0,
+      action: 'Release',
+    },
+  ])(
+    'panelInput_Reset ($name)',
+    ({
+      startedAt,
+      heldByUser,
+      longWait,
+      resettingMs,
+      blocking,
+      free,
+      action,
+    }) => {
+      const input = panelInput(
+        pool(
+          'p',
+          [
+            clone(1, {
+              resetting: { startedAt },
+              claim: heldByUser ? claim('hold', null, null) : null,
+            }),
+          ],
+          [ticket({ longWait })],
+        ),
+        rows,
+        NOW,
+        NO_PENDING,
+        null,
+      );
+      expect(input.clones[0]).toMatchObject({ resettingMs, blocking });
+      expect(input.counts.free).toBe(free);
+      expect(input.clones[0].action?.label ?? null).toBe(action);
+    },
+  );
+
   it.each<{ name: string; queue: QueueTicket[]; counts: object }>([
     {
       name: 'long wait',
       queue: [ticket({ longWait: true }), ticket({ session: 'host-z' })],
-      counts: { held: 2, free: 2, queued: 2, blocking: 7 },
+      counts: { held: 2, free: 2, queued: 2, blocking: 9 },
     },
     {
       name: 'no queue',

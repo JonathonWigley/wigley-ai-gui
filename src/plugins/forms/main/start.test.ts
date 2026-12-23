@@ -8,6 +8,8 @@ import type { Disposable, Registrations } from '../../../contracts/disposable';
 import { readIfPresent } from '../../../contracts/files';
 import type { MainPart } from '../../../contracts/plugin';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
+import { appNoteBlock } from '../../../shared/app-note';
+import { escapeRegExp } from '../../../shared/escape-reg-exp';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
@@ -1742,7 +1744,10 @@ function handOffData(roundId: string, stop: 'before-user' | 'after-user') {
 // What the user's submit of the worker's shown round copies to the presenter.
 const ANSWER_COPY = {
   sessionId: PRESENTER,
-  text: 'The user answered "row-w title"\'s form "Pick a name": question 1 → 2.',
+  text: appNoteBlock(
+    'forms',
+    'The user answered "row-w title"\'s form "Pick a name": question 1 → 2.',
+  ),
   into: false,
 };
 
@@ -2397,6 +2402,77 @@ describe('presenter route', () => {
     },
   );
 
+  it.each<{
+    case: string;
+    items: readonly object[];
+    note?: string;
+    refused: string | null;
+  }>([
+    {
+      case: 'a rationale',
+      items: [
+        {
+          kind: 'question',
+          index: 1,
+          rationale: 'R68 says so.',
+          research: RESEARCH,
+        },
+        researched('question', 2),
+      ],
+      refused: 'items[1].rationale (R68)',
+    },
+    {
+      case: 'the note',
+      items: [researched('question', 1), researched('question', 2)],
+      note: 'See D48.',
+      refused: 'note (D48)',
+    },
+    {
+      case: "a settle's reason",
+      items: [
+        {
+          kind: 'question',
+          index: 1,
+          settle: { ...SETTLE_D58, reason: 'D48 covers it.' },
+          research: RESEARCH,
+        },
+        researched('question', 2),
+      ],
+      refused: null,
+    },
+  ])('passRound_RecordId: $case', async ({ items, note, refused }) => {
+    const routed = startRouted();
+    callAskRound(routed.worker, TWO_QUESTIONS_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    const result = await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      items,
+      ...(note === undefined ? {} : { note }),
+    });
+    await flush();
+
+    expect(result).toEqual(
+      refused === null
+        ? textResult(
+            `${shownText(roundId)} 1 item settled is left out of the form.`,
+          )
+        : errorResult(
+            expect.stringMatching(
+              new RegExp(
+                `^sent back ${escapeRegExp(refused)}: .*research, or a settle's cite`,
+              ),
+            ),
+          ),
+    );
+    expect(shownRounds(routed.harness.sent)).toHaveLength(
+      refused === null ? 1 : 0,
+    );
+    expect(routed.held.get(WORKER)?.length ?? 0).toBe(refused === null ? 0 : 1);
+    await routed.harness.stop();
+  });
+
   // Breaks if pass_round drops the items, an item's settle, its research or
   // the note, saves '' for no note, or records the caller's app id in place
   // of its host session id.
@@ -2667,6 +2743,12 @@ describe('presenter route', () => {
         'sent back finding 1 "Stale cache": a caused or pre_existing finding with one fix_now choice, recommended, is a determined fix, which you apply rather than ask.',
       againShown: false,
     },
+    {
+      case: 'a record id, sent back every time',
+      args: { ...TWO_QUESTIONS_ARGS, overview: 'R68 says so.' },
+      problem: 'sent back overview (R68)',
+      againShown: false,
+    },
   ])('askRound_AskRoundRules: $case', async ({ args, problem, againShown }) => {
     const routed = startRouted({ route: null });
 
@@ -2761,7 +2843,7 @@ describe('presenter route', () => {
       expect(
         routed.sent
           .slice(sentBefore)
-          .filter(({ text }) => text.startsWith('The user answered "')),
+          .filter(({ text }) => text.includes('The user answered "')),
       ).toEqual([]);
 
       if (releasesFirst) {
@@ -3258,6 +3340,11 @@ describe('presenter route', () => {
       error: 'Question 1: has an empty callout.',
     },
     {
+      case: 'a record id',
+      callouts: [{ kind: 'question', index: 1, text: 'Against D48?' }],
+      error: 'sent back callouts[1].text (D48)',
+    },
+    {
       case: 'no callouts',
       callouts: [],
       error:
@@ -3304,6 +3391,34 @@ describe('presenter route', () => {
       );
       expect(routed.held.get(WORKER)).toBeUndefined();
     }
+    await routed.harness.stop();
+  });
+
+  it('returnRound_PossibleRecordId_GoesThroughWhenSentAgain', async () => {
+    const routed = startRouted();
+    const { roundId } = await submitHeldAnswers(routed, TWO_QUESTIONS_ARGS);
+    const sendBack = () =>
+      callTool(routed.presenter, 'return_round', {
+        round_id: roundId,
+        callouts: [
+          { kind: 'question', index: 1, text: 'Is D7 retention meant?' },
+        ],
+      });
+
+    const refusal = await sendBack();
+    const again = await sendBack();
+    await flush();
+
+    expect(refusal.isError).toBe(true);
+    expect(refusal.content[0]?.text).toContain(
+      'sent back callouts[1].text (D7)',
+    );
+    expect(again.isError).not.toBe(true);
+    expect(shownRounds(routed.harness.sent).at(-1)).toMatchObject({
+      formId: roundId,
+      sessionId: PRESENTER,
+      form: { callouts: [{ text: 'Is D7 retention meant?' }] },
+    });
     await routed.harness.stop();
   });
 

@@ -4,7 +4,7 @@ import {
   type PagePartHarness,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatPageExports, chatPageKey } from '../../chat/contract';
+import { chatPageKey } from '../../chat/contract';
 import type { WorkStartResult } from '../contract';
 import type { workManifest } from '../manifest';
 import { workPagePart } from './start';
@@ -27,16 +27,12 @@ function startOver(
       return answer(method);
     },
     dependencies: [
-      fakeDependency(
-        chatPageKey,
-        () =>
-          ({
-            newSessionWithDraft: (text: string) => {
-              drafts.push(text);
-              return Promise.resolve(draftRow);
-            },
-          }) as unknown as ChatPageExports,
-      ),
+      fakeDependency(chatPageKey, () => ({
+        newSessionWithDraft: (text: string) => {
+          drafts.push(text);
+          return Promise.resolve(draftRow);
+        },
+      })),
     ],
   });
   return { harness, invokes, drafts };

@@ -456,12 +456,12 @@ describe('toneOf', () => {
 
 describe('formatRate', () => {
   it.each([
-    { bytes: 0, text: '0 B/s' },
-    { bytes: 512, text: '512 B/s' },
-    { bytes: 1234, text: '1.2 KB/s' },
-    { bytes: 80_400, text: '80 KB/s' },
-    { bytes: 12_345_678, text: '12 MB/s' },
-    { bytes: 2_500_000_000, text: '2.5 GB/s' },
+    { bytes: 0, text: '0\u00a0B/s' },
+    { bytes: 512, text: '512\u00a0B/s' },
+    { bytes: 1234, text: '1.2\u00a0KB/s' },
+    { bytes: 80_400, text: '80\u00a0KB/s' },
+    { bytes: 12_345_678, text: '12\u00a0MB/s' },
+    { bytes: 2_500_000_000, text: '2.5\u00a0GB/s' },
   ])('formatRate_Units: $bytes', ({ bytes, text }) => {
     expect(formatRate(bytes)).toBe(text);
   });

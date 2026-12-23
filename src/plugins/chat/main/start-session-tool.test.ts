@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionControl } from '../../../contracts/agent';
 import type { FileStat } from '../../../contracts/files';
+import { writtenBy } from '../../../shared/written-by';
 import type {
   ChatProject,
   LaunchCheck,
@@ -60,8 +61,10 @@ interface Row {
   logged?: string[];
 }
 
+const CALLER_TITLE = 'Planner';
+
 function message(text: string) {
-  return { text, images: [] };
+  return { text: writtenBy({ session: CALLER_TITLE }, text), images: [] };
 }
 
 const AI_DEV_TOOL: ChatProject = {
@@ -199,6 +202,19 @@ const ROWS: Row[] = [
       projectDir: '/caller',
       profile: 'home',
       message: message('  review the diff  '),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'a slash prompt with arguments keeps its command first',
+    args: { prompt: '/review the diff' },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('/review the diff'),
       headless: false,
       startedBy: 'caller',
     },
@@ -674,6 +690,8 @@ function toolSession(row: Row) {
     roles,
     isHeadless: (sessionId) =>
       sessionId === 'caller' && row.callerHeadless === true,
+    callerTitle: (sessionId) =>
+      sessionId === 'caller' ? CALLER_TITLE : sessionId,
     defaultProfile: (sessionId) =>
       sessionId === 'caller' && row.defaultProfile !== null
         ? (row.defaultProfile ?? 'home')

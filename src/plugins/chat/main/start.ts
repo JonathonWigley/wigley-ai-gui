@@ -683,6 +683,14 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         profile === null ? null : harnessOfProfile(harnesses, profile);
       return harness === null ? [] : harness.extraFolders(root);
     };
+    const sessionName = (sessionId: string) => {
+      const titles = sessions.titles(sessionId);
+      return senderDisplayName(
+        titles === null ? null : editableTitle(titles),
+        sessions.label(sessionId),
+        sessionId,
+      );
+    };
     sessions.contributeTools(
       [START_SESSION_TOOL],
       startSessionToolSession({
@@ -692,6 +700,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           return roles.list();
         },
         isHeadless: (sessionId) => chat.isHeadless(sessionId),
+        callerTitle: sessionName,
         startControls: (profile) =>
           harnessOfProfile(harnesses, profile)?.startControls() ?? [],
         defaultProfile,
@@ -798,19 +807,13 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         throw new Error(`chat is stopped; ${call} refused`);
       }
     };
-    const senderName = (sessionId: string) => {
-      const titles = sessions.titles(sessionId);
-      return escapedSenderName(
-        senderDisplayName(
-          titles === null ? null : editableTitle(titles),
-          sessions.label(sessionId),
-          sessionId,
-        ),
-      );
-    };
+    const senderName = (sessionId: string) =>
+      escapedSenderName(sessionName(sessionId));
     const exports = (consumer: Registrations): ChatMainExports => ({
       launch: (request) => chat.launch(request),
       prepareLaunch: (request, env) => chat.prepareLaunch(request, env),
+      loginWorked: (profileDir, at) => chat.loginWorked(profileDir, at),
+      isSignedOut: (profileDir) => chat.isSignedOut(profileDir),
       projects: projectList,
       // After chat's own restore, so a restored row of the same host session
       // is found and saving has started; the hold makes the run's relay hello
@@ -859,6 +862,9 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       },
       restart: (sessionId) => chat.restart(sessionId),
       notice: (sessionId, text, tone) => chat.notice(sessionId, text, tone),
+      stopTask: (sessionId, taskId) => chat.stopTask(sessionId, taskId),
+      findTask: (sessionId, taskId, processes) =>
+        chat.findTask(sessionId, taskId, processes),
       closeSessionsIn: async (projectDir) => {
         requireRunning('closeSessionsIn');
         const closing = chat

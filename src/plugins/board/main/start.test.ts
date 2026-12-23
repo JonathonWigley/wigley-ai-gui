@@ -10,20 +10,15 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
-import {
-  type MailboxMainExports,
-  mailboxMainKey,
-  type SendRequest,
-} from '../../mailbox/contract';
+import { chatMainKey } from '../../chat/contract';
+import { mailboxMainKey, type SendRequest } from '../../mailbox/contract';
 import {
   EMPTY_MANAGERS_STATE,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
   type ToolDefinition,
@@ -35,10 +30,7 @@ import {
   type PoolClone,
   unityPoolSnapshotSlot,
 } from '../../unity-pool/contract';
-import {
-  type WorkflowMainExports,
-  workflowMainKey,
-} from '../../workflow/contract';
+import { workflowMainKey } from '../../workflow/contract';
 import {
   BOARD_HOOK_POST,
   BOARD_HOOK_PRE,
@@ -83,7 +75,7 @@ function startBoard(options: { demo: boolean }) {
   const rows = state.publish(sessionsRowsSlot);
   rows.set('rA', sessionRow('rA', { projectDir: '/r/rA' }));
   state
-    .publish(managersStateSlot)
+    .publish(managersEveryRowSlot)
     .set({ ...EMPTY_MANAGERS_STATE, workers: { rA: 'm', rB: 'm' } });
   const clone = {
     number: 2,
@@ -108,59 +100,44 @@ function startBoard(options: { demo: boolean }) {
   };
   const harness = startMainPart(boardMainPart, {
     dependencies: [
-      fakeDependency(
-        sessionsMainKey,
-        () =>
-          ({
-            project: () => 'game',
-            titles: () => null,
-            label: (rowId: string) => rowId,
-            contributeTools(
-              tools: ToolDefinition[],
-              start: (session: AgentSession) => ToolSession,
-              contributeOptions?: ContributeToolsOptions,
-            ) {
-              startTools = start;
-              for (const { name } of tools) {
-                registered.tools.push({
-                  name,
-                  role: contributeOptions?.turnRoles?.[name],
-                });
-              }
-              return { dispose() {} };
-            },
-            addHookHandler(name: string) {
-              registered.hooks.push(name);
-              return { dispose() {} };
-            },
-          }) as unknown as SessionsMainExports,
-      ),
-      fakeDependency(
-        workflowMainKey,
-        () =>
-          ({
-            flows: () => [],
-            stageFinishes: () => false,
-          }) as unknown as WorkflowMainExports,
-      ),
-      fakeDependency(
-        chatMainKey,
-        () => ({ toolCaller: async () => null }) as unknown as ChatMainExports,
-      ),
-      fakeDependency(
-        mailboxMainKey,
-        () =>
-          ({
-            async send(request: SendRequest) {
-              sent.push(request);
-              return {
-                ok: true,
-                id: sent.length,
-                receipts: new Promise(() => {}),
-              };
-            },
-          }) as unknown as MailboxMainExports,
-      ),
+      fakeDependency(sessionsMainKey, () => ({
+        project: () => 'game',
+        titles: () => null,
+        label: (rowId: string) => rowId,
+        contributeTools(
+          tools: ToolDefinition[],
+          start: (session: AgentSession) => ToolSession,
+          contributeOptions?: ContributeToolsOptions,
+        ) {
+          startTools = start;
+          for (const { name } of tools) {
+            registered.tools.push({
+              name,
+              role: contributeOptions?.turnRoles?.[name],
+            });
+          }
+          return { dispose() {} };
+        },
+        addHookHandler(name: string) {
+          registered.hooks.push(name);
+          return { dispose() {} };
+        },
+      })),
+      fakeDependency(workflowMainKey, () => ({
+        flows: () => [],
+        stageFinishes: () => false,
+      })),
+      fakeDependency(chatMainKey, () => ({ toolCaller: async () => null })),
+      fakeDependency(mailboxMainKey, () => ({
+        async send(request: SendRequest) {
+          sent.push(request);
+          return {
+            ok: true,
+            id: sent.length,
+            receipts: new Promise(() => {}),
+          };
+        },
+      })),
     ],
     services: {
       git: git as unknown as Git,

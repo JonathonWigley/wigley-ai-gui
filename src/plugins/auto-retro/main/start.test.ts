@@ -22,7 +22,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   type ChatMainEvents,
-  type ChatMainExports,
   type ChatSessionInfo,
   chatEntriesSlot,
   chatMainKey,
@@ -33,16 +32,12 @@ import {
   type SessionOrigin,
 } from '../../chat/contract';
 import {
-  type ContributionsMainExports,
   contributionsMainKey,
   type FeatureReader,
   type Strategy,
 } from '../../contributions/contract';
-import {
-  type MailboxMainExports,
-  mailboxMainKey,
-  type RowMail,
-} from '../../mailbox/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
+import { mailboxMainKey, type RowMail } from '../../mailbox/contract';
 import {
   type ScheduledTaskView,
   type SchedulingState,
@@ -51,11 +46,10 @@ import {
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersState,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import {
   type SessionRow,
-  type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
   type TitleSource,
@@ -75,6 +69,7 @@ const QUEUE_PATH = `/data/auto-retro/${QUEUE_FILE}`;
 const REQUESTS_PATH = '/data/auto-retro/requests';
 const RUNS_PATH = `/data/auto-retro/${RUNS_FILE}`;
 const SETTLE_MS = DEFAULT_SETTLE_SECONDS * 1000;
+const RETRO_MARK = '\n\n[written by app:auto-retro]';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
@@ -249,6 +244,7 @@ function sessionInfo(
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
   };
@@ -303,7 +299,7 @@ const RETRO_HISTORY: readonly ChatEntry[] = [
 // resolves it, as chat does for a row it can never read (`unreadable`) or no longer holds (`gone`).
 // `holdRestore` keeps the next start's `chat.restored()` pending. Chat's `profileOf` reads `profiles`. The mailbox's
 // `messagesOf` records each call in `messageReads` and answers through `answerMessages` (by default none).
-// `managers` writes `managers.state`, set to `options.managers` before the start, and `agentHarnesses` writes
+// `managers` writes `managers.everyRow`, set to `options.managers` before the start, and `agentHarnesses` writes
 // `core.agentHarnesses`. `setTasks` writes `scheduling.state`'s tasks, `options.tasks` before the start; left out, no
 // `scheduling.state` is published.
 function startPart(
@@ -336,7 +332,7 @@ function startPart(
       profiles: [{ name: 'work', configDir: '~/.claude-work' }],
     }),
   );
-  const managers = state.publish(managersStateSlot);
+  const managers = state.publish(managersEveryRowSlot);
   managers.set(options.managers ?? EMPTY_MANAGERS_STATE);
   let schedulingWriter: SlotWriter<SchedulingState> | null = null;
   const setTasks = (tasks: ScheduledTaskView[]) => {
@@ -357,73 +353,57 @@ function startPart(
       demoSteps,
     },
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        () =>
-          ({
-            launch(request: LaunchRequest) {
-              launches.push(request);
-              return part.answerLaunch(request);
+      fakeDependency(chatMainKey, () => ({
+        launch(request: LaunchRequest): Promise<string> {
+          launches.push(request);
+          return part.answerLaunch(request);
+        },
+        close(sessionId: string, reason: SessionCloseReason) {
+          closes.push([sessionId, reason]);
+          return Promise.resolve();
+        },
+        restored: () => restored,
+        loadHistory: (sessionId: string): Promise<HistoryLoad> =>
+          part.loadHistory(sessionId),
+        profileOf: (sessionId: string) => profiles.get(sessionId) ?? null,
+      })),
+      fakeDependency(mailboxMainKey, () => ({
+        messagesOf(
+          rowId: string,
+          untilMs: number,
+        ): Promise<readonly RowMail[]> {
+          messageReads.push([rowId, untilMs]);
+          return part.answerMessages(rowId, untilMs);
+        },
+      })),
+      fakeDependency(sessionsMainKey, () => ({
+        setTitle(sessionId: string, source: TitleSource, title: string | null) {
+          titles.push([sessionId, source, title]);
+        },
+      })),
+      fakeDependency(contributionsMainKey, () => ({
+        registerFeature(key: FeatureKey, reader: FeatureReader<unknown>) {
+          features.set(key, reader);
+          return {
+            dispose() {
+              features.delete(key);
             },
-            close(sessionId: string, reason: SessionCloseReason) {
-              closes.push([sessionId, reason]);
-              return Promise.resolve();
+          };
+        },
+        strategies: fakeStrategies(() => strategies),
+        onChanged(
+          _key: FeatureKey,
+          listener: (strategies: readonly Strategy<unknown>[]) => void,
+        ) {
+          strategyListeners.add(listener);
+          return {
+            dispose() {
+              strategyListeners.delete(listener);
             },
-            restored: () => restored,
-            loadHistory: (sessionId: string) => part.loadHistory(sessionId),
-            profileOf: (sessionId: string) => profiles.get(sessionId) ?? null,
-          }) as unknown as ChatMainExports,
-      ),
-      fakeDependency(
-        mailboxMainKey,
-        () =>
-          ({
-            messagesOf(rowId: string, untilMs: number) {
-              messageReads.push([rowId, untilMs]);
-              return part.answerMessages(rowId, untilMs);
-            },
-          }) as unknown as MailboxMainExports,
-      ),
-      fakeDependency(
-        sessionsMainKey,
-        () =>
-          ({
-            setTitle(
-              sessionId: string,
-              source: TitleSource,
-              title: string | null,
-            ) {
-              titles.push([sessionId, source, title]);
-            },
-          }) as unknown as SessionsMainExports,
-      ),
-      fakeDependency(
-        contributionsMainKey,
-        () =>
-          ({
-            registerFeature(key: FeatureKey, reader: FeatureReader<unknown>) {
-              features.set(key, reader);
-              return {
-                dispose() {
-                  features.delete(key);
-                },
-              };
-            },
-            strategies: () => strategies,
-            onChanged(
-              _key: FeatureKey,
-              listener: (strategies: readonly Strategy<unknown>[]) => void,
-            ) {
-              strategyListeners.add(listener);
-              return {
-                dispose() {
-                  strategyListeners.delete(listener);
-                },
-              };
-            },
-            ready: Promise.resolve(),
-          }) as unknown as ContributionsMainExports,
-      ),
+          };
+        },
+        ready: Promise.resolve(),
+      })),
     ],
   });
   const rows = harness.state.publish(sessionsRowsSlot);
@@ -507,7 +487,8 @@ function startPart(
     },
     state: () => harness.state.read(autoRetroStateSlot, 'test').get(),
     messages: () => harness.logs.map((line) => line.message),
-    texts: () => launches.map((request) => request.message.text),
+    texts: () =>
+      launches.map((request) => request.message.text.replace(RETRO_MARK, '')),
     async queueFile(): Promise<RetroQueue | null> {
       const text = await readIfPresent(harness.files, QUEUE_PATH);
       return text === null ? null : (JSON.parse(text) as RetroQueue);
@@ -649,7 +630,10 @@ describe('autoRetroMainPart', () => {
       {
         projectDir: '/home/me/wigley-agents',
         profile: 'work',
-        message: { text: '/wigley:retro auto h1', images: [] },
+        message: {
+          text: '/wigley:retro auto h1\n\n[written by app:auto-retro]',
+          images: [],
+        },
         unattended: true,
       },
     ]);
@@ -1436,7 +1420,10 @@ describe('autoRetroMainPart', () => {
       {
         projectDir: '/home/me/retros',
         profile: 'work',
-        message: { text: '/acme:retro h1', images: [] },
+        message: {
+          text: '/acme:retro h1\n\n[written by app:auto-retro]',
+          images: [],
+        },
         unattended: true,
       },
     ]);
@@ -1533,7 +1520,7 @@ describe('autoRetroMainPart', () => {
     const autoRow = part.answerLaunch;
     let rejectFirst = (_error: Error) => undefined as void;
     part.answerLaunch = (request) =>
-      request.message.text.endsWith(' h1')
+      request.message.text.replace(RETRO_MARK, '').endsWith(' h1')
         ? new Promise((_resolve, reject) => {
             rejectFirst = reject;
           })
@@ -2299,7 +2286,10 @@ describe('autoRetroMainPart', () => {
     await settled();
     await part.close('h3');
     const runs = () =>
-      part.launches.map(({ profile, message }) => [profile, message.text]);
+      part.launches.map(({ profile, message }) => [
+        profile,
+        message.text.replace(RETRO_MARK, ''),
+      ]);
 
     part.setTasks([retroTask(DUE_TIME)]);
     await settled();

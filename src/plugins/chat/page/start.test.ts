@@ -65,6 +65,7 @@ const SESSION: ChatSessionState = {
   worktrees: [],
   headless: false,
   userStopped: false,
+  endedTurn: false,
   blocked: null,
   chatOnly: false,
 };
@@ -167,31 +168,27 @@ function startChatPage(
       },
     },
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addTab: (
-              sessionId: string,
-              tab: { element: HTMLElement; shown(): void },
-            ) => {
-              tabAdded(tab.element);
-              if (isTabVisible()) {
-                tab.shown();
-              }
-              return consumer.track({
-                dispose() {},
-                select() {
-                  selected.push(sessionId);
-                },
-                isVisible: isTabVisible,
-              });
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        addTab: (
+          sessionId: string,
+          tab: { element: HTMLElement; shown(): void },
+        ) => {
+          tabAdded(tab.element);
+          if (isTabVisible()) {
+            tab.shown();
+          }
+          return consumer.track({
+            dispose() {},
+            select() {
+              selected.push(sessionId);
             },
-            addRowPart: () => consumer.track({ dispose() {} }),
-            activate() {},
-            setActivity,
-          }) as unknown as SessionsPageExports,
-      ),
+            isVisible: isTabVisible,
+          });
+        },
+        addRowPart: () => consumer.track({ dispose() {} }),
+        activate() {},
+        setActivity,
+      })),
     ],
   });
 }

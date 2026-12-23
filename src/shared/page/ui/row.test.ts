@@ -41,7 +41,7 @@ describe('rowAction', () => {
     { draggable: false, prevented: true },
     { draggable: true, prevented: false },
   ])(
-    'rowAction_PressOnARowDraggable$draggable_PreventsDefault$prevented',
+    'rowAction_PressOnARow draggable $draggable PreventsDefault $prevented',
     ({ draggable, prevented }) => {
       const root = new FakeElement('div');
       rowAction(asHtml(root), () => undefined);
@@ -59,7 +59,7 @@ describe('rowAction', () => {
     { pressEnd: 'mouseup', end: 'click' },
     { pressEnd: 'dragstart', end: 'dragend' },
   ])(
-    'rowAction_$endAfterAPressMovedFocusOverADraggableRow_GivesFocusBack',
+    'rowAction_APressMovedFocusOverADraggableRow then $end GivesFocusBack',
     ({ pressEnd, end }) => {
       const { box, list, root } = draggableRowBesideFocusedBox();
 

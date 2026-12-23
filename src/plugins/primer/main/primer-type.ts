@@ -20,6 +20,7 @@ export const primerType: AgentFormType<Primer, PrimerBody, PrimerPayload> = {
   openTool: 'open_primer',
   collectTool: 'collect_last_primer',
   noun: 'primer',
+  plugin: 'primer',
   argsErrorText: (error) =>
     error instanceof PrimerError ? error.message : null,
   parse: parsePrimer,

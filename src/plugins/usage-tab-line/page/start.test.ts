@@ -6,11 +6,7 @@ import {
   noCounts,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
-import {
-  type SessionPart,
-  type SessionsPageExports,
-  sessionsPageKey,
-} from '../../sessions/contract';
+import { type SessionPart, sessionsPageKey } from '../../sessions/contract';
 import { type UsageLinePart, usagePageKey } from '../../usage/contract';
 import { usageTabLinePagePart } from './start';
 
@@ -25,13 +21,9 @@ function startOnHarness() {
           return { id, build: () => ({ dispose() {} }) };
         },
       })),
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addBarPart: () => consumer.track({ dispose() {} }),
-          }) as unknown as SessionsPageExports,
-      ),
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        addBarPart: () => consumer.track({ dispose() {} }),
+      })),
     ],
   });
 }

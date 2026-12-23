@@ -178,10 +178,7 @@ describe('notes main part', () => {
   it('stopThenStart_StartsAgain', async () => {
     const harness = startMainPart(notesMainPart, {
       dependencies: [
-        fakeDependency(
-          backlogMainKey,
-          () => ({ tags: () => ['ui'] }) as unknown as BacklogMainExports,
-        ),
+        fakeDependency(backlogMainKey, () => ({ tags: () => ['ui'] })),
       ],
     });
 

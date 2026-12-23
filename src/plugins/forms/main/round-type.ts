@@ -4,6 +4,7 @@ import type {
   AgentFormType,
 } from '../../../contracts/agent-forms';
 import type { Clock } from '../../../contracts/ambient';
+import { appNoteBlock } from '../../../shared/app-note';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   type AnswersPayload,
@@ -96,6 +97,7 @@ export function createRoundType(
     openTool: ROUND_OPEN_TOOL,
     collectTool: ROUND_COLLECT_TOOL,
     noun: 'form',
+    plugin: 'forms',
     takesRoundIds: true,
     argsErrorText: (error) => {
       const roundError = roundErrorOf(error);
@@ -542,7 +544,7 @@ export function withProbes(
       const lines = approvals === null ? [] : [approvals];
       if (drawsLine) {
         drewLine.add(body);
-        lines.push(SETTLE_AUDIT_LINE);
+        lines.push(appNoteBlock('forms', SETTLE_AUDIT_LINE));
       }
       return lines.length === 0 ? null : lines.join('\n');
     },

@@ -484,7 +484,10 @@ describe('createQueueing', () => {
     expect(run.chat.launch).toHaveBeenCalledWith({
       projectDir: '/c',
       profile: 'work',
-      message: { text: 'Make an RC set.', images: [] },
+      message: {
+        text: '[written by app:builds]\n\nMake an RC set.',
+        images: [],
+      },
     });
   });
 });

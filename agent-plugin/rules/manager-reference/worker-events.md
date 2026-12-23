@@ -15,7 +15,7 @@ A stop that leads your next turn rather than waking you needs no reply: act on i
 The facts under a stop are read from git and the worker's own check runs, never from its words. `unproven` means its last
 run hid the exit code, filtered the check or ran it in the background. A stop is flagged when a check is not `passed`
 (`stale`, `none` and `unproven` count), a test is deleted or skipped, for as long as it stays so, or the `Stop gate:`
-line says `let through`. Unpushed commits flag nowhere: judge them yourself. Act on a flag before anything else:
+line says `let through`. Unpushed commits flag nowhere: judge them yourself. Act on a flag before anything else, except a refused turn's (A stop that wakes you):
 
 - **Flagged, and `Flagged stops in a row` is 1 or 2**: send the worker a `handoff` naming each flag and what clears
   it (run the check, restore the test, report the result), unless the worker's own message accounts for that flag in
@@ -38,6 +38,11 @@ On a stop that wakes you, read the lines, then do one of these:
   `read_messages`, so a step that cannot wait goes to the user in your form.
 - **The worker's work looks done but it sent no `result`**: ask it for its `result` with a `handoff`. The app closes
   its cards on that `result`.
+- **The event says its turn was refused**: nothing is wrong with the work, and a message to it now is held, not lost.
+  After a sign-in refusal the app starts the worker again by itself once the login works, so send no `handoff`. Only the
+  user can sign in: ask once per profile, not once per worker. After any other refusal, send one `handoff` saying to go
+  on from where it stopped; the app delivers it when the refusal lifts (the line says what lifts it). Leave the stop's
+  flags until the worker has run again.
 
 ## Answering a worker
 

@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-harness-registry.test-support';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
+import { FakeProcesses } from '../../../shared/fake-processes';
 import {
   createSlotStore,
   type SlotStore,
@@ -23,17 +24,14 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import {
-  type ChatMainEvents,
-  type ChatMainExports,
-  chatMainKey,
-} from '../../chat/contract';
+import { type ChatMainEvents, chatMainKey } from '../../chat/contract';
 import {
   type SessionsMainEvents,
   sessionsSelectionSlot,
 } from '../../sessions/contract';
 import { type UsageSnapshot, usageSnapshotSlot } from '../contract';
 import type { UsageSelfTestDeps } from './selftest-script';
+import { spendReportFixture } from './spend-line-fixture';
 import { usageMainPart } from './start';
 import { usageFixture } from './usage-fixture';
 
@@ -104,7 +102,10 @@ function usageEvent(agentId: string): UsageAgentEvent {
 // every timer set and `pendingTimers` the ids set and not yet cleared. The clock reads `NOW` and sessions' selected session is
 // `SELECTED`. `started` is what the start returned and `demoSteps` the
 // registry the part registers its demo step in.
-function startUsagePart(harnesses: Partial<AgentHarness>[]) {
+function startUsagePart(
+  harnesses: Partial<AgentHarness>[],
+  signedOutDirs: readonly string[] = [],
+) {
   const listeners = new Map<string, ((data: unknown) => void)[]>();
   const sent: UsageSnapshot[] = [];
   const store = createSlotStore(() => undefined);
@@ -120,7 +121,13 @@ function startUsagePart(harnesses: Partial<AgentHarness>[]) {
   const pendingTimers = new Set<number>();
   const drive = fakeDriveHost();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
-  const chat = {};
+  const logins: [string, number][] = [];
+  const chat = {
+    loginWorked: (profileDir: string, at: number) => {
+      logins.push([profileDir, at]);
+    },
+    isSignedOut: (profileDir: string) => signedOutDirs.includes(profileDir),
+  };
   const api = {
     events: {
       emit: () => undefined,
@@ -135,7 +142,11 @@ function startUsagePart(harnesses: Partial<AgentHarness>[]) {
           ? store.read(coreAgentHarnessesSlot, 'usage')
           : { get: () => SELECTED },
     },
-    settings: () => ({ pollIntervalSeconds: 300, layout: 'default' }),
+    settings: () => ({
+      pollIntervalSeconds: 300,
+      spendLines: [],
+      layout: 'default',
+    }),
     onSettingsChanged: () => ({ dispose: () => undefined }),
     services: {
       log: (line: string) => logs.push(line),
@@ -172,6 +183,7 @@ function startUsagePart(harnesses: Partial<AgentHarness>[]) {
   };
   const snapshot = () => reader.get();
   return {
+    logins,
     sent,
     logs,
     armed,
@@ -239,9 +251,10 @@ describe('usageMainPart', () => {
     };
     const polledPlan = { ...seededPlan, usage: POLLED, lastGoodAt: 1_000 };
     expect(usage.sent).toEqual([
-      { plans: [polledPlan], sessions: [] },
+      { plans: [polledPlan], spendLines: [], sessions: [] },
       {
         plans: [polledPlan],
+        spendLines: [],
         sessions: [
           {
             sessionId: 's1',
@@ -251,10 +264,84 @@ describe('usageMainPart', () => {
           },
         ],
       },
-      { plans: [polledPlan], sessions: [] },
+      { plans: [polledPlan], spendLines: [], sessions: [] },
     ]);
     expect(usage.snapshot()).toBe(usage.sent.at(-1));
   });
+
+  // Breaks if a working login never reaches chat, or a failed poll counts as
+  // one.
+  it.each<{
+    case: string;
+    planUsage: AgentHarness['planUsage'];
+    logins: [string, number][];
+  }>([
+    {
+      case: 'GoodPoll',
+      planUsage: () => Promise.resolve(POLLED),
+      logins: [['~/.claude-personal', 1_000]],
+    },
+    {
+      case: 'FailedPoll',
+      planUsage: () => Promise.reject(new Error('signed out')),
+      logins: [],
+    },
+  ])('usageMainPart_Login_$case', async ({ planUsage, logins }) => {
+    const usage = startUsagePart([{ id: 'claude', planUsage }]);
+
+    await settled();
+
+    expect(usage.logins).toEqual(logins);
+  });
+
+  // Breaks if a sign-in outside the app waits out the poll interval while
+  // another row of the profile works, or every turn end hurries the poll.
+  it.each([
+    {
+      case: 'SignedOutProfile',
+      signedOut: ['~/.claude-personal'],
+      event: { type: 'turnEnded' as const, at: 2_000 },
+      replayed: false,
+      armed: [300_000, 60_000],
+    },
+    {
+      case: 'Replayed',
+      signedOut: ['~/.claude-personal'],
+      event: { type: 'turnEnded' as const, at: 2_000 },
+      replayed: true,
+      armed: [300_000],
+    },
+    {
+      case: 'WorkingProfile',
+      signedOut: ['~/.claude'],
+      event: { type: 'turnEnded' as const, at: 2_000 },
+      replayed: false,
+      armed: [300_000],
+    },
+    {
+      case: 'OtherEvent',
+      signedOut: ['~/.claude-personal'],
+      event: usageEvent('main'),
+      replayed: false,
+      armed: [300_000],
+    },
+  ])(
+    'usageMainPart_TurnEnd_$case',
+    async ({ signedOut, event, replayed, armed }) => {
+      const usage = startUsagePart([pollingHarness], signedOut);
+      await settled();
+
+      usage.emit('chat.agentEvent', {
+        sessionId: 's1',
+        profileDir: '~/.claude-personal',
+        hostSessionId: 'h1',
+        event,
+        replayed,
+      });
+
+      expect(usage.armed).toEqual(armed);
+    },
+  );
 
   it('usageMainPart_SessionOpened_RecordsProfileBeforeTheFirstTurn', async () => {
     const usage = startUsagePart([pollingHarness]);
@@ -519,7 +606,11 @@ describe('usageMainPart', () => {
     expect(usage.snapshot()).toEqual(usageFixture('fresh', NOW, 'demo-2'));
 
     second.dispose();
-    expect(usage.snapshot()).toEqual({ plans: [], sessions: [] });
+    expect(usage.snapshot()).toEqual({
+      plans: [],
+      spendLines: [],
+      sessions: [],
+    });
   });
 
   it("the part's dispose publishes the real snapshot over a sample", async () => {
@@ -528,31 +619,38 @@ describe('usageMainPart', () => {
 
     await usage.started.dispose?.('restart');
 
-    expect(usage.snapshot()).toEqual({ plans: [], sessions: [] });
+    expect(usage.snapshot()).toEqual({
+      plans: [],
+      spendLines: [],
+      sessions: [],
+    });
   });
 
   it('start_WritesTheEmptySnapshot', () => {
     const harness = startMainPart(usageMainPart, {
-      dependencies: [
-        fakeDependency(chatMainKey, () => ({}) as unknown as ChatMainExports),
-      ],
+      dependencies: [fakeDependency(chatMainKey, () => IDLE_CHAT)],
     });
 
     expect(harness.state.read(usageSnapshotSlot, 'test').get()).toEqual({
       plans: [],
+      spendLines: [],
       sessions: [],
     });
   });
 });
+
+// A chat no profile of which is signed out.
+const IDLE_CHAT = {
+  loginWorked: () => undefined,
+  isSignedOut: () => false,
+};
 
 // Usage's main part started over `state`, whose `core.agentHarnesses` the test
 // seeds, with `harnesses` registered.
 function startOverSlot(state: SlotStore, harnesses: Partial<AgentHarness>[]) {
   return startMainPart(usageMainPart, {
     state,
-    dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as unknown as ChatMainExports),
-    ],
+    dependencies: [fakeDependency(chatMainKey, () => IDLE_CHAT)],
     services: {
       agentHarnesses: harnessRegistryOf(harnesses as AgentHarness[]),
     },
@@ -646,7 +744,10 @@ describe('sessionUsage', () => {
 
 // Usage's main part on the harness in a drive run, its one harness's `planUsage`
 // answering with `read`.
-function startOnHarness(read: () => Promise<PlanUsage>) {
+function startOnHarness(
+  read: () => Promise<PlanUsage>,
+  processes = new FakeProcesses(),
+) {
   const state = createSlotStore(() => undefined);
   state
     .publish(coreAgentHarnessesSlot)
@@ -654,10 +755,9 @@ function startOnHarness(read: () => Promise<PlanUsage>) {
   const harness = startMainPart(usageMainPart, {
     drive: true,
     state,
-    dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as unknown as ChatMainExports),
-    ],
+    dependencies: [fakeDependency(chatMainKey, () => IDLE_CHAT)],
     services: {
+      processes,
       agentHarnesses: harnessRegistryOf([
         { id: 'claude', planUsage: read } as unknown as AgentHarness,
       ]),
@@ -704,5 +804,37 @@ describe('usageMainPart lifecycle', () => {
     await harness.restart();
 
     expect(harness.counts()).toEqual(before);
+  });
+});
+
+describe('usageMainPart spend lines', () => {
+  it('spendLines_EntryAdded_IsReadAndShownThenLeavesWithItsEntry', async () => {
+    const report = spendReportFixture(1_000);
+    const processes = new FakeProcesses();
+    processes.script('bot-cost', ['--json'], {
+      code: 0,
+      stdout: JSON.stringify({ schema: 1, ...report }),
+      stderr: '',
+      timedOut: false,
+    });
+    const harness = startOnHarness(() => Promise.resolve(POLLED), processes);
+    const shown = () =>
+      harness.state
+        .read(usageSnapshotSlot, 'test')
+        .get()
+        ?.spendLines.map((line) => [line.label, line.report]);
+    await settled();
+    expect(shown()).toEqual([]);
+    const settings = usageMainPart.manifest.settings;
+
+    harness.pushSettings({
+      ...settings,
+      spendLines: [{ label: 'Bot', command: 'bot-cost', args: ['--json'] }],
+    });
+    await settled();
+    expect(shown()).toEqual([['Bot', report]]);
+
+    harness.pushSettings({ ...settings, spendLines: [] });
+    expect(shown()).toEqual([]);
   });
 });

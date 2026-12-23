@@ -20,7 +20,6 @@ import {
 } from '../../scoped-agents/contract';
 import {
   type SessionRow,
-  type SessionsPageExports,
   type SidebarSection,
   sessionsPageKey,
 } from '../../sessions/contract';
@@ -96,22 +95,18 @@ function startDemo({
   const sections: SidebarSection[] = [];
   const contributions: Contribution[] = [];
   const scopes: (string | null)[] = [];
-  const sessions = fakeDependency(
-    sessionsPageKey,
-    () =>
-      ({
-        addSection(section: SidebarSection) {
-          sections.push(section);
-          events.push(`addSection ${section.id}`);
-          return { dispose: () => void events.push('dispose section') };
-        },
-        showOnly(sectionId: string) {
-          events.push(`showOnly ${sectionId}`);
-          return { dispose: () => void events.push('dispose showOnly') };
-        },
-        activate() {},
-      }) as unknown as SessionsPageExports,
-  );
+  const sessions = fakeDependency(sessionsPageKey, () => ({
+    addSection(section: SidebarSection) {
+      sections.push(section);
+      events.push(`addSection ${section.id}`);
+      return { dispose: () => void events.push('dispose section') };
+    },
+    showOnly(sectionId: string) {
+      events.push(`showOnly ${sectionId}`);
+      return { dispose: () => void events.push('dispose showOnly') };
+    },
+    activate() {},
+  }));
   const scopedAgents = fakeDependency(
     scopedAgentsPageKey,
     (): ScopedAgentsPageExports => ({

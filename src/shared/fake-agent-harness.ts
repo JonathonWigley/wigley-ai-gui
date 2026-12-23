@@ -22,6 +22,7 @@ import {
   type PlanUsage,
   type ProjectFolder,
   type SessionControl,
+  type TurnBlock,
   type UsageAgentEvent,
   type UserDelivery,
   type UserMessage,
@@ -48,7 +49,8 @@ import { typedSkill } from './typed-skill';
 // entry carries the clock's time when its id first arrived; `history` entries
 // carry fixed times one second apart. A send that runs a turn emits its user
 // entry `sent`, then again `received` before any reply; `FAKE_END_TEXT`'s
-// comes once, `notReceived`, and `FAKE_LIMIT_TEXT`'s turns `notReceived`. Every turn that ends with a result reports a
+// comes once, `notReceived`, and `FAKE_LIMIT_TEXT`'s and
+// `FAKE_SIGNED_OUT_TEXT`'s turn `notReceived`. Every turn that ends with a result reports a
 // `usage` agent event and a plan row update after that result, except that no
 // `usage` goes out between a done compaction and the next main reply, and
 // `planUsage` answers every profile with `fakePlanUsage`. The process emits
@@ -111,10 +113,13 @@ export const FAKE_AGENTS_TEXT = 'fake: agents';
 export const FAKE_END_TEXT = 'fake: end';
 // A send whose text contains this is refused by a usage limit that resets
 // `FAKE_LIMIT_RESET_MS` later: its entry ends `notReceived` after
-// `messageKept`, then an error notice, `turnEnded` and `turnBlocked`.
+// `messageKept`, then an error notice, `turnEnded` and `turnBlocked`. One that
+// contains `FAKE_SIGNED_OUT_TEXT` is refused the same way for its sign-in.
 export const FAKE_LIMIT_TEXT = 'fake: limit';
 export const FAKE_LIMIT_RESET_MS = 3 * 60 * 60 * 1000;
 export const FAKE_LIMIT_ERROR = "You've hit your session limit";
+export const FAKE_SIGNED_OUT_TEXT = 'fake: signed out';
+export const FAKE_SIGNED_OUT_ERROR = 'Please run /login';
 // A send of this text runs a `harness` compaction, then a reply and a normal turn
 // end. The `usage` event after a done compaction, whatever started it, reads
 // `FAKE_COMPACTED_CONTEXT_TOKENS`, and the compaction entry comes again with that
@@ -190,7 +195,8 @@ export type FakeAgentCall =
       method: 'answerPermission';
       requestId: string;
       decision: PermissionDecision;
-    };
+    }
+  | { method: 'stopTask'; taskId: string };
 
 // `request` and `events` are the very objects `start` or `attach` received;
 // `sessionId` is the id the process reported: the request's, or the
@@ -1066,6 +1072,7 @@ function startFakeTasks(
           : subagents[task.subagent].toolUseId,
       description: task.description,
       command: task.command,
+      background: true,
     });
     return taskId;
   });
@@ -1093,6 +1100,20 @@ function finishSubagents(
       outcome: result.isError ? 'failed' : 'done',
     });
   }
+}
+
+function fakeRefusal(text: string, now: number): TurnBlock | null {
+  if (text.includes(FAKE_LIMIT_TEXT)) {
+    return {
+      reason: 'limit',
+      message: FAKE_LIMIT_ERROR,
+      resetsAt: now + FAKE_LIMIT_RESET_MS,
+    };
+  }
+  if (text.includes(FAKE_SIGNED_OUT_TEXT)) {
+    return { reason: 'signIn', message: FAKE_SIGNED_OUT_ERROR, resetsAt: null };
+  }
+  return null;
 }
 
 // One fake plan's progress, kept by plan folder.
@@ -1470,6 +1491,13 @@ export function createFakeAgentHarness(
       });
     };
     permissionRaisers.set(record, raisePermission);
+    const failTask = (taskId: string) =>
+      events.agentEvent({
+        type: 'taskFinished',
+        at: clock.now(),
+        taskId,
+        outcome: 'failed',
+      });
     // Settles the waiting request `id`, emitting its answered entry when
     // `isShown`; does nothing for an id not waiting.
     const settlePermission = (
@@ -1919,7 +1947,7 @@ export function createFakeAgentHarness(
     return {
       send(message, options) {
         const { text, images } = message;
-        const isLimited = text.includes(FAKE_LIMIT_TEXT);
+        const refusal = fakeRefusal(text, clock.now());
         calls.push({
           method: 'send',
           text,
@@ -1960,29 +1988,25 @@ export function createFakeAgentHarness(
             events.agentEvent({ type: 'turnStarted', at: clock.now() });
           }
           events.activity('working');
-          if (startsTurn && !isLimited) {
+          if (startsTurn && refusal === null) {
             emitUserEntryAt('received');
           }
         };
-        const refuseTurn = () => {
+        const refuseTurn = (block: TurnBlock) => {
           events.messageKept(`user-${sentTurn}`, message);
           emitUserEntryAt('notReceived');
           emitEntry({
             kind: 'notice',
             id: `notice-${sentTurn}`,
-            text: FAKE_LIMIT_ERROR,
+            text: block.message,
             tone: 'error',
-            raw: [{ fake: 'limit' }],
+            raw: [{ fake: block.reason }],
           });
           events.agentEvent({ type: 'turnEnded', at: clock.now() });
           events.agentEvent({
             type: 'turnBlocked',
             at: clock.now(),
-            block: {
-              reason: 'limit',
-              message: FAKE_LIMIT_ERROR,
-              resetsAt: clock.now() + FAKE_LIMIT_RESET_MS,
-            },
+            block,
           });
           events.activity('idle');
         };
@@ -2029,8 +2053,8 @@ export function createFakeAgentHarness(
           });
           runningSubagents = [];
           emitUserEntry(true);
-          if (isLimited) {
-            refuseTurn();
+          if (refusal !== null) {
+            refuseTurn(refusal);
             return;
           }
           if (isHold) {
@@ -2119,12 +2143,7 @@ export function createFakeAgentHarness(
         const finishBackgroundWork = () => {
           const stoppedTasks = keepsBackgroundTasks ? [] : runningTasks;
           for (const taskId of stoppedTasks) {
-            events.agentEvent({
-              type: 'taskFinished',
-              at: clock.now(),
-              taskId,
-              outcome: 'failed',
-            });
+            failTask(taskId);
           }
           runningTasks = keepsBackgroundTasks ? runningTasks : [];
           finishSubagents(events, emitEntry, clock, runningSubagents, {
@@ -2275,6 +2294,16 @@ export function createFakeAgentHarness(
         });
         queueMicrotask(() => settlePermission(requestId, decision, true));
       },
+      stopTask(taskId) {
+        calls.push({ method: 'stopTask', taskId });
+        requireRunning();
+        if (!runningTasks.includes(taskId)) {
+          return;
+        }
+        runningTasks = runningTasks.filter((id) => id !== taskId);
+        queueMicrotask(() => failTask(taskId));
+      },
+      findTask: () => Promise.resolve(null),
     };
   }
 

@@ -76,6 +76,7 @@ export const keysPagePart: PagePart<typeof keysManifest> = {
     const whichKeyView = mountWhichKeyView(api.areas.overlay, parts);
     startWhichKey({
       onPending: (listener) => keys.onPending(listener),
+      onKeymapChanged: (listener) => keys.onKeymapChanged(listener),
       holdPending: () => keys.holdPending(),
       cancelPending: () => keys.cancelPending(),
       model: (pending) =>

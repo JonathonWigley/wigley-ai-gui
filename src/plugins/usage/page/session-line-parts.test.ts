@@ -36,6 +36,7 @@ const USAGE: UsageAgentEvent = {
 
 const SNAPSHOT: UsageSnapshot = {
   plans: [],
+  spendLines: [],
   sessions: [
     { sessionId: 's1', profileDir: null, usage: USAGE, compaction: null },
   ],

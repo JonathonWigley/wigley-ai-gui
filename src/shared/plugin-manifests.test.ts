@@ -285,20 +285,36 @@ describe('mergeKeymap', () => {
     expect(merged.editor.leader).toBe(',');
   });
 
-  it('mergeKeymap_UserBind_ReplacesBothHalves', () => {
-    const merged = mergeKeymap(
-      bindsOnly({ keys: '<Leader>ks', scope: 'any', command: 'c' }),
-      [],
-      { binds: [{ keys: '<Leader>ks', scope: 'any', command: 'user' }] },
-    );
+  it.each([
+    {
+      plugin: '<Leader>ks',
+      user: '<Leader>ks',
+      where: undefined,
+      page: [' ', 'k', 's'],
+    },
+    {
+      plugin: '<Leader>x',
+      user: ' x',
+      where: 'both' as const,
+      page: [' ', 'x'],
+    },
+  ])(
+    'mergeKeymap_UserBind_ReplacesBothHalves ($user over $plugin)',
+    ({ plugin, user, where, page }) => {
+      const merged = mergeKeymap(
+        bindsOnly({ keys: plugin, scope: 'any', command: 'c' }),
+        [],
+        { binds: [{ keys: user, where, scope: 'any', command: 'user' }] },
+      );
 
-    expect(merged.page).toEqual([
-      { keys: [' ', 'k', 's'], scope: 'any', command: 'user' },
-    ]);
-    expect(merged.editor.binds).toEqual([
-      { keys: '<Leader>ks', scope: 'any', command: 'user' },
-    ]);
-  });
+      expect(merged.page).toEqual([
+        { keys: page, scope: 'any', command: 'user' },
+      ]);
+      expect(merged.editor.binds).toEqual([
+        { keys: user, scope: 'any', command: 'user' },
+      ]);
+    },
+  );
 
   it('mergeKeymap_UserBindOfADefaultCommand_ComesBeforeItsDefaultBinds', () => {
     const merged = mergeKeymap(

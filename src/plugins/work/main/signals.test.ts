@@ -95,6 +95,7 @@ function poolClone(number: number, path: string): PoolClone {
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
   };
 }
 
@@ -157,6 +158,7 @@ function chatSession(
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
     ...overrides,

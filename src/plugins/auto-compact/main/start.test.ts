@@ -59,6 +59,7 @@ const WAITING_FLOW: SessionFlow = {
   turnRunning: false,
   turnStartedAt: null,
   runningSubagents: ['agent-1'],
+  turnCut: false,
   base: null,
   review: null,
   reviewSendBacks: {},
@@ -85,34 +86,30 @@ function startPart() {
   const harness = startMainPart(autoCompactMainPart, {
     settings: setting,
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        (consumer) =>
-          ({
-            addSendGate(gate: SendGate) {
-              gates.add(gate);
-              return consumer.track({ dispose: () => gates.delete(gate) });
-            },
-            addIdleCompactThreshold(read: () => number | null) {
-              readers.add(read);
-              return consumer.track({ dispose: () => readers.delete(read) });
-            },
-            addRestartCompactGate(gate: RestartGate) {
-              restartGates.add(gate);
-              return consumer.track({
-                dispose: () => restartGates.delete(gate),
-              });
-            },
-            addCompactionDeadline(read: () => number | null) {
-              deadlines.add(read);
-              return consumer.track({ dispose: () => deadlines.delete(read) });
-            },
-            compact(sessionId: string, reason: string) {
-              compacts.push([sessionId, reason]);
-              return answers.compact;
-            },
-          }) as unknown as ChatMainExports,
-      ),
+      fakeDependency(chatMainKey, (consumer) => ({
+        addSendGate(gate: SendGate) {
+          gates.add(gate);
+          return consumer.track({ dispose: () => gates.delete(gate) });
+        },
+        addIdleCompactThreshold(read: () => number | null) {
+          readers.add(read);
+          return consumer.track({ dispose: () => readers.delete(read) });
+        },
+        addRestartCompactGate(gate: RestartGate) {
+          restartGates.add(gate);
+          return consumer.track({
+            dispose: () => restartGates.delete(gate),
+          });
+        },
+        addCompactionDeadline(read: () => number | null) {
+          deadlines.add(read);
+          return consumer.track({ dispose: () => deadlines.delete(read) });
+        },
+        compact(sessionId: string, reason: string) {
+          compacts.push([sessionId, reason]);
+          return answers.compact;
+        },
+      })),
     ],
   });
   const flows = harness.state.publish(workflowFlowsSlot);

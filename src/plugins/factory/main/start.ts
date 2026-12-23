@@ -13,6 +13,7 @@ import type {
 import { callEach } from '../../../shared/call-each';
 import { errorText, isStoppedRun } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
+import { writtenBy } from '../../../shared/written-by';
 import {
   type ChatMainEvents,
   chatMainKey,
@@ -586,9 +587,12 @@ export const factoryMainPart: MainPart<typeof factoryManifest> = {
           ),
           profile,
           message: {
-            text: strategy.value.apply.replace(
-              DECISIONS_PLACEHOLDER,
-              () => absolutePath,
+            text: writtenBy(
+              { app: factoryManifest.id },
+              strategy.value.apply.replace(
+                DECISIONS_PLACEHOLDER,
+                () => absolutePath,
+              ),
             ),
             images: [],
           },

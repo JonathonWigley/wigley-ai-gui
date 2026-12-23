@@ -79,6 +79,7 @@ import {
   type AskRoundRule,
   determinedFixFinding,
   rawHtmlPage,
+  recordIdInText,
   withAskRoundRules,
 } from './ask-round-rules';
 import {
@@ -144,6 +145,7 @@ const ASK_ROUND_RULES: readonly AskRoundRule[] = [
   approvalWithoutApproves,
   determinedFixFinding,
   rawHtmlPage,
+  recordIdInText,
 ];
 
 // The agents' FormsService over the saved-round folder, its calls waiting for

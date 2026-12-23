@@ -20,7 +20,6 @@ import {
 } from '../../../shared/page/test-dom';
 import {
   type ChatComposerPart,
-  type ChatPageExports,
   type ChatSessionInfo,
   type ChatSidePart,
   chatPageKey,
@@ -30,7 +29,6 @@ import {
   type SessionPart,
   type SessionRow,
   sessionsActiveSlot,
-  type SessionsPageExports,
   sessionsPageKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
@@ -80,9 +78,6 @@ vi.mock('./workflow-view', async (importOriginal) => {
 
 const NONE_LIVE: PartCounts = noCounts;
 
-const noHandle = (consumer: Registrations) => () =>
-  consumer.track({ dispose: () => undefined });
-
 // Files `part` in `parts` until its registration is disposed.
 function holdsPart<T>(consumer: Registrations, parts: Set<T>, part: T) {
   parts.add(part);
@@ -105,39 +100,35 @@ function startWorkflow(sidePartDisposeError: Error | null = null) {
   const harness = startPagePart(workflowPagePart, {
     parts: [probePart(runs, probe)],
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addRowPart: (part: SessionPart) =>
-              holdsPart(consumer, rowParts, part),
-            addTab: noHandle(consumer),
-            setActivity: () => undefined,
-            shownSessionId: () =>
-              harness.state.read(sessionsActiveSlot, 'test').get() ?? null,
-            activate: (sessionId: string) => activated.push(sessionId),
-          }) as unknown as SessionsPageExports,
-      ),
-      fakeDependency(
-        chatPageKey,
-        (consumer) =>
-          ({
-            addComposerPart: (part: ChatComposerPart) =>
-              holdsPart(consumer, composerParts, part),
-            addSidePart(part: ChatSidePart) {
-              const held = holdsPart(consumer, sideParts, part);
-              if (sidePartDisposeError === null) {
-                return held;
-              }
-              return {
-                dispose() {
-                  held.dispose();
-                  throw sidePartDisposeError;
-                },
-              };
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        addRowPart: (part: SessionPart) => holdsPart(consumer, rowParts, part),
+        addTab: () =>
+          consumer.track({
+            dispose: () => undefined,
+            select: () => undefined,
+            isVisible: () => false,
+          }),
+        setActivity: () => undefined,
+        shownSessionId: (): string | null =>
+          harness.state.read(sessionsActiveSlot, 'test').get() ?? null,
+        activate: (sessionId: string) => activated.push(sessionId),
+      })),
+      fakeDependency(chatPageKey, (consumer) => ({
+        addComposerPart: (part: ChatComposerPart) =>
+          holdsPart(consumer, composerParts, part),
+        addSidePart(part: ChatSidePart) {
+          const held = holdsPart(consumer, sideParts, part);
+          if (sidePartDisposeError === null) {
+            return held;
+          }
+          return {
+            dispose() {
+              held.dispose();
+              throw sidePartDisposeError;
             },
-          }) as unknown as ChatPageExports,
-      ),
+          };
+        },
+      })),
     ],
   });
   const exportsFor = (consumer: Registrations) =>
@@ -550,6 +541,7 @@ describe('workflow page part', () => {
       worktrees: [],
       headless: false,
       userStopped: false,
+      endedTurn: false,
       blocked: null,
       chatOnly: false,
       ...fields,

@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import type { PendingKeys } from '../../../contracts/keymap';
-import type { WhichKeyModel } from './which-key';
 import { startWhichKey } from './which-key-controller';
 
 const DELAY_MS = 200;
 const TIMEOUT_MS = 1000;
-
-function modelOf(pending: PendingKeys): WhichKeyModel {
-  return { title: pending.keys.join(' '), name: null, entries: [] };
-}
 
 function setup(
   timeoutMs: number | null = null,
@@ -19,18 +14,26 @@ function setup(
   const calls: string[] = [];
   const logs: string[] = [];
   let report: (pending: PendingKeys | null) => void = () => undefined;
+  let reportKeymap: () => void = () => undefined;
+  let name: string | null = null;
   startWhichKey({
     onPending: (listener) => {
       report = listener;
+    },
+    onKeymapChanged: (listener) => {
+      reportKeymap = listener;
     },
     holdPending: () => calls.push('hold'),
     cancelPending: () => {
       calls.push('cancel');
       report(null);
     },
-    model: modelOf,
+    model: (pending) => ({ title: pending.keys.join(' '), name, entries: [] }),
     view: {
-      show: (model) => calls.push(`show ${model.title}`),
+      show: (model) =>
+        calls.push(
+          `show ${model.title}${model.name === null ? '' : ` ${model.name}`}`,
+        ),
       hide: () => calls.push('hide'),
     },
     timers: clock.timers,
@@ -40,7 +43,11 @@ function setup(
   });
   const pend = (...keys: string[]) =>
     report({ where: 'page', keys, scope: 's' });
-  return { ...clock, calls, logs, pend, end: () => report(null) };
+  const changeKeymap = (changed: string) => {
+    name = changed;
+    reportKeymap();
+  };
+  return { ...clock, calls, logs, pend, changeKeymap, end: () => report(null) };
 }
 
 describe('startWhichKey', () => {
@@ -64,6 +71,21 @@ describe('startWhichKey', () => {
 
     expect(run.calls).toEqual(['hold', 'show Space', 'show Space a']);
     expect(run.logs).toContain('which-key shows Space a');
+  });
+
+  it('startWhichKey_KeymapChanged_ShowsTheNewKeysBeforeAndAfterOpening', () => {
+    const run = setup();
+    run.changeKeymap('idle');
+    run.pend('Space');
+    run.changeKeymap('waiting');
+    run.runAfter(DELAY_MS);
+    run.changeKeymap('open');
+
+    expect(run.calls).toEqual([
+      'hold',
+      'show Space waiting',
+      'show Space open',
+    ]);
   });
 
   it('startWhichKey_NullReport_HidesAndLogsClosed', () => {

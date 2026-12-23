@@ -15,6 +15,7 @@ import {
   type SavedOutcome,
   savedFormJson,
 } from '../../../shared/agent-forms/form-store';
+import { appNoteBlock } from '../../../shared/app-note';
 import { globalTimers } from '../../../shared/agent-forms/global-timers.test-support';
 import { ScriptedFormPresenter } from '../../../shared/agent-forms/scripted-presenter';
 import {
@@ -476,6 +477,8 @@ function recordingWake() {
 
 const PUSH_ACTION =
   'push `main` of new-games-prototypes to origin past PR protection';
+
+const SETTLE_AUDIT_NOTE = appNoteBlock('forms', SETTLE_AUDIT_LINE);
 
 const APPROVAL_ARGS = {
   heading: 'Landing',
@@ -1360,7 +1363,7 @@ describe('withProbes', () => {
       ],
       first: { choice: 2 },
       random: [0.01],
-      expected: SETTLE_AUDIT_LINE,
+      expected: SETTLE_AUDIT_NOTE,
     },
     {
       case: 'the approval alone when the one draw is at the rate',
@@ -1372,13 +1375,13 @@ describe('withProbes', () => {
       case: 'the line alone, drawn once',
       first: { choice: 2 },
       random: [0.01],
-      expected: SETTLE_AUDIT_LINE,
+      expected: SETTLE_AUDIT_NOTE,
     },
     {
       case: 'the approval, then the line',
       first: { choice: 1 },
       random: [0.01],
-      expected: `Approved in form: ${PUSH_ACTION}\n${SETTLE_AUDIT_LINE}`,
+      expected: `Approved in form: ${PUSH_ACTION}\n${SETTLE_AUDIT_NOTE}`,
     },
     {
       case: 'null when the one draw is above the rate',
@@ -1391,7 +1394,7 @@ describe('withProbes', () => {
       first: { choice: 2 },
       random: [0.01],
       returned: true,
-      expected: SETTLE_AUDIT_LINE,
+      expected: SETTLE_AUDIT_NOTE,
     },
     {
       case: 'the approval alone in a headless session',
@@ -1575,7 +1578,7 @@ describe('withProbes', () => {
       recorded.release(isQueued);
       await pending;
 
-      expect(recorded.sentAhead).toEqual([['app-1', SETTLE_AUDIT_LINE]]);
+      expect(recorded.sentAhead).toEqual([['app-1', SETTLE_AUDIT_NOTE]]);
       expect((await savedFile(formId)).settle_audit_posted).toBe(posted);
     },
   );

@@ -10,11 +10,7 @@ import {
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { agentsRostersSlot } from '../../agents/contract';
-import {
-  type ChatPageExports,
-  chatPageKey,
-  type ChatSidePart,
-} from '../../chat/contract';
+import { chatPageKey, type ChatSidePart } from '../../chat/contract';
 import { agentSkillsPagePart } from './start';
 
 const SESSION = 's1';
@@ -32,20 +28,14 @@ function startOnHarness() {
   const sectionSummaries: (string | null)[] = [];
   const harness = startPagePart(agentSkillsPagePart, {
     dependencies: [
-      fakeDependency(
-        chatPageKey,
-        (consumer) =>
-          ({
-            addSidePart(part: ChatSidePart) {
-              const built = part.build(
-                asHtml(new FakeElement('div')),
-                SESSION,
-                { setSummary: (text) => sectionSummaries.push(text) },
-              );
-              return consumer.track({ dispose: () => built.dispose?.() });
-            },
-          }) as unknown as ChatPageExports,
-      ),
+      fakeDependency(chatPageKey, (consumer) => ({
+        addSidePart(part: ChatSidePart) {
+          const built = part.build(asHtml(new FakeElement('div')), SESSION, {
+            setSummary: (text) => sectionSummaries.push(text),
+          });
+          return consumer.track({ dispose: () => built.dispose?.() });
+        },
+      })),
     ],
   });
   return { harness, sectionSummaries };

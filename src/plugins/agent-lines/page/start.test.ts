@@ -10,11 +10,7 @@ import {
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { agentsRostersSlot, type Roster } from '../../agents/contract';
-import {
-  type SessionPart,
-  type SessionsPageExports,
-  sessionsPageKey,
-} from '../../sessions/contract';
+import { type SessionPart, sessionsPageKey } from '../../sessions/contract';
 import { agentLinesPagePart } from './start';
 
 const SESSION = 's1';
@@ -40,16 +36,12 @@ const RUNNING: Roster = {
 function startOnHarness() {
   return startPagePart(agentLinesPagePart, {
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addRowPart(part: SessionPart) {
-              const built = part.build(asHtml(new FakeElement('div')), SESSION);
-              return consumer.track({ dispose: () => built.dispose?.() });
-            },
-          }) as unknown as SessionsPageExports,
-      ),
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        addRowPart(part: SessionPart) {
+          const built = part.build(asHtml(new FakeElement('div')), SESSION);
+          return consumer.track({ dispose: () => built.dispose?.() });
+        },
+      })),
     ],
   });
 }

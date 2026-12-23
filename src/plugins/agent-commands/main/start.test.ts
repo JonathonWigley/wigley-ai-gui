@@ -12,7 +12,6 @@ import { type FormsMainExports, formsMainKey } from '../../forms/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
   type ToolDefinition,
   type ToolSession,
@@ -45,22 +44,18 @@ describe('agentCommandsMainPart', () => {
     }[] = [];
     const harness = startMainPart(agentCommandsMainPart, {
       dependencies: [
-        fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
-        fakeDependency(formsMainKey, () => ({}) as FormsMainExports),
-        fakeDependency(
-          sessionsMainKey,
-          (consumer) =>
-            ({
-              contributeTools: (
-                tools: ToolDefinition[],
-                start: (session: AgentSession) => ToolSession,
-                options?: ContributeToolsOptions,
-              ) => {
-                contributions.push({ tools, start, options });
-                return consumer.track({ dispose() {} });
-              },
-            }) as unknown as SessionsMainExports,
-        ),
+        fakeDependency(chatMainKey, () => ({})),
+        fakeDependency(formsMainKey, () => ({})),
+        fakeDependency(sessionsMainKey, (consumer) => ({
+          contributeTools: (
+            tools: ToolDefinition[],
+            start: (session: AgentSession) => ToolSession,
+            options?: ContributeToolsOptions,
+          ) => {
+            contributions.push({ tools, start, options });
+            return consumer.track({ dispose() {} });
+          },
+        })),
       ],
       drive: true,
     });
@@ -114,33 +109,22 @@ describe('agentCommandsMainPart', () => {
     const harness = startMainPart(agentCommandsMainPart, {
       parts: [docsPart],
       dependencies: [
-        fakeDependency(
-          chatMainKey,
-          () =>
-            ({
-              toolCaller,
-              senderName: (sessionId: string) => `name ${sessionId}`,
-              isHeadless: () => false,
-              isUnattended: () => false,
-            }) as unknown as ChatMainExports,
-        ),
-        fakeDependency(
-          formsMainKey,
-          () => ({ confirm }) as unknown as FormsMainExports,
-        ),
-        fakeDependency(
-          sessionsMainKey,
-          (consumer) =>
-            ({
-              contributeTools: (
-                _tools: ToolDefinition[],
-                start: (session: AgentSession) => ToolSession,
-              ) => {
-                startedTools.push(start);
-                return consumer.track({ dispose() {} });
-              },
-            }) as unknown as SessionsMainExports,
-        ),
+        fakeDependency(chatMainKey, () => ({
+          toolCaller,
+          senderName: (sessionId: string) => `name ${sessionId}`,
+          isHeadless: () => false,
+          isUnattended: () => false,
+        })),
+        fakeDependency(formsMainKey, () => ({ confirm })),
+        fakeDependency(sessionsMainKey, (consumer) => ({
+          contributeTools: (
+            _tools: ToolDefinition[],
+            start: (session: AgentSession) => ToolSession,
+          ) => {
+            startedTools.push(start);
+            return consumer.track({ dispose() {} });
+          },
+        })),
       ],
     });
     const filed: Disposable[] = [];

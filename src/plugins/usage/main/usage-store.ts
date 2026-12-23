@@ -7,7 +7,14 @@ import type {
   UsageAgentEvent,
 } from '../../../contracts/agent';
 import { replacesUsage } from '../../../shared/replaces-usage';
-import type { ProfilePlan, SessionUsage, UsageSnapshot } from '../contract';
+import type {
+  ProfilePlan,
+  SessionUsage,
+  SpendLine,
+  UsageSnapshot,
+} from '../contract';
+import type { SpendLineEntry } from './spend-line-entries';
+import type { SpendReadResult } from './spend-poller';
 
 // The pure fold behind usage main: each `with…` returns the same state object
 // when it changes nothing, and keeps the same `snapshot` object when only
@@ -34,7 +41,7 @@ export type PollResult =
   | { ok: false; error: string };
 
 export const EMPTY_USAGE_STATE: UsageState = {
-  snapshot: { plans: [], sessions: [] },
+  snapshot: { plans: [], spendLines: [], sessions: [] },
   held: [],
 };
 
@@ -140,6 +147,65 @@ export function withLiveRows(
     return withPlan(state, profileDir, { usage: { ...usage, rows } }, held);
   }
   return held === state.held ? state : { ...state, held };
+}
+
+export function withSpendLines(
+  state: UsageState,
+  entries: readonly SpendLineEntry[],
+): UsageState {
+  const { spendLines } = state.snapshot;
+  const next = entries.map((entry) => spendLineFor(spendLines, entry));
+  const unchanged =
+    next.length === spendLines.length &&
+    next.every((line, index) => line === spendLines[index]);
+  return unchanged
+    ? state
+    : { ...state, snapshot: { ...state.snapshot, spendLines: next } };
+}
+
+export function withSpendResult(
+  state: UsageState,
+  key: string,
+  result: SpendReadResult,
+): UsageState {
+  const { spendLines } = state.snapshot;
+  const index = spendLines.findIndex((line) => line.key === key);
+  if (index === -1) {
+    return state;
+  }
+  const line = spendLines[index];
+  if (!result.ok && line.stale && line.error === result.error) {
+    return state;
+  }
+  const next: SpendLine = result.ok
+    ? {
+        ...line,
+        report: result.report,
+        lastGoodAt: result.report.at,
+        error: null,
+        stale: false,
+      }
+    : { ...line, error: result.error, stale: true };
+  return {
+    ...state,
+    snapshot: { ...state.snapshot, spendLines: spendLines.with(index, next) },
+  };
+}
+
+function spendLineFor(
+  lines: readonly SpendLine[],
+  entry: SpendLineEntry,
+): SpendLine {
+  return (
+    lines.find((line) => line.key === entry.key) ?? {
+      key: entry.key,
+      label: entry.label,
+      report: null,
+      lastGoodAt: null,
+      error: entry.problem,
+      stale: false,
+    }
+  );
 }
 
 // Replaces the session's entry, keeping its `compaction`, or appends one for a

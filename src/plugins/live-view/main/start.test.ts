@@ -21,7 +21,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   CHAT_PREVIEW_HOST_ID,
-  type ChatMainExports,
   chatEntriesSlot,
   chatMainKey,
 } from '../../chat/contract';
@@ -30,10 +29,10 @@ import {
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
 import {
   type AgentSession,
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
   textResult,
   type ToolDefinition,
@@ -152,7 +151,7 @@ function fakeContributions(
         registered.push(key);
         return consumer.track({ dispose() {} });
       },
-      strategies: <V>() => current as unknown as readonly Strategy<V>[],
+      strategies: fakeStrategies(() => current),
       onChanged: (_key, listener) => {
         listeners.push(listener);
         return consumer.track({ dispose() {} });
@@ -274,22 +273,18 @@ async function startPart({
   };
   const harness = startMainPart(liveViewMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
+      fakeDependency(chatMainKey, () => ({})),
       liveViewStrategies.dependency,
-      fakeDependency(
-        sessionsMainKey,
-        (consumer) =>
-          ({
-            contributeTools: (
-              tools: ToolDefinition[],
-              start: (session: AgentSession) => ToolSession,
-              options?: ContributeToolsOptions,
-            ) => {
-              contributions.push({ tools, start, options });
-              return consumer.track({ dispose() {} });
-            },
-          }) as unknown as SessionsMainExports,
-      ),
+      fakeDependency(sessionsMainKey, (consumer) => ({
+        contributeTools: (
+          tools: ToolDefinition[],
+          start: (session: AgentSession) => ToolSession,
+          options?: ContributeToolsOptions,
+        ) => {
+          contributions.push({ tools, start, options });
+          return consumer.track({ dispose() {} });
+        },
+      })),
     ],
     services: { screenCapture, ...probe.services },
   });

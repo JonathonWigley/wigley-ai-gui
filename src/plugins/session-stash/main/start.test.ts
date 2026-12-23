@@ -5,15 +5,8 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import {
-  type ChatMainExports,
-  chatMainKey,
-  type ResumeSection,
-} from '../../chat/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { chatMainKey, type ResumeSection } from '../../chat/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { sessionStashMainPart } from './start';
 import { STASHED_FILE } from './stash-store';
 
@@ -35,22 +28,15 @@ function startPart() {
   const sections: ResumeSection[] = [];
   const harness = startMainPart(sessionStashMainPart, {
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        (consumer) =>
-          ({
-            profileOf: (sessionId: string) =>
-              sessionId === 'terminal' ? null : 'work',
-            addResumeSection(section: ResumeSection) {
-              sections.push(section);
-              return consumer.track({ dispose: () => undefined });
-            },
-          }) as unknown as ChatMainExports,
-      ),
-      fakeDependency(
-        sessionsMainKey,
-        () => ({}) as unknown as SessionsMainExports,
-      ),
+      fakeDependency(chatMainKey, (consumer) => ({
+        profileOf: (sessionId: string) =>
+          sessionId === 'terminal' ? null : 'work',
+        addResumeSection(section: ResumeSection) {
+          sections.push(section);
+          return consumer.track({ dispose: () => undefined });
+        },
+      })),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
   return { harness, sections };

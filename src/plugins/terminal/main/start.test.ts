@@ -18,10 +18,9 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type SessionRow,
-  type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
@@ -125,22 +124,18 @@ function startOnHarness(options: StartOptions = {}) {
     state,
     services: { terminals: options.terminals?.(host) ?? host },
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        (consumer) =>
-          ({
-            addInstructions(text: string) {
-              notes.add(text);
-              return consumer.track({
-                dispose() {
-                  notes.delete(text);
-                },
-              });
+      fakeDependency(chatMainKey, (consumer) => ({
+        addInstructions(text: string) {
+          notes.add(text);
+          return consumer.track({
+            dispose() {
+              notes.delete(text);
             },
-            restored: () => Promise.resolve(),
-          }) as unknown as ChatMainExports,
-      ),
-      fakeDependency(sessionsMainKey, () => ({}) as SessionsMainExports),
+          });
+        },
+        restored: () => Promise.resolve(),
+      })),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
   const rows = harness.state.publish(sessionsRowsSlot);

@@ -13,7 +13,7 @@ import {
   isChordToken,
   parseChord,
 } from './chord-notation';
-import { editorBindMode, vimTokens, withLeader } from './key-hints';
+import { editorBindMode, spellVimKeys, vimTokens } from './key-hints';
 
 // Whether a page or editor bind fires while `scope` is in force.
 export function firesIn(bind: { scope: ViewScope }, scope: ViewScope): boolean {
@@ -127,7 +127,7 @@ export function requireUnambiguousEditorBinds(
       const isLaterBind = otherIndex > index;
       const sameMode = editorBindMode(bind) === editorBindMode(other);
       const sameKeys =
-        withLeader(bind.keys, leader) === withLeader(other.keys, leader);
+        spellVimKeys(bind.keys, leader) === spellVimKeys(other.keys, leader);
       const sharesScope = scopesOverlap(bind.scope, other.scope);
       if (isLaterBind && sameMode && sameKeys && sharesScope) {
         throw new Error(

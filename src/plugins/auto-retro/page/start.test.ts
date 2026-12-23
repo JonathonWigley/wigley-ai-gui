@@ -6,7 +6,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   type SessionRow,
-  type SessionsPageExports,
   type SidebarSection,
   sessionsPageKey,
 } from '../../sessions/contract';
@@ -30,21 +29,17 @@ function startPart() {
   const sections: { section: SidebarSection; live: boolean }[] = [];
   const harness = startPagePart(autoRetroPagePart, {
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addSection(section: SidebarSection) {
-              const added = { section, live: true };
-              sections.push(added);
-              return consumer.track({
-                dispose() {
-                  added.live = false;
-                },
-              });
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        addSection(section: SidebarSection) {
+          const added = { section, live: true };
+          sections.push(added);
+          return consumer.track({
+            dispose() {
+              added.live = false;
             },
-          }) as unknown as SessionsPageExports,
-      ),
+          });
+        },
+      })),
     ],
   });
   const state = harness.state.publish(autoRetroStateSlot);

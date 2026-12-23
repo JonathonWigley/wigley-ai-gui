@@ -1,3 +1,4 @@
+import type { TurnBlock } from '../../contracts/agent';
 import type { Disposable } from '../../contracts/disposable';
 import type { DependencyKey, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey } from '../../contracts/state';
@@ -38,12 +39,15 @@ export const EVENT_KINDS = [
   'card-refused',
   'ledger-unreadable',
   'verdict-refused',
+  'cards-left-open',
+  'background-command',
+  'signed-in',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export type MailKind = AgentKind | EventKind;
 
-// The part of `managers.state` the mailbox reads: `managers` keyed by manager
+// The part of `managers.everyRow` the mailbox reads: `managers` keyed by manager
 // row, `workers` each worker row's manager row.
 export interface LinesState {
   managers: Readonly<Record<string, unknown>>;
@@ -115,6 +119,8 @@ export type EventData =
       needsManager: boolean;
       terminal: TerminalAction | null;
       waitingOn: 'own-work' | null;
+      // What the provider refused the worker's turn for; null when the turn was not refused.
+      refusal: TurnBlock | null;
     }
   | {
       kind: 'worker-ended';
@@ -226,12 +232,26 @@ export type EventData =
       // The line the board read logged for it.
       reason: string;
     }
+  | { kind: 'signed-in' }
   | {
       kind: 'verdict-refused';
       // The entry of the worker's `Judged:` line, as written.
       entry: string;
       // Why it was not recorded: the reason it does not read, or each reason line the intake tool printed.
       reasons: string[];
+    }
+  | {
+      kind: 'cards-left-open';
+      // The ids of the cards left open, or the one the install card was not opened on.
+      cards: readonly string[];
+      // Why the worker's result counts as not pushed, a line each.
+      reasons: string[];
+    }
+  | {
+      kind: 'background-command';
+      what: 'stopped';
+      taskId: string;
+      agentId: string;
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send
@@ -370,7 +390,8 @@ export interface LeadBatch {
 // whatever started it; `onTakenLate` mail a write handed back unread that the
 // row's process took in after all, at `turn`; `onKept` mail a write handed back
 // unread that the row's conversation holds all the same; `onContextReset` a
-// conversation that may hold no mail sent before; `onUnblocked` a `blocked` row
+// conversation that may hold no mail sent before, `isNewConversation` when the
+// row's conversation is a new one; `onUnblocked` a `blocked` row
 // that took no turn to end it.
 export interface Transport {
   stateOf(rowId: string): RecipientState | null;
@@ -385,7 +406,9 @@ export interface Transport {
     listener: (rowId: string, ids: readonly number[], turn: number) => void,
   ): Disposable;
   onKept(listener: (rowId: string, ids: readonly number[]) => void): Disposable;
-  onContextReset(listener: (rowId: string) => void): Disposable;
+  onContextReset(
+    listener: (rowId: string, isNewConversation: boolean) => void,
+  ): Disposable;
   onUnblocked(listener: (rowId: string) => void): Disposable;
 }
 

@@ -1,4 +1,7 @@
+import { isAppNoteOpenLine } from './app-note';
 import { firstLine } from './first-line';
+import { QUOTED_TITLE, quoted, unquoted } from './quoted-title';
+import { isWrittenByLine } from './written-by';
 
 // The line that heads a delivered message, as the mailbox writes it and chat
 // reads it. `from` is the sender's title, or `app:<plugin>` when `app`; `to`
@@ -30,7 +33,6 @@ export const MAIL_END_LINE = '[end of messages]';
 const STILL_OWED_LINE =
   /^\[(#[1-9]\d*(?:, #[1-9]\d*)*) above still to act on\]$/;
 
-const QUOTED_TITLE = String.raw`"(?:[^"\\]|\\.)*"`;
 const QUOTED_TITLES = new RegExp(QUOTED_TITLE, 'g');
 const ENVELOPE_LINE = new RegExp(
   String.raw`^\[(forwarding )?#([1-9]\d*) ([a-z]+(?:-[a-z]+)*)( copy)? from (app:[a-z0-9-]+|${QUOTED_TITLE})(?: to (${QUOTED_TITLE}(?:, ${QUOTED_TITLE})*))? at (\d{2}:\d{2})\]$`,
@@ -41,14 +43,6 @@ export function senderLabelOf(
   sender: { agent: { title: string } } | { app: string },
 ): string {
   return 'app' in sender ? `app:${sender.app}` : sender.agent.title;
-}
-
-function quoted(title: string): string {
-  return `"${title.replace(/[\\"]/g, '\\$&')}"`;
-}
-
-function unquoted(title: string): string {
-  return title.slice(1, -1).replace(/\\(.)/g, '$1');
 }
 
 // `[#<id> <kind> from "<title>" at HH:MM]`, with ` copy` after the kind and
@@ -105,8 +99,9 @@ function parseStillOwedLine(line: string): number[] | null {
     : match[1].split(', ').map((id) => Number(id.slice(1)));
 }
 
-// Whether a body line could open a message or end the mail: it starts `[#` or
-// `[forwarding #`, or equals `MAIL_END_LINE`, after any leading backslashes.
+// Whether a body line could open a message, end the mail, open an app note or
+// name a writer: it starts `[#` or `[forwarding #`, equals `MAIL_END_LINE`, or
+// is a note's open line or a written-by mark, after any leading backslashes.
 function isNeutralisable(line: string): boolean {
   let rest = line;
   while (rest.startsWith('\\')) {
@@ -115,12 +110,15 @@ function isNeutralisable(line: string): boolean {
   return (
     rest.startsWith('[#') ||
     rest.startsWith('[forwarding #') ||
-    rest === MAIL_END_LINE
+    rest === MAIL_END_LINE ||
+    isAppNoteOpenLine(rest) ||
+    isWrittenByLine(rest)
   );
 }
 
-// `body` with a backslash before each line that could open a message or end
-// the mail, which `readEnvelopes` strips again.
+// `body` with a backslash before each line that could open a message, end the
+// mail, open an app note or name a writer, which `readEnvelopes` strips
+// again.
 export function neutralisedBody(body: string): string {
   return body
     .split('\n')

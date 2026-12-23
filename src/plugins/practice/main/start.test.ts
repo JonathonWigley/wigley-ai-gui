@@ -5,16 +5,13 @@ import {
   fakeDependency,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type ScopedAgentSpec,
   type ScopedAgentsMainExports,
   scopedAgentsMainKey,
 } from '../../scoped-agents/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import type {
   AgentSession,
   ContributeToolsOptions,
@@ -45,7 +42,7 @@ function startPractice() {
   const chat = {
     launch: async () => 'row-1',
     defaultProfile: () => 'default',
-  } as unknown as ChatMainExports;
+  };
   const sessions = {
     contributeTools: (
       tools: ToolDefinition[],
@@ -55,7 +52,7 @@ function startPractice() {
       contributed.push({ tools, start, options });
       return { dispose: () => undefined };
     },
-  } as unknown as SessionsMainExports;
+  };
   const scopedAgents: ScopedAgentsMainExports = {
     addScopedAgent(spec) {
       specs.push(spec);

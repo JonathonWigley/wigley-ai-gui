@@ -1,8 +1,17 @@
-import { type ChatEntry, MAIN_AGENT_ID } from '../../../contracts/agent';
+import {
+  type ChatEntry,
+  MAIN_AGENT_ID,
+  type TurnBlock,
+  type TurnBlockReason,
+} from '../../../contracts/agent';
 import type { Timers } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
-import { clockTime, rootLabel } from '../../../shared/clock-text';
+import {
+  clockTime,
+  resetTimeText,
+  rootLabel,
+} from '../../../shared/clock-text';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import { hookLines } from '../../../shared/presenter-hooks';
@@ -82,11 +91,12 @@ interface StopKey {
   terminal: TerminalAction | null;
   waitsOnOwnWork: boolean;
   needsManager: boolean;
+  refusal: TurnBlockReason | null;
 }
 
 // What a stop is compared by, so the same stop is not reported twice: its manager, how it stopped, the worker's stage,
-// last reply and last message sent to it, what ended its run, whether it waits on its own work and whether it needs the
-// manager.
+// last reply and last message sent to it, what ended its run, whether it waits on its own work, whether it needs the
+// manager and why the provider refused its turn.
 function reportKeyOf(
   deps: Pick<StopReportsDeps, 'entries' | 'flows'>,
   workerId: string,
@@ -103,6 +113,7 @@ function reportKeyOf(
     stop.terminal?.on ?? '',
     stop.waitsOnOwnWork,
     stop.needsManager,
+    stop.refusal,
   ]);
 }
 
@@ -203,6 +214,40 @@ function terminalLine(terminal: TerminalAction | null): string {
   }
 }
 
+// The line naming what the provider refused the worker's turn for, and what ends the wait of the messages to it.
+function refusalLine(block: TurnBlock, now: number): string {
+  const message = cutToCodePoints(
+    block.message.replace(/\s+/g, ' ').trim(),
+    STOP_REPORT_LINE_MAX,
+  );
+  switch (block.reason) {
+    case 'signIn':
+      return `Its turn was refused because its login no longer works: "${message}". Messages to it wait until the user signs in again.`;
+    case 'limit': {
+      const until =
+        block.resetsAt === null
+          ? 'the user sends it one'
+          : `the limit resets at ${resetTimeText(block.resetsAt, now)}`;
+      return `Its turn was refused by a usage limit: "${message}". Messages to it wait until ${until}.`;
+    }
+    case 'contextFull':
+      return `Its turn was refused because its context is full: "${message}". Messages to it wait until it is compacted or cleared, or the user sends it one.`;
+  }
+}
+
+// The lines saying how the worker's turn or run ended: a refusal takes the place of the line for no terminal action.
+function endLines(
+  terminal: TerminalAction | null | undefined,
+  refusal: { block: TurnBlock; now: number } | null | undefined,
+): string[] {
+  const terminalLines = terminal === undefined ? [] : [terminalLine(terminal)];
+  if (refusal === null || refusal === undefined) {
+    return terminalLines;
+  }
+  const actionLines = terminal === null ? [] : terminalLines;
+  return [refusalLine(refusal.block, refusal.now), ...actionLines];
+}
+
 // `count` of the worker's own subagents or background tasks, in words.
 function waitedOnWork(count: number): string {
   return count === 1
@@ -212,8 +257,9 @@ function waitedOnWork(count: number): string {
 
 // The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply,
 // the `turn-end` hooks' lines and a finished turn's fact lines; a stall report also says how long the worker has
-// waited, a finished turn that waits on its own work what it waits on, and `terminal` what ended the run, null for
-// none and undefined for no line. The manager rules (`manager-reference/worker-events.md`) read its wording.
+// waited, a finished turn that waits on its own work what it waits on, `terminal` what ended the run, null for
+// none and undefined for no line, and a refused turn's `refusal` what the provider refused it for, `now` dating a
+// reset. The manager rules (`manager-reference/worker-events.md`) read its wording.
 export function stopReportText(report: {
   workerTitle: string;
   workerId: string;
@@ -222,6 +268,7 @@ export function stopReportText(report: {
   stall?: { minutes: number; running: number; wakes?: boolean };
   wait?: StopWait;
   terminal?: TerminalAction | null;
+  refusal?: { block: TurnBlock; now: number } | null;
   flow: Pick<SessionFlow, 'workflow' | 'stage'> | null;
   lines: readonly string[];
   hookLines: readonly string[];
@@ -237,8 +284,6 @@ export function stopReportText(report: {
       : [
           `Its workflow is ${report.flow.workflow} at stage ${report.flow.stage}.`,
         ];
-  const terminalLines =
-    report.terminal === undefined ? [] : [terminalLine(report.terminal)];
   const replyLines =
     report.lines.length === 0
       ? ['Its last reply holds no text.']
@@ -248,7 +293,7 @@ export function stopReportText(report: {
     ...stallReportLines,
     ...waitLines,
     ...flowLines,
-    ...terminalLines,
+    ...endLines(report.terminal, report.refusal),
     ...replyLines,
     ...report.hookLines,
     ...(report.factLines ?? []),
@@ -506,6 +551,7 @@ function stopEvent(
   stop: Stop,
   worker: StoppedWorker,
   run: RunEnd | null,
+  refusal: TurnBlock | null,
 ): EventData {
   const terminal = run?.terminal ?? null;
   const needsManager = run?.needsManager ?? false;
@@ -517,6 +563,7 @@ function stopEvent(
         needsManager,
         terminal,
         waitingOn: stop.wait?.on ?? null,
+        refusal,
       };
     case 'rested':
       return { kind: 'worker-ended', worker, needsManager, terminal };
@@ -764,6 +811,11 @@ export function createStopReports(deps: StopReportsDeps): {
     const managerTitle = deps.title(managerId);
     const flow = deps.flows.get(workerId) ?? null;
     const entries = deps.entries.get(workerId);
+    // Read after the stop's reads: chat may set the refusal after it says the turn finished.
+    const refusal =
+      stop.how === 'idle'
+        ? (deps.chatSessions.get(workerId)?.blocked ?? null)
+        : null;
     const reportKey =
       stop.how === 'rested'
         ? null
@@ -776,6 +828,7 @@ export function createStopReports(deps: StopReportsDeps): {
               stop.how === 'stalled'
                 ? stallWoke.get(workerId) === stop.heldAt
                 : (run?.needsManager ?? true),
+            refusal: refusal?.reason ?? null,
           });
     const repeatsTheLastReport =
       reportKey !== null && lastReported.get(workerId) === reportKey;
@@ -814,6 +867,7 @@ export function createStopReports(deps: StopReportsDeps): {
         stall: stop.how === 'stalled' ? stop : undefined,
         wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
         terminal: terminalOfReport(run),
+        refusal: refusal === null ? null : { block: refusal, now: deps.now() },
         flow,
         lines: stopped.replyLines,
         hookLines: stopped.hookLines,
@@ -833,7 +887,7 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     log(`stop report: ${workerTitle} → ${managerTitle}`);
     if (turnRead === null) {
-      const data = stopEvent(stop, { ...stopped, ...NO_FACTS }, run);
+      const data = stopEvent(stop, { ...stopped, ...NO_FACTS }, run, refusal);
       sendEvent(
         deps.mailbox,
         managerId,
@@ -863,7 +917,7 @@ export function createStopReports(deps: StopReportsDeps): {
       deps.mailbox,
       managerId,
       textOf(lines),
-      stopEvent(stop, { ...stopped, facts, gate, flagged }, run),
+      stopEvent(stop, { ...stopped, facts, gate, flagged }, run, refusal),
       notSent,
       () => {
         tell({ factLines: lines, flagged: isThisStopFlagged });
@@ -965,6 +1019,7 @@ export function createStopReports(deps: StopReportsDeps): {
         terminal: null,
         waitsOnOwnWork: wait !== null,
         needsManager: wait === null,
+        refusal: null,
       }),
     );
     log(`stop report skipped: ${deps.title(workerId)} held for review`);

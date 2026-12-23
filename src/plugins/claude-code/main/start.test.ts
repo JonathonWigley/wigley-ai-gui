@@ -11,7 +11,6 @@ import {
   type AgentSession,
   type ContributeToolsOptions,
   errorResult,
-  type SessionsMainExports,
   sessionsMainKey,
   textResult,
   type ToolDefinition,
@@ -65,37 +64,33 @@ function recordingSessions(stops: string[]) {
   }[] = [];
   const built: ToolSession[] = [];
   const counts = { toolDisposes: 0, toolEnds: 0 };
-  const dependency = fakeDependency(
-    sessionsMainKey,
-    (consumer) =>
-      ({
-        contributeTools(
-          tools: ToolDefinition[],
-          start: (session: AgentSession) => ToolSession,
-          options?: ContributeToolsOptions,
-        ) {
-          contributed.push({
-            tools,
-            start: (session) => {
-              const toolSession = start(session);
-              built.push(toolSession);
-              return toolSession;
-            },
-            options,
-          });
-          return consumer.track({
-            dispose: () => {
-              counts.toolDisposes += 1;
-              stops.push('tools');
-              for (const toolSession of built) {
-                counts.toolEnds += 1;
-                toolSession.end();
-              }
-            },
-          });
+  const dependency = fakeDependency(sessionsMainKey, (consumer) => ({
+    contributeTools(
+      tools: ToolDefinition[],
+      start: (session: AgentSession) => ToolSession,
+      options?: ContributeToolsOptions,
+    ) {
+      contributed.push({
+        tools,
+        start: (session) => {
+          const toolSession = start(session);
+          built.push(toolSession);
+          return toolSession;
         },
-      }) as unknown as SessionsMainExports,
-  );
+        options,
+      });
+      return consumer.track({
+        dispose: () => {
+          counts.toolDisposes += 1;
+          stops.push('tools');
+          for (const toolSession of built) {
+            counts.toolEnds += 1;
+            toolSession.end();
+          }
+        },
+      });
+    },
+  }));
   return { dependency, contributed, toolCounts: counts };
 }
 

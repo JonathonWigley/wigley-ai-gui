@@ -3,11 +3,12 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 
 // Manager sessions: a row tagged as a manager holds worker rows, linked when the manager starts them with
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter route.
-// Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the close of
-// either row or the end of a connected session, sends a manager a stop, stall or end event through the mailbox each
-// time one of its workers stops or ends, the mailbox holding a stop that needs no manager for the manager's next turn
-// instead of waking it, sends a manager back once through the `completion-check` Stop hook
-// (`managers.completionCheck`) when its turn took in a worker's result or stop and told the user nothing, blocks a worker's stop at most twice in a row through the `stop-gate` Stop hook while the work
+// Its main part keeps the roles and links in `managers.json` and the `managers.state` and `managers.everyRow` slots,
+// ends a link at the close of either row or the end of a connected session, sends a manager a stop, stall or end event
+// through the mailbox each time one of its workers stops or ends, the mailbox holding a stop that needs no manager for
+// the manager's next turn instead of waking it, sends a manager back once through the `completion-check` Stop hook
+// (`managers.completionCheck`) when its turn took in a worker's result or stop and told the user nothing, blocks a
+// worker's stop at most twice in a row through the `stop-gate` Stop hook while the work
 // since its last stop that went through changed a clone and reported nothing to its manager, or left a check the change
 // needs failed, stale or never run, or that ended with no result, blocker, question, open form or plan hold (the silent
 // stop, whose let-through wakes the manager), forwards into a manager's own worker, as the user's own message, an
@@ -67,9 +68,10 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // a manager's close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role, link,
 // standing, domain pending and review reminder events it sends (`send`), the mail a manager took in and a worker sent
 // its manager (`messagesOf`), and the stop hold it puts on a manager and releases (`hold`, `release`). It names
-// `checks` for a worker's check runs and git facts at its stop (`factsOf`). It names `agent-commands` for the
-// exemptions that let a manager run its worker's stage action, and close its idle worker, with no Allow. Main names
-// `workflow` for a manager's Manager flow base and a worker's stage and its workflow's declared stages, and `forms` for
+// `checks` for a worker's check runs and git facts at its stop (`factsOf`) and the commits its result leaves on no
+// remote (`commitsOf`). It names `agent-commands` for the exemptions that let a manager run its worker's stage
+// action, and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a
+// worker's stage and its workflow's declared stages, and `forms` for
 // the actions the user approved in a manager's form (`approvedActions`) and its `notesSubmitted` event, and the `forms.held` slot: the held rounds of
 // a worker and of a manager's review, which the reminder reads, and the `forms.cards` slot: the cards each open form
 // names, which the card waits read; the page names `sessions` too for the rows' slim parts that draw a worker's chip in

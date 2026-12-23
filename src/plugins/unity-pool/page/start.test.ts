@@ -14,7 +14,6 @@ import {
 import {
   sessionsActiveSlot,
   sessionsRowsSlot,
-  type SessionsPageExports,
   sessionsPageKey,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
@@ -52,6 +51,7 @@ const UNHELD_CLONE: PoolClone = {
   lastHolder: null,
   lastReleasedAt: null,
   warmup: null,
+  resetting: null,
 };
 
 // The part on the harness, over fakes that file each handle with
@@ -83,16 +83,12 @@ function startOnHarness(
   return startPagePart(part, {
     invoke,
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            activate(sessionId: string) {
-              activated.push(sessionId);
-            },
-            addRowPart: () => consumer.track({ dispose() {} }),
-          }) as unknown as SessionsPageExports,
-      ),
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        activate(sessionId: string) {
+          activated.push(sessionId);
+        },
+        addRowPart: () => consumer.track({ dispose() {} }),
+      })),
     ],
   });
 }

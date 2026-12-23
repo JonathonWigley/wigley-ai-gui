@@ -229,6 +229,7 @@ describe('toSession', () => {
       },
     ]);
     const text = note.launched[0].message.text;
+    expect(text).toMatch(/^\[written by app:notes\]\n\n/);
     const parts = [BRIEF, 'Fix the gap', 'Shrink it.', 'abc123', '~/repo'];
     for (const part of parts) {
       expect(text).toContain(part);

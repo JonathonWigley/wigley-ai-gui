@@ -50,6 +50,23 @@ function unansweredRequest(deadline: QuestionDeadline): SendRequest {
   };
 }
 
+export function signedInRequest(rowId: string): SendRequest {
+  return {
+    from: { app: 'mailbox' },
+    to: [rowId],
+    kind: 'signed-in',
+    body: "The login of this session's profile works again. The provider refused your last turn while it was signed out, so carry on from where you stopped. Subagents that were running may have been refused too: check them before you rely on them.",
+    refs: [],
+    important: false,
+    replyTo: null,
+    forwardOf: null,
+    answerBy: null,
+    onNoAnswer: null,
+    key: null,
+    data: { kind: 'signed-in' },
+  };
+}
+
 // The mailbox's own app events: a `question-unanswered` to the asker, and to
 // the manager a question between two of its workers was copied to, once the
 // question's `answerBy` passes with no answer, a failed send tried again

@@ -20,7 +20,7 @@ import {
 import { mailboxMainKey } from '../../mailbox/contract';
 import {
   EMPTY_MANAGERS_STATE,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import {
   type AgentSession,
@@ -92,7 +92,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
     const chatSlot = api.state.read(chatSessionSlot);
     const activitySlot = api.state.read(sessionsActivitySlot);
     const poolSlot = api.state.read(unityPoolSnapshotSlot);
-    const managersSlot = api.state.read(managersStateSlot);
+    const managersSlot = api.state.read(managersEveryRowSlot);
 
     const fileStore = createFileClaimStore(api.data, log);
     const demoStore = createMemoryClaimStore();

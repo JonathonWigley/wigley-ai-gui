@@ -46,6 +46,7 @@ function usageEvent(overrides: Partial<UsageAgentEvent> = {}): UsageAgentEvent {
 function snapshotWith(usage?: UsageAgentEvent | null): UsageSnapshot {
   return {
     plans: [],
+    spendLines: [],
     sessions:
       usage === undefined
         ? []

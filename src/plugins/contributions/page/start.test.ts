@@ -7,7 +7,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   type SettingControlKind,
-  type SettingsPageExports,
   settingsPageKey,
 } from '../../settings/contract';
 import {
@@ -25,18 +24,14 @@ function feature(key: FeatureKey): FeatureStrategies {
 // Settings faked as a record of the control kinds added and not yet disposed.
 function fakeSettings() {
   const live: string[] = [];
-  const dependency = fakeDependency(
-    settingsPageKey,
-    () =>
-      ({
-        addControlKind(kind: SettingControlKind): Disposable {
-          live.push(kind.id);
-          return {
-            dispose: () => void live.splice(live.indexOf(kind.id), 1),
-          };
-        },
-      }) as unknown as SettingsPageExports,
-  );
+  const dependency = fakeDependency(settingsPageKey, () => ({
+    addControlKind(kind: SettingControlKind): Disposable {
+      live.push(kind.id);
+      return {
+        dispose: () => void live.splice(live.indexOf(kind.id), 1),
+      };
+    },
+  }));
   return { live, dependency };
 }
 

@@ -40,7 +40,10 @@ describe('practice sessions', () => {
       {
         projectDir: PRACTICE_FOLDER,
         profile: 'default',
-        message: { text: 'Add the Blind 75 graph problems', images: [] },
+        message: {
+          text: '[written by app:practice]\n\nAdd the Blind 75 graph problems',
+          images: [],
+        },
         instructions: [IMPORT_INSTRUCTIONS],
       },
     ]);

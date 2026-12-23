@@ -23,7 +23,7 @@ function setUp(
   addDriveActions(drive.host, {
     clock: { now: () => NOW },
     selectedSessionId: () => selected,
-    snapshot: () => ({ plans: [], sessions: [] }),
+    snapshot: () => ({ plans: [], spendLines: [], sessions: [] }),
     seed: (snapshot) => seeded.push(snapshot),
     pollNow: () => Promise.resolve(),
     harnesses: harnessRegistryOf([]),
@@ -135,8 +135,8 @@ describe('usage drive actions', () => {
   });
 
   it('pollNow_ReturnsTheSnapshotAfterThePollSettles', async () => {
-    const before: UsageSnapshot = { plans: [], sessions: [] };
-    const after: UsageSnapshot = { plans: [], sessions: [] };
+    const before: UsageSnapshot = { plans: [], spendLines: [], sessions: [] };
+    const after: UsageSnapshot = { plans: [], spendLines: [], sessions: [] };
     let current = before;
     const { drive } = setUp({
       snapshot: () => current,

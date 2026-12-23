@@ -822,24 +822,12 @@ User-facing features, those other work builds on first.
   `src/plugins/labels/layouts/default/layout.js:7`) and below it the contributions problem line (`No installed plugin
   binds Labels.`, `src/plugins/contributions/contract.ts:126`). Show one: the layout's line, which says what to do,
   with the problem line left out while unbound. Seen in the grader-labels live check.
-- **A check run's root ignores a `cd` carried across Bash calls** — *agent-ready*: the root of a check run comes from
-  the line's own `cd`, else the session's folder. Claude Code keeps a `cd` between Bash calls, so a bare `npm test`
-  after an earlier `cd /other` is booked to the session's clone (`src/plugins/checks/main/check-runs.ts`). Read the
-  call's real working folder when the tool entry carries one. Source: `docs/features/worker-stop-gates/design.md`
-  § Check runs.
-- **A submodule's uncommitted edits do not change the clone's content id** — *agent-ready*: `worktreeContentId`
-  (`src/contracts/git.ts`) writes the parent clone's tree, which holds a submodule only as its checked-out commit, so
-  an edit inside `_NewGamesCommon` leaves a check run fresh and shows in no diff. Fold each submodule's own content id
-  into the parent's. Source: `docs/features/worker-stop-gates/design.md` § Worker facts.
+- **Commits made by a background Bash run are not recorded** — *agent-ready*: the commit record reads git when a Bash
+  call settles, so a commit a backgrounded call makes later is unknown to it unless the result names it
+  (`src/plugins/checks/main/own-commits.ts`). Source: `docs/features/worker-stop-gates/design.md` § Check runs.
 - **Check entries for other repos' `auri.json`** — *needs a look call*: a `checks` section binds a gate to one repo's
   commands. Add entries for new-games-prototypes (its Unity tests) and for the ai repo's Python tests beyond the wigley plugin, once the
   commands and the paths that need each are chosen. Source: `docs/features/worker-stop-gates/design.md` § Check runs.
-- **A skip marker inside a string flags a skipped test** — *agent-ready*: the skipped-test read matches a
-  `skipMarkers` entry as plain text on each added line, so test data holding the marker text
-  (`skipMarkers: ['it.skip(']` in `checks-reader.test.ts:31` and `session-facts.test.ts:512`) shows as `Skipped
-  tests:` and flags every event of this repo's checks work while it lasts. Skip a marker inside a string literal, or
-  match it only at a call's start. Seen in the worker-stop-gates live check. Source:
-  `docs/features/worker-stop-gates/design.md` § Worker facts.
 - **The Managers section shows no "plan approval" on a held worker** — *needs a decision*: a manager's workers sit in
   the Managers section, whose worker line (`src/plugins/managers/page/worker-line.ts`) draws time, tokens, model and
   effort, and an activity only as an emphasised tag. A worker held for its manager's plan review so shows only a
@@ -1532,12 +1520,11 @@ because the earlier items rewrite many of these tests anyway.
   background work ends during a user turn, the turn's idle runs a waiting `/restart` at once; if Claude had a
   task-notification turn queued behind that idle, the swap ends the process first. Whether a resumed conversation
   keeps an undelivered task notification is unchecked.
-- **The board hook misses a commit behind `cd`, `--no-pager`, `-P` or `--git-dir`** — *agent-ready*: `_git_commands` in
+- **The board hook misses a commit behind `--no-pager`, `-P` or `--git-dir`** — *agent-ready*: `_git_commands` in
   `agent-plugin/scripts/board/hook.py` steps over only the `-C` and `-c` pairs (`GIT_PAIR_OPTIONS`) between `git` and
-  its subcommand, so `git --no-pager commit`, `git -P commit` and `git --git-dir=<dir> commit` are not seen as commits,
-  and a `cd <dir> && git commit` is checked against the hook input's folder, not the one `cd` moved to. The commit
-  check then names no path. Skip the no-value global options, read `--git-dir` and `--work-tree` as folders, and track
-  a leading `cd`, with a row in `tests/` for each. Source: the messaging rebuild review.
+  its subcommand, so `git --no-pager commit`, `git -P commit` and `git --git-dir=<dir> commit` are not seen as commits.
+  The commit check then names no path. Skip the no-value global options, and read `--git-dir` and `--work-tree` as
+  folders, with a row in `tests/` for each. Source: the messaging rebuild review.
 - **Delete the one-release chatroom hook stub** — *agent-ready*: `agent-plugin/scripts/chatroom/hook.py` exits 0 and
   prints nothing, kept so a live session whose `hooks.json` named it before the messaging rebuild keeps working from the
   new plugin root; `scripts/board/hook.py` replaced it. A release after the rebuild ships, delete the file and its

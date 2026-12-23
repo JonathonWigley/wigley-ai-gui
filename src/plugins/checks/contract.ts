@@ -60,7 +60,31 @@ export interface SessionFacts {
   checks: CheckState[];
 }
 
+// A commit the session made, or one named to `commitsOf`.
+export interface SessionCommit {
+  sha: string; // as it was made (or named, when no clone holds it)
+  latestSha: string; // its newest copy, when it was rewritten; else `sha`
+  subject: string | null; // null when it could not be read
+  branch: string | null; // the branch it was made on; null when unknown
+  repo: string | null; // the top folder of the checkout it was made in, or a named one was found in; null when no known clone holds it
+  // pushed: on a remote, itself or its newest copy. unpushed: only local refs hold it.
+  // lost: no ref holds it or a copy. unknown: no known clone holds the sha.
+  state: 'pushed' | 'unpushed' | 'lost' | 'unknown';
+}
+
+export interface SessionCommits {
+  commits: SessionCommit[]; // recorded ones first, then the named ones not among them by sha or latestSha
+  unread: string[]; // one plain sentence per reason some of them are not known
+}
+
 export interface ChecksMainExports {
+  // Waits for the session's running Bash calls that run a commit command, those there when it is asked, and for its
+  // commits still being recorded. `named`: full or short shas. Rejects when git cannot be read. A commit once judged
+  // pushed stays pushed.
+  commitsOf(
+    sessionId: string,
+    named: readonly string[],
+  ): Promise<SessionCommits>;
   // `since`: root → the HEAD the caller last saw; commits are read from there
   // (from `base` for a root it lacks). Waits for the session's check runs
   // still being recorded; never rejects.
@@ -68,6 +92,16 @@ export interface ChecksMainExports {
     sessionId: string,
     since: ReadonlyMap<string, string>,
   ): Promise<SessionFacts>;
+}
+
+// The hook name `agent-plugin/scripts/checks/hook.py` calls before a Bash
+// call.
+export const CHECKS_HOOK_BASH_CALL = 'checks.bashCall';
+
+// The hook script's request: the Bash call and the folder it starts in.
+export interface BashCallHookRequest {
+  readonly toolUseId: string;
+  readonly cwd: string;
 }
 
 export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'> =

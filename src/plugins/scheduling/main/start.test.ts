@@ -21,7 +21,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   type AdoptRequest,
-  type ChatMainExports,
   type ChatProject,
   type ChatSessionInfo,
   chatMainKey,
@@ -194,6 +193,7 @@ function sessionInfo(
     worktrees: [],
     headless: true,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
     ...session,
@@ -353,7 +353,7 @@ function startPart(options: StartOptions = {}) {
         adopt: adoptRequest(`row-${n}`, `host-${n}`),
       };
     },
-    adopt(run: AdoptRequest) {
+    adopt(run: AdoptRequest): Promise<string> {
       note('adopt');
       adopts.push(run);
       return part.answerAdopt(run);
@@ -366,7 +366,7 @@ function startPart(options: StartOptions = {}) {
       instructionsListeners.add(listener);
       return { dispose: () => instructionsListeners.delete(listener) };
     },
-  } as unknown as ChatMainExports;
+  };
 
   const sessions = {
     holdConnects(until: Promise<unknown>) {
@@ -375,7 +375,9 @@ function startPart(options: StartOptions = {}) {
       until.then(() => calls.push('hold settled'));
     },
     offlineEnv: () => OFFLINE_ENV,
-    replayCalls(hostSessionId: string) {
+    replayCalls(
+      hostSessionId: string,
+    ): ReturnType<SessionsMainExports['replayCalls']> {
       note(`replayCalls ${hostSessionId}`);
       if (part.replayError !== null) {
         return Promise.reject(new Error(part.replayError));
@@ -390,7 +392,7 @@ function startPart(options: StartOptions = {}) {
       contributions.push({ tools, start, options: contributeOptions });
       return { dispose() {} };
     },
-  } as unknown as SessionsMainExports;
+  };
 
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(schedulingMainPart, {
@@ -588,7 +590,10 @@ describe('schedulingMainPart', () => {
         request: {
           projectDir: '/home/me/dev/a',
           profile: 'work',
-          message: { text: 'Triage the follow-ups.', images: [] },
+          message: {
+            text: '[written by app:scheduling]\n\nTriage the follow-ups.',
+            images: [],
+          },
           headless: true,
           controls: { mode: 'plan' },
         },
@@ -1007,7 +1012,9 @@ describe('schedulingMainPart', () => {
     expect(
       part.calls.filter((call) => readAndPlanCalls.includes(call)),
     ).toEqual(['holdConnects', 'listRuns', 'setPending', 'setPending']);
-    expect(part.prepares.at(-1)?.request.message.text).toBe('Triage C.');
+    expect(part.prepares.at(-1)?.request.message.text).toBe(
+      '[written by app:scheduling]\n\nTriage C.',
+    );
   });
 
   it('plan_TaskEditJoinsAQueuedRead_ListRunsOnceMore', async () => {
@@ -1038,7 +1045,9 @@ describe('schedulingMainPart', () => {
     expect(
       part.calls.filter((call) => readAndPlanCalls.includes(call)),
     ).toEqual([...readAndPlanCalls, ...readAndPlanCalls]);
-    expect(part.prepares.at(-1)?.request.message.text).toBe('Triage B.');
+    expect(part.prepares.at(-1)?.request.message.text).toBe(
+      '[written by app:scheduling]\n\nTriage B.',
+    );
   });
 
   it('tools_ViewsReadTheStoresAtCallTime', async () => {

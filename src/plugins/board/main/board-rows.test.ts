@@ -63,6 +63,7 @@ function chatInfo(
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
     ...fields,
@@ -92,6 +93,7 @@ function flow(
     turnRunning: false,
     turnStartedAt: null,
     runningSubagents: [],
+    turnCut: false,
     base: null,
     review: null,
     reviewSendBacks: {},
@@ -112,6 +114,7 @@ function poolClone(path: string, cloneClaim: CloneClaim | null): PoolClone {
     lastHolder: null,
     lastReleasedAt: null,
     warmup: null,
+    resetting: null,
   };
 }
 

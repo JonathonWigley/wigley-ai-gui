@@ -528,7 +528,9 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   (right bar, `Space v u`) is a card per profile, each a header (the name, its muted `text-12` freshness beside it —
   `updated <ago>` from the poll's time, or `stale, last good <ago>` — and the default profile's tag at the end) over
   its rows with reset times, extra usage as `spent / limit` in its currency, and the poll's error in `status-error`;
-  with no profile it holds a muted `No profiles` line. A meter's percent is never narrower than `100%`, so the meters
+  with no profile it holds a muted `No profiles` line. After the profiles comes a card per extra spend line, its header
+  and error as a profile's, over a Today row and a Last 7 days row, each with its dollars at the end; a row's tooltip
+  says what the dollars leave out. A meter's percent is never narrower than `100%`, so the meters
   line up from row to row. In the status line and the details, the 5h and Week rows always show; any other row (a
   model-scoped limit) shows only while used, and extra usage only while on and spent.
 - **Profile:** every session row whose harness the app runs opens its row parts' line with a neutral Tag naming its
@@ -539,17 +541,18 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   in a pool, the right bar holds the pool panel after the usage details: a section header `Unity pool · <pool>`, a
   `text-12` `fg-tertiary` summary of the counts (`3 free · 1 held`: free always, the rest while not zero), then a
   two-column grid of `card-background` `radius-md` tiles, one per clone. A tile's head holds its StatusDot (`success`
-  free, `running` a session's, `idle` the user's hold, `warning` stranded or dirty with no holder), its title, and at
-  its end the Hold button (`ghost`) or Release button (`secondary`), disabled while its run is in flight. Under the head
-  in `text-12`: the branch in `font-mono`, wrapping anywhere; the editor's state in `fg-tertiary` with a `warning`
-  `dirty` Tag while the tree is dirty; then `Free` in `status-success`, or `Stranded` in `status-warning` and the holder
-  (a session's row label in `fg-link`, a click selecting its row; `Held by you` or `session <id>` in `fg-secondary`).
-  Each only while it applies, the tile then shows an open handoff's time left, a stranded mark's reason in
-  `status-warning`, a warm-up in `status-running` while it runs or a `warning` icon and `not warmed` in `status-warning`
-  once it failed, its error in the tooltip because a failed warm-up blocks no claim, and the last Hold or Release's
-  result (`status-error` for a failure). While a queue ticket waits long, each clone that blocks the queue takes the
-  `status-attention-tint` fill and edge and shows `idle <time>`. The queue follows under a `Queue` section header, one
-  row per ticket: its position, the waiting session, its branch in mono and `waited <time>`; no queue draws no header.
+  free, `running` a session's or an unheld clone's under a reset, `idle` the user's hold, `warning` stranded or dirty
+  with no holder), its title, and at its end the Hold button (`ghost`) or Release button (`secondary`), disabled while
+  its run is in flight. Under the head in `text-12`: the branch in `font-mono`, wrapping anywhere; the editor's state in
+  `fg-tertiary` with a `warning` `dirty` Tag while the tree is dirty; then `Free` in `status-success`, `Resetting` in
+  `status-running` in its place while a reset runs, or `Stranded` in `status-warning` and the holder (a session's row
+  label in `fg-link`, a click selecting its row; `Held by you` or `session <id>` in `fg-secondary`). Each only while it
+  applies, the tile then shows an open handoff's time left, a stranded mark's reason in `status-warning`, a warm-up in
+  `status-running` while it runs or a `warning` icon and `not warmed` in `status-warning` once it failed, its error in
+  the tooltip because a failed warm-up blocks no claim, and the last Hold or Release's result (`status-error` for a
+  failure). While a queue ticket waits long, each clone that blocks the queue takes the `status-attention-tint` fill and
+  edge and shows `idle <time>`. The queue follows under a `Queue` section header, one row per ticket: its position, the
+  waiting session, its branch in mono and `waited <time>`; no queue draws no header.
 - **Builds** (`docs/features/builds/design.md`): in Builds mode the side bar holds an All row, then one group per
   backend under its `SectionHeader` (a backend's problem under it in `status-error` `text-12`), its games as `row-list`
   rows each ending in a StatusDot for its newest build. The sheet opens on a game head, the game's name in `fg` with

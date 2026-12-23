@@ -39,7 +39,8 @@ interface UsageSelfTestResult {
 }
 
 const TOGGLE = [' ', 'v', 'u'];
-const FRESH_DETAILS = '[usage] details shown: work fresh, personal fresh';
+const FRESH_DETAILS =
+  '[usage] details shown: work fresh, personal fresh, Team bot fresh';
 const DETAILS_HIDDEN = '[usage] details hidden';
 // The fresh fixture's context line.
 const FRESH_LINE = `context line in ${SELFTEST_PROJECT_NAME}: context 180k/267k, cache 42m`;

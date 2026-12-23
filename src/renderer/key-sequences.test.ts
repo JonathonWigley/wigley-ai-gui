@@ -202,6 +202,37 @@ describe('createSequenceMatcher', () => {
     expect(matcher.isHeld()).toBe(false);
   });
 
+  it('setBinds keeps the hold and the keys that still begin a bind', () => {
+    const matcher = createSequenceMatcher(binds, TIMEOUT_MS);
+    matcher.feed('z', 'forms', 0);
+    matcher.hold();
+    matcher.setBinds(binds, TIMEOUT_MS, 'forms');
+    expect(summarize(matcher.feed('a', 'forms', 5000))).toEqual({
+      ran: 'test.fold',
+      replay: [],
+      pending: false,
+    });
+  });
+
+  it('setBinds ends the hold on keys it drops', () => {
+    const matcher = createSequenceMatcher(binds, TIMEOUT_MS);
+    matcher.feed('z', 'forms', 0);
+    matcher.hold();
+    matcher.setBinds([], TIMEOUT_MS, 'forms');
+    expect(matcher.isHeld()).toBe(false);
+  });
+
+  it('setBinds applies the new timeout to the keys it keeps', () => {
+    const matcher = createSequenceMatcher(binds, TIMEOUT_MS);
+    matcher.feed('z', 'forms', 0);
+    matcher.setBinds(binds, 5000, 'forms');
+    expect(summarize(matcher.feed('a', 'forms', 4000))).toEqual({
+      ran: 'test.fold',
+      replay: [],
+      pending: false,
+    });
+  });
+
   it('throws when built from ambiguous binds', () => {
     const duplicated: PageBind[] = [
       { keys: ['x'], scope: 'forms', command: 'test.first' },

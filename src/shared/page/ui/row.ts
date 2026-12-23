@@ -42,16 +42,27 @@ export function row(options: RowOptions): HTMLElement {
 }
 
 // Makes `root` clickable the way a row with `onClick` is: `ui-row--action`,
-// a mousedown that takes no focus, and a click that runs `onClick` unless the
-// root is `is-disabled`. A press on a root that is draggable at the time keeps
-// its default, since Chromium starts no HTML5 drag from a mousedown whose
-// default was prevented; that default moves focus to the root's nearest
-// focusable ancestor, so the click or the drag's end gives focus back to the
-// element that held it, while the element the press focused, or the body,
-// still holds it. A drop that redraws the list detaches the root before its
-// `dragend`, so the check names the pressed element rather than the root.
+// a press that keeps focus where it was (`keepFocusOnPress`), and a click that
+// runs `onClick` unless the root is `is-disabled`.
 export function rowAction(root: HTMLElement, onClick: () => void): void {
   root.classList.add('ui-row--action');
+  root.addEventListener('click', () => {
+    if (!root.classList.contains('is-disabled')) {
+      onClick();
+    }
+  });
+  keepFocusOnPress(root);
+}
+
+// A press on `root` leaves focus where it was: its mousedown takes none. A
+// press on a root that is draggable at the time keeps its default, since
+// Chromium starts no HTML5 drag from a mousedown whose default was prevented;
+// that default moves focus to the root's nearest focusable ancestor, so the
+// click or the drag's end gives focus back to the element that held it, while
+// the element the press focused, or the body, still holds it. A drop that
+// redraws the list detaches the root before its `dragend`, so the check names
+// the pressed element rather than the root.
+export function keepFocusOnPress(root: HTMLElement): void {
   // The element focused as a press on the draggable root began, undefined
   // while no such press waits on its click or drag end.
   let focusBeforePress: HTMLElement | null | undefined = undefined;
@@ -98,11 +109,6 @@ export function rowAction(root: HTMLElement, onClick: () => void): void {
   });
   root.addEventListener('mouseup', notePressFocus);
   root.addEventListener('dragstart', notePressFocus);
-  root.addEventListener('click', () => {
-    if (!root.classList.contains('is-disabled')) {
-      onClick();
-    }
-    giveFocusBack();
-  });
+  root.addEventListener('click', giveFocusBack);
   root.addEventListener('dragend', giveFocusBack);
 }

@@ -41,6 +41,15 @@ export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
   kind: 'value',
 };
 
+// Every manager and link, the real ones and, while a demo runs, the demo's beside them, for a main part that judges a
+// row whichever holds it.
+export const managersEveryRowSlot: SlotKey<ManagersState, 'main', 'managers'> =
+  {
+    id: 'managers.everyRow',
+    process: 'main',
+    kind: 'value',
+  };
+
 // A card on the board: one item of an intake ledger, `<ledger>/I<n>` (`managers/I29`).
 export type CardId = string;
 

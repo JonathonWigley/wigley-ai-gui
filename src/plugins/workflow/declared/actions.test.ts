@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LaunchRequest } from '../../chat/contract';
 import {
   actionCommandShortId,
+  type LaunchLinkReader,
   type SessionFlow,
   type WorkflowSignal,
 } from '../contract';
@@ -19,7 +20,10 @@ const PLANNED: SessionFlow = {
   plan: samplePlan({ tasks: [] }),
 };
 const NO_PLAN: SessionFlow = { ...PLANNED, plan: null };
-const MAKE = { text: `/wigley:make ${SAMPLE_PLAN_DIR}`, images: [] };
+const MAKE = {
+  text: `/wigley:make ${SAMPLE_PLAN_DIR}\n\n[written by app:workflow]`,
+  images: [],
+};
 // MAKE sent into the row the user ran the action on, marked the user's.
 const SENT_MAKE = { ...MAKE, byUser: true };
 
@@ -39,6 +43,9 @@ function startActions(
     headless?: readonly string[];
     stopsDuringLaunch?: boolean;
     stopsDuringClear?: boolean;
+    // A `send` action `say` of the Large example holding this text.
+    sayText?: string;
+    launchLinkOf?: LaunchLinkReader;
   } = {},
 ) {
   const calls: unknown[][] = [];
@@ -72,8 +79,12 @@ function startActions(
       isHeadless: (sessionId) => options.headless?.includes(sessionId) ?? false,
     },
     log: (line) => logs.push(line),
-    workflows: () => [sampleDeclared('small'), LARGE],
+    workflows: () => [
+      sampleDeclared('small'),
+      options.sayText === undefined ? LARGE : saying(options.sayText),
+    ],
     flowOf: () => flow,
+    launchLinkOf: options.launchLinkOf ?? (() => null),
     signal: (_sessionId, signal) => signals.push(signal),
     cancelCountdown: (sessionId) => record(['cancelCountdown', sessionId]),
     reviewActed: (sessionId, callerSessionId) => {
@@ -85,7 +96,33 @@ function startActions(
   return { actions, calls, timeline, signals, logs };
 }
 
+const saying = (text: string) => ({
+  ...LARGE,
+  decl: {
+    ...LARGE.decl,
+    actions: { say: { kind: 'send' as const, label: 'Say', text } },
+  },
+});
+
 describe('createDeclaredActions', () => {
+  it.each([
+    { text: '', sent: '' },
+    { text: '/compact', sent: '/compact' },
+    { text: '/clear', sent: '/clear' },
+    { text: '/model opus', sent: '/model opus' },
+    { text: '/effort high', sent: '/effort high' },
+    { text: '/compactor', sent: '/compactor [written by app:workflow]' },
+    { text: 'Go on.', sent: '[written by app:workflow]\n\nGo on.' },
+  ])('Send_MarksAllButEmptyAndControls: $text', async ({ text, sent }) => {
+    const subject = startActions(PLANNED, { sayText: text });
+
+    await subject.actions.run('s1', large('say'), null);
+
+    expect(subject.calls).toEqual([
+      ['send', 's1', { text: sent, images: [], byUser: true }],
+    ]);
+  });
+
   it.each([
     {
       action: large('clearAndMake'),
@@ -121,7 +158,15 @@ describe('createDeclaredActions', () => {
     {
       action: large('retro'),
       calls: [
-        ['send', 's1', { text: '/wigley:retro', images: [], byUser: true }],
+        [
+          'send',
+          's1',
+          {
+            text: '/wigley:retro [written by app:workflow]',
+            images: [],
+            byUser: true,
+          },
+        ],
       ],
       signals: [],
     },
@@ -241,6 +286,37 @@ describe('createDeclaredActions', () => {
       ]);
     },
   );
+
+  it('Launch_LinkedPlanSession_PassesTheLinkAndReportsTheNewRow', async () => {
+    const launched: string[] = [];
+    const subject = startActions(PLANNED, {
+      launchLinkOf: (sessionId) =>
+        sessionId === 's1'
+          ? {
+              startedBy: 'm',
+              cards: ['docs/I1', 'docs/I2'],
+              launched: (rowId) => launched.push(rowId),
+            }
+          : null,
+    });
+
+    await subject.actions.run('s1', large('makeInNewSession'), null);
+
+    expect(subject.calls).toEqual([
+      [
+        'launch',
+        {
+          projectDir: '/r',
+          profile: 'personal',
+          message: MAKE,
+          headless: false,
+          startedBy: 'm',
+          cards: ['docs/I1', 'docs/I2'],
+        },
+      ],
+    ]);
+    expect(launched).toEqual(['s2']);
+  });
 
   it('ClearAndSend_ClearRejects_SendsNothingAndRejects', async () => {
     const subject = startActions(PLANNED, { clearFails: true });

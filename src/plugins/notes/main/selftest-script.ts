@@ -301,7 +301,7 @@ function sendProblems({
   }
   const problems: string[] = [];
   const holdsNote =
-    send.text.startsWith(LAUNCH_BRIEF) &&
+    send.text.startsWith(`[written by app:notes]\n\n${LAUNCH_BRIEF}`) &&
     send.text.includes('Launch me.') &&
     send.text.includes(sessionLine);
   if (!holdsNote) {

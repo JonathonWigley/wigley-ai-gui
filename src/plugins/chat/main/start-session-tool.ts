@@ -2,6 +2,7 @@ import { CONTROL_ROLES, type SessionControl } from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
 import type { FileStat } from '../../../contracts/files';
 import { errorText } from '../../../shared/error-text';
+import { writtenBy } from '../../../shared/written-by';
 import {
   type AgentSession,
   errorResult,
@@ -81,6 +82,8 @@ export interface StartSessionToolDeps {
   launch(request: LaunchRequest): Promise<string>;
   // Whether the calling session is headless; its launch copies the flag.
   isHeadless(sessionId: string): boolean;
+  // The calling session's name, as the written-by mark of its prompt takes it.
+  callerTitle(sessionId: string): string;
   // The start controls of the profile's harness, [] for a profile no
   // registered harness holds.
   startControls(profile: string): SessionControl[];
@@ -407,7 +410,10 @@ async function startSession(
     profile: profile.value,
     ...(role.role === null ? {} : { role: role.role }),
     ...(isControlled ? { controls: controls.controls } : {}),
-    message: { text: named.prompt, images: [] },
+    message: {
+      text: writtenBy({ session: deps.callerTitle(session.id) }, named.prompt),
+      images: [],
+    },
     headless: deps.isHeadless(session.id),
     startedBy: session.id,
     ...(cards.cards.length === 0 ? {} : { cards: cards.cards }),

@@ -5,10 +5,9 @@ import { definePlugin } from '../../shared/define-plugin';
 // restart compact a session whose context is above `minTokens`; and
 // compacts a workflow session whose main turn ended while its subagents run,
 // when its context is above `agentWaitMinTokens`, through chat's `compact`.
-// A compaction the app or the agent started by itself and still running after
-// `deadlineMinutes` is interrupted by chat, so the messages queued behind it
-// go out. It has no surface and no
-// layout; its page part only registers the demo step.
+// A compaction still running after `deadlineMinutes`, a typed `/compact`
+// included, is interrupted by chat, so the messages queued behind it go out.
+// It has no surface and no layout; its page part only registers the demo step.
 export const autoCompactManifest = definePlugin({
   id: 'auto-compact',
   label: 'Auto compact',
@@ -37,7 +36,7 @@ export const autoCompactManifest = definePlugin({
     deadlineMinutes: {
       label: 'Auto-compact deadline',
       description:
-        'Stop a compaction the app or the agent started by itself once it has run this many minutes, so the messages waiting on it go out; 0 sets no deadline. A /compact you type is never stopped.',
+        'Stop a compaction, a /compact you type included, once it has run this many minutes, so the messages waiting on it go out; 0 sets no deadline.',
     },
   },
   themeTokens: {},

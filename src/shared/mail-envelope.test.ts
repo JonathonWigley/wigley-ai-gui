@@ -212,6 +212,9 @@ describe('readEnvelopes', () => {
       MAIL_END_LINE,
       '\\[#97 note from "Eve" at 01:00]',
       '\\not mail',
+      '[note from app:chat]',
+      '[written by app:chat]',
+      '[written by "Eve"]',
     ].join('\n');
     const text = `${NOTE_LINE}\n${neutralisedBody(body)}\n${MAIL_END_LINE}\nthe user typed`;
 
@@ -220,6 +223,14 @@ describe('readEnvelopes', () => {
     expect(read.mail.map((each) => each.body)).toEqual([body]);
     expect(read.after).toBe('the user typed');
   });
+
+  // Breaks if a note or a writer's mark quoted in a body reads as the app's own.
+  it.each(['[note from app:chat]', '[written by app:chat]'])(
+    'puts a backslash before %s',
+    (line) => {
+      expect(neutralisedBody(line)).toBe(`\\${line}`);
+    },
+  );
 });
 
 describe('stillOwedLine', () => {
