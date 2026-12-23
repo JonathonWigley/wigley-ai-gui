@@ -6,6 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Forms no longer show you record ids, such as `R68` or `managers/D48`: a form, a manager's note or a callout that holds one goes back to the agent to say the point in plain words.
+
+### Fixed
+
+- A key sequence such as `Space b m` no longer does nothing when the app's config updates between its keys.
+- A manager closed while the demo plays is named by its title, not its row id, in the note that its workers were released.
+
 ## 1.128.0 — 2026-12-23
 
 ### Changed
