@@ -484,10 +484,13 @@ function mailLines(mailNotRead: string | null): string[] {
   return mailNotRead === null ? [] : [`Mail not read: ${mailNotRead}.`];
 }
 
+// Whether one stop is flagged, `unknown` when facts that were not read could hold a flag.
+type StopFlag = 'yes' | 'no' | 'unknown';
+
 // What a turn end tells a worker's held result: a sent finished turn's report, its fact lines and whether this stop
 // flags, or one line saying how the turn ended or why it was not reported.
 export type TurnStop =
-  | { factLines: readonly string[]; flagged: boolean }
+  | { factLines: readonly string[]; flagged: StopFlag }
   | { line: string };
 
 const STOP_BLOCK_HEADING = 'Stop of this turn:';
@@ -501,7 +504,7 @@ export function stopBlock(stop: TurnStop): string {
   return [
     STOP_BLOCK_HEADING,
     ...stop.factLines,
-    `Flagged: ${stop.flagged ? 'yes' : 'no'}`,
+    `Flagged: ${stop.flagged}`,
   ].join('\n');
 }
 
@@ -515,8 +518,18 @@ function notReported(reason: string): TurnStop {
   return { line: `not reported (${reason})` };
 }
 
-// Flagged: a check not passing, a deleted or skipped test, or a stop the gate let through.
-function isFlagged(facts: SessionFacts, gate: GateOutcome | null): boolean {
+// Flagged: a stop the gate let through, whatever was read, a check not passing, or a deleted or skipped test. With none
+// of these, `unknown` when the facts, or one root's, were not read.
+function stopFlagOf(
+  facts: SessionFacts | null,
+  gate: GateOutcome | null,
+): StopFlag {
+  if (gate?.letThrough === true) {
+    return 'yes';
+  }
+  if (facts === null) {
+    return 'unknown';
+  }
   const hasCheckNotPassing = facts.checks.some(
     ({ state }) => state !== 'passed',
   );
@@ -524,9 +537,22 @@ function isFlagged(facts: SessionFacts, gate: GateOutcome | null): boolean {
     ({ deletedTests, skippedTests }) =>
       deletedTests.length > 0 || skippedTests.length > 0,
   );
-  return (
-    hasCheckNotPassing || hasDeletedOrSkippedTest || gate?.letThrough === true
-  );
+  if (hasCheckNotPassing || hasDeletedOrSkippedTest) {
+    return 'yes';
+  }
+  return facts.roots.some(({ unknown }) => unknown !== null) ? 'unknown' : 'no';
+}
+
+// The flagged streak after a run-ending stop: a flagged one adds one, a clean one resets it, an unknown one keeps it.
+function streakAfter(streak: number, flag: StopFlag): number {
+  switch (flag) {
+    case 'yes':
+      return streak + 1;
+    case 'no':
+      return 0;
+    case 'unknown':
+      return streak;
+  }
 }
 
 // `facts`' HEAD of each read root over `heads`.
@@ -554,7 +580,7 @@ interface RunEnd {
 }
 
 // Whether `stop` needs the manager, each case with no terminal action: a finished turn whose run ended with no own work
-// still running; a finished turn that waits on own work, is flagged itself (`isFlagged`), and follows `flagged`
+// still running; a finished turn that waits on own work, is flagged itself (`stopFlagOf`), and follows `flagged`
 // flagged run-ending stops in a row that reached `wakeStreak` (0 for never); or a process that ended mid-turn or
 // crashed while the worker waited.
 function needsManagerOf(
@@ -804,7 +830,7 @@ export function createStopReports(deps: StopReportsDeps): {
         (isMailRead || stop.how === 'rested') &&
         needsManagerOf(stop, terminal, {
           flagged: earlier.flagged,
-          isFlagged: read?.facts != null && isFlagged(read.facts, gate),
+          isFlagged: read !== null && stopFlagOf(read.facts, gate) === 'yes',
           wakeStreak: deps.flaggedWakeStreak(),
         }),
       mailNotRead: mail.notRead,
@@ -1048,12 +1074,10 @@ export function createStopReports(deps: StopReportsDeps): {
     const { read, gate, earlier, isCurrent } = turnRead;
     const { facts } = read;
     const endsTheRun = stop.how === 'idle' && stop.wait === null;
-    const advancesTheStreak = endsTheRun && facts !== null;
-    const isThisStopFlagged = facts !== null && isFlagged(facts, gate);
-    let flagged = earlier.flagged;
-    if (advancesTheStreak) {
-      flagged = isThisStopFlagged ? earlier.flagged + 1 : 0;
-    }
+    const flag = stopFlagOf(facts, gate);
+    const flagged = endsTheRun
+      ? streakAfter(earlier.flagged, flag)
+      : earlier.flagged;
     const lines = factLines({
       read,
       mailNotRead: run?.mailNotRead ?? null,
@@ -1067,7 +1091,7 @@ export function createStopReports(deps: StopReportsDeps): {
       stopEvent(stop, { ...stopped, facts, gate, flagged }, run, refusal),
       notSent,
       () => {
-        tell({ factLines: lines, flagged: isThisStopFlagged });
+        tell({ factLines: lines, flagged: flag });
         if (!isCurrent()) {
           return;
         }

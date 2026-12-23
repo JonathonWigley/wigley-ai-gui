@@ -888,8 +888,9 @@ row shows it. The demo step's managers are not chat-only.
   and it starts a resting manager.
 - **Blank items filled by the manager**: `release_round` takes `answers` for items whose user status is `untouched`:
   one entry per item with the manager's pick, its `research` and a one-line cite, checked as `answer_round`'s entries
-  are, and refused whole on a look sign-off or a memory review. The release keeps the review `pass_round` saved. Each fill is saved `settled_by: reviewer` with the cite
-  after the user's own note in its notes, and `answered_by` stays `user`. A reopened form shows a filled item as the
+  are, and refused whole on a look sign-off or a memory review. The release keeps the review `pass_round` saved. Each fill is saved with the cite
+  after the user's own note in its notes and listed in the saved body's `reviewer_filled`, so the agent gets it marked
+  `settled_by: reviewer` from the live call and from the saved file alike, and `answered_by` stays `user`. A reopened form shows a filled item as the
   user left it, with no pick, so the fill never reads back as the user's own.
 - **Form notes become a card**: when the user submits a form holding any note, the forms plugin emits `notesSubmitted`
   (round id, heading, owner row, presenter row, the form note first, then each shown item's notes). Managers'
@@ -1091,7 +1092,7 @@ each event is delivered (§ Delivery there).
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not
   read: <error>.` line says; `gate`, the stop gate's outcome since that stop; and `flagged`, this
   worker's flagged run-ending events in a row, whether or not they needed the manager. An event that is not run-ending
-  or whose facts read failed carries the streak unchanged. The body adds a line each after the hook lines (a `Mail not
+  carries the streak unchanged, and so does one with no flag whose facts, or one root's, were not read. The body adds a line each after the hook lines (a `Mail not
   read: <reason>.` line when the mail read missed), ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
   `worker-ended` and
   `worker-stalled` carry null, null and 0. The rules, wording and flags are in

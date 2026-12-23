@@ -1731,6 +1731,29 @@ async function submitHeldAnswers(
   return { asked, roundId, sentBefore, requestsBefore };
 }
 
+// A round no other round of a test shares a fingerprint with.
+const LATER_ROUND_ARGS = { ...FIRST_ROUND_ARGS, heading: 'A later round' };
+
+// The worker's finished round `roundId` as a collect reads it from its saved
+// file: a later finished round first takes its place in memory.
+async function collectFromFile(
+  routed: ReturnType<typeof startRouted>,
+  roundId: string,
+) {
+  const later = callAskRound(routed.worker, LATER_ROUND_ARGS);
+  await flush();
+  await callTool(routed.presenter, 'answer_round', {
+    round_id: heldRoundId(routed),
+    answers: [
+      { kind: 'question', index: 1, entry: { choice: 1 }, research: RESEARCH },
+    ],
+  });
+  await later.result;
+  return payloadOf(
+    await callTool(routed.worker, 'collect_last_round', { round_id: roundId }),
+  );
+}
+
 // The kind, recipients and data of each hand-off in `requests`.
 function handOffsOf(requests: readonly SendRequest[]) {
   return requests.map(({ kind, to, data }) => ({ kind, to, data }));
@@ -2625,27 +2648,8 @@ describe('presenter route', () => {
     const routed = startRouted();
     const { asked, roundId } = await settleAndRelease(routed);
     await asked.result;
-    // A later finished form, so the collect reads the settled form's file.
-    const later = callAskRound(routed.worker, FIRST_ROUND_ARGS);
-    await flush();
-    await callTool(routed.presenter, 'answer_round', {
-      round_id: heldRoundId(routed),
-      answers: [
-        {
-          kind: 'question',
-          index: 1,
-          entry: { choice: 1 },
-          research: RESEARCH,
-        },
-      ],
-    });
-    await later.result;
 
-    const again = payloadOf(
-      await callTool(routed.worker, 'collect_last_round', {
-        round_id: roundId,
-      }),
-    );
+    const again = await collectFromFile(routed, roundId);
 
     expect(again).toMatchObject({ outcome: 'submitted', round_id: roundId });
     expect(again.answers).toEqual(SETTLED_ANSWERS);
@@ -2902,8 +2906,9 @@ describe('presenter route', () => {
   // answer or the round the reviewer's, drop the user's note or the cite, keep
   // a note of only whitespace, save no review or no list of the filled items,
   // number either in the shown round's space past a settled item, or wipe
-  // pass_round's items and note; or if a release without answers marks
-  // anything.
+  // pass_round's items and note; if a release without answers marks anything;
+  // or if a read of the saved file gives the worker other answers than the
+  // release did.
   it.each<FillRow>([
     {
       case: 'an untouched item',
@@ -3106,6 +3111,7 @@ describe('presenter route', () => {
       expect(
         (saved.body as Record<string, unknown>)[REVIEWER_FILLED_BODY_KEY],
       ).toEqual(filled);
+      expect(await collectFromFile(routed, roundId)).toEqual(payload);
       await routed.harness.stop();
     },
   );
@@ -3246,8 +3252,8 @@ describe('presenter route', () => {
   );
 
   // Breaks if a fill on a returned round is not mapped from its Answers
-  // number to the item the user answered again, or one on an item the
-  // return held back goes through.
+  // number to the item the user answered again, in the reply or in a read of
+  // the saved file, or one on an item the return held back goes through.
   it('releaseRound_AnswersOnAReturnedRound_FillsByAnswersNumber', async () => {
     const routed = startRouted();
     const threeQuestions = {
@@ -3305,6 +3311,7 @@ describe('presenter route', () => {
         REVIEWER_FILLED_BODY_KEY
       ],
     ).toEqual([{ kind: 'question', index: 3 }]);
+    expect(await collectFromFile(routed, roundId)).toEqual(payload);
     await routed.harness.stop();
   });
 

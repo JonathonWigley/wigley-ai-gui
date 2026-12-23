@@ -673,8 +673,8 @@ export function wholeOf(
 }
 
 // `wholeBody`, answers to the returned round's whole round, as answers to
-// the returned round: each shown item's entry at its shown index, and the
-// form note.
+// the returned round: each shown item's entry at its shown index, the form
+// note, and the shown items `wholeBody` lists as reviewer-answered.
 function returnedBodyOf(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -691,6 +691,16 @@ function returnedBodyOf(
       },
     );
   }
+  // An item the returned round does not show gets index 0, which readFormBody
+  // drops.
+  shown[REVIEWER_FILLED_BODY_KEY] = reviewerFilledOf(
+    kinds,
+    returned.whole,
+    wholeBody[REVIEWER_FILLED_BODY_KEY],
+  ).map(({ kind, index }) => ({
+    kind,
+    index: returnedIndexesOf(returned, kind).indexOf(index) + 1,
+  }));
   return readFormBody(kinds, round, shown);
 }
 
@@ -921,33 +931,52 @@ export function savedBodyOf(
 }
 
 // A saved body, in the index space of the round the agent sent, read for the
-// shown `round`: every entry carrying `settled_by`, and every entry of an item
-// `round` settles, dropped (so a reviewer's settle never shows as a filled
-// pick), each item a reviewer answered for the user as the user left it
-// (asTheUserLeftIt) and their list dropped, and the rest moved to their shown
-// indexes. A returned round reads it for its whole round, then keeps the
-// entries of the items it shows.
+// shown `round` as the user sees it: finishedBodyOf's, with each item a
+// reviewer answered for the user as the user left it (asTheUserLeftIt) and
+// their list dropped.
 export function shownBodyOf(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  saved: unknown,
+): FormBody {
+  const raw = isJsonObject(saved) ? saved : {};
+  const {
+    [REVIEWER_FILLED_BODY_KEY]: list,
+    ...asLeft
+  }: Record<string, unknown> = raw;
+  const filled = new Set(
+    entriesOf(list).map((each) => `${String(each.kind)} ${each.index}`),
+  );
+  for (const { spec } of kinds) {
+    asLeft[spec.bodyKey] = entriesOf(raw[spec.bodyKey]).map((entry) =>
+      filled.has(`${spec.id} ${entry.index}`)
+        ? { ...asTheUserLeftIt(entry), index: entry.index }
+        : entry,
+    );
+  }
+  return finishedBodyOf(kinds, round, asLeft);
+}
+
+// A saved body, in the index space of the round the agent sent, read for the
+// shown `round` with the answers a reviewer gave for the user, as answersResult
+// takes it: every entry carrying `settled_by`, and every entry of an item
+// `round` settles, dropped (so a reviewer's settle never shows as a filled
+// pick), and the rest, and the list of the items a reviewer answered, moved to
+// their shown indexes. A returned round reads it for its whole round, then
+// keeps the entries of the items it shows.
+export function finishedBodyOf(
   kinds: readonly MainItemKind[],
   round: Round,
   saved: unknown,
 ): FormBody {
   const { returned } = round;
   if (returned !== undefined) {
-    const wholeBody = shownBodyOf(kinds, returned.whole, saved);
+    const wholeBody = finishedBodyOf(kinds, returned.whole, saved);
     return returnedBodyOf(kinds, round, returned, wholeBody);
   }
   const raw = isJsonObject(saved) ? saved : {};
   const settled = round.settled ?? [];
-  const {
-    [REVIEWER_FILLED_BODY_KEY]: _filled,
-    ...shown
-  }: Record<string, unknown> = raw;
-  const filled = new Set(
-    entriesOf(raw[REVIEWER_FILLED_BODY_KEY]).map(
-      (each) => `${String(each.kind)} ${each.index}`,
-    ),
-  );
+  const shown: Record<string, unknown> = { ...raw };
   for (const kind of kinds) {
     const { id, bodyKey } = kind.spec;
     const indexes = settledIndexesOf(settled, id);
@@ -956,13 +985,16 @@ export function shownBodyOf(
         return [];
       }
       const index = shownIndexOf(indexes, entry.index);
-      if (index === null) {
-        return [];
-      }
-      const isFilled = filled.has(`${id} ${entry.index}`);
-      return [{ ...(isFilled ? asTheUserLeftIt(entry) : entry), index }];
+      return index === null ? [] : [{ ...entry, index }];
     });
   }
+  shown[REVIEWER_FILLED_BODY_KEY] = entriesOf(
+    raw[REVIEWER_FILLED_BODY_KEY],
+  ).flatMap((each) => {
+    const indexes = settledIndexesOf(settled, String(each.kind));
+    const index = shownIndexOf(indexes, each.index);
+    return index === null ? [] : [{ ...each, index }];
+  });
   const questionIndexes = settledIndexesOf(
     settled,
     BUILT_IN_KIND_SPECS.question.id,

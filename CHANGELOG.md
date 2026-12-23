@@ -15,6 +15,14 @@ changes for the user.
 
 - A manager can no longer settle a form item with a source of more than one line.
 
+## 1.138.2 — 2026-12-23
+
+### Fixed
+
+- An agent that reads a form's answers back from its saved file gets the answers its manager filled in when it released the form, still marked as the reviewer's, instead of blanks.
+- A card that waits on the user, such as an install, no longer shows under "Follow-ups not started" in a worker's result.
+- A worker's stop that its stop gate let through is flagged even when the app could not read its facts, and any other stop with unread facts and nothing flagged reads "Flagged: unknown" instead of "no".
+
 ## 1.138.1 — 2026-12-23
 
 ### Fixed

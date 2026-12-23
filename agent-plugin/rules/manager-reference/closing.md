@@ -9,7 +9,8 @@
 ## Taking in a result
 
 - A `result` arrives with the facts and flags of its stop: act on each flag (`worker-events.md`) before you close. A
-  `Stop of this turn:` block with no `Flagged:` line means the result has no stop facts.
+  `Stop of this turn:` block with no `Flagged:` line means the result has no stop facts, and `Flagged: unknown` that
+  some were not read: follow `worker-events.md` for it too.
 - A card stays open on a `partial` or `blocked` result, on unpushed commits, or when `You need to:` holds more than
   installs. Reopen a closed one with `intake reopen --why` when the result does not hold up.
 - An `install` item on the result's `You need to:` line opens a card that waits on the user: add none yourself.
