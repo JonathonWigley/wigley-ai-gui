@@ -19,7 +19,7 @@ Live checks:
 3. Low confidence, a healthy Node child: in the background, `node -e "require('child_process').spawn('/bin/cat'); setTimeout(() => {}, 150000)"` with the same heredoc. It runs its 150 s and ends by itself. The app log holds a line that the test cleared it.
 4. Low confidence, healthy quiet commands together: background `sleep 150` and `python3 -m http.server 8931`. Neither is stopped in 150 s. Then stop the server.
 5. Low confidence, a restart: start the unfed `cat` in the background, then `npm run drive -- restart` within 30 s. The app stops it after the restart and sends one message.
-6. Low confidence, a named pipe: `mkfifo` in a scratch folder, then a background `grep -r x <that folder>` . It is stopped, and the message names the pipe.
+6. Low confidence, named pipes: `mkfifo p` in a scratch folder. Then two background commands: `command grep -r x <that folder>` and `cat <that folder>/p`. The `grep` is stopped, and the message names the pipe. The `cat` is not stopped in 90 s, since a writer may come later. Then run `echo done > <that folder>/p`, and the `cat` ends by itself. Use `command grep`: Claude's shell replaces `grep` with a function that skips named pipes.
 7. Low confidence, a subagent's command: a subagent runs the unfed `cat` in the background. The main agent's message names the subagent.
 
 Dropped: the classes of the stuck test (`stuck-test.test.ts`), the races (`stuck-watch.test.ts`), Monitor's `background` (`stream-decoder.test.ts`).

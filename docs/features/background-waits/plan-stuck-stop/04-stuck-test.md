@@ -29,13 +29,13 @@ Decisions:
 - "The same socket as the task shell's" compares `name` and needs both kinds to be `unixSocket`.
 - Descriptors 1 and 2 are never judged.
 - One `openFiles` call covers the root and every childless process, with `lastFd` 999. `mainThreadCall` runs one process after another. The function returns null at the first `other`, so no later process is probed.
-- A rejected call, a null `mainThreadCall`, a null `namedPipeOf`, an empty tree, and a process with no descriptor 0 row are `other`.
+- A rejected call, a null `mainThreadCall`, a null `pipeMetByGrep`, an empty tree, and a process with no descriptor 0 row are `other`.
 - The cause named is the first stuck process in tree order. `program` is its `name`.
 - `stoppedMessage` gives the texts of § The stuck watch, with that section's additions for a foreground command and a subagent's command. The parts join with one space into one paragraph.
 GIVEN a childless `cat` in `read` whose descriptor 0 is a socket with another name than the shell's WHEN tested THEN null
 GIVEN a stuck `cat` beside a childless `sleep` WHEN tested THEN null
 GIVEN `cat | grep x` with `cat` on the shell's socket and `grep` on a pipe WHEN tested THEN the cause names `cat`
-Tests:     `stuckCauseOf`, one table over a fake inspector built in the test. Stuck: `cat`, `eza` and `python3` in `read` on the shell's socket; `zsh` with `/dev/null` at 10; `grep` in `open` with a pipe found; the pipeline above. Null: `open` with no pipe found; `read` with a network socket at 3; `read` with a regular file at 3; a Node child on its own socket; a Node server in `kevent`; `nc` in `accept`; `sleep`; `tail` in `kevent`; the sleeping sibling; every process waiting on a neighbour; a rejected `openFiles`; a null `mainThreadCall`; an empty tree. `quiet`: three equal readings after the first are a candidate and two are not; a changed CPU time, a new pid and a new output time each start over; a tested spell is no candidate. `stoppedMessage`: the pipe path is named; the exit code shows for a foreground command only; the subagent's name shows for a subagent's command only.
+Tests:     `stuckCauseOf`, one table over a fake inspector built in the test. Stuck: `cat`, `eza` and `python3` in `read` on the shell's socket; `zsh` with `/dev/null` at 10; `grep` in `open` with a pipe found; the pipeline above. Null: `open` with a null `pipeMetByGrep`; `read` with a network socket at 3; `read` with a regular file at 3; a Node child on its own socket; a Node server in `kevent`; `nc` in `accept`; `sleep`; `tail` in `kevent`; the sleeping sibling; every process waiting on a neighbour; a rejected `openFiles`; a null `mainThreadCall`; an empty tree. `quiet`: three equal readings after the first are a candidate and two are not; a changed CPU time, a new pid and a new output time each start over; a tested spell is no candidate. `stoppedMessage`: the pipe path is named; the exit code shows for a foreground command only; the subagent's name shows for a subagent's command only.
 Done when: compiles; the tests above are written
 Commit:    one commit for the group
 

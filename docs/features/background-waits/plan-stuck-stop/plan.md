@@ -23,8 +23,8 @@ on `main`, so that plan names code that exists.
 ## Preconditions
 
 - The worktree `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-stuck-commands` is on the branch
-  `stuck-commands`, built on `f0a33e45e` (1.129.0), which is `origin/main`'s tip:
-  `git -C <worktree> merge-base --is-ancestor f0a33e45e HEAD`.
+  `stuck-commands`, built on `8a878ca62` (1.129.1), which is `origin/main`'s tip:
+  `git -C <worktree> merge-base --is-ancestor 8a878ca62 HEAD`.
 - `stop_task` ends a foreground and a background command, and the harness starts no turn for it: measured on Claude
   2.1.356, `docs/features/agent-chat/claude-stream.md` § Subagents, Probe 8.
 - `lsof`, `sample`, `ps` and `find` answer as task 01 says: measured on macOS 26.7.3, 2026-12-23.
@@ -116,3 +116,27 @@ Review base: <sha, written by wigley:make at preflight>
 ### Review depth
 ### Review rounds
 ### Test gate
+
+## Hand-off
+
+Cold read: two gaps, both closed.
+
+- **Live check 6 could not pass.** Claude's shell replaces `grep` with a function that skips named pipes. The check now
+  runs `command grep`, and adds a healthy `cat` on a pipe that must be left alone (task 08).
+- **The opening stop could hit a healthy command.** `server < in` or `cat done.fifo` may wait for a writer that a later
+  call starts. The stop now needs a recursive `grep` that walked into a pipe its command does not name (tasks 01, 04,
+  `design.md` § The stuck watch and § Decisions).
+
+Where this plan is narrower than the settled design, `wigley-agents/docs/features/stuck-background-tasks/app-design.md`.
+Each wider test also matches a healthy command, and what is missed falls to the stated length:
+
+- Stuck reading needs the task shell's own socket at descriptor 0, not any socket: Node feeds its children through one.
+- Stuck reading refuses a regular file at 3 or above, and every childless process must be stuck or fed by a neighbour.
+- Stuck opening covers a recursive `grep` alone, for the reason above.
+- `expectedMs` moves to the second release, since nothing reads it before.
+- Nothing waits for `taskBackgrounded`: Claude stops a foreground task directly.
+- A Monitor is never stopped: its output is a socket, so its processes cannot be matched.
+
+The second release (length, timer, message, extension, setting, then the hook and session-note line) gets its plan once
+this one is on `main`. There, `waits.extend` answers its caller nothing on success, so the message states the longest
+extension for a command that moved to the background by itself.

@@ -47,7 +47,7 @@ goes out. A stop never hits a healthy command, so every doubt ends in no stop.
 - `AgentProcess.stopTask(taskId)` asks the harness to stop one task. The task's end arrives as `taskFinished`.
 - `AgentProcess.findTask(taskId, processes)` answers `{ rootPid, outputPath }`, or null when no process matches.
 - `ProcessInspector` (`src/contracts/process-inspector.ts`) answers what one process waits on: its open files, the
-  system call its main thread sits in, and the named pipe its command line leads to. `services.processInspector` is null
+  system call its main thread sits in, and the named pipe a recursive `grep` walked into. `services.processInspector` is null
   on an OS with no adapter, and there the watch never starts.
 
 ## Finding a task's processes
@@ -66,7 +66,7 @@ child in one class:
 | Class | Proof |
 |---|---|
 | Stuck reading | main thread in `read`; descriptor 0 is the same socket as the task shell's descriptor 0; nothing open at 3 or above but folders and `/dev/null` |
-| Stuck opening | main thread in `open`; a named pipe is found at or under a path its command line names |
+| Stuck opening | main thread in `open`; the program is a recursive `grep`; a named pipe is found under a folder it searches, and its command line names no pipe itself |
 | Waiting on a neighbour | main thread in `read`; descriptor 0 is a pipe; nothing open at 3 or above but folders and `/dev/null` |
 | Other | everything else, a probe that failed included |
 
@@ -122,8 +122,9 @@ The build narrowed the stop, since each wider test also matches a healthy comman
 
 - **The same socket, not any socket.** Node feeds a child through a socket too, so a worker idle between requests looks
   like an unfed `cat`. Only the socket the task's own shell holds is the one the harness never feeds.
-- **A pipe that was found.** A thread also sits in `open` while a cloud or network file loads. The stop needs a named
-  pipe on the command's own paths.
+- **A recursive `grep` that walked into a pipe.** A thread also sits in `open` while a cloud or network file loads, so
+  the stop needs a pipe that was found. A command that names a pipe (`server < in`, `cat done.fifo`), or a program that
+  opens its own, may wait for a writer that comes later, so only a search that met a pipe by accident is stopped.
 - **No regular file at 3 or above.** A `read` of a cloud or network file blocks the same way.
 - **No `other` process in the tree.** A sleeping sibling may be about to feed the pipe.
 
