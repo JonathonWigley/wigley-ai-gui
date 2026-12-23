@@ -2,7 +2,6 @@
 
 **Contents**
 
-- **Intent** — every request reaches the place that will do it.
 - **The amend test** — when a change may go to a running worker, and how to record it.
 - **Other routes** — rule, research, correction, park and duty.
 - **Another manager's domain** — relays, offered cards, and work that keeps moving.
@@ -10,15 +9,9 @@
 - **The token reset list** — work put off to the reset.
 - **When a ledger write fails** — a refused card move and an unreadable ledger.
 
-## Intent
-
-A card's route says who does the work and when, so a request is neither lost nor slipped into a run that never planned
-for it. When unsure between two routes, take the one that gives the work its own spec.
-
 ## The amend test
 
-A wrongly small route costs more than a wrongly large one: a change added to a running worker
-skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
+A change added to a running worker skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
 answer, routes the ask to `worker`, or, when the user does not want it now, to `follow-up` tagged `later` or to `park`.
 
 For a worker in make or review (stage `make`):
@@ -43,10 +36,6 @@ same. The tool refuses an `amend` that lacks any of them. Link the card to the w
 names the change as `amend` and what it covers. A domain pending manager has no ledger yet, so its message also
 gives the answers of the stage. A worker answers work that arrives without the `amend` named with a `question` and
 builds none of it.
-
-A third crop asked on a sign-off render the worker already sent passes. Ground textures and a new saved
-best-distance line for a worker one task from closing fail questions 1 to 3: route `worker`. A player-facing rule
-the request leaves open fails question 2: ask the user first, then route.
 
 ## Other routes
 

@@ -2,16 +2,10 @@
 
 **Contents**
 
-- **Intent** — what the user decided outlives this session, in their words.
 - **Recording a decision** — who writes it, where, and how to answer an overlap.
 - **Standing instructions** — level, change card, record, end and review.
 - **Rules every worker carries** — a domain's worker rules.
 - **Retros** — one run per message, and what starts none.
-
-## Intent
-
-A record lets the next manager and the next worker act as the user already asked, without asking again. It holds the
-user's own words, sits at the level its subject belongs to, and is linked to the open cards it bears on.
 
 ## Recording a decision
 
@@ -25,9 +19,7 @@ user's own words, sits at the level its subject belongs to, and is linked to the
 - A record that every session of its domain needs in its prompt is pinned: `decision pin <domain> <id>`. One that
   supersedes a pinned record starts pinned.
 - Answers marked `answered_by: reviewer` are your own: never report or record them as the user's decision.
-- Link a new decision to each open card it bears on: `intake update <ledger> <id> --decision <domain>/D<n>`. Tell a worker
-  already running on that card with a `decision` message.
-- Guidance for one piece of work goes on its card's note and its brief; record only a rule meant to outlive the work.
+- Tell a worker already running on a card the new decision bears on with a `decision` message.
 - A `direction` or `priority` decision is refused until you answer each standing instruction it overlaps and each record
   that ends on an event. The refusal lists them; check the others yourself. A new direction is when a standing
   instruction most often goes stale, so judge each one against it.

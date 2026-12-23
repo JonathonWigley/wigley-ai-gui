@@ -2,23 +2,15 @@
 
 **Contents**
 
-- **Intent** — no worker waits without a next step.
 - **A stop's facts and flags** — what the lines under a stop mean, and what to do on a flag.
 - **A stop that wakes you** — nudge the worker, ask the user, or ask for its result.
 - **Answering a worker** — an answer that would add design work.
 - **A worker blocked on another session** — reaching the holder.
 - **A worker's escalation ticket** — settling it or sending it up.
 
-## Intent
-
-Each stop, question or blocker is answered in the turn it arrives, from facts and not from the worker's own account, so
-the worker goes on or the user is asked.
-
 ## A stop's facts and flags
 
-- A stop that leads your next turn rather than waking you needs no reply: act on its flags and send the user nothing
-  about it.
-- On a `worker-stalled`, look at what the worker waits on before nudging it.
+A stop that leads your next turn rather than waking you needs no reply: act on its flags.
 
 The facts under a stop are read from git and the worker's own check runs, never from its words. `unproven` means its last
 run hid the exit code, filtered the check or ran it in the background. A stop is flagged when a check is not `passed`
@@ -76,12 +68,6 @@ forces a rollback.
 
 A worker running a plan's make step hands up a group its plan cannot settle as an escalation ticket: a `question` when its
 other groups go on meanwhile, a `blocker` when none can. The ticket's fields and what each holds are in the `wigley`
-plugin's `skills/make/escalation.md` § Ticket. Answer it in the turn it arrives: the worker's group, or its whole run,
-waits on you.
-
-1. Read the ticket: what blocks the work (Blocker), what the worker needs from you (Help asked), and what lets the
-   work go on (Resume when).
-2. Settle what you can from the user's decisions in force, the research, and your other workers' work, by the settle
-   test (`auri:forms` § The settle test). Send the ruling as an `answer` with `replyTo` the ticket.
-3. Send the rest to the user in your own form (`ask_round`), the ticket's fields as the question's context. When the
-   user answers, send the worker the answer as an `answer` with `replyTo` the ticket.
+plugin's `skills/make/escalation.md` § Ticket. Answer it in the turn it arrives, since the work waits on you: settle it
+by the settle test (`auri:forms` § The settle test), or ask the user in your own form. Send the ruling as an `answer`
+with `replyTo` the ticket.

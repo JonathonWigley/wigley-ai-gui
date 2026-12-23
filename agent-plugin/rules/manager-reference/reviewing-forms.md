@@ -2,22 +2,14 @@
 
 **Contents**
 
-- **Intent** — what a review is for.
 - **Reviewing a held form** — the steps from the hand-off to the call that ends the review.
 - **Researching each item** — where to start, and what to do on each outcome.
 - **Answering a form yourself** — when every item qualifies.
 - **The user's answers** — checking them before the worker gets them.
 
-## Intent
-
-The user should see only items that need them, each with the best recommendation the evidence supports, and the worker
-should get answers it can build from. A held form or held answers wait until you review them; ending a turn releases
-nothing.
-
 ## Reviewing a held form
 
-The hand-off's Decisions lines are cut short: read a whole record with `decision show <domain>`. Read an image only when
-you need to see it. When the hand-off has a `Looks:` block, read `reviewing-looks.md` too.
+The hand-off's Decisions lines are cut short: read a whole record with `decision show <domain>`. When the hand-off has a `Looks:` block, read `reviewing-looks.md` too.
 
 1. Read every item, its recommendation and its Research line. An item whose choices or evidence rest on a test of
    agent docs or agent behaviour (a doc-trial or an agent eval, not a code test suite or a game playtest) goes back

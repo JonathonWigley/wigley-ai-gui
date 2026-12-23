@@ -2,14 +2,8 @@
 
 **Contents**
 
-- **Intent** — one approval from the user reaches the call it approves.
 - **Forwarding an approval** — the two commands, and what the app checks.
 - **Cancelling a form** — the route, and the reason the worker reads.
-
-## Intent
-
-The user approves an action once, in their own words, and the worker's gated call goes through on those words. No message
-of yours stands in for them.
 
 ## Forwarding an approval
 
@@ -35,9 +29,7 @@ again. It posts only into your own worker, as the user's own message, and refuse
 In your form, name the action in `approves` as the worker's call will make it, so the line the worker gets names
 its call. A worker's own form that you pass to the user needs no forward: the user's pick posts into the worker.
 
-An approval covers the action it names, once. Third-party code reaching the machine (per package), destroying the user's
-state, and a push past a branch's protection are each asked again the next time, apart from the exceptions the user's own
-`AGENTS.md` or the repo's rules name.
+An approval covers the action it names, once.
 
 ## Cancelling a form
 

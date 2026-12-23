@@ -2,14 +2,7 @@
 
 **Contents**
 
-- **Intent** — why a critic sees a render before the user does.
 - **A form with a look** — the critic, its report, and the call for each verdict.
-
-## Intent
-
-The user judges a look on sight, and a render that misses its reference costs the user a round. So before an item
-that asks the user to judge a render reaches the user, a fresh critic compares the render with the reference the item
-carries. The user alone signs a look off.
 
 ## A form with a look
 

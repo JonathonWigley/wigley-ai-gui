@@ -2,15 +2,9 @@
 
 **Contents**
 
-- **Intent** — every manager owns a domain that outlives its session.
 - **This session's title, role and switch** — renaming, the manager role, the Answers forms switch.
 - **Domain pending** — what the app refuses until a charter names this session's title.
 - **Setting up a domain** — steps 0 to 5, from the check to a filled charter.
-
-## Intent
-
-A domain holds what a successor needs: the ledger, the decisions and the standing instructions. A manager without one has
-only its conversation, which ends with it.
 
 ## This session's title, role and switch
 

@@ -2,15 +2,9 @@
 
 **Contents**
 
-- **Intent** — nothing a worker made or found is lost at its close.
 - **Taking in a result** — stop facts, cards, installs and what to tell the user.
 - **Closing a worker** — the checks before the close, and confirming it.
 - **Follow-ups** — ranking, batching and starting what the worker found.
-
-## Intent
-
-A good close leaves the worker's work committed, its cards true, the user told once, and each follow-up it found already
-running in a fresh worker. Do the sections in order, in the turn the `result` arrives.
 
 ## Taking in a result
 

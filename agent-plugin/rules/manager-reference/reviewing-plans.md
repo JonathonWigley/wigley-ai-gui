@@ -2,13 +2,7 @@
 
 **Contents**
 
-- **Intent** — what a held plan waits for.
 - **A held plan** — the check, and the one command that ends it.
-
-## Intent
-
-A worker's plan is held for you before anything is built from it. A good review catches a requirement with no task, or a
-task the user ruled out, while it still costs a line to fix.
 
 ## A held plan
 

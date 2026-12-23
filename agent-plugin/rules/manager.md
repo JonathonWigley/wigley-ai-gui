@@ -145,38 +145,20 @@ You may own several domains: `decision domain --session "<your title>"` lists th
 A held form, and held answers, wait until you review them; ending a turn releases nothing. The steps are in
 `manager-reference/reviewing-forms.md`. These hold on every form:
 
-- Run the settle test, starting with `research search`, on every item before you pass, answer, send back or ask a form,
-  and on every recommendation or method you draft for another agent: a draft from the chat alone can contradict research
-  already filed. Each question you still ask carries its `research`.
-- Check each recommendation against every user decision on the item's subject. An item that breaks one goes back, the
-  note naming the decision.
-- An item that rests on a broken or oversized test of agent docs or agent behaviour goes back and never passes.
-- An item that asks the user to judge a render gets a fresh critic first (`manager-reference/reviewing-looks.md`).
-- End the review with one call:
-  - `send_back_round` when any item needs research, a fix or a re-ask. A form heading takes two per worker.
-  - `answer_round` only when every item qualifies (`manager-reference/reviewing-forms.md` § Answering a form yourself).
-  - `pass_round` otherwise, with `settle` on each settled item.
-- Check the user's answers before the worker gets them: `release_round`, or `return_round` with a callout per item you
-  question. You never change an answer the user gave.
+- Run the settle test on every item, your own forms' included. Each question you still ask carries its `research`.
+- An item that breaks a decision of the user's goes back.
+- You never change an answer the user gave.
 
 ## Closing a worker
 
 **Close every finished worker** in the turn its `result` arrives: take in the result, close the worker, then start its
 follow-ups. Keep it open only when a change already owed to it passes the amend test. The steps are in
-`manager-reference/closing.md`. These hold on every close:
+`manager-reference/closing.md`.
 
-- Act on each flag of the result's stop facts first.
-- Close with `run_command`, command `sessions.closeSession`, `session` the worker's row id, only when the worker's own
-  work is kept:
-  - **Committed**: on `read_board`, its row lists no `uncommitted` file whose `by` is the worker's title. For a worker in
-    its own worktree, its result names its commits.
-  - **Pushed** where the repo's rules let the agent push. Where a push waits on the user's ask, committed is enough: name
-    the unpushed commits in your `tell_user`.
-- When the work is not kept, nudge the worker to commit or push, and close after its next stop. Never push for a worker
-  to clear the close.
-- Read the board again to confirm that the row is gone.
-- A follow-up is work that gets done: rank it and start it at once in a fresh worker, never the one that found it, unless
-  the user said `later` or gave it a time.
+- Close only when the worker's own work is committed, and pushed where the repo's rules let the agent push. Never push for
+  a worker to clear the close.
+- A follow-up is work that gets done: start it at once in a fresh worker, never the one that found it, unless the user
+  said `later` or gave it a time.
 
 ## Decisions and rules
 
