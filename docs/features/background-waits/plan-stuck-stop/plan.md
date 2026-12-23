@@ -147,6 +147,8 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - fix 1 · 643803525 and its formatting commit · Medium: changes which running commands are stopped · re-review: correctness
 - re-review 1 (correctness, 643803525 and abb60d314) · b1f1eb632 · NEEDS FIXES: 1 important, 1 minor, both in parseRecursiveGrepPaths, a repeat · to the user in a form with Step back
 - fix round 2 · the grep repeat, step back chosen by the manager (internal, no stop on doubt) · tier Medium: it decides which running command is stopped · stacked before: skipping options, empty pattern, - and --, no-path search · redesign as an accept list · re-reviewed next
+- re-review 2 (correctness, 24dd10094) · f51591172 · NEEDS FIXES: 1 important, a search text past 65,000 characters switches the named-pipe check off · a repeat, settled by the main agent under the manager's answer on this mechanism (internal, no stop on doubt)
+- last fix pass · 60300dfcf · tier Medium: it decides which command is stopped · the search text leaves the check, code removed only · no re-review, two cycles done; the review's reproduction is run again on it
 ### Test gate
 
 ## Hand-off
