@@ -141,7 +141,8 @@ interview on 2026-10-23; this file is the record of both.
   nothing.
 - **Interrupt**: Ctrl+C ends the running turn by an `interrupt` control request, and stops every running subagent and
   background task by that request and a `stop_task` for each, with a turn running or none (claude-stream.md § Subagents,
-  Probe 7); the process stays open for the next
+  Probe 7). An interrupt that keeps background tasks, as a compaction deadline's does, sends no `stop_task`, and a
+  running compaction is interrupted at idle too. The process stays open for the next
   message. A SIGINT would end the process. Ctrl+C always ends the running turn (a message queued behind it still
   runs): when neither the turn's result nor an answer that leaves nothing running arrives within 5 s, the adapter
   drops its turn state, posts the notice `The agent did not stop within 5 s; showing the session idle.` and shows idle. A
@@ -650,7 +651,10 @@ interview on 2026-10-23; this file is the record of both.
     the reason `Restart: loading current rules`, and when it ends done the row shows the info notice `Session
     restarted: current rules loaded`. When none does, the restart ends there with the info notice `Session
     restarted: rule changes go with your next message`, or `Session restarted: rules already current` when no
-    pinned block changed, and the queue's first message goes. Each end emits `sessionRestarted` with `compacted`,
+    pinned block changed, and the queue's first message goes. A compaction stopped at its deadline
+    (`addCompactionDeadline`) ends the restart with `Session restarted. The compaction failed (interrupted), so rule
+    changes go with your next message`, or `Session restarted. The compaction failed (interrupted); rules already
+    current` when no pinned block changed. Each end emits `sessionRestarted` with `compacted`,
     on which managers sends a manager row the decisions in force when no compaction loaded the rules. Messages
     written that the old process never took in return to the box. Chat logs `session <id> restarted` as the
     restart starts and `session <id> restart ended (compaction <outcome or none>)` as it ends.

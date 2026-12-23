@@ -985,6 +985,13 @@ export function createReviewHold(deps: {
           releaseIfStillHeld();
           return;
         }
+        const length = Array.from(text).length;
+        if (length > HAND_OFF_MAX_POINTS) {
+          log(
+            `review hand-off of ${form.formId} is ${length} characters, ` +
+              `over its ${HAND_OFF_MAX_POINTS} cap: sent whole`,
+          );
+        }
         handOff(form.formId, hold, text);
       });
     };

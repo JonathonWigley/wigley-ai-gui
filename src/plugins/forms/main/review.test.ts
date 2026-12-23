@@ -2053,6 +2053,59 @@ describe('createReviewHold', () => {
     expect(hold.requests.map(({ to }) => to)).toEqual([['row-mgr-2']]);
   });
 
+  it.each([
+    {
+      case: 'a round whose research lines stay over the cap',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdRound(
+          'f-1',
+          roundOf({
+            questions: ['Cache key', 'Cache size'].map((title) =>
+              question({
+                title,
+                research: { ...CACHE_RESEARCH, forked: 'x'.repeat(2500) },
+              }),
+            ),
+          }),
+        ),
+      isOver: true,
+    },
+    {
+      case: 'held answers under a heading longer than the cap',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdAnswers(
+          'f-1',
+          roundOf({ heading: 'x'.repeat(4100), questions: [question()] }),
+        ),
+      isOver: true,
+    },
+    {
+      case: 'a short round',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) => hold.holdRound('f-1'),
+      isOver: false,
+    },
+  ])(
+    'hold_HandOffOverItsCap_LogsAndSends: $case',
+    async ({ holdIt, isOver }) => {
+      const hold = reviewHoldOf({});
+
+      holdIt(hold);
+      await settle();
+
+      const length = Array.from(hold.requests[0]?.body ?? '').length;
+      expect(length > 4000).toBe(isOver);
+      expect(
+        hold.logs.filter((line) => line.startsWith('review hand-off')),
+      ).toEqual(
+        isOver
+          ? [
+              `review hand-off of f-1 is ${length} characters, over its 4000 cap: sent whole`,
+            ]
+          : [],
+      );
+    },
+  );
+
   // Breaks if the after-user stop reads counts or waits to send.
   it('hold_AfterUser_SendsAtOnce', () => {
     const reads: string[] = [];

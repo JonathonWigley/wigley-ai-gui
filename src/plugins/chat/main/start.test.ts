@@ -1397,7 +1397,6 @@ describe('chat main part', () => {
     const gate = chat.exports.addSendGate(() => ({
       action: 'compact',
       reason: 'r',
-      deadlineMs: null,
     }));
 
     await chat.exports.send('row-1', message);
@@ -2313,6 +2312,8 @@ describe('chat main part', () => {
     expect(chat.timerRuns.size).toBe(0);
   });
 
+  const readCompactionDeadline = vi.fn(() => 600_000);
+
   it.each([
     {
       contribution: 'instructions',
@@ -2334,7 +2335,6 @@ describe('chat main part', () => {
         view.addSendGate(() => ({
           action: 'compact',
           reason: 'r',
-          deadlineMs: null,
         })),
       observe: async (chat: ReturnType<typeof startChatPart>) => {
         await chat.invoke('start', {
@@ -2433,6 +2433,23 @@ describe('chat main part', () => {
         }
       },
       expected: expect.stringContaining('No Unity pool provider'),
+    },
+    {
+      contribution: 'a compaction deadline',
+      contribute: (view: ChatMainExports) =>
+        view.addCompactionDeadline(readCompactionDeadline),
+      observe: async (chat: ReturnType<typeof startChatPart>) => {
+        await chat.invoke('start', {
+          projectDir: '/p',
+          harness: 'claude',
+          profile: 'work',
+          role: null,
+        });
+        await flushMicrotasks();
+        const isCompacting = chat.exports.compact('row-1', 'r');
+        return [isCompacting, readCompactionDeadline.mock.calls.length];
+      },
+      expected: [true, 0],
     },
   ])(
     'exports_ConsumerDisposed_DropsContribution given $contribution',

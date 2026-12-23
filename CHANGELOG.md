@@ -17,6 +17,21 @@ changes for the user.
 - The forms and mailbox skills hold the rules on asking, approvals and shared trees themselves.
 - A change card with no proof reads "Not checked yet against the edit challenges."
 
+## 1.123.1 — 2026-12-23
+
+### Fixed
+
+- When the app keeps a plugin's last good `auri.json` section, it now finds that section's files in the plugin's current install folder, also after the plugin updates into a new one.
+- A compaction the agent starts by itself, or one a session restart runs, now stops at the auto-compact deadline too, so a hung one no longer holds your messages and the mailbox's for hours. A `/compact` you type is still never stopped.
+- A session you tag as a manager while it runs is guarded as a manager at once, not only after its next restart.
+- A form hand-off to a manager that is still over its length limit after its cuts now leaves a line in the app log.
+
+## 1.123.0 — 2026-12-23
+
+### Added
+
+- `read_board` shows which session holds the ledger writer lock, for how long, and the command it runs.
+
 ## 1.122.0 — 2026-12-23
 
 ### Changed

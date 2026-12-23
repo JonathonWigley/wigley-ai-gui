@@ -2227,9 +2227,15 @@ describe('managersMainPart', () => {
   // Breaks if a failed write stops the part or goes untold.
   it('save_FailureLogged', async () => {
     const part = await startPart({ rows: ['r1', 'r2'] });
-    vi.spyOn(part.harness.files, 'write').mockRejectedValueOnce(
-      new Error('disk full'),
-    );
+    const write = part.harness.files.write.bind(part.harness.files);
+    let failures = 0;
+    vi.spyOn(part.harness.files, 'write').mockImplementation((path, text) => {
+      if (path === MANAGERS_PATH && failures === 0) {
+        failures += 1;
+        return Promise.reject(new Error('disk full'));
+      }
+      return write(path, text);
+    });
 
     await part.call('toggleManager', 'r1');
     await part.call('toggleManager', 'r2');
@@ -3548,6 +3554,28 @@ describe('managersMainPart', () => {
       },
       untagged: EMPTY_MANAGERS_STATE,
       lines: ['manager tagged: Plain', 'manager untagged: Plain, released 0'],
+    });
+  });
+
+  it('managerRowsFile_FollowsATagAndAnUntag', async () => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    const listed = async (): Promise<unknown> =>
+      JSON.parse(
+        (await readIfPresent(
+          part.harness.files,
+          '/home/.agents/wigley-ai-gui-dev/manager-rows.json',
+        )) ?? 'null',
+      );
+
+    await part.changeRole('p', 'manager');
+    await flush();
+    const tagged = await listed();
+    await part.changeRole('m', 'worker');
+    await flush();
+
+    expect({ tagged, untagged: await listed() }).toEqual({
+      tagged: { rows: ['m', 'p'] },
+      untagged: { rows: ['p'] },
     });
   });
 

@@ -1344,11 +1344,27 @@ describe('createClaudeCodeHarness', () => {
         .map((sentRequest) => sentRequest?.task_id);
 
     it.each([
-      { given: 'idle', isWorking: false },
-      { given: 'working', isWorking: true },
+      {
+        given: 'idle',
+        isWorking: false,
+        options: undefined,
+        stopped: ['a1', 'b1'],
+      },
+      {
+        given: 'working',
+        isWorking: true,
+        options: undefined,
+        stopped: ['a1', 'b1'],
+      },
+      {
+        given: 'working, keeping background tasks',
+        isWorking: true,
+        options: { keepsBackgroundTasks: true },
+        stopped: [],
+      },
     ])(
-      'interrupt_TasksRunning_InterruptsThenStopsEachTask ($given)',
-      async ({ isWorking }) => {
+      'interrupt_TasksRunning_InterruptsThenStopsEachTaskNotKept ($given)',
+      async ({ isWorking, options, stopped }) => {
         const run = await startedQuiet();
         writeLine(run.stdout, tasksChanged(['a1', 'b1']));
         await settle();
@@ -1357,13 +1373,14 @@ describe('createClaudeCodeHarness', () => {
         }
         const before = run.written.length;
 
-        run.agent.interrupt();
+        run.agent.interrupt(options);
 
         const written = run.written.slice(before);
         expect(
           (written[0] as { request: { subtype: string } }).request.subtype,
         ).toBe('interrupt');
-        expect(stopRequests(written)).toEqual(['a1', 'b1']);
+        expect(stopRequests(written)).toEqual(stopped);
+        expect(written).toHaveLength(1 + stopped.length);
       },
     );
 
@@ -2896,6 +2913,30 @@ describe('createClaudeCodeHarness', () => {
       expect(
         run.agentEvents.filter((event) => event.type === 'compactionStarted'),
       ).toEqual([STARTED('app'), STARTED('harness')]);
+    });
+
+    it('interrupt_IdleHarnessCompaction_EndsItAtTheGrace', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const run = await startedQuiet();
+      await writeLines(run, [compactingStatus]);
+      const before = run.written.length;
+
+      run.agent.interrupt();
+
+      expect(interruptRequests(run.written.slice(before))).toHaveLength(1);
+      vi.advanceTimersByTime(5000);
+      await settle();
+      expect(compactionEvents(run.agentEvents)).toEqual([
+        STARTED('harness'),
+        {
+          type: 'compactionEnded',
+          at: 6000,
+          trigger: 'harness',
+          outcome: 'interrupted',
+          beforeTokens: null,
+          durationMs: 5000,
+        },
+      ]);
     });
   });
 });

@@ -13,7 +13,6 @@ import {
 
 const NOW = 1_000_000;
 const MIN_TOKENS = 150000;
-const DEADLINE_MS = 600_000;
 
 function usage(
   contextTokens: number,
@@ -53,7 +52,6 @@ function compactionEnded(
 const HELD = {
   action: 'compact',
   reason: 'auto · cache cold · 182k',
-  deadlineMs: DEADLINE_MS,
 };
 
 interface SendGateRow {
@@ -65,7 +63,6 @@ interface SendGateRow {
   expected: {
     action: string;
     reason: string;
-    deadlineMs: number | null;
   } | null;
 }
 
@@ -77,7 +74,6 @@ const ROWS: SendGateRow[] = [
     expected: {
       action: 'compact',
       reason: 'auto · cache cold · 200k',
-      deadlineMs: DEADLINE_MS,
     },
   },
   { case: 'Warm', events: [['h1', warm(182_400)]], expected: null },
@@ -170,7 +166,6 @@ const ROWS: SendGateRow[] = [
     expected: {
       action: 'compact',
       reason: 'auto · cache cold · 300k',
-      deadlineMs: DEADLINE_MS,
     },
   },
   {
@@ -239,7 +234,6 @@ describe('send gate', () => {
     const verdict = sendGateVerdict(
       latest.get(row.ask ?? 'h1') ?? null,
       row.minTokens ?? MIN_TOKENS,
-      DEADLINE_MS,
       row.text ?? 'hello',
       NOW,
     );
