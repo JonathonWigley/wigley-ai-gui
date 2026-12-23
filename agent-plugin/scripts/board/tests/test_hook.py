@@ -3,6 +3,7 @@ fake app on a temp Unix socket under the deadline, git calls cut to the deadline
 
 import io
 import json
+import ntpath
 import os
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import hook
@@ -114,6 +116,8 @@ class RequestTests(unittest.TestCase):
             ("git commit -m x \\\n  c.ts", ["/w/c.ts"]),
             ('cd "$(mktemp -d)" && git commit -m x', None),
             ("cd - && git commit -m x", None),
+            ("pushd && git commit -m x", None),
+            ("popd && git commit -m x", None),
             ("W=$(pwd); git -C $W commit -m x", None),
             ("cd $UNSET && git add -A n.ts /r/m.ts && cd /w && git commit -m x", ["/w/a.ts", "/r/m.ts"]),
             ("cd $UNSET && git add -u && cd /w && git commit -m x", ["/w/a.ts"]),
@@ -161,12 +165,33 @@ class RequestTests(unittest.TestCase):
             ("ls\ncd /r/wt\ngit commit -m x", "/r/wt"),
             ("cd /r/wt # the worktree\ngit commit -m x", "/r/wt"),
             ("cd /r/wt && \\\n  git commit -m x", "/r/wt"),
+            ("cat > run.sh <<'EOF'\ncd \"$(dirname \"$0\")\"\nEOF\ngit add run.sh && git commit -m x", "/w"),
+            ("cat <<-EOF > a.sh\n\tcd /o\n\tEOF\ncd /r\ngit commit -m x", "/r"),
+            ("cat <<EOF && cd /r\ncd /o\nEOF\ncat <<EOF\ncd /o\nEOF\ngit commit -m x", "/r"),
+            ("cat <<A <<B\ncd /o\nA\ncd /o\nB\ngit commit -m x", "/w"),
+            ("cat <<< EOF\ncd /r\ngit commit -m x\nEOF", "/r"),
+            ("cd /r && git commit -m \"$(cat <<'EOF'\nit's \"done\nEOF\n)\"", "/r"),
+            ("if cd /r; then git add -A; git commit -m x; fi", "/r"),
+            ("while ! cd /r; do ls; done; git commit -m x", "/r"),
+            ("echo do cd /r && git commit -m x", "/w"),
+            ("pushd /r && git commit -m x", "/r"),
+            ("pushd /r && ls && popd && git commit -m x", "/w"),
         ]
         for command, folder in rows:
             with self.subTest(command):
                 run_git = FakeGit()
                 self.assertIn("/w/a.ts", hook.commit_paths(command, "/w", run_git))
                 self.assertEqual({cwd for _, cwd in run_git.calls}, {folder})
+
+    def test_commit_folder_reads_a_git_bash_drive_on_windows(self):
+        rows = [
+            ("cd /c/Users/me/clone && git commit -m x", "C:\\Users\\me\\clone"),
+            ("git -C /d commit -m x", "D:\\"),
+            ("cd sub/c/x && git commit -m x", "C:\\w\\sub\\c\\x"),
+        ]
+        for command, folder in rows:
+            with self.subTest(command), mock.patch.object(hook, "os", SimpleNamespace(name="nt", path=ntpath)):
+                self.assertEqual(hook.commit_folder(command, "C:\\w"), folder)
 
     def test_commit_paths_reads_each_top_level_once(self):
         run_git = FakeGit()

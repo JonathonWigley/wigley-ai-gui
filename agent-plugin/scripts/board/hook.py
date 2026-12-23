@@ -33,10 +33,16 @@ FILE_TOOLS = {"Edit": "edit", "MultiEdit": "edit", "NotebookEdit": "edit", "Writ
 PUNCTUATION = "();<>|&\n"
 OPERATOR_CHARACTERS = frozenset(PUNCTUATION)
 REDIRECT_CHARACTERS = frozenset("<>")
-COMMAND_WORD_LEADERS = frozenset({"then", "do", "else", "{", "!", "export"})
+COMMAND_WORD_LEADERS = frozenset({
+    "if", "elif", "while", "until", "then", "do", "else", "time", "{", "!", "export",
+})
 CD_OPTIONS = frozenset({"-L", "-P", "--"})
 ASSIGNMENT = re.compile(r"([A-Za-z_]\w*)=(.*)", re.ASCII | re.DOTALL)
 VARIABLE = re.compile(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))", re.ASCII)
+HEREDOC = re.compile(
+    r"(?<!<)<<(?!<)(?P<dash>-)?[ \t]*\\?(?P<quote>['\"]?)(?P<end>[\w.-]+)(?P=quote)"
+    r"(?P<rest>(?:\\\n|[^\n])*\n)(?:[^\n]*\n)*?(?(dash)\t*)(?P=end)(?=\n|\Z)")
+GIT_BASH_DRIVE = re.compile(r"\A/([A-Za-z])(?:/|\Z)")
 GIT_FOLDER_OPTION = "-C"
 GIT_PAIR_OPTIONS = frozenset({"-C", "-c"})
 COMMIT_VALUE_LETTERS = frozenset("mFCct")
@@ -184,8 +190,15 @@ class _LineKeepingText(io.StringIO):
         return line
 
 
+def _without_heredocs(command: str) -> str:
+    found = 1
+    while found:
+        command, found = HEREDOC.subn(lambda match: match["rest"], command)
+    return command
+
+
 def _tokens(command: str) -> list[str] | None:
-    command = command.replace("\\\n", "")
+    command = _without_heredocs(command).replace("\\\n", "")
     lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
     lexer.instream = _LineKeepingText(command)
     lexer.whitespace = lexer.whitespace.replace("\n", "")
@@ -236,10 +249,11 @@ def _cd_folder(args: list[str], folder: str | None, variables: dict[str, str | N
 
 def _git_commands(tokens: list[str], cwd: str):
     """Each `git [-C <dir> | -c <k=v>]... <subcommand>` in `tokens`, as (git index, subcommand index, folder): the
-    folder git runs in, `cwd` moved by each earlier `cd` outside a closed `( ... )` and by the `-C` folders, or None
-    when the line does not tell it."""
+    folder git runs in, `cwd` moved by each earlier `cd`, `pushd` and `popd` outside a closed `( ... )` and by the `-C`
+    folders, or None when the line does not tell it."""
     folder = cwd
     outer_folders = []
+    pushed_folders = []
     variables = {"HOME": os.path.expanduser("~")}
     is_command_position = True
     for at, token in enumerate(tokens):
@@ -257,7 +271,13 @@ def _git_commands(tokens: list[str], cwd: str):
             continue
         if is_command_position and token == "cd":
             folder = _cd_folder(_until_operator(tokens, at + 1), folder, variables)
-        is_command_position = token in COMMAND_WORD_LEADERS
+        elif is_command_position and token == "pushd":
+            args = _until_operator(tokens, at + 1)
+            pushed_folders.append(folder)
+            folder = _cd_folder(args, folder, variables) if args else None
+        elif is_command_position and token == "popd":
+            folder = pushed_folders.pop() if pushed_folders else None
+        is_command_position = is_command_position and token in COMMAND_WORD_LEADERS
         if token != "git":
             continue
         command_at = at + 1
@@ -290,6 +310,8 @@ def _find_commit(command: str, cwd: str) -> tuple[list[str], int, int, str | Non
 
 
 def _absolute(folder: str | None, path: str | None) -> str | None:
+    if path is not None and os.name == "nt":
+        path = GIT_BASH_DRIVE.sub(lambda match: f"{match[1].upper()}:/", path)
     if path is None or (folder is None and not os.path.isabs(path)):
         return None
     return os.path.normpath(os.path.join(folder or "", path))
