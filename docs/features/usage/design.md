@@ -42,7 +42,8 @@ extra-usage credits.
   5 minutes, since part of its context goes cold then). A reply that only read the cache restarts the expiry with the
   TTL last written; a session that has written none has no expiry. After it, the next message re-reads the whole
   context at full price. The TTL last written is the **cache lifetime**, in seconds (3600 or 300).
-- **Session spend** — the session process's `total_cost_usd`, cumulative. On a subscription it is priced at API list
+- **Session spend** — the session process's `total_cost_usd`, cumulative, plus what the row's conversations carried
+  on since the app started had spent. On a subscription it is priced at API list
   rates (`modelUsage.<model>.costBasis: "list"`), not money billed.
 
 ## Sources

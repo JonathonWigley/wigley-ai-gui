@@ -31,9 +31,10 @@ and after it ends, whatever started it: the user's `/compact`, the harness's own
 - **Auto-compact** — the `auto-compact` plugin. It registers a send gate that holds a send to a session whose cache
   is cold and whose context is above its `minTokens` setting (`"auto-compact": { "minTokens": … }` in
   `settings.json`).
-- **Send gate** — a function a plugin registers through chat main's `addSendGate`. Chat asks the gates in
-  registration order before it writes a message to an idle session; the first hold wins and no later gate is asked.
-  A gate answers a hold or nothing.
+- **Send gate** — a function a plugin registers through chat main's `addSendGate`. Chat asks the gates before
+  it writes a message to an idle session, those added `first` ahead of the others and each group in registration order.
+  Own-restart's is added `first`, so auto-compact's is asked when own-restart's gives no verdict or its wait ends
+  `next` (`docs/features/own-restart/design.md`). Auto-compact's gate answers a hold or nothing.
 - **Hold** — chat keeps the message as a pending row, compacts the session, and writes the row when the compaction
   ends. The row carries the gate's reason.
 - **Agent wait** — an idle stretch of a session at a workflow level (`SessionFlow.workflow` not null) whose main
@@ -87,22 +88,25 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   until the size the compaction left is known; the adapter then emits the same entry id again with it set.
 - `AgentProcess.compact()` starts a compaction with trigger `app`. It throws after `end` and while the session is not idle. It
   makes no user entry.
-- Chat main's export `addSendGate(gate: SendGate): Disposable`, with
+- Chat main's export `addSendGate(gate: SendGate, options?: { first?: true }): Disposable`, with
   `SendGate = (input: SendGateInput) => SendGateVerdict | null`, `SendGateInput { sessionId, hostSessionId, text, now }`, and
-  `SendGateVerdict { action: 'compact'; reason: string }`.
+  `SendGateVerdict` either `{ action: 'compact'; reason: string }` or
+  `{ action: 'wait'; run: () => Promise<WaitOutcome> }`.
 - Chat main's export `compact(sessionId: string, reason: string): boolean`: true when it started an app compaction;
   false, logged, starting nothing, otherwise (Rules).
 - Chat main's export `addCompactionDeadline(read: () => number | null): Disposable`: the newest reader still
   registered answers each compaction's deadline in ms; null with none, or when it throws, which is logged as
   `compaction deadline failed in <row>: <error>`. The handle removes only its registration.
 - `ChatSessionState.compaction: { trigger, reason, startedAt } | null` and `QueuedMessage.holdReason: string | null`.
-  `reason` is a hold's gate reason or `compact`'s caller's.
+  The trigger there may also be `restart`; `reason` is a hold's gate reason, `compact`'s caller's or a restart's.
+- `withAgentEvent` in `src/shared/latest-usage.ts` folds `chat.agentEvent` into each host session's last main usage.
 - Auto-compact's settings `minTokens` (the send gate, default 150000) and `agentWaitMinTokens` (the agent wait,
   default 200000); 0 turns either off. `deadlineMinutes` (default 10; 0 sets none) is the deadline
   of every compaction.
 - Auto-compact's `AgentWaits`, by chat row id: `compacting` from a `compact` that returned true to the next
-  `compactionEnded`, then `spent`; a `sessionEnded` re-arms either; absent is armed. A flow's `sessionId` is the chat row id, and
-  the part maps it to the usage's host session id through the `hostSessionId` each `chat.agentEvent` but a `sessionEnded` carries, since a let-go process's end
+  `compactionEnded`, then `spent`; a `sessionEnded` re-arms either; absent is armed. A carried
+  conversation (`chat.conversationCarried`) drops the old host's usage and the row's wait. A flow's `sessionId` is the
+  chat row id, and the part maps it to the usage's host session id through the `hostSessionId` each `chat.agentEvent` but a `sessionEnded` carries, since a let-go process's end
   still arrives under its old host id.
 - The usage snapshot's `SessionUsage.compaction: { trigger, startedAt } | null`, and the session line input's
   `compacting: string | null`.
@@ -123,7 +127,8 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   `chat.turnFinished` with `how: 'idle'`: the flow's turn end folds a microtask after chat's idle, and an idle can come
   after the flow's last change (a permission answered).
 - Chat's `compact` starts nothing and returns false for a session chat does not hold, one with no running process
-  or still attaching, one with a hold up, one with a compaction running, one whose shown activity is not idle, or
+  or still attaching, one with a hold up, a gate's wait open, a note turn running or a swap running, one whose restart
+  is starting its process, one with a compaction running, one whose shown activity is not idle, or
   when the harness's `compact()` throws. Otherwise it sets `ChatSessionState.compaction` at once, so a message sent
   before the harness reports the start queues behind it, as during any compaction.
 - Once per wait: a `compact` that returned true makes the wait `compacting`. The compaction's own `turnStarted` and a

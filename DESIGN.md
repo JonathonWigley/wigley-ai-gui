@@ -653,7 +653,12 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   `autocompact`), over a thin indeterminate bar in `status-running`, and no tool card. A message held for a compaction is
   a pending row reading `sends after compaction · ⌃C skips`. A finished compaction leaves a divider in the
   transcript: a centred dim `text-12` line between two `border-default` rules, `Compacted 182k → 24k · auto · 9s`
-  (`Compacted 182k` until the after-size is known). A turn's result leaves the same divider with `space-3` above and
+  (`Compacted 182k` until the after-size is known). While a session restarts as a fresh conversation, the header reads
+  `0:06 Restarting…` with the reason after it, over the same bar, a chat-only row's empty box reads `Restarting… 0:06`,
+  and a message held for it is a pending row reading `sends after restart`. A finished restart leaves a line like the
+  divider, `▸ Restarted 202k → 29k · auto · 9s` (`▾` open), a plain collapsible that opens on the carried text as
+  markdown in a `block-background` box (`border-subtle` hairline, `radius-sm`, `fg-secondary`, bold in `fg`), or on
+  `The carried text is no longer kept` or `The carried text could not be read`. A turn's result leaves the same divider with `space-3` above and
   below, `Turn ended · 14m 22s · 31 steps`: the stop reason replaces the words unless the turn finished normally, and
   the time and the steps show when known. A chat layout that sets `activityInTranscript`
   draws the steps in the transcript again, each run between two other entries as one **activity line** (a StepLine): one dim
