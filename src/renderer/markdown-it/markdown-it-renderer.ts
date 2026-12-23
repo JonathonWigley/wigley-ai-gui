@@ -12,6 +12,7 @@ import type {
 type Md = InstanceType<typeof MarkdownIt>;
 type BlockRule = Parameters<Md['block']['ruler']['before']>[2];
 type StateBlock = Parameters<BlockRule>[0];
+type StateCore = Parameters<Parameters<Md['core']['ruler']['push']>[1]>[0];
 type InlineRule = Parameters<Md['inline']['ruler']['at']>[1];
 type RenderRule = NonNullable<Md['renderer']['rules']['th_open']>;
 type Token = ReturnType<Md['parse']>[number];
@@ -166,6 +167,9 @@ function createWigleyMarkdown(blocks: Blocks, localMediaOf: LocalMediaOf): Md {
     alt: FENCE_ALT,
   });
   installClosedFlag(md);
+  md.core.ruler.push('pictures_out_of_links', (state) =>
+    takePicturesOutOfLinks(state, localMediaOf),
+  );
   installSharedRules(md.renderer.rules, md.utils.escapeHtml, localMediaOf);
   return md;
 }
@@ -200,6 +204,75 @@ function dropNonWebLinks(state: { tokens: Token[] }): void {
     }
     block.children = kept;
   }
+}
+
+// A click on a picture opens nothing outside the app: a link around a picture
+// is drawn around its text instead, and one with no text shows its address as
+// a link after its last picture.
+function takePicturesOutOfLinks(
+  state: StateCore,
+  localMediaOf: LocalMediaOf,
+): void {
+  const isPicture = (token: Token) =>
+    token.type === 'image' &&
+    localMediaOf(String(token.attrGet('src') ?? '')) !== null;
+  for (const block of state.tokens) {
+    if (block.type !== 'inline' || !block.children?.some(isPicture)) {
+      continue;
+    }
+    const drawn: Token[] = [];
+    let link: Token[] | null = null;
+    for (const token of block.children) {
+      if (token.type === 'link_open') {
+        link = [];
+      }
+      (link ?? drawn).push(token);
+      if (token.type === 'link_close' && link !== null) {
+        const hasPicture = link.some(isPicture);
+        drawn.push(
+          ...(hasPicture ? linkAroundText(state, link, isPicture) : link),
+        );
+        link = null;
+      }
+    }
+    block.children = drawn;
+  }
+}
+
+// `link`, from its opening token to its closing one, with each run of its text
+// linked on its own, so no anchor crosses a picture or an emphasis mark.
+function linkAroundText(
+  state: StateCore,
+  link: Token[],
+  isPicture: (token: Token) => boolean,
+): Token[] {
+  const open = link[0];
+  const close = link[link.length - 1];
+  const drawn: Token[] = [];
+  let run: Token[] = [];
+  let hasText = false;
+  const endRun = () => {
+    const isLabel = run.some((token) => token.content.trim() !== '');
+    drawn.push(...(isLabel ? [open, ...run, close] : run));
+    hasText ||= isLabel;
+    run = [];
+  };
+  for (const token of link.slice(1, -1)) {
+    if (token.nesting === 0 && !isPicture(token)) {
+      run.push(token);
+    } else {
+      endRun();
+      drawn.push(token);
+    }
+  }
+  endRun();
+  if (!hasText) {
+    const address = new state.Token('text', '', 0);
+    const href = String(open.attrGet('href') ?? '');
+    address.content = state.md.normalizeLinkText(href);
+    drawn.push(open, address, close);
+  }
+  return drawn;
 }
 
 // Wraps markdown-it's inline `image` and `link` rules so the returned flag's

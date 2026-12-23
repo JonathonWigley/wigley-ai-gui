@@ -1020,8 +1020,10 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   Pick the level without asking. Any manager may record the user's own words at `managers`.
 
 - Show each one to the user on a change card before recording it: a question in a form sent in the turn the user
-  gives it, holding the user's words, the drafted record (level, statement, `--until`) and the text of any record it
-  replaces, recommending the record as drafted. Follow the instruction meanwhile.
+  gives it, drawn in the card shape the factory skill's `card.md` § Card gives. Its **Lands in** line names the
+  domain the record lands in, such as `managers domain`; the card holds the user's words, the drafted record (level,
+  statement, `--until`) and the text of any record it replaces, and recommends the record as drafted. Follow the
+  instruction meanwhile.
 - On approval, record it as a `process` decision at that level: `decision decide <level> --kind process --decider
   user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required flags, the
   `--decision` statement as the change card showed it or as the user's note changed it. Record nothing on a no. A

@@ -5,7 +5,9 @@ import type { Disposable } from './disposable';
 // `data-href`, whose click the page handles. An image of a local file by
 // absolute path renders as an `img.md-picture` on the visual scheme's local
 // media route, a `.mp4` or `.webm` one as a muted, looping `video.md-picture`
-// with its controls; a web image renders as its alt text. In `block` and `inline`
+// with its controls; a web image renders as its alt text. A link around a
+// picture is drawn around its text, or as its address after the picture when it
+// has no text, so a click on a picture opens nothing. In `block` and `inline`
 // any other image, and a link to a local file, renders as its markdown source;
 // in `document` any other image renders as its alt text.
 // `block` and `inline` draw only http and https links, any other staying
