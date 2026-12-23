@@ -20,7 +20,7 @@ shows it in the text of `read_board` and in the export `locks()`.
 
 - The app branch `lock-holder-board` starts at `b8b11a23e`: `git merge-base lock-holder-board origin/main`.
 - The `ai` branch `lock-holder-command` starts at `d83ce720e`: `git merge-base lock-holder-command main`.
-- No app code reads the lock: `git grep -n -e "lock-holder" -e "decisions.lock" origin/main -- src` prints nothing.
+- No app code reads the lock: `git grep -n -F -e "lock-holder" -e ".decisions.lock" origin/main -- src` prints nothing.
 - The app resolves `decision` as a program: `git grep -n "decision: \[" origin/main -- src/shared/platform.ts` prints two lines.
 - One `decision` start takes about 0.09 s of its own work, so the board holds no cache.
 
