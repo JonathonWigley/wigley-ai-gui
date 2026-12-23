@@ -200,7 +200,7 @@ async function writesOfSteps(
   return perStep;
 }
 
-function reads(item: Initiative, options?: ReadOptions): Step {
+function readsStep(item: Initiative, options?: ReadOptions): Step {
   return ({ read }) => read({ [item.id]: item }, options);
 }
 
@@ -1629,10 +1629,10 @@ describe('createCardSync', () => {
       case: 'an unlink answered unchanged ends, a later read showing the row',
       script: [unchanged(A), unchanged(A)],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => sync.link('w', [A])),
         changes((sync) => sync.unlink('w', [A])),
-        reads(shown(A, { rows: ['w'] })),
+        readsStep(shown(A, { rows: ['w'] })),
       ],
       writes: [[], [link(A, 'w')], [unlink(A, 'w')], []],
     },
@@ -1640,10 +1640,10 @@ describe('createCardSync', () => {
       case: 'a clear answered unchanged ends, a later read showing the mark',
       script: [unchanged(X), unchanged(X)],
       steps: [
-        reads(shown(X)),
+        readsStep(shown(X)),
         changes((sync) => sync.setWaits('stage', X, REVIEW)),
         changes((sync) => sync.setWaits('stage', X, null)),
-        reads(shown(X, { waits: [REVIEW] })),
+        readsStep(shown(X, { waits: [REVIEW] })),
       ],
       writes: [[], [waits(X, REVIEW)], [clear(X, 'review')], []],
     },
@@ -1681,12 +1681,12 @@ describe('createCardSync', () => {
         script: [SLOW, FAILED] as const,
         steps: [
           changes(want),
-          reads(before),
+          readsStep(before),
           changes((sync) => sync.link('w', [X])),
           changes(act),
-          reads(done),
+          readsStep(done),
           answersOldestSlowWrite(outcome),
-          reads(later),
+          readsStep(later),
         ],
         writes: [[], [], [link(X, 'w')], [move], [], [], []],
         owed: [[], [], [], [end], [end], [], []],
@@ -1697,11 +1697,11 @@ describe('createCardSync', () => {
       script: [SLOW, SLOW, FAILED],
       steps: [
         changes((sync) => sync.link('v', [A])),
-        reads(shown(A, { rows: ['v'] })),
+        readsStep(shown(A, { rows: ['v'] })),
         changes((sync) => sync.link('w', [A])),
         changes((sync) => sync.link('u', [A])),
         changes((sync) => sync.unlink('v', [A])),
-        reads(shown(A, { rows: ['w', 'u'] })),
+        readsStep(shown(A, { rows: ['w', 'u'] })),
         answersOldestSlowWrite(unchanged(A)),
         answersOldestSlowWrite(unchanged(A)),
       ],
@@ -1721,11 +1721,11 @@ describe('createCardSync', () => {
       case: 'a written unlink ends at the first read as new as it',
       script: [unchanged(A), written(A)],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => sync.link('w', [A])),
         changes((sync) => sync.unlink('w', [A])),
-        reads(shown(A), { asOf: 0 }),
-        reads(shown(A)),
+        readsStep(shown(A), { asOf: 0 }),
+        readsStep(shown(A)),
       ],
       writes: [[], [link(A, 'w')], [unlink(A, 'w')], [], []],
       owed: [[], [], ['unlink w'], ['unlink w'], []],
@@ -1734,10 +1734,10 @@ describe('createCardSync', () => {
       case: 'a failed unlink ends at the next read',
       script: [unchanged(A), FAILED],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => sync.link('w', [A])),
         changes((sync) => sync.unlink('w', [A])),
-        reads(shown(A)),
+        readsStep(shown(A)),
       ],
       writes: [[], [link(A, 'w')], [unlink(A, 'w')], []],
       owed: [[], [], ['unlink w'], []],
@@ -1746,12 +1746,12 @@ describe('createCardSync', () => {
       case: "a failed unlink outlives another write's answer before the next read",
       script: [SLOW, unchanged(A), FAILED],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => sync.link('w', [A])),
         changes((sync) => sync.link('v', [A])),
         changes((sync) => sync.unlink('v', [A])),
         answersOldestSlowWrite(unchanged(A)),
-        reads(shown(A, { rows: ['w'] })),
+        readsStep(shown(A, { rows: ['w'] })),
       ],
       writes: [[], [link(A, 'w')], [link(A, 'v')], [unlink(A, 'v')], [], []],
       owed: [[], [], [], ['unlink v'], ['unlink v'], []],
@@ -1764,12 +1764,12 @@ describe('createCardSync', () => {
           sync.link('v', [A]);
           sync.link('u', [A]);
         }),
-        reads(shown(A, { rows: ['v', 'u'] })),
+        readsStep(shown(A, { rows: ['v', 'u'] })),
         changes((sync) => sync.unlink('v', [A])),
         changes((sync) => sync.unlink('u', [A])),
-        reads(shown(A)),
+        readsStep(shown(A)),
         answersOldestSlowWrite(notYet(A)),
-        reads(shown(A, { rows: ['v', 'u'] })),
+        readsStep(shown(A, { rows: ['v', 'u'] })),
       ],
       writes: [[], [], [unlink(A, 'v')], [unlink(A, 'u')], [], [], []],
       owed: [
@@ -1787,12 +1787,12 @@ describe('createCardSync', () => {
       script: [SLOW, FAILED],
       steps: [
         changes((sync) => sync.link('v', [A])),
-        reads(shown(A, { rows: ['v'] })),
+        readsStep(shown(A, { rows: ['v'] })),
         changes((sync) => sync.link('w', [A])),
         changes((sync) => sync.unlink('v', [A])),
-        reads(shown(A, { rows: ['w'] })),
+        readsStep(shown(A, { rows: ['w'] })),
         answersOldestSlowWrite(unchanged(C)),
-        reads(shown(C, { rows: ['w', 'v'] })),
+        readsStep(shown(C, { rows: ['w', 'v'] })),
       ],
       writes: [[], [], [link(A, 'w')], [unlink(A, 'v')], [], [], []],
       owed: [[], [], [], ['unlink v'], ['unlink v'], [], []],
@@ -1800,19 +1800,19 @@ describe('createCardSync', () => {
     {
       case: 'an unchanged link the last read lacks is not resent on its answer',
       script: [unchanged(A), unchanged(A)],
-      steps: [reads(shown(A)), changes((sync) => sync.link('w', [A]))],
+      steps: [readsStep(shown(A)), changes((sync) => sync.link('w', [A]))],
       writes: [[], [link(A, 'w')]],
     },
     {
       case: 'a plan wanted again while another folder is in flight stays',
       script: [SLOW],
       steps: [
-        reads(shown(A, { plan: '/a' })),
+        readsStep(shown(A, { plan: '/a' })),
         changes((sync) => sync.setPlan(A, '/b')),
         changes((sync) => sync.setPlan(A, '/a')),
-        reads(shown(A, { plan: '/a' })),
+        readsStep(shown(A, { plan: '/a' })),
         answersOldestSlowWrite(written(A)),
-        reads(shown(A, { plan: '/b' })),
+        readsStep(shown(A, { plan: '/b' })),
       ],
       writes: [[], [plan(A, '/b')], [], [], [], [plan(A, '/a')]],
       owed: [[], ['plan /b'], ['plan /a'], ['plan /a'], ['plan /a'], []],
@@ -1821,11 +1821,11 @@ describe('createCardSync', () => {
       case: 'a plan stays through a read older than the write that cleared it',
       script: [written(A), FAILED],
       steps: [
-        reads(shown(A, { plan: '/a' })),
+        readsStep(shown(A, { plan: '/a' })),
         changes((sync) => sync.setPlan(A, null)),
         changes((sync) => sync.setPlan(A, '/a')),
-        reads(shown(A, { plan: '/a' }), { asOf: 0 }),
-        reads(shown(A)),
+        readsStep(shown(A, { plan: '/a' }), { asOf: 0 }),
+        readsStep(shown(A)),
       ],
       writes: [[], [plan(A, null)], [plan(A, '/a')], [], [plan(A, '/a')]],
       owed: [[], [], ['plan /a'], ['plan /a'], []],
@@ -1853,15 +1853,15 @@ describe('createCardSync', () => {
       case: `${end} asked again behind slow writes goes out at the last read`,
       script: [written(card), SLOW, SLOW] as const,
       steps: [
-        reads(shown(card)),
+        readsStep(shown(card)),
         changes(act),
         changes(undo),
         changes(act),
         changes(undo),
         answersOldestSlowWrite(written(card)),
-        reads(shown(card)),
+        readsStep(shown(card)),
         answersOldestSlowWrite(written(card)),
-        reads(after),
+        readsStep(after),
       ],
       writes: [[], [made], [undone], [made], [], [], [], [], [undone]],
       owed: [[], [], [end], [], [end], [end], [end], [end], [end]],
@@ -1871,11 +1871,11 @@ describe('createCardSync', () => {
         case: `an answer want a verdict held back goes out once on ${outcome.kind}`,
         script: [SLOW, unchanged(A)] as const,
         steps: [
-          reads(shown(A)),
+          readsStep(shown(A)),
           changes((sync) => void sync.event(VERDICT)),
           changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
           answersOldestSlowWrite(outcome),
-          reads(shown(A, { waits: [ANSWER] })),
+          readsStep(shown(A, { waits: [ANSWER] })),
         ],
         writes: [[], [VERDICT], [], [waits(A, ANSWER)], []],
       },
@@ -1884,11 +1884,11 @@ describe('createCardSync', () => {
         script: [SLOW, unchanged(A)] as const,
         steps: [
           changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
-          reads(shown(A, { waits: [ANSWER] })),
+          readsStep(shown(A, { waits: [ANSWER] })),
           changes((sync) => void sync.event(VERDICT)),
           changes((sync) => sync.setWaits('managerForm', A, null)),
           answersOldestSlowWrite(outcome),
-          reads(shown(A)),
+          readsStep(shown(A)),
         ],
         writes: [[], [], [VERDICT], [], [clear(A, 'answer')], []],
         owed: [[], [], [], ['clear answer'], ['clear answer'], []],
@@ -1898,7 +1898,7 @@ describe('createCardSync', () => {
       case: 'an answer clear a verdict held back goes out though the read lacks the mark',
       script: [unchanged(A), SLOW, unchanged(A)],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
         changes((sync) => void sync.event(VERDICT)),
         changes((sync) => sync.setWaits('managerForm', A, null)),
@@ -1911,7 +1911,7 @@ describe('createCardSync', () => {
       case: 'an answer want a verdict held back follows its renumbered card',
       script: [SLOW, unchanged(C)],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => void sync.event(VERDICT)),
         changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
         answersOldestSlowWrite(unchanged(C)),
@@ -1922,11 +1922,11 @@ describe('createCardSync', () => {
       case: "an answer want leaves a written verdict's mark",
       script: [SLOW],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => void sync.event(VERDICT)),
         changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
         answersOldestSlowWrite(written(A)),
-        reads(shown(A, { waits: [VERDICT_ANSWER] })),
+        readsStep(shown(A, { waits: [VERDICT_ANSWER] })),
       ],
       writes: [[], [VERDICT], [], [], []],
     },
@@ -1935,11 +1935,11 @@ describe('createCardSync', () => {
       script: [SLOW],
       steps: [
         changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
-        reads(shown(A, { waits: [ANSWER] })),
+        readsStep(shown(A, { waits: [ANSWER] })),
         changes((sync) => void sync.event(VERDICT)),
         changes((sync) => sync.setWaits('managerForm', A, null)),
         answersOldestSlowWrite(written(A)),
-        reads(shown(A, { waits: [VERDICT_ANSWER] })),
+        readsStep(shown(A, { waits: [VERDICT_ANSWER] })),
       ],
       writes: [[], [], [VERDICT], [], [], []],
       owed: [[], [], [], ['clear answer'], ['clear answer'], ['clear answer']],
@@ -1948,12 +1948,12 @@ describe('createCardSync', () => {
       case: 'an answer want behind a failed verdict waits for the next read, past a want change',
       script: [SLOW, unchanged(A)],
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => void sync.event(VERDICT)),
         changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
         answersOldestSlowWrite(FAILED),
         changes((sync) => sync.setPlan(A, '/a')),
-        reads(shown(A, { plan: '/a' })),
+        readsStep(shown(A, { plan: '/a' })),
       ],
       writes: [
         [],
@@ -1969,11 +1969,11 @@ describe('createCardSync', () => {
       script: [SLOW],
       steps: [
         changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
-        reads(shown(A, { waits: [ANSWER] })),
+        readsStep(shown(A, { waits: [ANSWER] })),
         changes((sync) => void sync.event(VERDICT)),
         changes((sync) => sync.setWaits('managerForm', A, null)),
         answersOldestSlowWrite(FAILED),
-        reads(shown(A, { waits: [ANSWER] })),
+        readsStep(shown(A, { waits: [ANSWER] })),
       ],
       writes: [[], [], [VERDICT], [], [], [clear(A, 'answer'), VERDICT]],
       owed: [[], [], [], ['clear answer'], ['clear answer'], ['clear answer']],
@@ -1986,9 +1986,9 @@ describe('createCardSync', () => {
           sync.link('w', [A]);
           sync.setWaits('managerForm', A, ANSWER);
         }),
-        reads(shown(A, { rows: ['w'], waits: [ANSWER] })),
+        readsStep(shown(A, { rows: ['w'], waits: [ANSWER] })),
         changes((sync) => void sync.event(VERDICT)),
-        reads(shown(A)),
+        readsStep(shown(A)),
         answersOldestSlowWrite(unchanged(A)),
       ],
       writes: [[], [], [VERDICT], [link(A, 'w')], [waits(A, ANSWER)]],
@@ -1996,7 +1996,7 @@ describe('createCardSync', () => {
     {
       case: "an answer want on a stale card leaves a verdict's answer",
       steps: [
-        reads(shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] })),
+        readsStep(shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] })),
         changes((sync) => {
           sync.link('w', [A]);
           sync.setWaits('managerForm', A, ANSWER);
@@ -2009,7 +2009,7 @@ describe('createCardSync', () => {
     {
       case: "an answer clear on a stale card leaves a verdict's answer",
       steps: [
-        reads(shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] })),
+        readsStep(shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] })),
         changes((sync) => {
           sync.link('w', [A]);
           sync.setWaits('managerForm', A, ANSWER);
@@ -2024,10 +2024,10 @@ describe('createCardSync', () => {
     {
       case: 'an answer want held back on a stale card goes out at the fresh read',
       steps: [
-        reads(shown(A)),
+        readsStep(shown(A)),
         changes((sync) => sync.link('w', [A])),
         changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
-        reads(shown(A, { rows: ['w'] })),
+        readsStep(shown(A, { rows: ['w'] })),
       ],
       writes: [[], [link(A, 'w')], [link(A, 'w')], [waits(A, ANSWER)]],
     },
@@ -2038,10 +2038,10 @@ describe('createCardSync', () => {
           sync.link('w', [A]);
           sync.setWaits('managerForm', A, ANSWER);
         }),
-        reads(shown(A, { rows: ['w'], waits: [ANSWER] })),
+        readsStep(shown(A, { rows: ['w'], waits: [ANSWER] })),
         changes((sync) => sync.setPlan(A, '/a')),
         changes((sync) => sync.setWaits('managerForm', A, null)),
-        reads(shown(A, { rows: ['w'], waits: [ANSWER], plan: '/a' })),
+        readsStep(shown(A, { rows: ['w'], waits: [ANSWER], plan: '/a' })),
       ],
       writes: [[], [], [plan(A, '/a')], [link(A, 'w')], [clear(A, 'answer')]],
       owed: [[], [], [], ['clear answer'], ['clear answer']],

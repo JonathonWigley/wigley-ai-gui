@@ -227,6 +227,8 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - A resume also links kept cards whose ledger is not read now — task 08 names cards the last list shows open, and an unread card is not a closed one — a card closed meanwhile sends one card-refused · group main agent
 - Review findings 6, 7 and 8 get one fix: card sync ignores a ledger read that started before the card had its last landed write (LedgerState and LedgerInitiatives gain asOf, CardSync gains writesLanded) — the manager asked for the shared cause to be fixed where wants and reads are compared — a card waits one more read before it is compared · main agent
 - Card sync asks for one more read of the ledger after each landed write (deps gain reread) — intake appends to the ledger before it commits and answers, so the read the file watch starts can predate the answer with none after it — one more intake show per landed write · main agent
+- One function, judgeOwed, judges what a card is owed, on each read and each answered write or event; settled and refused of the wants became dropWant — the third repeat of the pending-end rule, stepped back by the manager — a wrong case leaves an end or an answer mark on the list until the next read · main agent
+- A failed write or event leaves its card unjudged until the next read — the write may have landed — an end waits one read longer · main agent
 
 ### Fixes in place
 - main/card-wants.ts rename — a renumber onto a card the same row still links left a link and a pending unlink of one card — the pending unlink is dropped · group 04
@@ -249,5 +251,7 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - re-review 1 · 008e99c98 · NEEDS FIXES (2 important, 3 minor; 1 of them pre-existing)
 - fix range 2 · 008e99c98..51428c92b · tier Medium: ordering of card writes against ledger reads, all in the card sync, covered by table tests · re-review: correctness
 - re-review 2 · 51428c92b · NEEDS FIXES (1 minor, a repeat, sent in a form; 1 minor pre-existing, folded into its choices)
+- merge · 3a5633648 · origin/main 1.131.2; one test row of main fixed after it, c0b1db255 (its card was listed nowhere)
+- fix range 3 · 7a0c56ef4 · tier Medium: ordering of card writes against ledger reads, one module, one test table · hard, design settled in the form answer · re-review: correctness, that change only
 
 ### Test gate
