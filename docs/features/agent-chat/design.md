@@ -652,17 +652,29 @@ interview on 2026-10-23; this file is the record of both.
   no palette command, menu item or agent tool. It works on every row, a manager's or a worker's.
 - **Changed pins**: each row keeps the pinned blocks its conversation holds (`row-pins.ts`, saved with the row): a
   start on a new conversation holds what it passed; a resumed start keeps what the conversation held and marks the
-  row due; a finished compaction holds what the running process started with and marks it due. While due, chat's own
-  send prefix, read before every `addSendPrefix` reader, compares the held blocks with the current ones (one
-  block per global text, role rules, row-reader text or list item, and own text) and leads the next turn with an
-  app note from `chat` (§ Chat plugin, Marked text) headed
-  `Pinned instructions changed since your system prompt was written`, carrying each current block the
-  conversation lacks and a `No longer in force` line naming the first line of each held block gone with no current
-  block opening on that line. The readers are asked with `start` false, so they record nothing as given; a reader
-  whose blocks have not ended a first read yet returns undefined, and the row stays due with no note until they have. Once a turn
-  takes the note in, the conversation holds the current blocks and the row is due no more; a returned note stays
-  due. A row saved without them holds unknown blocks, so its first due turn gets every current block. This covers
-  every resume, a resting row woken by a send included, not only `/restart`.
+  row due; a finished compaction holds what the running process started with and marks it due. A plugin whose pinned
+  text for a row may have changed calls `pinsMoved(sessionId)` (`ChatMainExports`), which marks the row due too; it
+  starts no turn and does nothing for a session chat does not hold. While due, chat's own send prefix, read before
+  every `addSendPrefix` reader, compares the held blocks with the current ones (one block per global text, role rules,
+  row-reader text or list item, and own text) and leads the next turn with what differs, as an app note from `chat`
+  (§ Chat plugin, Marked text) headed `Pinned instructions changed since your system prompt was written`, so several
+  changes before that turn arrive in one note. When nothing differs there is no note, and the row holds the current
+  blocks and is due no more. The readers are asked with `start` false, so they record nothing as given; a reader whose
+  blocks have not ended a first read yet returns undefined, and the row stays due with no note until they have. Once a
+  turn takes the note in, the conversation holds the blocks the note was read from and the row is due no more, unless
+  `pinsMoved` was called after that read; a returned note stays due. A row saved without them holds unknown blocks, so
+  its first due turn gets every current block whole. This covers every resume, a resting row woken by a send included,
+  not only `/restart`.
+  - **What the note carries**: blocks are matched by their first line, and blocks sharing one are compared as one. A
+    block under a first line not held goes whole, and a `No longer in force` line names each held first line with no
+    current block. Under a held first line only the changed units go (`pinned-units.ts`), under
+    `Changed in "<first line>":`, in their current order, each group under the nearest markdown heading above it in its
+    block. A unit is a paragraph, a top-level list item with the indented lines under it, a table row, a fenced block,
+    a markdown heading, or a line that opens on a record id (`R133`, `managers/D103`) or with `Not shown:`. A unit
+    that is gone is listed under `No longer in force in this block:`, by its record id, else by its opening cut to 100
+    code points; one whose record id, else first 60 characters, a changed unit shares is not listed, since that one
+    replaces it, and nor is a `Not shown:` line. The whole current block goes instead when the part would be no
+    shorter. Units that only moved or were spaced anew make no note.
   - **When**: typed while the row is busy, it waits, and runs at the row's next idle point at which nothing keeps
     the row busy, before any queued message. Busy is a turn or a compaction running or asked for, an attach or a
     resting start running, a written message the process has not taken in yet, background work (subagents, tasks)
@@ -688,14 +700,13 @@ interview on 2026-10-23; this file is the record of both.
     When one answers true (auto-compact's, for a context above its `minTokens`), chat starts an app compaction with
     the reason `Restart: loading current rules`, and when it ends done the row shows the info notice `Session
     restarted: current rules loaded`. When none does, the restart ends there with the info notice `Session
-    restarted: rule changes go with your next message`, or `Session restarted: rules already current` when no
-    pinned block changed, and the queue's first message goes. A compaction stopped at its deadline
+    restarted: rule changes go with your next message`, or `Session restarted: rules already current` when there
+    is no changed-pins note to send, and the queue's first message goes. A compaction stopped at its deadline
     (`addCompactionDeadline`) ends the restart with `Session restarted. The compaction failed (interrupted), so rule
     changes go with your next message`, or `Session restarted. The compaction failed (interrupted); rules already
-    current` when no pinned block changed. Each end emits `sessionRestarted` with `compacted`,
-    on which managers sends a manager row the decisions in force when no compaction loaded the rules. Messages
-    written that the old process never took in return to the box. Chat logs `session <id> restarted` as the
-    restart starts and `session <id> restart ended (compaction <outcome or none>)` as it ends.
+    current` when there is no such note. Each end emits `sessionRestarted` with `compacted`. Messages written that
+    the old process never took in return to the box. Chat logs `session <id> restarted` as the restart starts and
+    `session <id> restart ended (compaction <outcome or none>)` as it ends.
   - **One continuous process**: the row's `running` stays true across the swap, and the old process's events are no
     longer live: its exit fires no `processEnded`, shows no exit notice and raises no turn-finished mark, and its
     `sessionEnded` reaches no listener, though the host id is the same. So the forms review hold keeps a manager's
@@ -715,7 +726,7 @@ interview on 2026-10-23; this file is the record of both.
     the reason (code null), so the job runner, session log and factory hear the end. A compaction that ends other
     than done, or does not start (`not started`), still counts as a finished restart: the info notice reads
     `Session restarted. The compaction failed (<outcome>), so rule changes go with your next message`, or `…;
-    rules already current` when no pinned block changed, and the changed-pins note carries the rules. A compaction
+    rules already current` when there is no such note; the changed-pins note carries what changed. A compaction
     that does not start then writes the queue's first message at once, unless an interrupt holds the queue.
 - **Sign-in identity**: main runs one sign-in at a time. The page names each sign-in by an id it picks, since the
   sign-in's link can reach the page before `logIn` answers; the link, the end, the code and the cancel all carry it,

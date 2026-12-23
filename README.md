@@ -64,8 +64,9 @@ Settings mode: every setting, grouped by plugin, each with its description.
   each session's task list from its ledger through it. Without it a session's list does not show.
 - git.
 - The `intake` command on `PATH` or in `~/.local/bin`, for a manager session's Initiatives; without it they show none.
-- The `decision` command on `PATH` or in `~/.local/bin`, for a manager session's pinned standing instructions, and for
-  the ledger writer lock's holder on the board; without it none are pinned and the board shows no holder.
+- The `decision` command on `PATH` or in `~/.local/bin`, for the standing instructions and decisions pinned to a
+  manager session and its workers, and for the ledger writer lock's holder on the board; without it none are read and
+  the board shows no holder.
 - The `research` command on `PATH` or in `~/.local/bin`, for the research index in the note of a manager's worker;
   without it no index is pinned.
 - The GitHub CLI (`gh`), logged in, for the Board's suggested moves from pull requests; without it those suggestions

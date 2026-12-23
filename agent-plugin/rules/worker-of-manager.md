@@ -31,8 +31,9 @@ did not send.
 
 - The decisions linked to your cards bind as these rules do. Read them with `intake show <ledger> --id <n>`, for each card
   on your note's `Your cards:` line, before you plan or build. Tell your manager when one conflicts with your ask.
-- `Decisions in force (<node>):` blocks in the note bind too. A `Not read:` line names the command that prints a block the
-  app could not read.
+- `Pinned and open decisions (<node>)` blocks in the note bind too. A `Not read:` line names the command that prints a
+  block the app could not read; `Not shown:` counts decisions in force that are not listed, found with the command it
+  names.
 - Rules from `<node>` blocks in the note bind as these do.
 - A `Research index (<domain>)` block lists the domain's reports: search them before you ask, and read each finding your
   manager names.

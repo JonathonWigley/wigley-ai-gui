@@ -11,6 +11,8 @@ changes for the user.
 - A manager's Initiatives list shows what needs you, what is in progress with its newest session, and what starts next in rank order, the first five with the rest behind a fold. Parked work and card ids are gone from the list.
 - A card now stays with its work when you start a build by typing it in a new session, when a plan session with no manager passes it to its build session, and when you resume a closed session.
 - A card whose session closes now says where the work stopped, and its manager is told which cards no session is working on.
+- Instructions that change while a manager or worker runs now reach it once, at its next turn, as only the lines that changed.
+- Managers and workers now start with their domains' pinned and open decisions, and a count of the other decisions in force.
 
 ### Added
 

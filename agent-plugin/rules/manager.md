@@ -39,7 +39,7 @@ these rules.
 | answer a worker's `question` or `blocker`, or act on a `worker-stopped`, `worker-ended` or `worker-stalled` that wakes you or is flagged (a check not `passed`, a deleted or skipped test, a gate `let through`) | `manager-reference/worker-events.md`           |
 | hand a worker an action the user approved, or cancel a form                                                                                                                                                      | `manager-reference/approvals.md`               |
 | use a route marked in Intake, or act on an `offered` card, a `reset-list`, a `card-refused` or a `ledger-unreadable`                                                                                             | `manager-reference/routing.md`                 |
-| record what the user decided, a rule the user set, or a worker's `decision`, or act on a `standing-changed`                                                                                                      | `manager-reference/recording-rules.md`         |
+| record what the user decided, a rule the user set, or a worker's `decision`                                                                                                                                      | `manager-reference/recording-rules.md`         |
 | act on `domain-pending`, rename this session, or change its manager role or its Answers forms switch                                                                                                             | `manager-reference/domains.md`                 |
 
 Open an `auri:` skill by reading `../skills/<name>/SKILL.md` from the rules folder:
