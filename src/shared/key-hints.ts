@@ -78,6 +78,8 @@ const VIM_TOKEN = /<(?:[A-Za-z]-)+>>|<[^<>]+>|./gu;
 // key.
 const VIM_KEY = /^<((?:[a-z]-)*)(.+)>$/iu;
 
+const CHORD_ON_LITERAL_SPACE = /(<(?:[A-Za-z]-)+) >/gu;
+
 // The flag each vim modifier sets on a chord. `M-` is what
 // @replit/codemirror-vim names the Meta key (Command on macOS, Windows
 // elsewhere); `D-` is vim's Command.
@@ -243,11 +245,17 @@ export function formatVimKeys(
 // or one character each, every `<Leader>` spelled as `leader` and every
 // literal space as `<Space>`.
 export function vimTokens(keys: string, leader: string): string[] {
-  return spellSpaces(withLeader(keys, leader)).match(VIM_TOKEN) ?? [];
+  return spellVimKeys(keys, leader).match(VIM_TOKEN) ?? [];
+}
+
+export function spellVimKeys(keys: string, leader: string): string {
+  return spellSpaces(withLeader(keys, leader));
 }
 
 export function spellSpaces(keys: string): string {
-  return keys.replaceAll(' ', '<Space>');
+  return keys
+    .replaceAll(CHORD_ON_LITERAL_SPACE, '$1Space>')
+    .replaceAll(' ', '<Space>');
 }
 
 // A vim-notation key string in one spelling, so two spellings of the same keys
@@ -299,7 +307,7 @@ export function editorHints(
   );
 }
 
-export function withLeader(keys: string, leader: string): string {
+function withLeader(keys: string, leader: string): string {
   return keys.replaceAll('<Leader>', leader);
 }
 

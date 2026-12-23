@@ -161,6 +161,7 @@ describe('vimTokens', () => {
     { keys: '<C->>x', expected: ['<C->>', 'x'] },
     { keys: '<C-w>>', expected: ['<C-w>', '>'] },
     { keys: '<Leader>>', expected: ['<Space>', '>'] },
+    { keys: '<C- > x', expected: ['<C-Space>', '<Space>', 'x'] },
   ])('reads $keys as $expected', ({ keys, expected }) => {
     expect(vimTokens(keys, '<Space>')).toEqual(expected);
   });

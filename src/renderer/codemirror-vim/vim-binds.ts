@@ -6,7 +6,7 @@ import type {
 import {
   editorBindMode,
   spellSpaces,
-  withLeader,
+  spellVimKeys,
 } from '../../shared/key-hints';
 import { exBindName } from './ex-command-name';
 
@@ -24,7 +24,7 @@ export function bindGroups(keymap: EditorKeymap): BindGroup[] {
   const groups = new Map<string, BindGroup>();
   for (const bind of keymap.binds) {
     const mode = editorBindMode(bind);
-    const keys = spellSpaces(withLeader(bind.keys, keymap.leader));
+    const keys = spellVimKeys(bind.keys, keymap.leader);
     const id = `${mode} ${keys}`;
     const group = groups.get(id);
     if (group) {
@@ -53,7 +53,7 @@ export function noremaps(keymap: EditorKeymap, groups: BindGroup[]): Noremap[] {
       .filter((remap) => remap.to !== '')
       .map(({ mode, keys, to }) => ({
         mode,
-        keys: spellSpaces(withLeader(keys, keymap.leader)),
+        keys: spellVimKeys(keys, keymap.leader),
         to: spellSpaces(to),
       })),
     ...groups.flatMap((group, index): Noremap[] =>

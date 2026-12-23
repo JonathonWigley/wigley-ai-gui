@@ -117,6 +117,17 @@ describe('requireUnambiguousEditorBinds', () => {
     expect(() => requireUnambiguousEditorBinds(binds, '<Space>')).toThrow();
   });
 
+  it('requireUnambiguousEditorBinds reads a literal space and <Space> as the same key', () => {
+    const binds = [
+      bind('g x', 'a.one', 'a.x'),
+      bind('g<Space>x', 'a.one', 'a.y'),
+    ];
+
+    expect(() => requireUnambiguousEditorBinds(binds, '<Space>')).toThrow(
+      /a\.x.*a\.y/,
+    );
+  });
+
   it('requireUnambiguousEditorBinds accepts an insert and a normal bind on the same keys in one scope', () => {
     const binds = [
       bind('<CR>', 'a.one', 'a.pick'),

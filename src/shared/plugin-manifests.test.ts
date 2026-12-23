@@ -285,6 +285,17 @@ describe('mergeKeymap', () => {
     expect(merged.editor.leader).toBe(',');
   });
 
+  it('replaces both halves of a leader bind when the user types the leader as a space', () => {
+    const merged = mergeKeymap(
+      bindsOnly({ keys: '<Leader>x', scope: 'any', command: 'c' }),
+      [],
+      { binds: [{ keys: ' x', where: 'both', scope: 'any', command: 'user' }] },
+    );
+
+    expect(merged.page.map((bind) => bind.command)).toEqual(['user']);
+    expect(merged.editor.binds.map((bind) => bind.command)).toEqual(['user']);
+  });
+
   it('mergeKeymap_UserBind_ReplacesBothHalves', () => {
     const merged = mergeKeymap(
       bindsOnly({ keys: '<Leader>ks', scope: 'any', command: 'c' }),
