@@ -493,7 +493,7 @@ describe('createStageReviews › re-check', () => {
     reviewer: string | null;
     demo?: boolean;
     prepare?: (subject: Reviews) => void;
-    via?: 'reviewersChanged' | 'opened';
+    via?: 'reviewersChanged' | 'opened' | 'workflowsChanged';
     review: StageReview | null;
     cancelled: string[];
     mail: unknown[];
@@ -531,24 +531,6 @@ describe('createStageReviews › re-check', () => {
       name: 'revising, the same reviewer',
       flow: { ...READY, review: REVISING },
       reviewer: 'm1',
-      via: 'reviewersChanged',
-      review: REVISING,
-      cancelled: [],
-      mail: [],
-    },
-    {
-      name: 'revising and idle, the same reviewer',
-      flow: { ...READY, review: REVISING },
-      reviewer: 'm1',
-      via: 'opened',
-      review: HELD_NOW_SENT,
-      cancelled: ['s1'],
-      mail: [['stage-held', ['m1']]],
-    },
-    {
-      name: 'revising, busy',
-      flow: { ...READY, turnRunning: true, review: REVISING },
-      reviewer: 'm1',
       review: REVISING,
       cancelled: [],
       mail: [],
@@ -565,19 +547,9 @@ describe('createStageReviews › re-check', () => {
       name: 'revising, another reviewer',
       flow: { ...READY, review: REVISING },
       reviewer: 'm2',
-      via: 'reviewersChanged',
       review: { ...REVISING, reviewer: 'm2' },
       cancelled: [],
       mail: [],
-    },
-    {
-      name: 'revising and idle, another reviewer',
-      flow: { ...READY, review: REVISING },
-      reviewer: 'm2',
-      via: 'opened',
-      review: { ...HELD_NOW_SENT, reviewer: 'm2' },
-      cancelled: ['s1'],
-      mail: [['stage-held', ['m2']]],
     },
     {
       name: 'held with no hand-off',
@@ -660,6 +632,33 @@ describe('createStageReviews › re-check', () => {
       mail: [],
     },
     {
+      name: 'held, no reviewer',
+      flow: HELD_FLOW,
+      reviewer: null,
+      via: 'workflowsChanged',
+      review: HELD,
+      cancelled: [],
+      mail: [],
+    },
+    {
+      name: 'revising, no reviewer',
+      flow: { ...READY, review: REVISING },
+      reviewer: null,
+      via: 'workflowsChanged',
+      review: REVISING,
+      cancelled: [],
+      mail: [],
+    },
+    {
+      name: 'none, idle on the reviewed stage with a reviewer',
+      flow: READY,
+      reviewer: 'm1',
+      via: 'workflowsChanged',
+      review: HELD_NOW_SENT,
+      cancelled: ['s1'],
+      mail: [['stage-held', ['m1']]],
+    },
+    {
       name: 'the demo runs',
       flow: HELD_FLOW,
       reviewer: null,
@@ -685,7 +684,7 @@ describe('createStageReviews › re-check', () => {
       if (via === 'opened') {
         subject.reviews.opened(flow);
       } else {
-        subject.reviews.reviewersChanged();
+        subject.reviews[via]();
       }
       await settle();
 
@@ -694,6 +693,21 @@ describe('createStageReviews › re-check', () => {
       expect(mailOf(subject)).toEqual(mail);
     },
   );
+
+  it('folded_HoldBeganWithNoReviewer_SendsAtTheReCheckThatFindsOne', async () => {
+    const held: SessionFlow = { ...READY, review: FRESH };
+    const subject = startReviews(held, { reviewer: null });
+
+    subject.reviews.folded({ ...READY, review: REVISING }, held);
+    await settle();
+    const mailAtTheHold = mailOf(subject);
+    subject.setReviewer('m1');
+    subject.reviews.reviewersChanged();
+    await settle();
+
+    expect(mailAtTheHold).toEqual([]);
+    expect(mailOf(subject)).toEqual([['stage-held', ['m1']]]);
+  });
 
   it('actedInStage_LeavingTheStage_Forgets', async () => {
     const subject = startReviews(READY, { reviewer: null });

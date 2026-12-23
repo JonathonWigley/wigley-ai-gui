@@ -97,8 +97,8 @@ with:
   selects that row on a click; `Held by
   you` for a user hold; or `session <id start>` for a session the app has no row for; a stranded clone adds `Stranded`
 - an open handoff with its time left, a stranded mark with its reason (`claim expired with changes`,
-  `session ended with changes`) and age, and a warm-up while it runs, or `not warmed` after it failed, with the error
-  in its tooltip since a failed warm-up blocks no claim
+  `session ended with changes`, `branch switch failed with changes`) and age, and a warm-up while it runs, or
+  `not warmed` after it failed, with the error in its tooltip since a failed warm-up blocks no claim
 - its Hold or Release button and its Open button (below)
 
 Under the clones it lists the queue in order: position, the waiting session, its branch and how long it has waited.

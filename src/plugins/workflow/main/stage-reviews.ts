@@ -35,8 +35,9 @@ export type ReviewOutcome =
 // `afterFold` is the review step of every full fold, run before the fold is
 // saved; `folded` runs after the observers heard it. `opened` and
 // `reviewersChanged` re-check records against `reviewerOf` and send a held
-// record with no hand-off its `stage-held` (none while the demo runs); `opened`
-// first holds an idle revising record again. `acted`
+// record with no hand-off its `stage-held` (none while the demo runs);
+// `workflowsChanged` does so for the flows with a reviewer only, so it releases
+// none. A hold that begins with no reviewer waits for one to send. `acted`
 // ends the record before a main-run action runs; the returned settle takes
 // whether the action ran. The three decisions refuse unless the flow is held
 // for `callerId`. Every record written back outside a fold is re-checked at
@@ -50,6 +51,7 @@ export interface StageReviews {
   folded(before: SessionFlow, after: SessionFlow): void;
   opened(flow: SessionFlow): void;
   reviewersChanged(): void;
+  workflowsChanged(): void;
   acted(
     sessionId: string,
     callerSessionId: string | null,
@@ -282,25 +284,14 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     sendHandOff(flow.sessionId);
   };
 
-  const holdRevised = (flow: SessionFlow) => {
-    const { sessionId, review: record } = flow;
-    const reviewer = deps.reviewerOf(sessionId);
-    const spec = deps.specOf(flow);
-    const holds =
-      record?.state === 'revising' &&
-      !isBusy(flow) &&
-      reviewer !== null &&
-      spec !== null &&
-      deps.declOf(flow) !== null;
-    if (holds) {
-      writeRecord(sessionId, {
-        ...record,
-        state: 'held',
-        reviewer,
-        subject: spec.subject(flow),
-        heldAt: deps.clock.now(),
-        handOff: null,
-      });
+  const recheckEach = (applies: (flow: SessionFlow) => boolean) => {
+    if (deps.isDemoRunning()) {
+      return;
+    }
+    for (const flow of deps.flows()) {
+      if (applies(flow)) {
+        recheck(flow);
+      }
     }
   };
 
@@ -429,7 +420,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         record.handOff === null &&
         (before.review?.state !== 'held' ||
           before.review.heldAt !== record.heldAt);
-      if (holdBegan) {
+      if (holdBegan && deps.reviewerOf(after.sessionId) !== null) {
         sendHandOff(after.sessionId);
       }
     },
@@ -439,17 +430,15 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       if (deps.isDemoRunning()) {
         return;
       }
-      holdRevised(flow);
-      recheckNow(flow.sessionId);
+      recheck(flow);
     },
 
     reviewersChanged() {
-      if (deps.isDemoRunning()) {
-        return;
-      }
-      for (const flow of deps.flows()) {
-        recheck(flow);
-      }
+      recheckEach(() => true);
+    },
+
+    workflowsChanged() {
+      recheckEach((flow) => deps.reviewerOf(flow.sessionId) !== null);
     },
 
     acted(sessionId, callerSessionId) {

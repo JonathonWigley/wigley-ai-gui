@@ -2860,6 +2860,32 @@ describe('workflowMainPart › declared workflows', () => {
     });
   });
 
+  it('opened_ARevisingRecord_IsHeldAtItsTurnEndNotAtTheOpen', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      stage: 'planReady',
+      review: {
+        stage: 'planReady',
+        state: 'revising',
+        reviewer: 'm1',
+        subject: '',
+        heldAt: SAVED_AT,
+        handOff: null,
+      },
+    });
+    const workflow = startWorkflowPart({ data, selfTest: true });
+    workflow.presenters.set('s1', 'm1');
+    addDeclared(workflow, sampleDeclared('large'));
+
+    await workflow.openS1();
+    const mailAtTheOpen = mailOf(workflow);
+    await workflow.agentEvent({ type: 'turnStarted', at: AFTER_SAVE });
+    await workflow.agentEvent({ type: 'turnEnded', at: AFTER_SAVE });
+
+    expect(mailAtTheOpen).toEqual([]);
+    expect(mailOf(workflow)).toEqual([['stage-held', ['m1']]]);
+  });
+
   it('addDeclared_AnIdAlreadyEnabled_LeavesTheContributedEntry', async () => {
     const contributions = fakeContributions();
     contributions.set('workflows', [
