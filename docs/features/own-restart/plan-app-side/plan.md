@@ -501,6 +501,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - fix cycle 1, in progress · findings from f34e1ac93 · fixed: 1, 2 (2ec74f58b); 6, 18 for started rows, 20, 21, 22 (116c16f7e); 13, 14, 16, 23 (31409b2c6); 24-29 and the line of 17 (eb70a1b42) · running: 3, 9, 11, 12, then 7 with its doc lines · next in chat-sessions.ts: 4, 5, 10, 19, 30 and an attach event for 18 · left: 15, 17 · 8 to the backend redesign
 - fix cycle 1, all committed · 9c5d33dfc..263f97713 · tier High: message delivery, conversation identity and saved state in chat and own restart, reached by every session · 26 of 30 findings fixed (4, 5, 10, 19, 30 and the rest of 18 in 263f97713), 15 and 17 left, 7 and 8 settled by the manager · gets a correctness re-review
 - re-review 1, correctness, 2 lanes · 263f97713 · NEEDS FIXES: 0 critical, 1 important, 3 minor, none pre-existing; all 4 being fixed (fix cycle 2, the last): a recovered note turn ends at its own replayed turn end; send-now retries a given-up attach; the attached event waits for a recovery to end; the fake harness reads one turn kind
+- fix cycle 2, committed · dd251101c · tier High: the same recovery and send paths, reached at every app start · all 4 re-review findings fixed · filtered tests 6,496 passed, typecheck, lint and check step clean · gets one correctness re-review lane · known limit left: when the process is gone at the return there is no replay, so a turn that ran after the note turn stays hidden from history
 ### Test gate
 
 ## Hand-off
