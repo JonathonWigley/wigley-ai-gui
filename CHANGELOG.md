@@ -10,6 +10,10 @@ changes for the user.
 
 - A manager's pinned rules are shorter: a core, and ten reference files it reads when each is needed. A worker's rules are shorter too.
 
+### Fixed
+
+- An app started from a manager session's shell no longer marks every session it starts as a manager.
+
 ## 1.125.0 — 2026-12-23
 
 ### Added
