@@ -1042,24 +1042,44 @@ describe('createFakeAgentHarness', () => {
     expect(record.calls).toEqual([{ method: 'interrupt' }]);
   });
 
-  it('interrupt_IdleWithTasksRunning_EndsThemWithoutEndingATurn', async () => {
-    const { agent, agentEvents, heard } = await startedProcess();
-    agent.send({ text: FAKE_AGENTS_TEXT, images: [] });
-    await flush();
-    agent.send({ text: 'next', images: [] });
-    await flush();
-    const eventsBefore = agentEvents.length;
-    const heardBefore = heard.length;
+  it.each<{
+    given: string;
+    options: { keepsBackgroundTasks: true } | undefined;
+    events: string[];
+    emitted: string[];
+  }>([
+    {
+      given: 'no options',
+      options: undefined,
+      events: ['taskFinished', 'taskFinished'],
+      emitted: ['entry'],
+    },
+    {
+      given: 'kept background tasks',
+      options: { keepsBackgroundTasks: true },
+      events: [],
+      emitted: [],
+    },
+  ])(
+    'interrupt_IdleWithTasksRunning_EndsThemUnlessKeptWithoutEndingATurn given $given',
+    async ({ options, events, emitted }) => {
+      const { agent, agentEvents, heard } = await startedProcess();
+      agent.send({ text: FAKE_AGENTS_TEXT, images: [] });
+      await flush();
+      agent.send({ text: 'next', images: [] });
+      await flush();
+      const eventsBefore = agentEvents.length;
+      const heardBefore = heard.length;
 
-    agent.interrupt();
-    await flush();
+      agent.interrupt(options);
+      await flush();
 
-    expect(agentEvents.slice(eventsBefore).map((event) => event.type)).toEqual([
-      'taskFinished',
-      'taskFinished',
-    ]);
-    expect(heard.slice(heardBefore).map(([name]) => name)).toEqual(['entry']);
-  });
+      expect(
+        agentEvents.slice(eventsBefore).map((event) => event.type),
+      ).toEqual(events);
+      expect(heard.slice(heardBefore).map(([name]) => name)).toEqual(emitted);
+    },
+  );
 
   it('send_AgentsText_SpawnsTwoSubagentsAndHoldsTurn', async () => {
     const { agent, heard, agentEvents } = await startedProcess();

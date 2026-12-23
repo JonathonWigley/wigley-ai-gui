@@ -11166,10 +11166,16 @@ describe('createChatSessions send gate and hold', () => {
         events.agentEvent(compactionStartedEvent('harness'));
       },
     });
+    test.chat.addCompactionDeadline(() => DEADLINE_MS);
 
     restoreOne(test, hostedRecord({ queued: [PENDING] }), [hostedP1()]);
     await flush();
 
+    expect(
+      [...test.retryTimers.armed.values()].filter(
+        (timer) => timer.ms === DEADLINE_MS,
+      ),
+    ).toHaveLength(1);
     const attached = attachedOf(test)[0];
     expect(attached.calls).toEqual([]);
     attached.events.agentEvent(compactionEndedEvent('done', 'harness'));

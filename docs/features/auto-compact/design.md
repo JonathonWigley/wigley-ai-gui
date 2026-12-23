@@ -140,8 +140,8 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
 - Every compaction but a typed `/compact` (trigger `manual`) has the deadline: an app compaction's (a send gate's,
   `compact`'s, a restart's) counts from the app's call, and a harness compaction's, mid-turn or idle, from its start
   event; one replayed while attaching to a running process counts from the attach. One still running when the deadline
-  passes is interrupted: the session's background shell tasks keep running, and its subagents stop, since Claude's own
-  interrupt stops them. Chat logs
+  passes is interrupted: the main agent's background shell tasks keep running, and its subagents stop with their own
+  shells, since Claude's own interrupt stops them. Chat logs
   `compaction in <row> passed its <ms> ms deadline: interrupting it`, and the compaction's end writes the held row
   and every row behind it, mail included. A harness compaction interrupted mid-turn ends that turn, and the queue
   goes out; its first message may start another automatic compaction, which gets its own deadline. The timer is

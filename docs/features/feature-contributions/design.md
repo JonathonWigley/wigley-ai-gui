@@ -100,7 +100,7 @@ The registry parses the file and checks `version`. Each feature's reader validat
 A refused section (a reader that throws counts as refusing), or a file that loads no sections (the file problems above), keeps serving the plugin's **last good** strategy for that key. A plugin's `auri.json` can run ahead of the installed app, using a trigger or predicate the running build does not read yet; dropping the section would stop every workflow the plugin declares until the app is updated.
 
 - **Held**: the raw section a reader last accepted from that plugin, per feature key and plugin name. The registry holds it for the app run, apart from any registration, so a feature that stops and registers again (the workflow plugin switched off and on, a hot reload) still has it. An app that starts with a section it refuses serves nothing for it.
-- **Served**: the held section is read again through the feature's current reader, and the result is served with the current scan's source, so a strategy resolves files against the plugin's current install folder, and the held section's label. When that reader refuses it too, the plugin serves nothing for the key.
+- **Served**: the held section is read again through the feature's current reader, and the result is served with the current scan's source and the held section's label, so a strategy resolves files against the plugin's current install folder. When that reader refuses it too, the plugin serves nothing for the key.
 - **Problem line**: a refused section's problem gets a last line `<plugin>: <key>: serving the last good copy` only when a last good strategy is served; a file problem's message is unchanged.
 - **Ends**: when its plugin leaves the scan, or its file loads with the section left out.
 
