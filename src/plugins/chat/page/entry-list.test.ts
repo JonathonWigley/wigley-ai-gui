@@ -2395,6 +2395,30 @@ describe('slots and focus', () => {
       injected: [NOTE_ROW, APP_BRIEF_ROW],
       text: '',
     },
+    {
+      case: 'a brief quoting a note and mail',
+      entry: userText(
+        'u1',
+        writtenBy({ session: 'Docs audit' }, `${NOTE}\n${MIXED}`),
+      ),
+      mail: [],
+      injected: [
+        {
+          from: 'Docs audit',
+          kind: 'brief',
+          subject: '[note from app:managers]',
+          body: `${NOTE}\n${MIXED}`,
+          event: false,
+        },
+      ],
+      text: '',
+    },
+    {
+      case: "a mark below the user's text",
+      entry: userText('u1', `look\n${APP_BRIEF}`),
+      mail: [],
+      text: `look\n${APP_BRIEF}`,
+    },
   ])("a message's input carries its mail rows and the rest ($case)", (row) => {
     const seen: [
       readonly MailRowInput[],
@@ -3134,6 +3158,24 @@ describe('block stops', () => {
       queued: [queuedMail('q1', mailText('ask'))],
       act: () => undefined,
       source: { text: mailText('ask'), blockCount: 1 },
+    },
+    {
+      case: 'a brief gives its text without the mark',
+      puts: [userText('u', writtenBy({ app: 'workflow' }, 'Fix it.'))],
+      act: (list) => list.first(),
+      source: { text: 'Fix it.', blockCount: 1 },
+    },
+    {
+      case: 'a pending brief row gives its text without the mark',
+      puts: [userText('u', 'ask')],
+      queued: [
+        {
+          ...queued('q1'),
+          text: writtenBy({ session: 'Docs audit' }, 'Look.'),
+        },
+      ],
+      act: () => undefined,
+      source: { text: 'Look.', blockCount: 1 },
     },
     {
       case: 'a permission card gives nothing, and leaves a range its parts',
@@ -3935,6 +3977,27 @@ describe('mail', () => {
       entry: userWith('u1', writtenBy({ session: 'Docs audit' }, 'Look.')),
       chatOnly: true,
       expected: userWith('u1', writtenBy({ session: 'Docs audit' }, 'Look.')),
+    },
+    {
+      given: 'chat-only row, a brief quoting a note',
+      entry: userWith(
+        'u1',
+        writtenBy({ app: 'workflow' }, appNoteBlock('managers', 'held')),
+      ),
+      chatOnly: true,
+      expected: userWith(
+        'u1',
+        writtenBy({ app: 'workflow' }, appNoteBlock('managers', 'held')),
+      ),
+    },
+    {
+      given: 'chat-only row, a note and mail ahead of a brief',
+      entry: userWith(
+        'u1',
+        `${NOTE_THEN_MAIL}\n\n${MAIL_END_LINE}\n\n${writtenBy({ app: 'workflow' }, 'Go.')}`,
+      ),
+      chatOnly: true,
+      expected: userWith('u1', writtenBy({ app: 'workflow' }, 'Go.')),
     },
     {
       given: 'full row, an app note ahead of mail',

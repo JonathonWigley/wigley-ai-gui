@@ -47,6 +47,21 @@ describe('titleText', () => {
       text: `${NOTE}\n\n${writtenBy(WRITER, 'fix the bug')}`,
       expected: 'fix the bug',
     },
+    {
+      given: 'a brief quoting mail',
+      text: writtenBy(WRITER, `Read this:\n${MAIL}`),
+      expected: `Read this:\n${MAIL}`,
+    },
+    {
+      given: 'a brief quoting a note',
+      text: writtenBy(WRITER, `Read this:\n${NOTE}`),
+      expected: `Read this:\n${NOTE}`,
+    },
+    {
+      given: "a mark below the user's text",
+      text: `look\n${writtenBy(WRITER, 'fix the bug')}`,
+      expected: `look\n${writtenBy(WRITER, 'fix the bug')}`,
+    },
   ])('reads $given', ({ text, expected }) => {
     expect(titleText(text)).toBe(expected);
   });

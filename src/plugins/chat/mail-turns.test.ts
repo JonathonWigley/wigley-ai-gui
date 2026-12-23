@@ -188,6 +188,27 @@ describe('mail turns', () => {
       hidden: [],
     },
     {
+      given: 'a brief quoting mail',
+      entries: [
+        user('u1', writtenBy({ app: 'workflow' }, MAIL)),
+        reply('a1'),
+        result('r1'),
+      ],
+      hidden: [],
+    },
+    {
+      given: 'mail ahead of a brief',
+      entries: [
+        user(
+          'u1',
+          `${MAIL}\n\n${MAIL_END_LINE}\n\n${writtenBy({ app: 'workflow' }, 'Go.')}`,
+        ),
+        reply('a1'),
+        result('r1'),
+      ],
+      hidden: [],
+    },
+    {
       given: 'mail with an image',
       entries: [user('u1', MAIL, 1), reply('a1'), result('r1')],
       hidden: [],
@@ -359,6 +380,16 @@ describe('mailIdsIn', () => {
     expect(mailIdsIn(`${stillOwedLine([7, 8])}\n\n${MAIL}`)).toEqual([
       7, 8, 41,
     ]);
+  });
+
+  // Breaks if mail a brief quotes counts as taken in.
+  it('names none of the mail a brief quotes', () => {
+    const brief = writtenBy(
+      { app: 'workflow' },
+      `${stillOwedLine([7])}\n${MAIL}`,
+    );
+
+    expect(mailIdsIn(`${EVENT}\n\n${MAIL_END_LINE}\n\n${brief}`)).toEqual([42]);
   });
 
   // Breaks if a turn a retry's short line started reads as the user's.

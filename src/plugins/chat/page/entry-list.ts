@@ -10,8 +10,13 @@ import type { ToastTone } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { mailSubject, stillOwedLine } from '../../../shared/mail-envelope';
-import { readAppNotes, withoutAppNotes } from '../../../shared/app-note';
-import { readWrittenBy, type TextWriter } from '../../../shared/written-by';
+import { readAppNotes } from '../../../shared/app-note';
+import {
+  readNotesAhead,
+  splitWritten,
+  withoutMark,
+} from '../../../shared/message-parts';
+import type { TextWriter } from '../../../shared/written-by';
 import { isSameJson } from '../../../shared/json';
 import { element } from '../../../shared/page/dom';
 import {
@@ -1092,7 +1097,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
           continue;
         }
         if (block === undefined) {
-          parts.push(text);
+          parts.push(copiedText(stop!, text));
         } else if (
           !isDrawnInRows(text) &&
           !isAnyBlockPastText(slots.get(entryId)!.blocks, text)
@@ -1101,7 +1106,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
           parts.push(sourceOfLines(text, start, end));
         } else if (!wholeEntries.has(entryId)) {
           wholeEntries.add(entryId);
-          parts.push(text);
+          parts.push(copiedText(stop!, text));
         }
       }
       const kept = parts.filter((part) => part.trim() !== '');
@@ -1292,7 +1297,7 @@ export function shownEntry(
   if (entry.kind !== 'user' || !chatOnly) {
     return entry;
   }
-  const shownText = withoutAppNotes(entry.text);
+  const shownText = readNotesAhead(entry.text).rest;
   const { rest } = readMail(shownText);
   if (mailIdsIn(shownText).length === 0 && shownText === entry.text) {
     return entry;
@@ -1341,17 +1346,17 @@ function messageRowsOf(text: string): {
   injected: InjectedRowInput[];
   text: string;
 } {
-  const { notes, rest: noteless } = readAppNotes(text);
-  const unnoted = notes.length === 0 ? text : noteless;
+  const { ahead, writer, written } = splitWritten(text);
+  const { notes, rest: noteless } = readAppNotes(ahead);
+  const unnoted = notes.length === 0 ? ahead : noteless;
   const { stillOwed, mail, rest } = readMail(unnoted);
   const holdsNoMail = mail.length === 0 && stillOwed.length === 0;
-  const unmailed = holdsNoMail ? unnoted : rest;
-  const written = readWrittenBy(unmailed);
+  const typed = holdsNoMail ? unnoted : rest;
   const injected = notes.map((note) =>
     injectedRow({ app: note.plugin }, 'note', note.text),
   );
-  if (written.writer !== null) {
-    injected.push(injectedRow(written.writer, 'brief', written.text));
+  if (writer !== null) {
+    injected.push(injectedRow(writer, 'brief', written));
   }
   const rows = mail.map(({ header, body }) => ({
     id: header.id,
@@ -1364,7 +1369,6 @@ function messageRowsOf(text: string): {
     event: header.app,
   }));
   const owedLine = stillOwed.length > 0 ? stillOwedLine(stillOwed) : '';
-  const typed = written.writer === null ? unmailed : '';
   const shownText = [owedLine, typed].filter((part) => part !== '');
   return { mail: rows, injected, text: shownText.join('\n\n') };
 }
@@ -1375,7 +1379,7 @@ function chatOnlyQueued(message: QueuedMessage): QueuedMessage | null {
   if (carriesMail(message)) {
     return null;
   }
-  const { notes, rest } = readAppNotes(message.text);
+  const { notes, rest } = readNotesAhead(message.text);
   if (notes.length === 0) {
     return message;
   }
@@ -1577,6 +1581,15 @@ function stopText(stop: EntryListStop): string | null {
     : null;
 }
 
+// A whole stop's `text` as a copy takes it: a message without its written-by
+// mark, so pasted text draws as the user's.
+function copiedText(stop: EntryListStop, text: string): string {
+  const isMessage =
+    stop.kind === 'queued' ||
+    (stop.kind === 'entry' && stop.entry.kind === 'user');
+  return isMessage ? withoutMark(text) : text;
+}
+
 // A block's source lines from its mark: zero-based, `end` exclusive.
 function linesOfBlock(block: HTMLElement): [start: number, end: number] {
   const [start, end] = block.dataset.mdLines!.split(',').map(Number);
@@ -1588,8 +1601,8 @@ function linesOfBlock(block: HTMLElement): [start: number, end: number] {
 function isDrawnInRows(text: string): boolean {
   return (
     mailIdsIn(text).length > 0 ||
-    readAppNotes(text).notes.length > 0 ||
-    readWrittenBy(text).writer !== null
+    readNotesAhead(text).notes.length > 0 ||
+    splitWritten(text).writer !== null
   );
 }
 

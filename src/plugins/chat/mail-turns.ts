@@ -3,22 +3,27 @@
 // chat-only row.
 
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
-import { withoutAppNotes } from '../../shared/app-note';
 import { type EnvelopeHeader, readEnvelopes } from '../../shared/mail-envelope';
+import {
+  joinParts,
+  readNotesAhead,
+  splitWritten,
+} from '../../shared/message-parts';
+import { writtenBy } from '../../shared/written-by';
 
-// The messages a text holds; `stillOwed`, the ids of those it names that the
-// conversation already held; and `rest`: the text before them and after the
-// mail's end line, each trimmed, joined by a blank line, '' when both are
-// blank.
+// The messages a text holds ahead of any brief; `stillOwed`, the ids of those
+// it names that the conversation already held; and `rest`: the text before them
+// and after the mail's end line, each trimmed, then the brief, marked, joined by
+// blank lines, '' when all are blank.
 export function readMail(text: string): {
   stillOwed: readonly number[];
   mail: readonly { header: EnvelopeHeader; body: string }[];
   rest: string;
 } {
-  const { before, stillOwed, mail, after } = readEnvelopes(text);
-  const rest = [before.trim(), after.trim()]
-    .filter((part) => part !== '')
-    .join('\n\n');
+  const { ahead, writer, written } = splitWritten(text);
+  const { before, stillOwed, mail, after } = readEnvelopes(ahead);
+  const brief = writer === null ? '' : writtenBy(writer, written);
+  const rest = joinParts([before.trim(), after.trim(), brief]);
   return { stillOwed, mail, rest };
 }
 
@@ -33,7 +38,7 @@ function isMailOnlyMessage(entry: ChatEntry): boolean {
   if (entry.kind !== 'user') {
     return false;
   }
-  const { rest } = readMail(withoutAppNotes(entry.text));
+  const { rest } = readMail(readNotesAhead(entry.text).rest);
   const holdsMail = mailIdsIn(entry.text).length > 0;
   return holdsMail && rest === '' && entry.images.length === 0;
 }

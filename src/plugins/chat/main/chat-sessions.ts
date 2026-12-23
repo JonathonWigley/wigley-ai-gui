@@ -41,6 +41,7 @@ import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
 import { MAIL_END_LINE } from '../../../shared/mail-envelope';
+import { withoutMark } from '../../../shared/message-parts';
 import { titleText } from '../../../shared/title-text';
 import { refusalOf } from '../image-rules';
 import {
@@ -2091,9 +2092,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     });
   }
 
-  // Puts messages in `chat.returned` for the page to place in the box. Each stays
-  // in the slot and the row's record until the page reports it placed: with no
-  // page to hear the write, the page reads it at mount.
+  // Puts messages in `chat.returned`, without their written-by mark, for the
+  // page to place in the box. Each stays in the slot and the row's record until
+  // the page reports it placed: with no page to hear the write, the page reads
+  // it at mount.
   function returnToBox(session: HeldSession, messages: readonly UserMessage[]) {
     if (messages.length === 0) {
       return;
@@ -2102,6 +2104,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.returnedCount += 1;
       return {
         ...userMessageOf(message),
+        text: withoutMark(message.text),
         id: `returned-${session.returnedCount}`,
       };
     });

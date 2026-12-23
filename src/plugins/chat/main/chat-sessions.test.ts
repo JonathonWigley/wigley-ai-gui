@@ -78,6 +78,7 @@ import {
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
 import { envelopeLine, MAIL_END_LINE } from '../../../shared/mail-envelope';
+import { writtenBy } from '../../../shared/written-by';
 import {
   ARCHIVED_SESSIONS_FILE,
   createArchivedSessions,
@@ -3648,6 +3649,32 @@ describe('createChatSessions', () => {
 
     expect(test.messages()).toHaveLength(sentBefore);
     expect(test.logged).toContain(`queued message ${firstId} no longer queued`);
+  });
+
+  // Breaks if words typed under a pulled-back brief draw as its writer's.
+  it('pullBack_QueuedBrief_ReturnsItWithoutItsMarkToResendAsTyped', async () => {
+    const test = await started();
+    test.activity('working');
+    test.chat.send(ROW_ID, {
+      text: writtenBy({ app: 'workflow' }, 'Fix the report.'),
+      images: [],
+    });
+    const [{ id }] = test.chat.sessions()[0].queued;
+
+    test.chat.pullBack(ROW_ID, id);
+
+    expect(test.sentReturned()).toEqual([
+      {
+        sessionId: ROW_ID,
+        messages: [{ text: 'Fix the report.', images: [] }],
+      },
+    ]);
+
+    const typed = { text: 'Fix the report.\n\nUse the new data.', images: [] };
+    test.chat.send(ROW_ID, typed);
+    test.activity('idle');
+
+    expect(test.process.calls).toEqual([sendCall(typed)]);
   });
 
   it('interrupt_Queued_ReturnsAllThenInterrupts', async () => {
