@@ -122,9 +122,9 @@
 }
 
 /* The only picture in its paragraph may take the card's full width, its height
-   capped by the window's so it stays whole on screen with the answers close. */
+   capped below the form popup's own share of the window, so it shows whole. */
 :where(.form-tab) p > .md-picture:not(:has(~ .md-picture), .md-picture ~ *) {
-  max-height: 80vh;
+  max-height: 70vh;
 }
 
 :where(.form-tab) .answer {
