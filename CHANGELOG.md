@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.123.1 — 2026-12-23
+
 ### Fixed
 
 - When the app keeps a plugin's last good `auri.json` section, it now finds that section's files in the plugin's current install folder, also after the plugin updates into a new one.
