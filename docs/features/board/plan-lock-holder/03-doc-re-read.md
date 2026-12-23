@@ -1,6 +1,6 @@
 # 03 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 3 · Depends on: 01 (it reads the finished command), 02 (it reads the finished board text)
@@ -16,3 +16,5 @@ Done when: every added line matches the code, and `npm run lint` passes in the a
 Commit:    one commit per repo, only when a line changed
 
 ## Proof
+
+Commit 083dae51d (app), 36cf6c50f (ai) · proof: diff read; every added line checked against the code · concerns: none

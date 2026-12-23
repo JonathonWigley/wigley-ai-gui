@@ -90,7 +90,7 @@ Critical path: 01 → 02 → 03
 - [x] [The lock on the board](02-lock-on-the-board.md) — after 01
 
 ### Wave 3
-- [ ] [Doc re-read](03-doc-re-read.md) — after 01, 02
+- [x] [Doc re-read](03-doc-re-read.md) — after 01, 02
 - [ ] [Final verification](04-final-verification.md)
 
 ## Run log
@@ -100,6 +100,7 @@ Review base: caa4667756c9952f434c81a6dab6975e5a7f77a1
 ### Groups
 - 01 · standard · 3f08ea247 (ai) · diff read; both files parse; the _live_holder grep prints nothing; suites wait for the test gate · concerns: the held-lock test relies on the holder command being exactly "-c ."
 - 02 · hard → hard: compile, a test double in conflicts.test.ts lacked locks · 2d49b750c (app) · diff read; typecheck and lint pass; 211 board tests pass · concerns: read_board waits up to 5 s on a hung decision; a command holding a backtick prints unescaped
+- 03 · standard · 083dae51d (app), 36cf6c50f (ai) · diff read; every added line checked against the code · concerns: none
 ### Contract changes
 - BoardLock: the interface with a comment above it → the same fields with no comment · why: writing-code allows no comments · consumers: none · group 02
 ### Rulings
@@ -109,6 +110,7 @@ Review base: caa4667756c9952f434c81a6dab6975e5a7f77a1
 - A whole hour prints 1 h 0 min — follows 2 h 5 min — one line and one test row · group 02 · group 02
 - An ended row whose owner matches a tracked session names that session — the match order as written — one feed test row · group 02 · group 02
 - start.ts owns the lock reads and stops them after feed.stop(); the feed gets lockRecord() — keeps the feed free of process handling — none known · group 02 · group 02
+- The domains README line on bad charters is in scope — the new command made it untrue — nothing · main agent · group 03
 ### Fixes in place
 ### Review depth
 ### Review rounds
