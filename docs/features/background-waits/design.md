@@ -26,7 +26,7 @@ goes out. A stop never hits a healthy command, so every doubt ends in no stop.
 
 ## Status
 
-- The stuck watch: planned in `plan-stuck-stop`, not built yet.
+- The stuck watch: built.
 - The stated length: planned, not built yet. It is the second release; its plan is written once the stuck watch is on
   `main`.
 
@@ -47,20 +47,22 @@ goes out. A stop never hits a healthy command, so every doubt ends in no stop.
 - `AgentProcess.stopTask(taskId)` asks the harness to stop one task. The task's end arrives as `taskFinished`.
 - `AgentProcess.findTask(taskId, processes)` answers `{ rootPid, outputPath }`, or null when no process matches.
 - `ProcessInspector` (`src/contracts/process-inspector.ts`) answers what one process waits on: its open files, the
-  system call its main thread sits in, and the named pipe a recursive `grep` walked into. `services.processInspector` is null
-  on an OS with no adapter, and there the watch never starts.
+  system call its main thread sits in, and the named pipe a recursive `grep` walked into. `services.processInspector` is
+  null on an OS with no adapter, in the self-test and in a drive run with fake system stats, and there the watch never
+  starts.
 
 ## Finding a task's processes
 
 Claude's events carry no pid. Claude Code sends a command's output to `…/tasks/<taskId>.output`, so the task's shell is
-the descendant of the session's process whose descriptor 1 is that file.
+the topmost descendant of the session's process whose descriptor 1 is that file.
 
-A Monitor's descriptor 1 is a socket, so a Monitor never matches. A task with no match is never sampled or stopped.
+A Monitor's descriptor 1 is a socket, so a Monitor never matches. The watch looks a task up on three passes at most, and
+a task with no match is never tested or stopped.
 
 ## The stuck watch
 
-While a session holds a running task, foreground or background, the `waits` plugin reads the process list every 15 s
-(`SystemStats.sample()`). It tests a candidate once per quiet spell. The test puts each process of the tree that has no
+While a session holds a running task, foreground or background, that is matched or has a lookup left, the `waits`
+plugin reads the process list every 15 s (`SystemStats.sample()`). It tests a candidate once per quiet spell. The test puts each process of the tree that has no
 child in one class:
 
 | Class | Proof |
@@ -72,6 +74,10 @@ child in one class:
 
 The task is certainly stuck when at least one process is stuck and none is `other`. The app then samples once more, and
 stops the task only if it is still running and still quiet.
+
+The watch drops a session's tasks when its process starts or ends, when the session closes or is cleared, at the
+`sessionEnded` of the host session they run under, and when the app quits. A stop still waiting for its task's end then
+sends nothing.
 
 The message goes out once the task's `taskFinished` arrives with outcome `failed`. A stop with no such end within 10 s
 is logged and sends nothing. The message goes through the mailbox as app text (kind `background-command`): into the

@@ -1,6 +1,6 @@
 # 06 — The waits plugin: watch, stop, tell
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · joins async probes, timers and the session lifecycle, where a late answer could stop the wrong task
 Wave: 4 · Depends on: 02, 04, 05
@@ -32,3 +32,5 @@ Done when: compiles; the tests above are written; `scripts/readme-coverage.test.
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 47b6158b5 · proof: diff read, npm run typecheck passed · concerns: a stop pending when the app quits is never told; the last sample must match CPU times read before the probe, so a sample that charges CPU to its target would stop nothing (live check confirms)

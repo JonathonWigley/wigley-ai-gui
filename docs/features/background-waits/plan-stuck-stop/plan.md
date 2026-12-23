@@ -99,7 +99,7 @@ Critical path: 01 → 03 → 05 → 06 → 07 → 08
 - [x] [Chat exports](05-chat-exports.md) — after 03
 
 ### Wave 4
-- [ ] [Waits plugin](06-waits-plugin.md) — after 02, 04, 05
+- [x] [Waits plugin](06-waits-plugin.md) — after 02, 04, 05
 
 ### Wave 5
 - [ ] [Doc re-read](07-doc-re-read.md) — after 01, 02, 03, 04, 05, 06
@@ -115,6 +115,7 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - 03 · hard · 1a4ac8b63 · diff read; typecheck passes · concerns: the Monitor start line in the test is a guess, not a captured line; docs/features/agent-tower/design.md lines 68-69 lack background and taskBackgrounded (task 07)
 - 04 · standard · aa8353401 · diff read; typecheck passes · concerns: a task shell with no child compares its input with itself, so any socket there counts as the shell socket; lint fails until task 06 adds the waits manifest
 - 05 · standard · 9fefc9e9a · diff read; typecheck passes · concerns: the attaching test row relies on the attach not settling within one microtask
+- 06 · deep · 47b6158b5 · diff read, npm run typecheck passed · concerns: a stop pending when the app quits is never told; the last sample must match CPU times read before the probe, so a sample that charges CPU to its target would stop nothing (live check confirms)
 ### Contract changes
 - taskShellOf(taskId, files): as planned → taskShellOf(taskId, files, processes) · why: picking the match whose parent does not match needs parent pids · consumers: none · group 03
 ### Rulings
@@ -122,6 +123,9 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - ps, the cwd lsof and sample must exit 0 — any other answer is null, which means no stop — a usable answer from a failing run is lost · group 01
 - findTask answers null after end rather than throwing — the plan gives the throw only to stopTask — a caller gets null in place of an error · group 03
 - the opening case ends on its own advice and leaves out the reading advice — the design words it so — message text only · group 04
+- the timer also stops once every held task has used its three lookups — never sampled further — nothing missed · group 06
+- sessionEnded drops the row only when its host session id is the row's own — after a clear the old process's end can arrive late — other lifecycle events still drop it · group 06
+- a subagent whose spawn was never seen is named by its id — null would name the main agent — a raw id shows · group 06
 ### Fixes in place
 - src/main/main.ts — the comment above offscreenRunServices left out the new parameter — it names processInspector · group 01
 - src/contracts/agent.ts above taskStarted — the comment said a task always runs apart from its turn, false for a foreground command — comment removed · group 03
