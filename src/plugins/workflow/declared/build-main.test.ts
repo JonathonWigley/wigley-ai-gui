@@ -461,19 +461,6 @@ describe('buildMainWorkflow › review', () => {
 });
 
 describe('buildMainWorkflow › a trigger that clears the plan', () => {
-  // The Build example whose `wigley:build` trigger also clears the plan.
-  function buildClearingOnBuild(): DeclaredWorkflow {
-    const workflow = sampleDeclared('build');
-    for (const { enter } of workflow.decl.stages) {
-      for (const trigger of enter) {
-        if ('skill' in trigger && trigger.skill === 'wigley:build') {
-          trigger.clearsPlan = true;
-        }
-      }
-    }
-    return workflow;
-  }
-
   const HELD = samplePlan(progress({}), { snapshots: { reviewRounds: 1 } });
   const OTHER_DIR = '/r/docs/features/f/plan-y';
 
@@ -485,7 +472,7 @@ describe('buildMainWorkflow › a trigger that clears the plan', () => {
   }>([
     {
       name: 'another plan in the argument replaces the old one',
-      stage: 'planReady',
+      stage: 'closed',
       signal: skill('wigley:build', OTHER_DIR),
       expected: {
         stage: 'explore',
@@ -500,19 +487,19 @@ describe('buildMainWorkflow › a trigger that clears the plan', () => {
     },
     {
       name: 'the same plan in the argument keeps its progress',
-      stage: 'planReady',
+      stage: 'closed',
       signal: skill('wigley:build', SAMPLE_PLAN_DIR),
       expected: { stage: 'explore', plan: HELD },
     },
     {
       name: 'no argument drops the plan',
-      stage: 'planReady',
+      stage: 'closed',
       signal: skill('wigley:build'),
       expected: { stage: 'explore', plan: null },
     },
     {
       name: 'an argument naming no plan drops the plan',
-      stage: 'planReady',
+      stage: 'closed',
       signal: skill('wigley:build', '/r/src'),
       expected: { stage: 'explore', plan: null },
     },
@@ -531,12 +518,7 @@ describe('buildMainWorkflow › a trigger that clears the plan', () => {
   ])('$name', ({ stage, signal, expected }) => {
     const flow = buildIn(stage, { plan: HELD });
 
-    const folded = folds(
-      buildClearingOnBuild(),
-      flow,
-      [signal],
-      createPlanFold(),
-    );
+    const folded = folds(BUILD, flow, [signal], createPlanFold());
 
     expect({ stage: folded.stage, plan: folded.plan }).toEqual(expected);
   });

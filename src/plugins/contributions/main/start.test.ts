@@ -166,6 +166,14 @@ describe('contributionsMainPart', () => {
     await harness.stop();
   });
 
+  it('resolves ready when the part stops before its first scan', async () => {
+    const { harness, exports } = startPart();
+
+    await harness.stop();
+
+    await expect(exports.ready).resolves.toBeUndefined();
+  });
+
   // Catches a rescan per change, or one that runs before the delay.
   it('rescans once, 300 ms after the last of two changes', async () => {
     const { harness, reads } = await setUp({

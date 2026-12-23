@@ -108,14 +108,7 @@
               "skill": "wigley:build",
               "planFromArgs": true,
               "clearsPlan": true,
-              "from": [
-                "idle",
-                "primer",
-                "planning",
-                "closed",
-                "done",
-                "answered"
-              ]
+              "from": ["idle", "primer", "closed", "done", "answered"]
             },
             {
               "step": "explore",

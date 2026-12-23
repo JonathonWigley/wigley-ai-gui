@@ -276,18 +276,7 @@ describe('sample Build › stage rules', () => {
       stage: 'primer',
     },
     // explore
-    ...[
-      'idle',
-      'primer',
-      'explore',
-      'interview',
-      'plan',
-      'coldRead',
-      'planReady',
-      'closed',
-      'done',
-      'answered',
-    ].map((from) => ({
+    ...['idle', 'primer', 'closed', 'done', 'answered'].map((from) => ({
       name: `wigley:build from ${from}`,
       from,
       signal: skillStarted('wigley:build'),
@@ -312,7 +301,16 @@ describe('sample Build › stage rules', () => {
   // Breaks: a reload after a compaction that restarts the run or drops the
   // plan it follows.
   it.each(
-    ['make', 'review', 'fix'].flatMap((from) => [
+    [
+      'explore',
+      'interview',
+      'plan',
+      'coldRead',
+      'planReady',
+      'make',
+      'review',
+      'fix',
+    ].flatMap((from) => [
       { from, argsPath: null },
       { from, argsPath: PLAN_DIR },
     ]),

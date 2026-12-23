@@ -3265,6 +3265,7 @@ describe('workflowMainPart › the sample Build', () => {
   it.each<{
     name: string;
     declared: readonly WorkflowDecl[] | null;
+    added?: DeclaredWorkflow;
     workflow: string;
   }>([
     {
@@ -3282,9 +3283,15 @@ describe('workflowMainPart › the sample Build', () => {
       declared: null,
       workflow: 'wigley:old',
     },
+    {
+      name: 'an added declaration holds it',
+      declared: [SAMPLE_SPIKE],
+      added: { ...sampleDeclared('build'), id: 'wigley:old' },
+      workflow: 'wigley:old',
+    },
   ])(
     'Ready_FlowSavedOnAContributedId: $name',
-    async ({ declared, workflow: expected }) => {
+    async ({ declared, added, workflow: expected }) => {
       const checklist = [{ id: 'T1', text: 'a', done: false }];
       const data = await savedFlowData({ workflow: 'wigley:old', checklist });
       const contributions = fakeContributions();
@@ -3293,7 +3300,14 @@ describe('workflowMainPart › the sample Build', () => {
           strategyOf(SAMPLE_PLUGIN_NAME, declared),
         ]);
       }
-      const workflow = startWorkflowPart({ data, contributions });
+      const workflow = startWorkflowPart({
+        data,
+        contributions,
+        selfTest: true,
+      });
+      if (added !== undefined) {
+        addDeclared(workflow, added);
+      }
       contributions.resolveReady();
       await settled();
 

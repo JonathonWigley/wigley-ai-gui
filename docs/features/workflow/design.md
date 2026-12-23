@@ -74,8 +74,8 @@ names.
 |---|---|---|---|---|---|
 | idle | a plan is handed away (Build in new session), or Dismiss on closed, each of which forgets the plan | none: nothing draws | none | none: a run starts from its skill call | none |
 | primer | `wigley:feature-primer` starts, which forgets any earlier plan | Primer, running or paused | `Primer · running` | none | none |
-| explore | `wigley:build` starts in idle, primer, a planning stage, closed, done or answered (or claims the flow from another workflow), and a plan folder in its argument becomes the plan; the agent reports `explore` in a planning stage | Explore, running or paused | `Explore · paused` | none | Open plan, once a plan is written |
-| interview | the agent reports `interview` in a planning stage, or the main agent opens a form (`ask_round`) in explore | Interview, running or paused | `Interview · running` | none | Open plan, once a plan is written |
+| explore | `wigley:build` starts in idle, primer, closed, done or answered (or claims the flow from another workflow), and a plan folder in its argument becomes the plan; the agent reports `explore` in a planning stage | Explore, running or paused | `Explore · paused` | none | Open plan, once a plan is written |
+| interview | the agent reports `interview` in a planning stage or make, or the main agent opens a form (`ask_round`) in explore | Interview, running or paused | `Interview · running` | none | Open plan, once a plan is written |
 | plan | the agent reports `plan` in a planning stage or make | Plan, running or paused | `Plan · running` | none | Open plan, once a plan is written |
 | cold read | the agent reports `cold_read` in a planning stage | Cold read, running or paused | `Cold read · running` | none | Open plan, once a plan is written |
 | plan ready | in plan, cold read or plan ready, a turn ends or the plan changes while the session's `plan-*/plan.md` holds a box under Tasks, none of them ticked, and no turn or subagent runs | Make, ready; held for the manager's review while a manager presents the worker (§ Review hold) | `Make · ready`, `Make · plan approval` or `Make · revising` | Clear & build (Cancel during the countdown), Build in new session | Open plan |
@@ -88,8 +88,8 @@ names.
 | answered | the agent reports `answered` in idle or explore, for a session that only answered and built nothing, which writes the run log line | Answered, no status: a neutral tag with no check, off the trail, so every step reads pending; a turn ending here while another session is viewed reads `answered` on the row until the user views it (Row label, below) | `Answered` | none | none |
 
 A session in no workflow starts at no stage: Build's flow enters idle only through a handed-off plan or Dismiss.
-`wigley:build` starting claims the flow for Build when another workflow or none holds it. A reload in make, review, fix
-or land keeps the stage, so Resume build from one of them keeps it until a reported step moves it. `land` and `done`
+`wigley:build` starting claims the flow for Build when another workflow or none holds it. A reload in a planning stage,
+make, review, fix or land keeps the stage, so Clear & build and Resume build keep it until a reported step or a ticked box moves it. `land` and `done`
 share their trail slot with closed, so the trail ends at one Close. A standalone `wigley:explore` or `wigley:review`
 shows its level and trail through the level skill that started the run.
 
@@ -112,7 +112,7 @@ Running means the flow is busy: a turn or a subagent at any depth runs. A permis
 
 The last `plan.md` written in a session is its plan. `wigley:build`'s argument names the plan when it is a plan
 folder. Its trigger carries both `clearsPlan` and `planFromArgs`, so a start that enters explore drops the plan the flow
-holds unless the argument names one; a reload in make, review or fix keeps it. Only the main agent moves the
+holds unless the argument names one; a reload in a planning stage, make, review or fix keeps it. Only the main agent moves the
 stage, with one exception: a subagent's write of a `plan-*/plan.md` names the plan, since `wigley:build` drafts the plan
 in a subagent. Any other skill or write by a subagent is not a signal, and a subagent's `set_workflow_step` call
 succeeds and changes nothing (§ Signals).
