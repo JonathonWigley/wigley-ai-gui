@@ -74,9 +74,9 @@ the tree that has no child in one class:
 | Other | everything else, a probe that failed included |
 
 The main thread's call counts only when the process has one thread. A process with more threads is `other`, and so is a
-childless shell other than `zsh`. A recursive `grep` with an option that skips files (`--include`, `--exclude`,
-`--exclude-dir`, `--devices`, `-D`) is `other` too. A recursive `grep` with one word and no `-e` or `-f` searches the
-working folder.
+childless shell other than `zsh`. A recursive `grep` is read only when every word of its command line is understood:
+known flags that take no value, plain printable words, and searched paths that exist. With no path it searches the
+working folder. Any other command line makes it `other`.
 
 The task is certainly stuck when at least one process is stuck, none is `other`, and every process with children is a
 shell (`sh`, `bash`, `zsh`, `dash`, `ksh`). The app then samples once more, and stops the task only if it is still
@@ -143,12 +143,18 @@ The build narrowed the stop, since each wider test also matches a healthy comman
 - **A childless shell must be `zsh`.** `bash` 3.2 runs `read -t` in a plain `read`, so a timed wait looks endless.
   `zsh` runs a timed read in `select`.
 - **One thread.** Another thread may be working while the main one waits.
-- **No `grep` option that skips files.** The search may never open the pipe that was found.
+- **Only a fully understood `grep`.** An unread option may skip the pipe or name it, an argument holding a space
+  cannot be told from two, and `..` after a linked folder leads somewhere else than it reads. Any doubt ends in no
+  stop.
 
 What the narrower test misses falls to the stated length and the backstop.
 
-One known limit: a time limit set before `exec`, as in `perl -e 'alarm 90; exec @ARGV' cat`, cannot be seen from
-outside, so such a command waiting on the unfed socket can be stopped before its limit.
+Two known limits:
+
+- A time limit set before `exec`, as in `perl -e 'alarm 90; exec @ARGV' cat`, cannot be seen from outside, so such a
+  command waiting on the unfed socket can be stopped before its limit.
+- `ps` joins arguments with spaces, so a search text holding a space whose later words all name existing paths is read
+  as searching those paths too.
 
 ## Rejected
 

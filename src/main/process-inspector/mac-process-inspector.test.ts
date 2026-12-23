@@ -22,11 +22,15 @@ const TIMED_OUT: ProcessResult = {
   timedOut: true,
 };
 
-function namedPipes(...paths: string[]): Command {
+function namedPipes(...operands: string[]): Command {
   return [
     '/usr/bin/find',
-    ['-x', ...paths, '-maxdepth', '0', '-type', 'p', '-print'],
+    ['-H', '-x', ...operands, '-maxdepth', '0', '-type', 'p', '-print'],
   ];
+}
+
+function existingPaths(...paths: string[]): Command {
+  return ['/usr/bin/find', ['-H', '-x', ...paths, '-maxdepth', '0', '-print']];
 }
 
 function metPipes(...paths: string[]): Command {
@@ -37,17 +41,22 @@ function exited(stdout: string, code = 0): ProcessResult {
   return { code, stdout, stderr: '', timedOut: false };
 }
 
-// A `grep` in `/work`: its command line, its folder, and what each `find` over
-// `paths` prints.
+interface Search {
+  pattern: string;
+  paths: string[];
+}
+
 function grepProcesses(
   commandLine: string,
-  paths: string[],
-  printed: { named: string; met: string },
+  { pattern, paths }: Search,
+  printed: { named: string; existing?: string; met: string },
 ): FakeProcesses {
   const processes = new FakeProcesses();
+  const existing = printed.existing ?? `${paths.join('\n')}\n`;
   processes.script(...PS, exited(`${commandLine}\n`));
   processes.script(...CWD, exited('p41\nfcwd\nn/work\n'));
-  processes.script(...namedPipes(...paths), exited(printed.named, 1));
+  processes.script(...namedPipes(pattern, ...paths), exited(printed.named, 1));
+  processes.script(...existingPaths(...paths), exited(existing, 1));
   processes.script(...metPipes(...paths), exited(printed.met, 1));
   return processes;
 }
@@ -128,23 +137,36 @@ describe('createMacProcessInspector', () => {
   });
 
   it.each([
-    { commandLine: '/usr/bin/grep -rn x .', paths: ['/work/x', '/work'] },
+    {
+      commandLine: '/usr/bin/grep -rn x .',
+      pattern: '/work/x',
+      paths: ['/work'],
+    },
     {
       commandLine: 'egrep --recursive x sub',
-      paths: ['/work/x', '/work/sub'],
+      pattern: '/work/x',
+      paths: ['/work/sub'],
     },
-    { commandLine: 'fgrep -R x /other', paths: ['/work/x', '/other'] },
-    { commandLine: 'grep -rn x', paths: ['/work'] },
-    { commandLine: 'grep -re x', paths: ['/work/x'] },
-    { commandLine: 'grep -r --regexp=x sub', paths: ['/work/sub'] },
-    { commandLine: 'grep -r --file=list sub', paths: ['/work/sub'] },
+    {
+      commandLine: 'fgrep -R x /other',
+      pattern: '/work/x',
+      paths: ['/other'],
+    },
+    { commandLine: 'grep -rn x', pattern: '/work/x', paths: ['/work'] },
+    { commandLine: 'grep x sub -r', pattern: '/work/x', paths: ['/work/sub'] },
+    {
+      commandLine: 'grep -rnE foo\\|bar sub',
+      pattern: '/work/foo\\|bar',
+      paths: ['/work/sub'],
+    },
   ])(
     'pipeMetByGrep_Given$commandLine_AnswersThePipeItMet',
-    async ({ commandLine, paths }) => {
-      const processes = grepProcesses(commandLine, paths, {
-        named: '',
-        met: '/work/sub/status.fifo\n',
-      });
+    async ({ commandLine, pattern, paths }) => {
+      const processes = grepProcesses(
+        commandLine,
+        { pattern, paths },
+        { named: '', met: '/work/sub/status.fifo\n' },
+      );
 
       const pipe = await createMacProcessInspector(processes).pipeMetByGrep(41);
 
@@ -152,7 +174,8 @@ describe('createMacProcessInspector', () => {
       expect(ranCommands(processes)).toEqual([
         ran(PS, 5000),
         ran(CWD, 5000),
-        ran(namedPipes(...paths), 10_000),
+        ran(namedPipes(pattern, ...paths), 10_000),
+        ran(existingPaths(...paths), 10_000),
         ran(metPipes(...paths), 10_000),
       ]);
     },
@@ -169,19 +192,30 @@ describe('createMacProcessInspector', () => {
       given: 'AShellWhoseTextHoldsAGrep',
       commandLine: '/bin/zsh -c grep -r x .',
     },
-    { given: 'AnIncludeFilter', commandLine: 'grep -r --include=*.ts x .' },
-    { given: 'AnExcludedFolder', commandLine: 'grep -r --exclude-dir sub x .' },
-    { given: 'AShortenedDevicesOption', commandLine: 'grep -r --dev=skip x .' },
-    { given: 'ADevicesFlagInACluster', commandLine: 'grep -rD skip x .' },
-    { given: 'ADirectoriesFlag', commandLine: 'grep -r -d skip x .' },
-    { given: 'ADirectoriesOption', commandLine: 'grep -r --dir=skip x .' },
+    { given: 'AnOptionWithAValue', commandLine: 'grep -r --include=*.ts x .' },
+    { given: 'AShortenedOption', commandLine: 'grep -r --dev skip x .' },
+    { given: 'AValueFlagInACluster', commandLine: 'grep -rD skip x .' },
+    { given: 'APatternFlag', commandLine: 'grep -r -e x sub' },
+    {
+      given: 'APatternFileOption',
+      commandLine: 'grep -r --file=done.fifo sub',
+    },
+    { given: 'AnAttachedPatternFile', commandLine: 'grep -r -fdone.fifo sub' },
     { given: 'AStandardInputOperand', commandLine: 'grep -r x -' },
     { given: 'AnEndOfOptionsMark', commandLine: 'grep -r -- -x sub' },
     { given: 'AnEmptyPattern', commandLine: 'grep -r  sub' },
+    { given: 'AnEmptyLastArgument', commandLine: 'grep -r x ' },
+    { given: 'ANonBreakingSpacePattern', commandLine: 'grep -r \u00a0 sub' },
+    { given: 'NoOperand', commandLine: 'grep -r' },
+    { given: 'AParentAfterAFolder', commandLine: 'grep -r x link/../sub' },
   ])(
     'pipeMetByGrep_Given$given_AnswersNullAfterTheCommandLine',
     async ({ commandLine }) => {
-      const processes = grepProcesses(commandLine, [], { named: '', met: '' });
+      const processes = grepProcesses(
+        commandLine,
+        { pattern: '/work/x', paths: ['/work'] },
+        { named: '', met: '' },
+      );
 
       const pipe = await createMacProcessInspector(processes).pipeMetByGrep(41);
 
@@ -193,38 +227,62 @@ describe('createMacProcessInspector', () => {
   it.each([
     {
       given: 'ACommandThatNamesAPipe',
-      named: '/work/status.fifo\n',
+      commandLine: 'grep -r ready status.fifo',
+      pattern: '/work/ready',
+      paths: ['/work/status.fifo'],
+      printed: { named: '/work/status.fifo\n', met: '/work/status.fifo\n' },
       findRuns: 1,
     },
-    { given: 'ASearchWithNoPipeUnderIt', named: '', findRuns: 2 },
-  ])('pipeMetByGrep_Given$given_AnswersNull', async ({ named, findRuns }) => {
-    const paths = ['/work/ready', '/work/status.fifo'];
-    const processes = grepProcesses('grep -r ready status.fifo', paths, {
-      named,
-      met: '',
-    });
+    {
+      given: 'APathThatIsNotOnDisk',
+      commandLine: 'grep -rn a b sub',
+      pattern: '/work/a',
+      paths: ['/work/b', '/work/sub'],
+      printed: {
+        named: '',
+        existing: '/work/sub\n',
+        met: '/work/sub/status.fifo\n',
+      },
+      findRuns: 2,
+    },
+    {
+      given: 'ASearchWithNoPipeUnderIt',
+      commandLine: 'grep -r ready sub',
+      pattern: '/work/ready',
+      paths: ['/work/sub'],
+      printed: { named: '', met: '' },
+      findRuns: 3,
+    },
+  ])(
+    'pipeMetByGrep_Given$given_AnswersNull',
+    async ({ commandLine, pattern, paths, printed, findRuns }) => {
+      const processes = grepProcesses(commandLine, { pattern, paths }, printed);
 
-    const pipe = await createMacProcessInspector(processes).pipeMetByGrep(41);
+      const pipe = await createMacProcessInspector(processes).pipeMetByGrep(41);
 
-    expect(pipe).toBeNull();
-    expect(ranCommands(processes).slice(2)).toEqual(
-      [
-        ran(namedPipes(...paths), 10_000),
-        ran(metPipes(...paths), 10_000),
-      ].slice(0, findRuns),
-    );
-  });
+      expect(pipe).toBeNull();
+      expect(ranCommands(processes).slice(2)).toEqual(
+        [
+          ran(namedPipes(pattern, ...paths), 10_000),
+          ran(existingPaths(...paths), 10_000),
+          ran(metPipes(...paths), 10_000),
+        ].slice(0, findRuns),
+      );
+    },
+  );
 
   it.each([
     { step: 'Ps', command: PS },
     { step: 'Cwd', command: CWD },
     { step: 'NamedPipes', command: namedPipes('/work/x', '/work') },
-    { step: 'MetPipes', command: metPipes('/work/x', '/work') },
+    { step: 'ExistingPaths', command: existingPaths('/work') },
+    { step: 'MetPipes', command: metPipes('/work') },
   ])('pipeMetByGrep_When$stepTimesOut_AnswersNull', async ({ command }) => {
-    const processes = grepProcesses('grep -r x .', ['/work/x', '/work'], {
-      named: '',
-      met: '/work/p\n',
-    });
+    const processes = grepProcesses(
+      'grep -r x .',
+      { pattern: '/work/x', paths: ['/work'] },
+      { named: '', met: '/work/p\n' },
+    );
     processes.script(...command, TIMED_OUT);
 
     const pipe = await createMacProcessInspector(processes).pipeMetByGrep(41);

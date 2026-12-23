@@ -5,7 +5,7 @@ import { requiredStdout } from '../processes/required-stdout';
 import {
   parseMainThreadCall,
   parseOpenFiles,
-  parseRecursiveGrepPaths,
+  parseRecursiveGrep,
   parseWorkingFolder,
 } from './mac-inspector-parsers';
 
@@ -69,8 +69,8 @@ async function findPipeMetByGrep(
     ['-ww', '-o', 'args=', '-p', String(pid)],
     { timeoutMs: PS_TIMEOUT_MS },
   );
-  const searched = parseRecursiveGrepPaths(commandLine);
-  if (searched === null) {
+  const search = parseRecursiveGrep(commandLine);
+  if (search === null) {
     return null;
   }
   const workingFolder = parseWorkingFolder(
@@ -81,22 +81,23 @@ async function findPipeMetByGrep(
       { timeoutMs: LSOF_TIMEOUT_MS },
     ),
   );
-  if (workingFolder === null || searched.length === 0) {
+  if (workingFolder === null) {
     return null;
   }
-  const paths = searched.map((path) =>
-    posixPaths.isAbsolute(path) ? path : posixPaths.join(workingFolder, path),
+  const paths = search.paths.map((path) => resolveFrom(workingFolder, path));
+  const namedPipes = await findNamed(
+    processes,
+    [resolveFrom(workingFolder, search.pattern), ...paths],
+    ['-type', 'p'],
   );
-  const namedPipes = await findStdout(processes, [
-    '-x',
-    ...paths,
-    '-maxdepth',
-    '0',
-    '-type',
-    'p',
-    '-print',
-  ]);
   if (namedPipes !== '') {
+    return null;
+  }
+  const existing = await findNamed(processes, paths, []);
+  const existingCount = existing
+    .split('\n')
+    .filter((line) => line !== '').length;
+  if (existingCount !== paths.length) {
     return null;
   }
   const metPipes = await findStdout(processes, [
@@ -109,6 +110,26 @@ async function findPipeMetByGrep(
   ]);
   const [firstPipe] = metPipes.split('\n');
   return firstPipe === '' ? null : firstPipe;
+}
+
+function resolveFrom(folder: string, path: string): string {
+  return posixPaths.isAbsolute(path) ? path : posixPaths.join(folder, path);
+}
+
+function findNamed(
+  processes: ProcessRunner,
+  paths: string[],
+  tests: string[],
+): Promise<string> {
+  return findStdout(processes, [
+    '-H',
+    '-x',
+    ...paths,
+    '-maxdepth',
+    '0',
+    ...tests,
+    '-print',
+  ]);
 }
 
 function findStdout(processes: ProcessRunner, args: string[]): Promise<string> {

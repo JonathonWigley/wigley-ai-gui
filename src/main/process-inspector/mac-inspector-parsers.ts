@@ -12,14 +12,37 @@ const THREAD_LINE = /^\s*(\d+)\s+Thread_/;
 const FRAME_LINE = /^[\s+!:|]*(\d+)\s+(.+)$/;
 
 const GREP_NAMES: readonly string[] = ['grep', 'egrep', 'fgrep'];
-const RECURSIVE_FLAGS: readonly string[] = [
-  '--recursive',
-  '--dereference-recursive',
-];
+const PRINTABLE_WORD = /^[!-~]+$/;
+const FLAG_CLUSTER = /^-[abcEFGHhIiLlnoqRrsvwx]+$/;
 const RECURSIVE_SHORT_FLAGS = /^-[A-Za-z]*[rR]/;
-const SKIPPING_OPTIONS = /^(--(inc|exc|dev|dir)|-[A-Za-z0-9]*[dD])/;
-const PATTERN_OPTIONS = /^(--(reg|fi)|-[A-Za-z0-9]*[ef])/;
-const UNREAD_OPERAND_MARKS: readonly string[] = ['-', '--'];
+const LONG_FLAGS: readonly string[] = [
+  '--recursive',
+  '--text',
+  '--byte-offset',
+  '--count',
+  '--extended-regexp',
+  '--fixed-strings',
+  '--basic-regexp',
+  '--no-filename',
+  '--ignore-case',
+  '--files-without-match',
+  '--files-with-matches',
+  '--line-number',
+  '--only-matching',
+  '--quiet',
+  '--silent',
+  '--no-messages',
+  '--invert-match',
+  '--word-regexp',
+  '--line-regexp',
+  '--color',
+  '--colour',
+];
+
+export interface RecursiveGrep {
+  pattern: string;
+  paths: string[];
+}
 
 export function parseOpenFiles(stdout: string): OpenFile[] {
   const files: OpenFile[] = [];
@@ -78,28 +101,30 @@ export function parseMainThreadCall(stdout: string): string | null {
   return functionName.replace(/^_+/, '').replace(/_nocancel$/, '');
 }
 
-export function parseRecursiveGrepPaths(commandLine: string): string[] | null {
-  const trimmed = commandLine.trim();
-  const [program, ...words] = trimmed.split(/\s+/);
+export function parseRecursiveGrep(commandLine: string): RecursiveGrep | null {
+  const words = commandLine.replace(/\n$/, '').split(' ');
+  if (!words.every((word) => PRINTABLE_WORD.test(word))) {
+    return null;
+  }
+  const [program, ...args] = words;
+  const flags = args.filter((word) => word.startsWith('-'));
   const isGrep = GREP_NAMES.includes(
     program.slice(program.lastIndexOf('/') + 1),
   );
-  const isRecursive = words.some(
-    (word) =>
-      RECURSIVE_FLAGS.includes(word) || RECURSIVE_SHORT_FLAGS.test(word),
+  const understandsEveryFlag = flags.every(
+    (flag) => FLAG_CLUSTER.test(flag) || LONG_FLAGS.includes(flag),
   );
-  const mayHoldAnEmptyWord = trimmed.includes('  ');
-  const mayLeavePathsUnopened = words.some(
-    (word) =>
-      SKIPPING_OPTIONS.test(word) || UNREAD_OPERAND_MARKS.includes(word),
+  const isRecursive = flags.some(
+    (flag) => flag === '--recursive' || RECURSIVE_SHORT_FLAGS.test(flag),
   );
-  if (!isGrep || !isRecursive || mayHoldAnEmptyWord || mayLeavePathsUnopened) {
+  if (!isGrep || !understandsEveryFlag || !isRecursive) {
     return null;
   }
-  const operands = words.filter((word) => !word.startsWith('-'));
-  const namesNoPath =
-    operands.length === 1 && !words.some((word) => PATTERN_OPTIONS.test(word));
-  return namesNoPath ? ['.'] : operands;
+  const [pattern, ...paths] = args.filter((word) => !word.startsWith('-'));
+  if (pattern === undefined || paths.some((path) => path.includes('/..'))) {
+    return null;
+  }
+  return { pattern, paths: paths.length === 0 ? ['.'] : paths };
 }
 
 export function parseWorkingFolder(stdout: string): string | null {
