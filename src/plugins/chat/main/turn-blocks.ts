@@ -88,7 +88,8 @@ export interface LoginRetries {
   refused(sessionId: string, at: number): void;
   isDue(sessionId: string, loginAt: number): boolean;
   freed(sessionId: string): void;
-  turnEnded(sessionId: string): void;
+  turnEnded(sessionId: string, at: number): void;
+  compacted(sessionId: string, at: number): void;
   forget(sessionId: string): void;
 }
 
@@ -104,6 +105,11 @@ export function createLoginRetries(): LoginRetries {
   const forget = (sessionId: string): void => {
     rows.delete(sessionId);
     endedRows.delete(sessionId);
+  };
+
+  const isAfterRefusal = (sessionId: string, at: number): boolean => {
+    const row = rows.get(sessionId) ?? endedRows.get(sessionId);
+    return row === undefined || at > row.refusedAt;
   };
 
   return {
@@ -137,11 +143,19 @@ export function createLoginRetries(): LoginRetries {
         row.isFreed = true;
       }
     },
-    turnEnded(sessionId) {
+    turnEnded(sessionId, at) {
+      if (!isAfterRefusal(sessionId, at)) {
+        return;
+      }
       const row = rows.get(sessionId);
       forget(sessionId);
       if (row !== undefined) {
         endedRows.set(sessionId, row);
+      }
+    },
+    compacted(sessionId, at) {
+      if (isAfterRefusal(sessionId, at)) {
+        forget(sessionId);
       }
     },
     forget,

@@ -16437,7 +16437,10 @@ describe('a row whose turns are refused', () => {
     {
       by: 'a compaction',
       end: (test) => {
-        test.process.events.agentEvent(compactionEndedEvent('done', 'harness'));
+        test.process.events.agentEvent({
+          ...compactionEndedEvent('done', 'harness'),
+          at: 4000,
+        });
       },
     },
     {
@@ -16468,6 +16471,26 @@ describe('a row whose turns are refused', () => {
     expect(blockedOf(test)).toBeNull();
   });
 
+  const reattachReplaying = async (test: Started, replayed: AgentEvent[]) => {
+    const { processId } = test.process.request;
+    test.leave(FAKE_HARNESS_ID);
+    test.sessionHost.setList([
+      { id: processId, startedAt: 500, running: true, current: true },
+    ]);
+    test.harness.scriptAttach(processId, {
+      outcome: 'process',
+      turns: 0,
+      replay(events) {
+        for (const event of replayed) {
+          events.agentEvent(event);
+        }
+      },
+    });
+    test.register(test.harness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flush();
+  };
+
   it.each<{ replaying: string; before: AgentEvent }>([
     { replaying: 'a turn end', before: { type: 'turnEnded', at: 1000 } },
     {
@@ -16478,32 +16501,13 @@ describe('a row whose turns are refused', () => {
     'loginWorked_ReattachReplaying($replaying)_KeepsTheWait',
     async ({ before }) => {
       const test = await refusedAfterLogin();
-      const { processId } = test.process.request;
-      test.leave(FAKE_HARNESS_ID);
-      test.sessionHost.setList([
-        { id: processId, startedAt: 500, running: true, current: true },
+
+      await reattachReplaying(test, [
+        before,
+        { type: 'turnBlocked', at: 1000, block: SIGNED_OUT },
+        { type: 'turnEnded', at: 3000 },
+        { type: 'turnBlocked', at: 3000, block: SIGNED_OUT },
       ]);
-      test.harness.scriptAttach(processId, {
-        outcome: 'process',
-        turns: 0,
-        replay(events) {
-          events.agentEvent(before);
-          events.agentEvent({
-            type: 'turnBlocked',
-            at: 1000,
-            block: SIGNED_OUT,
-          });
-          events.agentEvent({ type: 'turnEnded', at: 3000 });
-          events.agentEvent({
-            type: 'turnBlocked',
-            at: 3000,
-            block: SIGNED_OUT,
-          });
-        },
-      });
-      test.register(test.harness);
-      await test.chat.harnessReturned(FAKE_HARNESS_ID);
-      await flush();
 
       test.chat.loginWorked(PERSONAL_DIR, 3001);
       const rightAfter = blockedOf(test);
@@ -16511,6 +16515,30 @@ describe('a row whose turns are refused', () => {
 
       expect(test.harness.attachCalls).toHaveLength(1);
       expect(rightAfter).toEqual(SIGNED_OUT);
+      expect(blockedOf(test)).toBeNull();
+    },
+  );
+
+  it.each<{ replaying: string; inTheGap: AgentEvent }>([
+    { replaying: 'a turn end', inTheGap: { type: 'turnEnded', at: 4000 } },
+    {
+      replaying: 'a compaction',
+      inTheGap: { ...compactionEndedEvent('done', 'harness'), at: 4000 },
+    },
+  ])(
+    'loginWorked_ReattachReplayingLater($replaying)_WaitStartsOver',
+    async ({ inTheGap }) => {
+      const test = await refusedAfterLogin();
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + 300_001);
+
+      await reattachReplaying(test, [inTheGap]);
+      test.harness.processes
+        .at(-1)
+        ?.events.agentEvent({ type: 'turnEnded', at: 10_000 });
+      refuse(test, 10_000);
+      test.chat.loginWorked(PERSONAL_DIR, 10_001);
+
+      expect(test.harness.attachCalls).toHaveLength(1);
       expect(blockedOf(test)).toBeNull();
     },
   );

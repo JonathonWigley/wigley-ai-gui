@@ -3025,9 +3025,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         // its `compactionEnded` ends the block once it is done. A replay cannot
         // tell that end apart, so it ends the block until the next refusal.
         if (endsALiveTurn && !session.isOnlyAppCompaction) {
-          if (!replay.isReplaying) {
-            loginRetries.turnEnded(sessionId);
-          }
+          loginRetries.turnEnded(sessionId, event.at);
           setBlocked(session, null);
         }
         if (isLiveEvent && event.type === 'turnBlocked') {
@@ -3042,9 +3040,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         if (isLiveEvent && event.type === 'compactionEnded') {
           if (event.outcome === 'done') {
-            if (!replay.isReplaying) {
-              loginRetries.forget(sessionId);
-            }
+            loginRetries.compacted(sessionId, event.at);
             setBlocked(session, null);
             contextReset(session, false);
           }

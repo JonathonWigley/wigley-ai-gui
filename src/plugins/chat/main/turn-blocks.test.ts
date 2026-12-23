@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLoginRetries } from './turn-blocks';
+import { createLoginRetries, type LoginRetries } from './turn-blocks';
 
 const MINUTE = 60_000;
 
@@ -18,7 +18,7 @@ describe('createLoginRetries', () => {
     loginRetries.refused('s1', 1000);
     for (let retry = 0; retry < retries; retry++) {
       loginRetries.freed('s1');
-      loginRetries.turnEnded('s1');
+      loginRetries.turnEnded('s1', 1001);
       loginRetries.refused('s1', 1000);
     }
 
@@ -33,10 +33,46 @@ describe('createLoginRetries', () => {
     loginRetries.freed('s1');
     loginRetries.refused('s1', 2000);
 
-    loginRetries.turnEnded('s1');
+    loginRetries.turnEnded('s1', 2001);
     loginRetries.refused('s1', 3000);
 
     expect(loginRetries.isDue('s1', 3000 + 5 * MINUTE)).toBe(false);
     expect(loginRetries.isDue('s1', 3000 + 5 * MINUTE + 1)).toBe(true);
+  });
+
+  it.each<{
+    by: string;
+    at: number;
+    isReset: boolean;
+    end: (loginRetries: LoginRetries, at: number) => void;
+  }>(
+    [
+      {
+        by: 'turnEnded',
+        end: (loginRetries: LoginRetries, at: number) => {
+          loginRetries.turnEnded('s1', at);
+          loginRetries.turnEnded('s1', 3000);
+        },
+      },
+      {
+        by: 'compacted',
+        end: (loginRetries: LoginRetries, at: number) => {
+          loginRetries.compacted('s1', at);
+        },
+      },
+    ].flatMap((source) => [
+      { ...source, at: 2000, isReset: false },
+      { ...source, at: 2001, isReset: true },
+    ]),
+  )('$by at $at resets the wait: $isReset', ({ at, isReset, end }) => {
+    const loginRetries = createLoginRetries();
+    loginRetries.refused('s1', 1000);
+    loginRetries.freed('s1');
+    loginRetries.refused('s1', 2000);
+
+    end(loginRetries, at);
+    loginRetries.refused('s1', 3000);
+
+    expect(loginRetries.isDue('s1', 3001)).toBe(isReset);
   });
 });
