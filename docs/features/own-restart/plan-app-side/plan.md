@@ -1,0 +1,380 @@
+# Own restart, the app's side — plan
+
+Feature: own-restart · Implements: none · Ticket: none
+Target: main · Written: 2026-12-23
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+A long Claude session restarts as a fresh conversation in the same row. It loses no form, message, task or claim, no
+message goes out twice, and Chat shows one dim line for it. The feature ships with `own-restart.on` off, and with it off
+every path is today's.
+
+## Architecture
+
+Chat gains the mechanics: a gate that can wait for a script, a hidden note turn, and the swap with its undo and its
+recovery. A new plugin, `own-restart`, collects facts, asks the `carry-over` command, and drives chat through two
+exports. Sessions learns that a conversation id can change on the same work. The form service finds a row's forms by its
+past ids. Every other plugin only listens. The design is `../design.md`; this plan does not repeat it.
+
+Systems touched: chat, sessions, the shared form service, forms, managers, mailbox, workflow, claude-code, auto-compact,
+auto-retro, session-log, agents, scoped-agents, usage, the process and file seams.
+
+## Preconditions
+
+Each is re-run by `wigley:make` before the first group.
+
+- wigley-ai-gui's plan base is `eeb78f308d49567de74e513c6319da3f8ddb5145` (auri 1.131.2): `git merge-base HEAD origin/main`.
+  When `origin/main` has moved, rebase first and pipe the changed files through `plan.py waves --check --changed -`.
+- The sign-in work is in the base (`contextReset` carries `isNewConversation`):
+  `grep -n "isNewConversation" src/plugins/chat/contract.ts` prints a line.
+- The unheld-turn check is in the base: `grep -n "checkUnheldTurns" src/plugins/chat/main/chat-sessions.ts` prints a line.
+- No `own-restart` plugin exists yet: `ls src/plugins/own-restart` fails.
+- The four calls' contract is readable. The copy on the ai repo's `main` is an older draft until the scripts land. When
+  `ls /Users/jonathonwigley/Documents/ai/wigley-agents/tools/carry-over/limits.json` prints the file, read the `README.md` beside it;
+  until then read `/Users/jonathonwigley/Documents/.worktrees/ai-own-restart/wigley-agents/tools/carry-over/README.md`.
+- No other session lands on the app repo while this run lands: the board (`read_board`).
+
+## Docs written ahead
+
+The commits from `a2d6369b7` on that touch the files below (hashes change at a rebase; every subject names own restart):
+
+- `docs/features/own-restart/design.md` and `look/`
+- `AGENTS.md`: the `own-restart/` entry, the `wait` verdict, the carried-id rule
+- `agent-plugin/scripts/relay/README.md`: `row_id`
+- `docs/features/agent-chat/claude-stream.md` § A Stop hook that continues the turn
+
+## Mandatory Reads
+
+- `docs/features/own-restart/design.md`, whole
+- `AGENTS.md`: § Intent, § README, changelog and boundary, § Running and testing, and the § Architecture bullets on the
+  plugin the task touches
+- `docs/features/agent-chat/design.md` for tasks 06, 08, 09, 15, 16 and 18, the sections on the queue, restart and restore
+- `docs/features/auto-compact/design.md` for tasks 04, 06, 09 and 17
+- `wigley:writing-code` and `wigley:writing-tests`
+
+## Design Overview
+
+```
+message / rest / checkAt / /restart
+        │
+        ▼
+own-restart ── facts ──► carry-over decide ── none ──► today's path
+        │                                 └─ compact ► chat.compact, or the held send
+        │ note
+        ▼
+chat.writeNote ──► hidden note turn ──► carry-over note ──► note ready (saved)
+        │                                                    waits for the next plain message
+        ▼
+chat.swapConversation
+   build ─► save swap record ─► end old process ─► start new, id carried ─► save ─► first message
+        │                                                                    │
+        │ a start that fails: undo, message goes to the old conversation     ▼
+        ▼                                                     turn starts: conversationCarried, the line
+```
+
+**Decisions**
+
+- The settled design is `../design.md`, from Software Factory's forms and its six rulings; no task opens it again.
+- The user's pick, 2026-12-23: a session that restarted has one resume entry, opened where it ended with all its earlier
+  chat above.
+- Settled in the plan:
+  - `CompactionTrigger` in `contracts/agent.ts` stays as it is. Only chat's `SessionCompaction.trigger` gains `'restart'`,
+    since no harness ever reports one.
+  - The entry kind, its look and its channel come first and alone, so the look is signed off before other work builds on it.
+  - Chat's event types for the feature are declared with the row's past ids (08), so the listeners (12, 13) build beside the
+    note turn.
+  - A held message counts as the wait's own. `writeNote` and `swapConversation` called from inside a gate's `run` are not
+    refused for it.
+- **Look sign-off.** When 01 is committed, the main agent renders the closed and the open line in a drive run at
+  2292x1329 points, 2x, checks them against `../look/mock-closed.png` and `../look/mock-open.png`, and sends a form with
+  `look: { sign_off }`. Tasks that touch none of 01's look files go on meanwhile; 18 waits for the answer.
+
+**Out of scope**
+
+- The `carry-over` scripts, `tools/handoff`, the retro's `HOST_ID_FIELDS`: Custom Compaction builds them.
+- Turning the switch on: Software Factory's word.
+- Codex sessions, subagents, a fork in place of a fresh start.
+- The escalation monitor's own state, outside the app.
+
+## File Structure
+
+Paths are under `src/` unless they start with another root folder. A new contract line gets no comment: the repo's rule
+allows only a sentence with a link to an external issue, so contract facts live in `../design.md`.
+
+**New files**
+
+| File | Task | Why |
+|---|---|---|
+| `shared/carried-text.ts` | 01 | the one rule that cuts the carried text from a shown text |
+| `shared/latest-usage.ts` | 04 | the usage fold two plugins use |
+| `shared/agent-forms/form-owner.ts` | 07 | the one ownership rule |
+| `plugins/chat/main/carried-conversations.ts` | 08 | the lasting record of swaps and note turns, by conversation |
+| `plugins/chat/main/send-wait.ts` | 06 | the state of one waiting gate, away from `chat-sessions.ts` |
+| `plugins/chat/main/note-turn.ts` | 09 | the note turn's state machine |
+| `plugins/chat/main/conversation-swap.ts` | 15 | the swap's steps, record and undo; 16 adds recovery |
+| `plugins/chat/main/chain-history.ts` | 18 | one history from the conversations a row went through |
+| `plugins/own-restart/manifest.ts`, `main/carry-over.ts`, `main/facts.ts`, `main/note-state.ts` | 14 | the client of the four calls, the facts as pure functions, the saved note state |
+| `plugins/managers/main/carried-prefix.ts` | 12 | the decisions and reminders a carried manager's first message leads with |
+| `plugins/own-restart/main/start.ts` | 17 | the wiring; the plugin has no page part, so `plugins/page.ts` gets no entry; 19 wraps its process runner |
+| `plugins/own-restart/main/row-runs.ts` | 17 | one run per row: the triggers, the gates' answers, the timer, the failure count |
+| `plugins/own-restart/main/start-tokens.ts` | 17 | a conversation's context size at its start, saved so an app start keeps it |
+| `plugins/auto-compact/contract.ts` | 17 | publishes the cold-send threshold, since a plugin reads only its own settings |
+| `plugins/own-restart/main/stand-in.ts`, `main/selftest-script.ts`, `main/drive-actions.ts` | 19 | the stand-in `carry-over`, the self-test steps, the drive action `own-restart.prepare`; 19 also puts `demoSkip` in the manifest |
+| `plugins/chat/main/own-restart-forms.test.ts` | 20 | fifteen of the sixteen form cases over the real stores; case 4 is 07's `carried_FinishedUnreturned_CollectReturnsIt` |
+
+`chat-sessions.ts` is 277 KB: a task adds state and calls to it, and puts logic in the new module. An implementer reads it
+by the functions its task names, never whole.
+
+**Shared names and signatures**
+
+```ts
+// contracts/agent.ts — 01
+ChatEntry |= { kind: 'restart'; id: string; at: number; beforeTokens: number | null; afterTokens: number | null;
+               reason: string; durationMs: number; path: string; raw: unknown[] }
+
+// shared/carried-text.ts — 01
+export function withoutCarriedText(text: string): string               // called in main only: the page draws what main sends
+export function withoutCarriedEntry(entry: ChatEntry): ChatEntry | null // null: no text and no image is left
+export function carriedTextBody(text: string): string                  // the saved text without its two marker lines
+
+// plugins/chat/contract.ts — 01
+SessionCompaction.trigger: CompactionTrigger | 'restart'
+channel call restartText(sessionId: string, entryId: string): Promise<string | null>   // null: the file is gone
+
+// contracts/processes.ts, contracts/files.ts, contracts/platform.ts — 02
+ProcessRunOptions.input?: string
+Files.writePrivate(path: string, text: string): Promise<void>          // mode 0600
+ProgramName |= 'carry-over'
+FakeRun.input: string | undefined                                      // shared/fake-processes.ts
+
+// plugins/sessions/contract.ts — 03
+SessionInfo.pastSessionIds?: readonly string[]                         // oldest first; absent reads as []
+OwnedSession.setHostSessionId(hostSessionId: string, options?: { carried?: true }): void
+interface HostSessionChangedEvent extends AgentSession { carried?: true }
+SessionsMainEvents.hostSessionChanged: HostSessionChangedEvent
+SessionsMainExports.addStopPass(isPassed: (rowId: string) => boolean): Disposable
+
+// shared/latest-usage.ts — 04
+export type LatestUsage; export function withAgentEvent(latest, hostSessionId, event): LatestUsage   // moved unchanged
+
+// contracts/agent.ts — 05
+AgentEvent |= { type: 'replyEnded'; at: number }                       // the main agent's message_delta with end_turn
+UsageAgentEvent.cacheLifetimeSeconds?: number | null                   // absent reads as null
+AgentProcess.end(options?: { termAfterMs?: number }): Promise<void>
+AgentHarness.restartPlan?(model: string | null): RestartPlan | null    // null: the row never restarts this way
+export interface RestartPlan { tier: ModelTierName | 'unplaced'; sizes: Readonly<Record<ModelTierName | 'unplaced', number>> }
+export type ModelTierName = 'weakest' | 'weak' | 'strong' | 'strongest'
+AgentHarness.transcriptPath?(sessionId: string, projectDir: string, profileDir: string | null): Promise<string | null>
+
+// shared/fake-agent-harness.ts — 05
+failNextStartLate(message: string): void                               // starts, reports its id, then ends with the error
+scriptReply(reply: { text: string; continuation?: string }): void      // continuation: a Stop hook's further reply in the same turn
+useClaudeTurnOrder(): void                                             // turnStarted comes after the write
+setRestartPlan(plan: RestartPlan | null): void
+setTranscriptPath(sessionId: string, path: string | null): void
+setHistory(sessionId: string, entries: readonly ChatEntry[]): void
+FakeAgentCall |= { method: 'end'; termAfterMs?: number }               // the key is present only when given
+
+// plugins/chat/contract.ts — 06
+export type WaitOutcome = { action: 'send' } | { action: 'next' } | { action: 'compact'; reason: string } | { action: 'taken' }
+export interface WaitVerdict { action: 'wait'; run: () => Promise<WaitOutcome> }
+export type SendGateVerdict = { action: 'compact'; reason: string } | WaitVerdict
+export type RestartGate = (row: { rowId: string; hostSessionId: string }) => WaitVerdict | null
+ChatMainExports.addRestartGate(gate: RestartGate): Disposable
+addSendGate(gate: SendGate, options?: { first?: true }): Disposable    // first: asked before every other gate
+
+// plugins/forms/contract.ts, shared/agent-forms/form-owner.ts — 07
+export function ownsForm(owner: FormOwner, form: { session_id: string | null; row_id?: string | null }, claims: PastIdClaims): boolean
+export interface FormOwner { rowId: string | null; sessionId: string | null; pastSessionIds?: readonly string[] }
+export interface PastIdClaims { isHeldBy(rowId: string, hostSessionId: string): boolean }   // that open row holds it, current or past
+FormsMainExports.approvedActions(rowId: string, roundId: string): Promise<readonly string[] | null>
+FormsMainExports.formsOf(rowId: string): Promise<readonly RowForm[]>
+export interface RowForm { roundId: string; heading: string; state: 'open' | 'held' | 'finished'; questions: readonly string[] }   // questions: item titles, in form order
+
+// contracts/agent-forms.ts — 07
+AgentFormOwnerInfo.pastSessionIds?: readonly string[]
+AgentFormOpenQuery.ownedForms(ownerId: string): readonly { formId: string; isHeld: boolean }[] | null
+// 10 adds AgentFormApproval, AgentFormPostedApproval and AgentFormType.submitApprovals?; its document has their shapes
+
+// plugins/chat/contract.ts — 08
+export interface PostedApproval { roundId: string | null; action: string; text: string }
+OutgoingMessage.approvals?: readonly PostedApproval[]
+ChatMainExports.send, sendIntoTurn, sendForReview take an OutgoingMessage in place of a UserMessage
+ChatMainExports.restartFacts(rowId: string): RestartFacts | null
+export interface RestartFacts { hostSessionId: string; harness: string; profileDir: string | null; projectDir: string;
+  title: string; role: string | null; model: string | null; isUnattended: boolean; hosts: readonly string[];
+  approvals: readonly PostedApproval[]; busy: { turn: boolean; subagents: number; background: number; pendingPrompt: boolean } }
+export interface ConversationCarried { sessionId: string; fromHostSessionId: string; toHostSessionId: string;
+  projectDir: string; profile: string; titles: SessionTitles; sent: boolean; at: number; ephemeral?: true }
+ChatMainEvents.conversationCarried: ConversationCarried
+ChatMainEvents.noteTurnFinished: { sessionId: string }
+
+// plugins/chat/main/carried-conversations.ts — 08
+export interface CarriedSwap { from: string; to: string; at: number; line: { beforeTokens: number | null;
+  afterTokens: number | null; reason: string; durationMs: number; path: string } }
+export interface NoteSpan { hostSessionId: string; from: number; to: number }
+export interface CarriedConversations { swapDone(swap: CarriedSwap): Promise<void>; noteEnded(span: NoteSpan): Promise<void>;
+  chainOf(hostSessionId: string): readonly CarriedSwap[]; noteSpansOf(hostSessionId: string): readonly NoteSpan[];
+  isCarriedAway(hostSessionId: string): boolean }
+CarriedConversations.endOf(hostSessionId: string): string              // 18 adds it: where the chain ended, or the id itself
+export function createCarriedConversations(data: Files, log: PluginLog): CarriedConversations & { load(): Promise<void> }
+
+// plugins/chat/contract.ts — 09
+export type NoteOutcome = 'saved' | 'failed' | 'stopped' | 'busy'
+ChatMainExports.writeNote(rowId: string, note: { prompt: string; save: (text: string) => Promise<boolean> }): Promise<NoteOutcome>
+SavedSession.noteTurn: { from: number } | null                         // main/open-sessions.ts; 16 reads it
+
+// plugins/mailbox/contract.ts — 12
+MailboxMainExports.dropOwed(rowId: string, kind: string): void
+
+// plugins/own-restart/main — 14
+export interface CarryOver { decide(facts: DecideFacts): Promise<Verdict | null>; notePrompt(role: CarryRole): Promise<string | null>;
+  checkNote(live: LiveFacts, note: string): Promise<boolean>; build(live: LiveFacts): Promise<BuiltText | null>; isMissing(): boolean }
+export interface NoteState { hostSessionId: string; isReady: boolean; reason: string; failures: number }
+export function decideFacts(input: DecideInput): DecideFacts           // main/facts.ts; 14's document lists each input's fields
+export function liveFacts(input: LiveInput): LiveFacts
+export function carryRoleOf(rowId: string, managers: ManagersState): CarryRole
+export function createCarryOver(deps: CarryOverDeps): CarryOver        // main/carry-over.ts
+export function loadNoteStates(data: Files, log: PluginLog): Promise<NoteStates>   // main/note-state.ts: of, save, drop
+
+// plugins/board/contract.ts — 14 moves it from board/main/claim-targets.ts, unchanged
+export function claimTargetText(target: ClaimTarget): string
+
+// plugins/auto-compact/contract.ts — 17
+export const autoCompactMinTokensSlot                                  // main value slot 'auto-compact.minTokens', a number
+
+// plugins/chat/contract.ts — 15
+export interface CarriedStart { text: string; path: string; approvals: readonly { roundId: string | null; action: string }[] }
+export type SwapOutcome = 'swapped' | 'undone' | 'refused' | 'stopped'
+ChatMainExports.swapConversation(rowId: string, swap: { build: () => Promise<CarriedStart | null>; reason: string;
+  beforeTokens: number | null; goOnText: string }): Promise<SwapOutcome>
+```
+
+- `swapConversation`: `swapped` and `undone` both mean the waiting message is delivered, so a gate answers `taken`.
+  `refused` (no build, busy, or no such row) and `stopped` leave it waiting, so a gate answers `send`.
+- `swapConversation` answers `refused` when no message waits and no `/restart` wait is open, and when the waiting message is
+  slash text.
+- `writeNote`'s caller stores its note state before `save` resolves true: chat asks the gates again right after.
+- A changed id that is neither carried nor a clear empties the past ids, as a clear does.
+- `goOnText` is written after the carried text only when no message waits.
+- `RestartFacts.hosts` ends on the present id and leaves out an id that never held a conversation.
+
+**Boundary rules**
+
+- `own-restart` depends on chat, sessions, forms, workflow, board and claude-code's harness methods through chat's harness
+  registry, and reads managers' slots and auto-compact's. No plugin depends on `own-restart`.
+- auto-compact's threshold at 0, or not published, turns the cold-send restart off: the facts then send
+  `Number.MAX_SAFE_INTEGER` as `coldSendTokens`, since a 0 would let every cold send restart.
+- No restart rule in TypeScript: a size, a lead time or an order of rules lives in `carry-over`.
+- No app file names a path into the user's folders; `carry-over` is a program name.
+- `README.md` is edited by 05 (its setting) and 14 (the plugin and its `on` setting, since the layer check needs the
+  manifest registered and the README test then needs both lines); 17 corrects 14's lines only where they became untrue.
+- `agent-plugin/scripts/relay/README.md` is edited by 07: what `row_id` holds, the hand-back after a restart and engagement
+  go by the row's ids, not the host's one id. `scripts/check-layers.mts` is edited by 20 alone, for its test file's entry.
+- `CHANGELOG.md`: 01 adds the feature's first line under `## Unreleased`, since `npm run lint` fails on any app change
+  with no entry, and 17 completes the entry. No other task edits it. Until 01 is committed, `lint:changelog` fails for
+  02, 03 and 04, and that failure is no fault of theirs.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
+
+### Wave 1
+- [ ] [The restart line in Chat](01-restart-line.md)
+- [ ] [Input, a private file and the program name](02-process-seams.md)
+- [ ] [A carried conversation id in sessions](03-carried-id.md)
+- [ ] [The shared usage fold](04-usage-fold.md)
+
+### Wave 2
+- [ ] [What the harness must tell](05-harness-facts.md) — after 01
+- [ ] [A gate that waits](06-waiting-gate.md) — after 01
+- [ ] [Who owns a form](07-form-owner.md) — after 03
+- [ ] [Workflow keeps its run](11-workflow-keeps-run.md) — after 03
+
+### Wave 3
+- [ ] [The row's past ids and facts](08-row-past-ids.md) — after 01, 03, 06
+
+### Wave 4
+- [ ] [The note turn](09-note-turn.md) — after 03, 05, 06, 08
+- [ ] [Approvals carry their round](10-approval-rounds.md) — after 07, 08
+- [ ] [A manager's first turn](12-manager-first-turn.md) — after 03, 08
+- [ ] [What each listener does once](13-carried-listeners.md) — after 04, 08
+- [ ] [The carry-over client](14-carry-over-client.md) — after 02, 05, 07, 08
+
+### Wave 5
+- [ ] [The swap and its undo](15-swap.md) — after 05, 06, 08, 09
+
+### Wave 6
+- [ ] [A quit during a swap](16-quit-recovery.md) — after 15
+- [ ] [The own-restart plugin](17-own-restart-plugin.md) — after 02, 04, 05, 06, 07, 08, 09, 14, 15
+
+### Wave 7
+- [ ] [History and the resume list](18-history-and-resume.md) — after 01, 08, 16
+- [ ] [Self-test and demo](19-selftest-and-demo.md) — after 17
+- [ ] [The sixteen form cases](20-form-cases.md) — after 07, 10, 12, 15, 16
+
+### Wave 8
+- [ ] [Doc re-read](21-doc-re-read.md) — after 18, 19, 20
+- [ ] [Final verification](22-final-verification.md)
+
+## Run log
+
+Review base:
+
+### Groups
+### Contract changes
+### Rulings
+### Fixes in place
+### Review depth
+### Review rounds
+### Test gate
+
+## Hand-off
+
+The plan waits for the manager's review, and no build has started. The user is reviewing how running work fits the backend
+split, so whether this builds now or folds into the split is open.
+
+**The cold read** ran once, two readers over all 22 tasks: one gap, closed.
+- Task 15: the old process dying by itself during `building`, or in `ending` before the swap ends it, went on to start a new
+  conversation nobody asked for while the message sat in the box. Now `ended` clears the swap first, the message returns
+  once, and the swap answers `stopped`. Test: `swap_OldProcessDies_StartsNothing`.
+
+**Found beside it**
+- The spec's row "Hook state, adoption of a scheduled task" had no task. 18 now makes `adopt` follow a carried id to its row.
+  The hooks' own state files (`look-checks`, and `recall`, which is off) start empty for the new conversation, which has read
+  none of what they record. One effect: a form showing an image made before the restart is denied once as stale, and
+  passes when sent again.
+- `origin/main` moved to auri 1.131.2 and the docs commits are rebased onto it. Its new commit record in `checks` is keyed by
+  row and forgets only at a clear or a close, so a swap keeps it. No task changed for it.
+
+**Departures from the spec**
+- A process that dies in a note turn sends the waiting message to the box and mail to the mailbox, as a compaction does today.
+- Slash text is never carried over a restart. A slash message at the front of the queue can waste one note turn.
+- An undone swap counts as one failed note, so a process that never starts ends in a compaction.
+- The spec's form case 10, a relay call still waiting in the old process, cannot occur in a row chat owns. 20 tests the old
+  relay's abort and end in its place.
+- The line uses the app's own chevron, not the mock's `▸`. The look sign-off form says so.
+
+**Accepted limits**
+- *Repeats.* A quit right after the carried event repeats a retro or log line. A waiting mail batch that already holds a
+  manager's decisions gives them twice. A claimed skill may load once more after a swap.
+- *Lost.* Auto-retro's 30 s limit may drop a retro that is running. `checkAt` timers are not restored at an app start.
+- *Waiting.* `chat.compact` is refused while a gate waits. `/clear` in a wait returns the queue to the box. Every waiting row
+  reads `sends after restart`, with no skip key.
+- *Forms.* A manager with no session gets `no form <id> of this manager`. A row's re-send across its own restart counts twice
+  toward the daily probe cap.
+- *Scope.* A scheduled run someone attends can restart. A row with no manager is sent as role `none`. Usage's spend is
+  the sum of the row's conversations.
+
+**Not settled by reading; 22 or the task's own run shows it**
+- Stop hooks of type `prompt` or with `continue: false`; whether an interrupt lands before a continuation's first tool call
+- the order of the transcript write and `init`; how long Claude lets `SessionEnd` hooks run
+- whether a resume resets `spendUsd` per process
+
+**Checks run on the plan:** the preconditions and `plan.py waves --check`. No app code is written, so no app test, typecheck,
+lint or self-test ran.
