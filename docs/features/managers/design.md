@@ -9,11 +9,13 @@
 - **Initiatives** — the board: each intake item is a card, its fields and states, and how the app reads them.
 - **The board writer** — the one place the app writes cards, always through the intake tool, and which fields it
   owns.
-- **Card links and moves** — which workers hold a card, and the card states the app moves on worker events.
+- **Card links and moves** — which sessions hold a card, and the card states the app moves on their events.
 - **Capture and the route gate** — every user message to a manager and every submitted form note as a hidden card,
   and the Stop gate that makes the manager route it.
 - **Result cards and install cards** — which worker results close their cards, and the card an install or restart
   opens.
+- **Settles and the closing result** — the planned, unbuilt tools a session records its work on a card with, and what
+  then closes.
 - **Relay and pick** — work one manager hands another, waiting on the user's now-or-backlog pick (D43).
 - **The reset list** — work put off to a token reset, and the mail that brings it back at the reset (D44).
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
@@ -604,7 +606,7 @@ by the sender (managers/D43: one owner per store; other sessions relay to the ow
 Work the user puts off until a token reset sits on a list the app brings back at the reset (managers/D44).
 
 - **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. Parked, it
-  leaves the Initiatives section until the reset brings it back.
+  leaves the Initiatives section until it is reopened.
 - **At the reset** (`reset-list.ts`): the app knows the plan's reset time from plan usage (`resetsAt`). Once it
   passes, the app reads the manager's ledgers again (the watch's `refresh`) and sends the manager one `reset-list`
   mailbox event naming each card that read shows parked until the reset, so a card the manager just reopened or
@@ -726,8 +728,8 @@ which every session's hub draws. A manager draws no workflow pane, and Skills an
     through sessions' `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow`
     for it. An older session of the card is not listed.
   - **Next**: open work with no open session that waits on nothing, in the order it starts: a duty that is due first,
-    then by rank, then by age, a card with no rank last. It takes the routes worker, follow-up, research, amend and
-    correction, and a relay the user picked for now, and leaves out ask cards. A card shows its note, where its work
+    then by rank, then by id number, a card with no rank last. It takes the routes worker, follow-up, research, amend
+    and correction, and a relay the user picked for now, and leaves out ask cards. A card shows its note, where its work
     stopped. The first five show, and a `<n> more` fold holds the rest.
   - **Done today**, folded, listing the titles of the cards closed done on the local calendar day. Older done cards are
     not shown. The section redraws at local midnight while the drawn fold holds a card, so yesterday's cards leave it.

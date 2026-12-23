@@ -616,6 +616,29 @@ describe('createHubSections', () => {
         { sections: { m1: { summary: null, body: [] } }, liveChips: [] },
       ],
     },
+    {
+      case: 'five cards that start next draw no fold',
+      world: worldOf({
+        initiatives: new Map([['m1', FOLDED_CARDS.slice(0, 5)]]),
+      }),
+      steps: [],
+      expected: [
+        {
+          sections: {
+            m1: {
+              summary: null,
+              body: [
+                'Nothing needs you',
+                'head Next 5',
+                ...[1, 2, 3, 4, 5].map(
+                  (number) => `card ask I${number} (ask I${number})`,
+                ),
+              ],
+            },
+          },
+        },
+      ],
+    },
     ...[
       {
         text: '1 more',

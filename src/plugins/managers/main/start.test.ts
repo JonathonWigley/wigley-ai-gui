@@ -7811,7 +7811,10 @@ describe('managersMainPart', () => {
 
   it.each<{
     given: string;
-    app: Pick<PartOptions, 'installedVersion' | 'devVersion'>;
+    app: Pick<
+      PartOptions,
+      'installedVersion' | 'devVersion' | 'drive' | 'environment'
+    >;
     closes: unknown[][];
   }>([
     {
@@ -7827,6 +7830,18 @@ describe('managersMainPart', () => {
     {
       given: 'a dev app at the asked version',
       app: { devVersion: '1.130.0' },
+      closes: [],
+    },
+    {
+      given: 'an installed app in a drive run on the real intake',
+      app: {
+        installedVersion: '1.130.0',
+        drive: true,
+        environment: {
+          MANAGERS_DRIVE_REAL_INTAKE: '1',
+          DECISION_DOMAINS_ROOT: '/real-domains',
+        },
+      },
       closes: [],
     },
   ])('installAsks_CloseOncePerRun: $given', async (row) => {

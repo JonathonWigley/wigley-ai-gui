@@ -14,7 +14,7 @@ changes for the user.
 
 ### Added
 
-- An install card now closes itself once the app you are running is at or above the version it asks for.
+- An install card for Auri now closes itself once the Auri you are running is at or above the version it asks for.
 - A worker's note now holds each of its cards' goal and what makes that card done.
 
 ## 1.132.1 — 2026-12-23
