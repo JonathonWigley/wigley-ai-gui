@@ -80,3 +80,84 @@ export function createBlockResets(deps: {
     },
   };
 }
+
+const FIRST_LOGIN_WAIT_MS = 5 * 60_000;
+const MAX_LOGIN_WAIT_MS = 60 * 60_000;
+
+export interface LoginRetries {
+  refused(sessionId: string, at: number): void;
+  isDue(sessionId: string, loginAt: number): boolean;
+  freed(sessionId: string): void;
+  turnEnded(sessionId: string, at: number): void;
+  compacted(sessionId: string, at: number): void;
+  forget(sessionId: string): void;
+}
+
+export function createLoginRetries(): LoginRetries {
+  interface Refusals {
+    refusedAt: number;
+    refusedAfterLogin: number;
+    isFreed: boolean;
+  }
+  const rows = new Map<string, Refusals>();
+  const endedRows = new Map<string, Refusals>();
+
+  const forget = (sessionId: string): void => {
+    rows.delete(sessionId);
+    endedRows.delete(sessionId);
+  };
+
+  const isAfterRefusal = (sessionId: string, at: number): boolean => {
+    const row = rows.get(sessionId) ?? endedRows.get(sessionId);
+    return row === undefined || at > row.refusedAt;
+  };
+
+  return {
+    refused(sessionId, at) {
+      const before = endedRows.get(sessionId) ?? rows.get(sessionId);
+      forget(sessionId);
+      const earlier = before?.refusedAfterLogin ?? 0;
+      rows.set(sessionId, {
+        refusedAt: Math.max(at, before?.refusedAt ?? at),
+        refusedAfterLogin: before?.isFreed === true ? earlier + 1 : earlier,
+        isFreed: false,
+      });
+    },
+    isDue(sessionId, loginAt) {
+      const row = rows.get(sessionId);
+      if (row === undefined) {
+        return false;
+      }
+      const waitMs =
+        row.refusedAfterLogin === 0
+          ? 0
+          : Math.min(
+              FIRST_LOGIN_WAIT_MS * 2 ** (row.refusedAfterLogin - 1),
+              MAX_LOGIN_WAIT_MS,
+            );
+      return loginAt > row.refusedAt + waitMs;
+    },
+    freed(sessionId) {
+      const row = rows.get(sessionId);
+      if (row !== undefined) {
+        row.isFreed = true;
+      }
+    },
+    turnEnded(sessionId, at) {
+      if (!isAfterRefusal(sessionId, at)) {
+        return;
+      }
+      const row = rows.get(sessionId);
+      forget(sessionId);
+      if (row !== undefined) {
+        endedRows.set(sessionId, row);
+      }
+    },
+    compacted(sessionId, at) {
+      if (isAfterRefusal(sessionId, at)) {
+        forget(sessionId);
+      }
+    },
+    forget,
+  };
+}

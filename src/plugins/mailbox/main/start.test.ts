@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { UserMessage } from '../../../contracts/agent';
+import type { TurnBlockReason, UserMessage } from '../../../contracts/agent';
 import {
   deferred,
   fakeDependency,
@@ -26,7 +26,11 @@ import {
   type ToolSession,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
-import { type MailboxMainExports, mailboxViewsSlot } from '../contract';
+import {
+  type MailboxMainExports,
+  mailboxViewsSlot,
+  type MailKind,
+} from '../contract';
 import type { MailStore } from './mail-store';
 import { mailMessage, receipt } from './mail-store.test-support';
 import { createMemoryMailStore } from './memory-mail-store';
@@ -59,6 +63,7 @@ function restingInfo(sessionId: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
   };
@@ -137,7 +142,15 @@ function startMailbox(options: {
     state.read(mailboxViewsSlot, 'test').get(rowId)?.held;
   const leadIdsOf = (rowId: string) =>
     readPrefix?.({ rowId })?.mail?.map(({ id }) => id) ?? null;
-  return { harness, managersState, repliesOf, ask, heldCountOf, leadIdsOf };
+  return {
+    harness,
+    chatSessions,
+    managersState,
+    repliesOf,
+    ask,
+    heldCountOf,
+    leadIdsOf,
+  };
 }
 
 const MANAGER = 'row-mgr';
@@ -302,6 +315,196 @@ describe('mailboxMainPart', () => {
       afterEnd: {},
     });
     await harness.stop();
+  });
+});
+
+describe('mail of a row whose block ends', () => {
+  const WORKER = 'row-worker';
+
+  // `row-worker` resting, every write chat takes answered with `turn`, null
+  // for one that came back unread.
+  const freeable = (
+    options: { store?: MailStore; turn?: number | null } = {},
+  ) => {
+    const store = options.store ?? createMemoryMailStore();
+    const turn = options.turn === undefined ? 3 : options.turn;
+    const sendForReview = vi.fn(
+      async (_rowId: string, _message: UserMessage): Promise<number | null> =>
+        turn,
+    );
+    const test = startMailbox({
+      store,
+      rowIds: [WORKER, OTHER],
+      sendForReview,
+    });
+    const storedKinds = async () => {
+      const { messages } = await store.load();
+      return messages.map(({ kind }) => kind);
+    };
+    return {
+      ...test,
+      storedKinds,
+      // The kinds each write to `row-worker` carried.
+      writes: async () => {
+        const { messages } = await store.load();
+        const kindOf = new Map(messages.map(({ id, kind }) => [id, kind]));
+        return sendForReview.mock.calls
+          .filter(([to]) => to === WORKER)
+          .map(([, message]) => message.mail?.map(({ id }) => kindOf.get(id)));
+      },
+      block: (reason: TurnBlockReason) =>
+        test.chatSessions.set(WORKER, {
+          ...restingInfo(WORKER),
+          blocked: { reason, message: 'refused', resetsAt: null },
+        }),
+      unblock: async (reason: TurnBlockReason) => {
+        test.chatSessions.set(WORKER, restingInfo(WORKER));
+        test.harness.emit('chat.unblocked', { sessionId: WORKER, reason });
+        await settle();
+      },
+    };
+  };
+
+  // Breaks if a sign-in starts no turn, takes its message and the held mail in
+  // two writes, or a limit's end sends a message of its own.
+  it.each<{
+    reason: TurnBlockReason;
+    hasHeldMail: boolean;
+    expected: MailKind[][];
+  }>([
+    { reason: 'signIn', hasHeldMail: false, expected: [['signed-in']] },
+    {
+      reason: 'signIn',
+      hasHeldMail: true,
+      expected: [['question', 'signed-in']],
+    },
+    { reason: 'limit', hasHeldMail: false, expected: [] },
+    { reason: 'limit', hasHeldMail: true, expected: [['question']] },
+  ])(
+    'writes $expected after a $reason block, held mail $hasHeldMail',
+    async ({ reason, hasHeldMail, expected }) => {
+      const test = freeable();
+      await settle();
+      test.block(reason);
+      if (hasHeldMail) {
+        await test.ask(OTHER, WORKER);
+      }
+
+      await test.unblock(reason);
+
+      expect(await test.writes()).toEqual(expected);
+      await test.harness.stop();
+    },
+  );
+
+  it('sends the held mail when the sign-in message is not stored', async () => {
+    const store = createMemoryMailStore();
+    const test = freeable({
+      store: {
+        ...store,
+        appendMessage: async (message) => {
+          if (message.kind === 'signed-in') {
+            throw new Error('disk full');
+          }
+          await store.appendMessage(message);
+        },
+      },
+    });
+    await settle();
+    test.block('signIn');
+    await test.ask(OTHER, WORKER);
+
+    await test.unblock('signIn');
+
+    expect(await test.writes()).toEqual([['question']]);
+    await test.harness.stop();
+  });
+
+  // Breaks if a row refused again after each sign-in piles up messages, or the
+  // owed one is not tried again.
+  it('stores no second sign-in message while one is owed', async () => {
+    const test = freeable({ turn: null });
+    await settle();
+    await test.unblock('signIn');
+    const writesBefore = (await test.writes()).length;
+
+    await test.unblock('signIn');
+
+    expect(await test.storedKinds()).toEqual(['signed-in']);
+    expect((await test.writes()).length).toBeGreaterThan(writesBefore);
+    await test.harness.stop();
+  });
+
+  // Breaks if a cleared row is told to carry on by a sign-in heard before the
+  // clear, or a compacted one is not.
+  it.each<{ isNewConversation: boolean; expected: MailKind[] }>([
+    { isNewConversation: true, expected: ['question'] },
+    { isNewConversation: false, expected: ['question', 'signed-in'] },
+  ])(
+    'stores $expected when a reset, new $isNewConversation, lands before the sign-in send',
+    async ({ isNewConversation, expected }) => {
+      const test = freeable();
+      await settle();
+      test.block('signIn');
+      await test.ask(OTHER, WORKER);
+
+      test.chatSessions.set(WORKER, restingInfo(WORKER));
+      test.harness.emit('chat.unblocked', {
+        sessionId: WORKER,
+        reason: 'signIn',
+      });
+      test.harness.emit('chat.contextReset', {
+        sessionId: WORKER,
+        isNewConversation,
+      });
+      await settle();
+
+      expect(await test.storedKinds()).toEqual(expected);
+      expect((await test.writes()).flat()).toContain('question');
+      await test.harness.stop();
+    },
+  );
+
+  it('stores one sign-in message for two sign-ins in a row', async () => {
+    const test = freeable({ turn: null });
+    await settle();
+
+    for (let heard = 0; heard < 2; heard += 1) {
+      test.harness.emit('chat.unblocked', {
+        sessionId: WORKER,
+        reason: 'signIn',
+      });
+    }
+    await settle();
+
+    expect(await test.storedKinds()).toEqual(['signed-in']);
+    await test.harness.stop();
+  });
+
+  it('sends a sign-in heard before the mail loaded', async () => {
+    const loading = deferred<void>();
+    const store = createMemoryMailStore();
+    const test = freeable({
+      store: {
+        ...store,
+        load: async () => {
+          await loading.promise;
+          return store.load();
+        },
+      },
+    });
+
+    test.harness.emit('chat.unblocked', {
+      sessionId: WORKER,
+      reason: 'signIn',
+    });
+    loading.resolve();
+    await settle();
+
+    expect(await store.load()).toMatchObject({
+      messages: [{ kind: 'signed-in' }],
+    });
+    await test.harness.stop();
   });
 });
 

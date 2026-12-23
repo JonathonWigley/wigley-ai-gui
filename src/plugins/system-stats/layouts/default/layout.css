@@ -118,9 +118,9 @@
   color: var(--wg-fg-tertiary);
 }
 
-/* A narrow bar: each meter keeps one line (label, Meter, value) and drops its
-   Sparkline, and each row's cells drop under its name, the cell lines sharing
-   one width at every depth so their columns line up. */
+/* A narrow bar: each meter drops its Sparkline, a pair of rates too long for the
+   line wraps between the two, and each row's cells drop under its name, the cell
+   lines sharing one width at every depth so their columns line up. */
 @container system-stats-panel (width < 360px) {
   [data-layout-owner='system-stats'][data-layout='default']
     .system-stats-meters {
@@ -131,6 +131,16 @@
     .system-stats-meter
     > .ui-meter {
     width: 100%;
+  }
+
+  [data-layout-owner='system-stats'][data-layout='default']
+    .system-stats-meter-label {
+    white-space: nowrap;
+  }
+
+  [data-layout-owner='system-stats'][data-layout='default']
+    .system-stats-meter-value {
+    white-space: normal;
   }
 
   [data-layout-owner='system-stats'][data-layout='default']
@@ -153,6 +163,7 @@
     .system-stats-row
     > .ui-row-trailing {
     flex: 1 0 100%;
+    min-width: 0;
     margin-inline-start: calc(var(--ui-row-depth, 0) * var(--wg-space-3) * -1);
   }
 

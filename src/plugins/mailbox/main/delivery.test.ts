@@ -16,6 +16,7 @@ import {
   type DeliveryQueue,
   FIRST_RETRY_WAIT_MS,
   MAX_RETRY_WAIT_MS,
+  NEW_CONVERSATION_REASON,
   NEW_PROCESS_REASON,
 } from './delivery';
 import { mailMessage } from './mail-store.test-support';
@@ -49,7 +50,9 @@ function fakeTransport() {
       | ((rowId: string, ids: readonly number[], turn: number) => void)
       | null,
     kept: null as ((rowId: string, ids: readonly number[]) => void) | null,
-    contextReset: null as ((rowId: string) => void) | null,
+    contextReset: null as
+      | ((rowId: string, isNewConversation: boolean) => void)
+      | null,
     unblocked: null as ((rowId: string) => void) | null,
   };
   const transport: Transport = {
@@ -339,11 +342,65 @@ describe('createDeliveryQueue', () => {
     await settle();
 
     delivery.fake.outcome = async () => ({ taken: true, turn: TURN });
-    delivery.fake[signal]?.(ROW);
+    delivery.fake[signal]?.(ROW, false);
     await settle();
 
     expect(delivery.fake.whole).toEqual(whole);
     expect(delivery.waits()).toEqual([]);
+  });
+
+  // Breaks if a cleared row is told to carry on, or a compacted one is not.
+  it.each<{
+    isNewConversation: boolean;
+    sent: number[][];
+    receipts: string[];
+  }>([
+    {
+      isNewConversation: true,
+      sent: [[2]],
+      receipts: [`1 dropped ${NEW_CONVERSATION_REASON}`, `2 delivered ${TURN}`],
+    },
+    {
+      isNewConversation: false,
+      sent: [[1, 2]],
+      receipts: [`1 delivered ${TURN}`, `2 delivered ${TURN}`],
+    },
+  ])(
+    'sends $sent of an owed signed-in and question after a reset, new $isNewConversation',
+    async ({ isNewConversation, sent, receipts }) => {
+      const delivery = startQueue();
+      delivery.fake.state = 'user-stopped';
+      delivery.queue.owe(ROW, owed(1, 'signed-in'));
+      delivery.queue.owe(ROW, owed(2));
+      await settle();
+
+      delivery.fake.contextReset?.(ROW, isNewConversation);
+      await settle();
+      delivery.fake.state = 'idle';
+      delivery.queue.kick();
+      await settle();
+
+      expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual(sent);
+      expect(delivery.written()).toEqual(receipts);
+    },
+  );
+
+  it('drops a signed-in that comes back after a new conversation started', async () => {
+    const delivery = startQueue();
+    const first = deferred<TransportOutcome>();
+    delivery.fake.outcome = () => first.promise;
+    delivery.queue.owe(ROW, owed(1, 'signed-in'));
+    delivery.queue.owe(ROW, owed(2));
+    await settle();
+
+    delivery.fake.contextReset?.(ROW, true);
+    first.resolve({ taken: false });
+    await settle();
+
+    expect(delivery.written()).toEqual([
+      `1 dropped ${NEW_CONVERSATION_REASON}`,
+      '2 returned',
+    ]);
   });
 
   it.each<{ state: RecipientState; lead: number[] | null }>([

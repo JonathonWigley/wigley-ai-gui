@@ -57,8 +57,9 @@ type UsageApi = MainApi<
 // `core.agentHarnesses` changes the profiles the last round read, and
 // hears `chat.planUsage` (live rows), `chat.sessionOpened` (a session's
 // profile), `chat.agentEvent` (the main agent's `usage`, and each compaction's
-// start and end) and `sessions.ended`. Reads each due `spendLines` entry on every poll round, settings change and
-// `refreshSpendLines`. It hands the self-test its script, and
+// start and end, and a live turn end on a profile with a signed-out row, which polls soon) and `sessions.ended`.
+// Each good poll reports the profile's login to `chat.loginWorked`. Reads each due `spendLines` entry on every poll
+// round, settings change and `refreshSpendLines`. It hands the self-test its script, and
 // in a drive run it adds the drive actions; a seed from either replaces the
 // snapshot and stops both pollers for the run, while live rows, usage events and
 // compaction events still fold. The script's `sessionUsage` waits for a
@@ -154,6 +155,15 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
         );
       }
     });
+    events.on('chat.agentEvent', ({ profileDir, event, replayed }) => {
+      const endsALiveTurn = event.type === 'turnEnded' && !replayed;
+      if (!endsALiveTurn || profileDir === null) {
+        return;
+      }
+      if (chat.isSignedOut(profileDir)) {
+        poller?.pollSoon();
+      }
+    });
     events.on('sessions.ended', ({ sessionId }) =>
       apply(withoutSession(currentState(), sessionId)),
     );
@@ -194,7 +204,9 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
         refreshSpendLines();
       },
       polled: (profile, result) => {
-        if (!result.ok) {
+        if (result.ok) {
+          chat.loginWorked(profile.configDir, result.usage.at);
+        } else {
           services.log(`poll ${profile.name} failed: ${result.error}`);
         }
         apply(withPollResult(currentState(), profile.configDir, result));

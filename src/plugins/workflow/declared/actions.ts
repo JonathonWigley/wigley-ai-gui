@@ -9,6 +9,7 @@ import type { ChatMainExports } from '../../chat/contract';
 import {
   actionCommandShortId,
   type DeclaredWorkflow,
+  type LaunchLinkReader,
   type SessionFlow,
   type WorkflowSignal,
 } from '../contract';
@@ -29,6 +30,7 @@ export interface DeclaredActionsDeps {
   // The declared workflows whose actions run.
   workflows(): readonly DeclaredWorkflow[];
   flowOf(sessionId: string): SessionFlow | null;
+  launchLinkOf: LaunchLinkReader;
   // Folds a live signal into the session's flow.
   signal(sessionId: string, signal: WorkflowSignal): void;
   cancelCountdown(sessionId: string): void;
@@ -101,12 +103,17 @@ export function createDeclaredActions(
     if (profile === null) {
       throw new Error('The session is not a chat session');
     }
-    await chat.launch({
+    const link = deps.launchLinkOf(sessionId);
+    const launchedRow = await chat.launch({
       projectDir: flow.projectDir,
       profile,
       message: message(text),
       headless: chat.isHeadless(sessionId),
+      ...(link === null
+        ? {}
+        : { startedBy: link.startedBy, cards: link.cards }),
     });
+    link?.launched(launchedRow);
     if (then !== undefined && !deps.isStopped()) {
       deps.signal(sessionId, { type: 'event', event: then });
     }

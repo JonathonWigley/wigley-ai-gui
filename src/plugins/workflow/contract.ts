@@ -281,6 +281,10 @@ export interface SessionFlow {
   turnStartedAt: number | null;
   // Agent ids the main agent spawned that have not finished.
   runningSubagents: readonly string[];
+  // The flow was saved while a turn or a subagent ran, or chat lost its turn
+  // as cut, and no turn start or end has been heard since: what that turn left
+  // is unfinished, so no stage trigger whose `when` lists `idle` matches.
+  turnCut: boolean;
   // Moved only by a `baseSet`; never saved, so a loaded flow has none.
   base: FlowBase | null;
   // The current stage's review; null while none was held.
@@ -323,11 +327,15 @@ export type WorkflowSignal =
   // Also from a sessionEnded of the flow's current host session (a crash
   // mid-turn).
   | { type: 'turnEnded' }
+  // The turn and subagents running are gone unfinished, as when chat lost a
+  // turn that was cut: the flow is left as a load leaves it.
+  | { type: 'turnCut' }
   // From agentSpawned of any agent, a subagent's own included.
   | { type: 'subagentStarted'; agentId: string }
   // From agentFinished for an id in runningSubagents.
   | { type: 'subagentFinished'; agentId: string }
-  // Resets turnRunning and runningSubagents: a fresh process runs nothing.
+  // Resets turnRunning, runningSubagents and turnCut: a fresh process runs
+  // nothing and leaves nothing unfinished.
   | { type: 'cleared' }
   // From a `/clear`: a switch to a clear run, labelled `clear`, unless the flow
   // has a base, and unsets `checklistReported`.
@@ -438,6 +446,7 @@ export function sampleFlow(
     turnRunning: false,
     turnStartedAt: null,
     runningSubagents: [],
+    turnCut: false,
     base: null,
     review: null,
     reviewSendBacks: {},
@@ -743,8 +752,17 @@ export interface WorkflowChannel extends ChannelShape {
   messages: Record<never, never>;
 }
 
+export interface LaunchLink {
+  startedBy: string;
+  cards: readonly string[];
+  launched(rowId: string): void;
+}
+
+export type LaunchLinkReader = (sessionId: string) => LaunchLink | null;
+
 export interface WorkflowMainExports {
   addWorkflow(workflow: MainWorkflow): Disposable;
+  addLaunchLink(linkOf: LaunchLinkReader): Disposable;
   // The load of flows.json, the first declared workflows and every hold taken
   // before that load settled.
   ready: Promise<void>;

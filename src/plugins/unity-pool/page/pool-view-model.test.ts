@@ -369,6 +369,7 @@ const BASE_EXPECTED = {
   handoffMs: null,
   stranded: null,
   warmup: null,
+  resettingMs: null,
   blocking: false,
   action: null,
   result: null,
@@ -734,16 +735,67 @@ describe('panelInput', () => {
     },
   );
 
+  it.each<{
+    name: string;
+    startedAt: number;
+    longWait: boolean;
+    resettingMs: number | null;
+    blocking: boolean;
+    free: number;
+  }>([
+    {
+      name: 'running, long wait',
+      startedAt: NOW - 5_000,
+      longWait: true,
+      resettingMs: 5_000,
+      blocking: true,
+      free: 0,
+    },
+    {
+      name: 'running, no long wait',
+      startedAt: NOW - 5_000,
+      longWait: false,
+      resettingMs: 5_000,
+      blocking: false,
+      free: 0,
+    },
+    {
+      name: 'stale',
+      startedAt: NOW - 900_000,
+      longWait: true,
+      resettingMs: null,
+      blocking: false,
+      free: 1,
+    },
+  ])(
+    'panelInput_Reset ($name)',
+    ({ startedAt, longWait, resettingMs, blocking, free }) => {
+      const input = panelInput(
+        pool(
+          'p',
+          [clone(1, { resetting: { startedAt } })],
+          [ticket({ longWait })],
+        ),
+        rows,
+        NOW,
+        NO_PENDING,
+        null,
+      );
+      expect(input.clones[0]).toMatchObject({ resettingMs, blocking });
+      expect(input.counts.free).toBe(free);
+    },
+  );
+
   it.each<{ name: string; queue: QueueTicket[]; counts: object }>([
     {
       name: 'long wait',
       queue: [ticket({ longWait: true }), ticket({ session: 'host-z' })],
-      counts: { held: 2, free: 3, queued: 2, blocking: 9 },
+      counts: { held: 2, free: 2, queued: 2, blocking: 9 },
     },
     {
       name: 'no queue',
       queue: [],
-      counts: { held: 2, free: 3, queued: 0, blocking: 0 },
+      counts: { held: 2, free: 2, queued: 0, blocking: 0 },
     },
   ])('panelInput_Counts ($name)', ({ queue, counts }) => {
     const handedOff = clone(10, {

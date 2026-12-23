@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LaunchRequest } from '../../chat/contract';
 import {
   actionCommandShortId,
+  type LaunchLinkReader,
   type SessionFlow,
   type WorkflowSignal,
 } from '../contract';
@@ -44,6 +45,7 @@ function startActions(
     stopsDuringClear?: boolean;
     // A `send` action `say` of the Large example holding this text.
     sayText?: string;
+    launchLinkOf?: LaunchLinkReader;
   } = {},
 ) {
   const calls: unknown[][] = [];
@@ -82,6 +84,7 @@ function startActions(
       options.sayText === undefined ? LARGE : saying(options.sayText),
     ],
     flowOf: () => flow,
+    launchLinkOf: options.launchLinkOf ?? (() => null),
     signal: (_sessionId, signal) => signals.push(signal),
     cancelCountdown: (sessionId) => record(['cancelCountdown', sessionId]),
     reviewActed: (sessionId, callerSessionId) => {
@@ -283,6 +286,37 @@ describe('createDeclaredActions', () => {
       ]);
     },
   );
+
+  it('Launch_LinkedPlanSession_PassesTheLinkAndReportsTheNewRow', async () => {
+    const launched: string[] = [];
+    const subject = startActions(PLANNED, {
+      launchLinkOf: (sessionId) =>
+        sessionId === 's1'
+          ? {
+              startedBy: 'm',
+              cards: ['docs/I1', 'docs/I2'],
+              launched: (rowId) => launched.push(rowId),
+            }
+          : null,
+    });
+
+    await subject.actions.run('s1', large('makeInNewSession'), null);
+
+    expect(subject.calls).toEqual([
+      [
+        'launch',
+        {
+          projectDir: '/r',
+          profile: 'personal',
+          message: MAKE,
+          headless: false,
+          startedBy: 'm',
+          cards: ['docs/I1', 'docs/I2'],
+        },
+      ],
+    ]);
+    expect(launched).toEqual(['s2']);
+  });
 
   it('ClearAndSend_ClearRejects_SendsNothingAndRejects', async () => {
     const subject = startActions(PLANNED, { clearFails: true });

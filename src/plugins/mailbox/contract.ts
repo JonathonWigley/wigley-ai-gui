@@ -1,3 +1,4 @@
+import type { TurnBlock } from '../../contracts/agent';
 import type { Disposable } from '../../contracts/disposable';
 import type { DependencyKey, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey } from '../../contracts/state';
@@ -39,6 +40,7 @@ export const EVENT_KINDS = [
   'ledger-unreadable',
   'verdict-refused',
   'cards-left-open',
+  'signed-in',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -116,6 +118,8 @@ export type EventData =
       needsManager: boolean;
       terminal: TerminalAction | null;
       waitingOn: 'own-work' | null;
+      // What the provider refused the worker's turn for; null when the turn was not refused.
+      refusal: TurnBlock | null;
     }
   | {
       kind: 'worker-ended';
@@ -227,6 +231,7 @@ export type EventData =
       // The line the board read logged for it.
       reason: string;
     }
+  | { kind: 'signed-in' }
   | {
       kind: 'verdict-refused';
       // The entry of the worker's `Judged:` line, as written.
@@ -378,7 +383,8 @@ export interface LeadBatch {
 // whatever started it; `onTakenLate` mail a write handed back unread that the
 // row's process took in after all, at `turn`; `onKept` mail a write handed back
 // unread that the row's conversation holds all the same; `onContextReset` a
-// conversation that may hold no mail sent before; `onUnblocked` a `blocked` row
+// conversation that may hold no mail sent before, `isNewConversation` when the
+// row's conversation is a new one; `onUnblocked` a `blocked` row
 // that took no turn to end it.
 export interface Transport {
   stateOf(rowId: string): RecipientState | null;
@@ -393,7 +399,9 @@ export interface Transport {
     listener: (rowId: string, ids: readonly number[], turn: number) => void,
   ): Disposable;
   onKept(listener: (rowId: string, ids: readonly number[]) => void): Disposable;
-  onContextReset(listener: (rowId: string) => void): Disposable;
+  onContextReset(
+    listener: (rowId: string, isNewConversation: boolean) => void,
+  ): Disposable;
   onUnblocked(listener: (rowId: string) => void): Disposable;
 }
 

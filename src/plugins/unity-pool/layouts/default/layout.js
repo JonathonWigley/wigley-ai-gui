@@ -3,10 +3,11 @@
 // The built-in unity-pool look: a tag under a session row for each clone it
 // holds or queue it waits in, and the right-bar panel: a summary of the counts,
 // a two-column grid with one tile per clone (a dot for its state, its Hold or
-// Release button, its Open button, branch, editor state, dirty mark, who has it or `Free`, and
-// any handoff, stranded mark, warm-up or result), then the queue. A clone
-// blocking a long wait takes the attention edge and shows its holder's idle
-// time. The session holder under the keyboard cursor takes the focus ring.
+// Release button, its Open button, branch, editor state, dirty mark, who has
+// it, `Free` or `Resetting`, and any handoff, stranded mark, warm-up, reset or
+// result), then the queue. A clone blocking a long wait takes the attention
+// edge and shows its holder's idle time. The session holder under the keyboard
+// cursor takes the focus ring.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -105,14 +106,15 @@ function isFree(clone) {
 }
 
 // Green while free, amber while stuck (stranded, or dirty with no holder),
-// neutral on the user's own hold, running on a session's.
+// neutral on the user's own hold, running on a session's and on a clone that
+// would be free but for its running reset.
 /**
  * @param {import('../layout').PanelCloneInput} clone
  * @returns {'success' | 'warning' | 'idle' | 'running'}
  */
 function cloneDot(clone) {
   if (isFree(clone)) {
-    return 'success';
+    return clone.resettingMs === null ? 'success' : 'running';
   }
   if (clone.stranded !== null || clone.holder === null) {
     return 'warning';
@@ -120,8 +122,9 @@ function cloneDot(clone) {
   return clone.holder.kind === 'user' ? 'idle' : 'running';
 }
 
-// Who has the clone: `Free`, `Stranded` over the session that left it, or the
-// holder with its idle time while it blocks a long wait.
+// Who has the clone: `Free`, or `Resetting` while nobody can claim it,
+// `Stranded` over the session that left it, or the holder with its idle time
+// while it blocks a long wait.
 /**
  * @param {HTMLElement} box
  * @param {import('../layout').PanelCloneInput} clone
@@ -129,7 +132,11 @@ function cloneDot(clone) {
  */
 function drawOwner(box, clone, kit) {
   if (isFree(clone)) {
-    kit.el(box, 'span', 'unity-pool-free', 'Free');
+    if (clone.resettingMs === null) {
+      kit.el(box, 'span', 'unity-pool-free', 'Free');
+    } else {
+      kit.el(box, 'span', 'unity-pool-running', 'Resetting');
+    }
     return;
   }
   if (clone.stranded !== null) {
@@ -149,8 +156,9 @@ function drawOwner(box, clone, kit) {
   }
 }
 
-// An open handoff, a stranded mark's reason, a running or failed warm-up, and
-// the last Hold or Release's result, each only while it applies.
+// An open handoff, a stranded mark's reason, a running or failed warm-up, a
+// running reset on a clone whose owner line does not already say so, and the
+// last Hold or Release's result, each only while it applies.
 /**
  * @param {HTMLElement} box
  * @param {import('../layout').PanelCloneInput} clone
@@ -175,6 +183,9 @@ function drawNotes(box, clone, kit) {
   }
   if (clone.warmup !== null) {
     drawWarmup(box, clone.warmup, kit);
+  }
+  if (clone.resettingMs !== null && !isFree(clone)) {
+    kit.el(box, 'span', 'unity-pool-running', 'resetting');
   }
   if (clone.result !== null) {
     kit.el(

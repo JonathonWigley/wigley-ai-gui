@@ -36,7 +36,7 @@ import {
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { mailboxManifest } from '../manifest';
-import { startAppEvents } from './app-events';
+import { signedInRequest, startAppEvents } from './app-events';
 import { createChatTransport } from './chat-transport';
 import { createDeliveryQueue, type DeliveryQueue } from './delivery';
 import { registerDemoSteps } from './demo-steps';
@@ -54,6 +54,7 @@ import {
   SEND_MESSAGE_TOOL,
 } from './mailbox-tools';
 import { createMemoryMailStore } from './memory-mail-store';
+import { owedOf } from './owed';
 import { createReplyKeeper } from './reply-keeper';
 import { startRetention } from './retention-schedule';
 import { mailboxSelfTestScript } from './selftest-script';
@@ -96,6 +97,8 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     const viewsSlot = api.state.publish(mailboxViewsSlot);
     const store = createJsonlMailStore({ files: api.data, log });
     const sent = createListeners<MailMessage>();
+    const unblocked = createListeners<string>();
+    const rowsToTellSignedIn = new Set<string>();
     let real: Mailbox | null = null;
     let stage: Stage | null = null;
     let appEvents: Disposable | null = null;
@@ -161,11 +164,10 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
           listener(sessionId, ids),
         ),
       onContextReset: (listener) =>
-        api.events.on('chat.contextReset', ({ sessionId }) =>
-          listener(sessionId),
+        api.events.on('chat.contextReset', ({ sessionId, isNewConversation }) =>
+          listener(sessionId, isNewConversation),
         ),
-      onUnblocked: (listener) =>
-        api.events.on('chat.unblocked', ({ sessionId }) => listener(sessionId)),
+      onUnblocked: (listener) => unblocked.add(listener),
     });
 
     const buildMailbox = (options: {
@@ -286,6 +288,27 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
       return mailboxForSend(request, mailbox).service.send(request);
     };
 
+    const sendSignedIn = async (rowId: string): Promise<void> => {
+      const loaded = await ready;
+      const isStillToTell = rowsToTellSignedIn.delete(rowId);
+      const mailbox = mailboxOf(rowId) ?? loaded;
+      const rowMail = mailbox.service.messagesOf(rowId, clock.now());
+      const owed = owedOf(
+        rowMail.map(({ message }) => message),
+        rowMail.flatMap(({ receipts }) => receipts),
+      );
+      const isAlreadyOwed =
+        owed.get(rowId)?.some(({ message }) => message.kind === 'signed-in') ??
+        false;
+      if (!isStillToTell || isStopped || isAlreadyOwed) {
+        return;
+      }
+      const result = await send(signedInRequest(rowId));
+      if (!result.ok) {
+        log(`signed-in to ${rowId} refused: ${result.refusal}`);
+      }
+    };
+
     // Runs `act` on the row's delivery now, or once the mailbox has loaded.
     const onDelivery = (
       rowId: string,
@@ -329,6 +352,24 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     api.events.on('chat.turnInterrupted', ({ sessionId }) => {
       if (!isManager(sessionId)) {
         holdRow(sessionId);
+      }
+    });
+    api.events.on('chat.unblocked', ({ sessionId, reason }) => {
+      if (reason !== 'signIn') {
+        unblocked.tell(sessionId);
+        return;
+      }
+      rowsToTellSignedIn.add(sessionId);
+      sendSignedIn(sessionId)
+        .catch((error: unknown) => {
+          rowsToTellSignedIn.delete(sessionId);
+          log(`signed-in to ${sessionId} not sent: ${errorText(error)}`);
+        })
+        .finally(() => unblocked.tell(sessionId));
+    });
+    api.events.on('chat.contextReset', ({ sessionId, isNewConversation }) => {
+      if (isNewConversation) {
+        rowsToTellSignedIn.delete(sessionId);
       }
     });
     api.events.on('chat.userSent', ({ sessionId }) => {

@@ -86,7 +86,9 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   logged and leaves the rules out.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
-  links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
+  links the new row when the starter is a manager. A build session a worker starts with Make in new session is linked to
+  the worker's manager and cards (workflow's `addLaunchLink`) as soon as its row exists, so the plan session's close
+  comes after the link. A row action attaches any other row to a manager, or detaches it.
   A manager cannot be a worker, and a worker has one manager: a session a manager starts with the manager role is
   not linked, and carries no worker note.
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
@@ -341,8 +343,8 @@ domain's aliases, so the sync knows where every card it holds stands:
   links every non-manager row a manager starts), so it may start tied to no card.
 - **The worker's note names its cards**: the note's `Your cards:` line lists each card of the worker as `<id> —
   <label>`, the label being the card's title from the last good initiatives list, else its request cut to 80 code
-  points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards link to its row only once the row
-  opens, after its first start, so chat hands the launch's named cards to the row readers (`cards` on the row) and that
+  points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards may link to its row only
+  after its first start, so chat hands the launch's named cards to the row readers (`cards` on the row) and that
   first start names them.
 - **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
   read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
@@ -903,6 +905,11 @@ each event is delivered (§ Delivery there).
   the stall time. The body names the worker, its project, how it stopped, its workflow stage and the closing lines of
   its last reply, then the `turn-end` hook lines of the worker's route. The typed `data` holds the worker's row id and
   stage, so a check joins events by field.
+- **A refused turn**: a turn the provider refused (login expired, usage limit, full context) is read from chat's
+  `ChatSessionInfo.blocked` as the finished turn's event is sent. Its `worker-stopped` carries it as `data.refusal`,
+  null for a turn not refused, and its body names the refusal, the provider's message and what ends the wait of the
+  messages to the worker, in the place of the line saying the turn ended with no terminal action. The line for a real
+  terminal action still follows it. Who the stop wakes is unchanged.
 - **A held stop sends nothing**: a worker whose flow is held for its manager's review (§ The plan-ready hold) already
   gave the manager a `stage-held` event, so its stop sends no `worker-stopped`. The turn-end fold that holds the flow
   can land after chat's `turnFinished`, because workflow first reads the plan again before it folds a plan-following
@@ -957,9 +964,9 @@ each event is delivered (§ Delivery there).
   clear drop the timer.
 - **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the
   same manager — the same way of stopping, the same stage, the same last reply entry, the same last message sent to
-  the worker, the same terminal action and the same need of the manager — is not sent, so a turn that wrote no new reply does not send the manager the same event again, while a
-  nudged turn that wrote nothing still sends one. A process end always sends, and a send the mailbox refused is not
-  counted as sent.
+  the worker, the same terminal action, the same need of the manager and the same refusal reason — is not sent, so a
+  turn that wrote no new reply does not send the manager the same event again, while a nudged turn that wrote nothing
+  still sends one. A process end always sends, and a send the mailbox refused is not counted as sent.
 - **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
   (check states, diff, deleted and skipped tests, commits since the last run-ending `worker-stopped`, whether or not it needed the manager), waited on
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not

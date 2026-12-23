@@ -158,6 +158,10 @@ In `src/contracts/agent.ts`, beside `AgentHarness`:
   and on resuming a session from the past-sessions picker beside its history read, and emits the result as the row's
   `agentEvent` (a resumed row's as soon as the row opens, before its process emits). A failed read is logged, and the
   row keeps the zero line until its process reports. It writes the `usage.snapshot` slot at start when the slot holds none, and on every change.
+- A good poll proves the profile's login works, so main reports it to `chat.loginWorked` with the time the poll started
+  (`docs/features/mailbox/design.md` § A refused turn). A live turn end on a profile for which `chat.isSignedOut` is
+  true calls the poller's `pollSoon`: a round at once when `MIN_POLL_SECONDS` have passed since the last round started,
+  else at that moment.
 - A failed poll keeps the profile's last plan usage, marks it stale with the time of the last good poll, and carries
   the reason, which the details bar shows; the next good poll clears both. With no good poll yet the profile has no
   usage: the line says `plan loading` (or `plan unavailable` after a failure) and the details say `no good read yet`.

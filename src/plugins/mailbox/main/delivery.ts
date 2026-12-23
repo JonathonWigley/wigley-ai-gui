@@ -4,6 +4,7 @@ import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import type {
   LeadBatch,
+  MailMessage,
   OutgoingMail,
   OwedMail,
   Receipt,
@@ -13,10 +14,11 @@ import type {
   TransportOutcome,
 } from '../contract';
 import type { MailStore } from './mail-store';
-import { deliveryOf, isProcessScoped } from './policy';
+import { deliveryOf, isConversationScoped, isProcessScoped } from './policy';
 
 // The `reason` of process-scoped mail dropped at a new process's start.
 export const NEW_PROCESS_REASON = 'new-process';
+export const NEW_CONVERSATION_REASON = 'new-conversation';
 
 // How long a row's mail waits after a batch came back unread, doubled for each
 // batch that came back in a row.
@@ -68,6 +70,8 @@ interface RowMailState {
   // flight went out.
   processStarts: number;
   inFlightStarts: number;
+  newConversations: number;
+  inFlightNewConversations: number;
   // Message id → turn, for in-flight mail a replay showed taken in after a
   // let-go handed it back.
   takenLate: Map<number, number>;
@@ -151,6 +155,8 @@ export function createDeliveryQueue(
       dropReason: '',
       processStarts: 0,
       inFlightStarts: 0,
+      newConversations: 0,
+      inFlightNewConversations: 0,
       takenLate: new Map(),
       inConversation: new Set(),
       returns: 0,
@@ -180,12 +186,30 @@ export function createDeliveryQueue(
     }
   };
 
-  const dropProcessScoped = (rowId: string, row: RowMailState): void => {
-    const stale = row.owed.filter(({ message }) => isProcessScoped(message));
+  const dropOwed = (
+    rowId: string,
+    row: RowMailState,
+    isStale: (message: MailMessage) => boolean,
+    reason: string,
+  ): void => {
+    const stale = row.owed.filter(({ message }) => isStale(message));
     if (stale.length > 0) {
-      row.owed = row.owed.filter(({ message }) => !isProcessScoped(message));
-      writeReceipts(rowId, stale, 'dropped', { reason: NEW_PROCESS_REASON });
+      row.owed = row.owed.filter(({ message }) => !isStale(message));
+      writeReceipts(rowId, stale, 'dropped', { reason });
     }
+  };
+
+  const dropProcessScoped = (rowId: string, row: RowMailState): void => {
+    dropOwed(rowId, row, isProcessScoped, NEW_PROCESS_REASON);
+  };
+
+  const sendOut = (row: RowMailState): OwedMail[] => {
+    const batch = row.owed;
+    row.owed = [];
+    row.inFlight = batch;
+    row.inFlightStarts = row.processStarts;
+    row.inFlightNewConversations = row.newConversations;
+    return batch;
   };
 
   const writeHolds = (): void => {
@@ -222,8 +246,9 @@ export function createDeliveryQueue(
   };
 
   // A batch that came back unread goes to the front of the row's queue, but
-  // for mail a replay showed taken in after all, `delivered` with its turn, and
-  // process-scoped mail of a process that has ended since it went out.
+  // for mail a replay showed taken in after all, `delivered` with its turn,
+  // process-scoped mail of a process that has ended since it went out, and
+  // conversation-scoped mail of a conversation a new one has replaced since.
   const returnBatch = (
     rowId: string,
     row: RowMailState,
@@ -231,20 +256,33 @@ export function createDeliveryQueue(
     takenLate: ReadonlyMap<number, number>,
   ): void => {
     const isFromEndedProcess = row.processStarts !== row.inFlightStarts;
+    const isFromReplacedConversation =
+      row.newConversations !== row.inFlightNewConversations;
     const back: OwedMail[] = [];
-    const stale: OwedMail[] = [];
+    const staleByProcess: OwedMail[] = [];
+    const staleByConversation: OwedMail[] = [];
     for (const mail of batch) {
       const lateTurn = takenLate.get(mail.message.id);
       if (lateTurn !== undefined) {
         writeReceipts(rowId, [mail], 'delivered', { turn: lateTurn });
       } else if (isFromEndedProcess && isProcessScoped(mail.message)) {
-        stale.push(mail);
+        staleByProcess.push(mail);
+      } else if (
+        isFromReplacedConversation &&
+        isConversationScoped(mail.message)
+      ) {
+        staleByConversation.push(mail);
       } else {
         back.push(mail);
       }
     }
     row.owed = [...back, ...row.owed];
-    writeReceipts(rowId, stale, 'dropped', { reason: NEW_PROCESS_REASON });
+    writeReceipts(rowId, staleByProcess, 'dropped', {
+      reason: NEW_PROCESS_REASON,
+    });
+    writeReceipts(rowId, staleByConversation, 'dropped', {
+      reason: NEW_CONVERSATION_REASON,
+    });
     writeReceipts(rowId, back, 'returned');
   };
 
@@ -309,10 +347,7 @@ export function createDeliveryQueue(
     if (startsProcess(state)) {
       dropProcessScoped(rowId, row);
     }
-    const batch = row.owed;
-    row.owed = [];
-    row.inFlight = batch;
-    row.inFlightStarts = row.processStarts;
+    const batch = sendOut(row);
     const sent = outgoing(batch, row.inConversation);
     settle(rowId, row, batch, await deliverBatch(rowId, sent));
   };
@@ -355,10 +390,7 @@ export function createDeliveryQueue(
     if (!isLeadable) {
       return null;
     }
-    const batch = row.owed;
-    row.owed = [];
-    row.inFlight = batch;
-    row.inFlightStarts = row.processStarts;
+    const batch = sendOut(row);
     let isSettled = false;
     const settleOnce = (outcome: TransportOutcome): void => {
       if (!isSettled) {
@@ -410,10 +442,14 @@ export function createDeliveryQueue(
       const row = rows.get(rowId);
       ids.forEach((id) => row?.inConversation.add(id));
     }),
-    transport.onContextReset((rowId) => {
+    transport.onContextReset((rowId, isNewConversation) => {
       const row = rows.get(rowId);
       if (row !== undefined) {
         row.inConversation.clear();
+        if (isNewConversation) {
+          row.newConversations += 1;
+          dropOwed(rowId, row, isConversationScoped, NEW_CONVERSATION_REASON);
+        }
         tryAfresh(rowId, row);
       }
     }),

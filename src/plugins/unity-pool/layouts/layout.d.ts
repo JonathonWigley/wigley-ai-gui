@@ -42,12 +42,13 @@ export interface HolderInput {
 
 // One clone of the pool. `branch` reads `detached` on a detached HEAD and `unknown` for a clone never probed;
 // `editor` is the editor's state in words (`editor ready`, `in Play Mode`). `blocking` is true only while the queue
-// has a long wait, on each clone that keeps the queue waiting: claimed, held, handed off, or stranded with a mark no
-// claim takes. `action` is Hold on a free clone and Release on the user's hold, null otherwise:
-// `kit.button(parent, label, command, { arg })` runs it.
-// `open` is on every clone: its command holds a free clone for the user, then brings the clone's editor to the front,
-// or starts it when none runs. Hold, Release and Open run one at a time per clone, so `open.running` and
-// `action.running` are true together. `result` is the last Hold, Release or Open's outcome.
+// has a long wait, on each clone that keeps the queue waiting: claimed, held, handed off, stranded with a mark no
+// claim takes, or under a running reset. `resettingMs` is how long the clone's running reset has run, null when none
+// runs or its mark is stale; nobody can claim a clone while it runs. `action` is Hold on a free clone and Release on
+// the user's hold, null otherwise: `kit.button(parent, label, command, { arg })` runs it. `open` is on every clone: its
+// command holds a free clone for the user, then brings the clone's editor to the front, or starts it when none runs.
+// Hold, Release and Open run one at a time per clone, so `open.running` and `action.running` are true together.
+// `result` is the last Hold, Release or Open's outcome.
 export interface PanelCloneInput {
   title: string;
   path: string;
@@ -58,6 +59,7 @@ export interface PanelCloneInput {
   handoffMs: number | null;
   stranded: { reason: string; forMs: number } | null;
   warmup: { state: 'running' | 'failed'; error: string | null } | null;
+  resettingMs: number | null;
   blocking: boolean;
   action: {
     label: 'Hold' | 'Release';

@@ -33,6 +33,7 @@ import {
   CHECKLIST_DECLARED,
   type ChecklistItem,
   type DeclaredWorkflow,
+  type LaunchLinkReader,
   type FlowBase,
   type FoldEvent,
   isClaimed,
@@ -148,9 +149,9 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // in `workflow.declared`), holds each session's `setBase` base for the app run,
 // folding it into every flow the session opens until its flow goes, folds a
 // `/clear` (chat's `sessionCleared`) as `conversationCleared`, ends the running
-// subagents and turn of a flow under review revision whose turn chat lost
-// (`turnLost`), answers the
-// `workflow.checklist` hook and the `workflow.approvalStop` hook (a
+// subagents and turn of a flow whose turn chat lost (`turnLost`), leaving it
+// cut unless that turn finished unseen or the flow is under review revision,
+// answers the `workflow.checklist` hook and the `workflow.approvalStop` hook (a
 // classifier-denied turn that ends with no form open, sent back once) and the
 // `workflow.staleListGate` hook, runs declared actions for the page and the
 // auto-start countdown, and logs the `autoStart` setting on each settings
@@ -636,6 +637,24 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       waitsForReview: (flow) => isDemoRunning() && reviewSpecOf(flow) !== null,
       isStopped: () => isStopped,
     });
+    const launchLinks = new Set<LaunchLinkReader>();
+    const addLaunchLink = (linkOf: LaunchLinkReader): Disposable => {
+      launchLinks.add(linkOf);
+      return {
+        dispose() {
+          launchLinks.delete(linkOf);
+        },
+      };
+    };
+    const launchLinkOf: LaunchLinkReader = (sessionId) => {
+      for (const linkOf of launchLinks) {
+        const link = linkOf(sessionId);
+        if (link !== null) {
+          return link;
+        }
+      }
+      return null;
+    };
     const actions = createDeclaredActions({
       chat,
       log,
@@ -643,6 +662,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       flowOf: (sessionId) => store.get(sessionId),
       signal: (sessionId, signal) => apply(sessionId, signal, 'live'),
       cancelCountdown: (sessionId) => autoStart.cancel(sessionId),
+      launchLinkOf,
       reviewActed: (sessionId, callerSessionId) =>
         reviews.acted(sessionId, callerSessionId),
       isStopped: () => isStopped,
@@ -913,6 +933,18 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           continue;
         }
         openFlow(sessionId, hostSessionId, projectDir);
+        // A row still attaching has no pid, and its replay tells its own turn
+        // end. A process restarted since the cut has ended no turn, so its rest
+        // says nothing of the cut one.
+        const isHeldAtRest =
+          info.endedTurn &&
+          info.running &&
+          info.pid !== null &&
+          info.activity === 'idle' &&
+          info.background === 0;
+        if (store.get(sessionId)?.turnCut === true && isHeldAtRest) {
+          apply(sessionId, { type: 'turnEnded' }, 'replay');
+        }
       }
     };
 
@@ -1002,15 +1034,19 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         undefined,
       );
     });
-    events.on('chat.turnLost', ({ sessionId, hostSessionId }) => {
+    events.on('chat.turnLost', ({ sessionId, hostSessionId, finished }) => {
       void whenReady(
         () =>
           foldInOrder(sessionId, () => {
             const flow = store.get(sessionId);
-            const isLostRevision =
-              flow?.review?.state === 'revising' &&
-              store.hostIdOf(sessionId) === hostSessionId;
-            if (flow === null || !isLostRevision) {
+            const isLostRevision = flow?.review?.state === 'revising';
+            const endsTheTurn = finished || isLostRevision;
+            const isOfThisHost = store.hostIdOf(sessionId) === hostSessionId;
+            if (flow === null || !isOfThisHost) {
+              return null;
+            }
+            if (!endsTheTurn) {
+              apply(sessionId, { type: 'turnCut' }, 'replay');
               return null;
             }
             for (const agentId of flow.runningSubagents) {
@@ -1375,6 +1411,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           holds.push(until);
         },
         addWorkflow: (workflow) => consumer.track(addWorkflow(workflow)),
+        addLaunchLink: (linkOf) => consumer.track(addLaunchLink(linkOf)),
         observe: (observer) => consumer.track(observe(observer)),
         layoutTypes,
         selfTestHooks: services.selfTest === null ? null : selfTestHooks,

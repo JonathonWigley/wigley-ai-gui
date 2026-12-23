@@ -13,6 +13,33 @@ changes for the user.
 - An edit inside a submodule now makes a passing check run out of date, for a check with no `paths` or with `paths` that match the submodule's folder.
 - A worker that ran without a manager and is linked to one again starts fresh at the stop gate, and a slow read can no longer make the gate judge a worker against old commits.
 
+## 1.130.0 — 2026-12-23
+
+### Changed
+
+- The Unity pool panel says `Resetting`, with a blue dot, on a clone a reset is running on, in place of `Free`, and leaves it out of the free count, so you can see why it blocks a waiting session.
+
+### Fixed
+
+- Changing a key binding or the leader key while text is selected in vim's visual mode keeps the selection, and `@:` still repeats your own last command.
+- A turn that ended while the app could not see its process is noticed by itself, without you opening the session, so a plan revision cut off that way goes back to its manager.
+- The notice that the app quit during a turn no longer shows for a turn that finished while the app was closed.
+- A session that died while writing its plan stays in planning when you open it, instead of showing ready to make.
+
+## 1.129.2 — 2026-12-23
+
+### Fixed
+
+- Signing in to Claude anywhere, a terminal included, now wakes every session of that profile that stopped when its login expired: each carries on by itself, even with no message waiting, and held messages go out.
+- When a worker stops because its login expired or its limit was reached, its manager is told that reason instead of only that the worker ended its turn with nothing to show.
+
+## 1.129.1 — 2026-12-23
+
+### Fixed
+
+- Make in new session keeps the plan session's manager and cards: the build session is linked to both before the plan session can close.
+- The System Stats panel fits its box in a narrow window: the process columns stay inside the panel, and a long Network or Disk value wraps between its two rates instead of breaking the label.
+
 ## 1.129.0 — 2026-12-23
 
 ### Changed

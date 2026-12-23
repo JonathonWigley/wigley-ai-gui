@@ -86,19 +86,21 @@ The right bar shows the pool panel while the shown session (the focused pane's) 
 inside a clone path of a pool, or its folder's origin repo name is a pool's name. Otherwise the panel is gone.
 
 A summary line under the header counts the clones: free always, then held, stranded and queued while not zero
-(`3 free · 1 held`). Below it, the panel lists every clone of that pool by number as a tile in a two-column grid, each
-with:
+(`3 free · 1 held`). A clone under a running reset is not counted free, since nobody can claim it. Below it, the panel
+lists every clone of that pool by number as a tile in a two-column grid, each with:
 
-- a dot for its state: free, a session's, the user's hold, or stuck (stranded, or dirty with no holder)
+- a dot for its state: free, a session's (or resetting with no one holding it), the user's hold, or stuck (stranded,
+  or dirty with no holder)
 - its branch, a dirty mark, and the editor's state in words (`editor ready`, `editor busy`, `in Play Mode`,
   `editor closed`, `editor state unknown`)
-- who has it: `Free` on a clean clone no one has; a session's title (the user's, else the agent's, else its first
-  message, and its row's folder label when none is set), cut to one line with the whole title as its tooltip, which
-  selects that row on a click; `Held by
-  you` for a user hold; or `session <id start>` for a session the app has no row for; a stranded clone adds `Stranded`
+- who has it: `Free` on a clean clone no one has, `Resetting` in its place while a reset runs on it; a session's title
+  (the user's, else the agent's, else its first message, and its row's folder label when none is set), cut to one line
+  with the whole title as its tooltip, which selects that row on a click; `Held by you` for a user hold; or
+  `session <id start>` for a session the app has no row for; a stranded clone adds `Stranded`
 - an open handoff with its time left, a stranded mark with its reason (`claim expired with changes`,
   `session ended with changes`, `branch switch failed with changes`) and age, and a warm-up while it runs, or
   `not warmed` after it failed, with the error in its tooltip since a failed warm-up blocks no claim
+- `resetting` while a reset runs on a clone that has a holder, a stranded mark or changes
 - its Hold or Release button and its Open button (below)
 
 Under the clones it lists the queue in order: position, the waiting session, its branch and how long it has waited.

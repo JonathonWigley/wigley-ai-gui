@@ -742,7 +742,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // its own meanwhile, and the note grants nothing. A row that starts with the manager role is never a worker, so a
     // manager's launch of one carries no note. The note carries the worker's packet, the research index and the worker
     // rules as last read, and at a start `linkNotes` records the rules and packet a real manager's worker was given. A
-    // launch's cards link to its row only once the row opens, after its first start, so that start reads the cards the
+    // launch's cards may link to its row only after its first start, so that start reads the cards the
     // launch named; a card node's decisions not read yet are read for the next start or link note. A changed-pins read
     // waits until every block is read.
     const rowInstructions = chat.addRowInstructions(
@@ -1758,6 +1758,41 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       changeCards(rowId, { kind: 'turnStarted' });
     };
 
+    const linkLaunchedRow = (
+      rowId: string,
+      startedBy: string,
+      cards: readonly CardId[],
+    ): void => {
+      const outcome = launched(real, rowId, startedBy);
+      if (outcome.kind === 'changed') {
+        applied(
+          outcome,
+          [
+            `worker linked at launch: ${titleOf(rowId)} → ${titleOf(startedBy)}`,
+          ],
+          rowId,
+        );
+      }
+      if (cards.length > 0) {
+        linkLaunchCards(rowId, startedBy, cards);
+      }
+    };
+
+    workflow.addLaunchLink((planRow) => {
+      if (!Object.hasOwn(real.workers, planRow)) {
+        return null;
+      }
+      const startedBy = real.workers[planRow];
+      const cards = workerCardsOf(planRow);
+      return {
+        startedBy,
+        cards,
+        launched(rowId) {
+          void queued(() => linkLaunchedRow(rowId, startedBy, cards));
+        },
+      };
+    });
+
     // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row
     // and the cards it names.
     api.events.on('chat.sessionOpened', (opened) => {
@@ -1775,19 +1810,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (startedBy === undefined) {
           return;
         }
-        const outcome = launched(real, sessionId, startedBy);
-        if (outcome.kind === 'changed') {
-          applied(
-            outcome,
-            [
-              `worker linked at launch: ${titleOf(sessionId)} → ${titleOf(startedBy)}`,
-            ],
-            sessionId,
-          );
-        }
-        if (cards !== undefined && cards.length > 0) {
-          linkLaunchCards(sessionId, startedBy, cards);
-        }
+        linkLaunchedRow(sessionId, startedBy, cards ?? []);
       });
     });
 

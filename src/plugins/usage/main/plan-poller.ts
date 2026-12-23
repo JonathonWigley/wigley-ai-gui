@@ -23,7 +23,9 @@ export interface PlanPollerDeps {
 
 // `start` runs a round and arms the timer; each timer run does the same.
 // `reschedule` re-arms for the last round's start plus the interval read now,
-// running a round at once when that time has passed. `pollNow` runs a round,
+// running a round at once when that time has passed. `pollSoon` does the same
+// for the last round's start plus `MIN_POLL_SECONDS`, and nothing before
+// `start`. `pollNow` runs a round,
 // re-arms from it, and resolves when every profile's poll settles, one already
 // running when it was called included. `dispose` clears the timer, and a poll
 // settling after it reports nothing.
@@ -31,6 +33,7 @@ export interface PlanPoller {
   start(): void;
   pollNow(): Promise<void>;
   reschedule(): void;
+  pollSoon(): void;
   dispose(): void;
 }
 
@@ -65,6 +68,18 @@ export function createPlanPoller(deps: PlanPollerDeps): PlanPoller {
     const settled = runRound();
     arm(intervalMs());
     return settled;
+  }
+
+  function roundAfterLast(afterMs: number) {
+    if (disposed || lastRoundAt === null) {
+      return;
+    }
+    const leftMs = lastRoundAt + afterMs - deps.clock.now();
+    if (leftMs <= 0) {
+      void roundAndArm();
+    } else {
+      arm(leftMs);
+    }
   }
 
   async function runRound(): Promise<void> {
@@ -104,16 +119,10 @@ export function createPlanPoller(deps: PlanPollerDeps): PlanPoller {
     },
     pollNow: roundAndArm,
     reschedule() {
-      if (disposed || lastRoundAt === null) {
-        return;
-      }
-      const dueAt = lastRoundAt + intervalMs();
-      const now = deps.clock.now();
-      if (dueAt <= now) {
-        void roundAndArm();
-      } else {
-        arm(dueAt - now);
-      }
+      roundAfterLast(intervalMs());
+    },
+    pollSoon() {
+      roundAfterLast(MIN_POLL_SECONDS * 1000);
     },
     dispose() {
       disposed = true;
