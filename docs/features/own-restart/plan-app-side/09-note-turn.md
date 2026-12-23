@@ -1,6 +1,6 @@
 # 09 — The note turn
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · a hidden turn guarded in every process event, across interrupts, compactions, process ends and quits
 Wave: 4 · Depends on: 03, 05, 06, 08
@@ -127,8 +127,8 @@ After `detachAll`, none of these steps runs: the mark stays saved, `writeNote` r
 
 ## Behaviour
 
-GIVEN an idle row WHEN a note turn runs to its end THEN of chat's events only `agentEvent` `usage` and `noteTurnFinished` go
-out, Chat's entries are the same, and `turnCount` and `activeTime` are unchanged
+GIVEN an idle row WHEN a note turn runs to its end THEN of chat's events only `agentEvent` `usage`, `planUsage` and
+`noteTurnFinished` go out, Chat's entries are the same, and `turnCount` and `activeTime` are unchanged
 
 GIVEN a Stop hook of the user's that makes the turn go on WHEN new text arrives after `replyEnded` THEN the process gets one
 interrupt, and `save` gets the first text alone
@@ -185,3 +185,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit 129ebb650 · proof: 3,014 chat tests and the typecheck pass; the whole test run made before the last test file was finished failed only in that file and in one load-sensitive checks test that passes alone · concerns: noteTurnFinished goes out before the queue's gates are asked, so a listener's synchronous mail can go first; no deadline without addCompactionDeadline; an interrupt that brings no idle leaves the row in its note turn until the process ends; work Claude starts itself while save or noteEnded runs is swallowed; a harness that leaves and returns replays the note turn into Chat with the mark gone (16, 18); a failed save of the mark is only logged and the prompt still goes out

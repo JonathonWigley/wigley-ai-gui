@@ -300,7 +300,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [x] [The row's past ids and facts](08-row-past-ids.md) — after 01, 03, 06
 
 ### Wave 4
-- [ ] [The note turn](09-note-turn.md) — after 03, 05, 06, 08
+- [x] [The note turn](09-note-turn.md) — after 03, 05, 06, 08
 - [x] [Approvals carry their round](10-approval-rounds.md) — after 07, 08
 - [x] [A manager's first turn](12-manager-first-turn.md) — after 03, 08
 - [x] [What each listener does once](13-carried-listeners.md) — after 04, 08
@@ -340,7 +340,11 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 14 · hard · eb41c8bc1 · 577 tests of own-restart, board, manifests and readme coverage pass; typecheck and lint owed at the wave's end · concerns: README's list of needed programs has no carry-over line; AGENTS.md still marks own-restart/ as planned (21); a live folder that cannot be removed adds a second log line to a failed call, and no test covers a failed removal
 - 12 · hard · 9b85e1106 · all 2045 tests of managers/main and mailbox/main pass; typecheck clean for its files; lint owed at the wave's end · concerns: a carried change heard before managers.json has loaded marks nothing, which should only be an undo at app start (16 confirms); a marked manager whose ledgers are not listed yet has no node, so the mark goes and its decisions are not sent; a review-reminder dropped at the carry leaves its items marked as reminded, so a /clear before the first message loses them
 - 10 · hard · d99e737a1 · 2518 tests of agent-forms, forms, forward-approval, primer and audio-picker and all of managers/main pass; lint owed at the wave's end · concerns: none
+- 09 · deep · 129ebb650 · 3,014 chat tests and the typecheck pass; the whole test run made before the last test file was finished failed only in that file and in one load-sensitive checks test that passes alone · concerns: noteTurnFinished goes out before the queue's gates are asked, so a listener's synchronous mail can go first; no deadline without addCompactionDeadline; an interrupt that brings no idle leaves the row in its note turn until the process ends; work Claude starts itself while save or noteEnded runs is swallowed; a harness that leaves and returns replays the note turn into Chat with the mark gone (16, 18); a failed save of the mark is only logged and the prompt still goes out
 ### Contract changes
+- NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
+- ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
+- isTurnWorkRunning: one check → split; the private isProcessWorking holds the turn, a compaction (not a restart slot), the note turn and a message not taken in, and isTurnWorkRunning adds an attach and a resting start · why: a gate's run begins before restingStart clears · consumers: 15 · group 09
 ### Rulings
 - Contract docs at ai own-restart 2bcfc0aa2 checked against tasks 08, 13, 14, 15, 17, 19 and design.md: the carried line keeps event, sessionId, oldHostSessionId, newHostSessionId, at, with projectDir, profile, titles, sent as additions; live approvals hold roundId and action; only 19 changed (build exits 1 for a bad live JSON) — manager amend 12550 — nothing · main agent
 - A kept row adopted under a new host id with no past list gets [], by the table - the given list is what wins over the table - an owner that adopts under a new id without its list loses the past ids · group 03
@@ -400,6 +404,15 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - A form with no approvals passes [] and its wake drops the key - one call shape - none · group 10
 - ChatFormWakeMessage is exported - the tests and the service name it - none · group 10
 - The settle-audit case is tested in two halves - each side owns its half - none · group 10
+- writeNote does not refuse on restingStart - a gate's run opened by a resting start's first write begins before it clears - a note could start while a resting start settles · group 09
+- noteTurn is null at once when the process goes, before noteEnded is recorded - a new process's events would be swallowed - the mark leaves disk slightly before the span is kept · group 09
+- clear also ends the turn as a process end - the old process's end is not live after a clear - writeNote would never resolve · group 09
+- A user's stop or the deadline interrupts even during a compaction Claude started - a hung compaction must end - it cuts that compaction short · group 09
+- A stop before the prompt is written calls the prompt off - nothing is running yet - none · group 09
+- The note's deadline outlives a compaction inside the turn - the turn is what hangs - none · group 09
+- After the turn the queue respects a user's interruptHold, as after a restart - same rule for both - none · group 09
+- noteTurnFinished goes out only while the row is held; noteEnded is recorded even when the prompt never went out - one path - an empty span · group 09
+- The restart line's look is approved as rendered, the answer to the sign-off form — 18 waits for nothing more on it — none · main agent
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
@@ -410,6 +423,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - src/plugins/chat/contract.ts and main/chat-sessions.ts, comments on the gates, compact, interrupt, sendNow, sendAllNow, restartAtIdle and runRestart - untrue with a gate that waits - reworded · group 06
 - src/shared/agent-forms form-service.ts log dep - its comment named some of the hooks - it lists them all · group 10
 - src/plugins/mailbox/main/chat-transport.ts comment and three carried tests' empty titles - one failed the typecheck - fixed in 44daaeef2; typecheck, lint, 27358 tests, relay and checklist Python pass with 10, 12, 13, 14 in · main agent
+- src/plugins/chat/contract.ts and main/chat-sessions.ts — comments on compact, interrupt, sendNow, sendAllNow, sendIntoTurn, agentEvent, send, pullBack and the queue helpers were untrue once a note turn exists — reworded · group 09
 ### Review depth
 ### Review rounds
 ### Test gate
