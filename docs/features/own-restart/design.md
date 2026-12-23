@@ -101,8 +101,11 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 
 The **swap record** holds the waiting message itself (text, images, whether the user sent it), or the mailbox ids when it
 is mail; the old and new conversation ids; the old and new process ids; the pinned blocks the old conversation holds,
-which an undo puts back; the carried text's path; the approvals to post;
-and the line's fields.
+which an undo puts back; the carried text's path; and the line's fields.
+The row itself keeps its approvals.
+
+A waiting message that is a slash command is never swapped: behind the carried text it would not run as a command. It goes to
+the present conversation, and the next plain message restarts the row.
 
 A swap is busy to every check that asks: a send, a mail into the turn, a send-now, `/clear`, `/restart`, a compaction and a
 pull-back all wait or refuse. A form answer or mail that arrives in a swap waits in the queue and is delivered once, to the
@@ -232,6 +235,7 @@ back with it. The user picked this in a form on 2026-12-23.
   one place.
 - The entry's title is the one the chain's oldest conversation is listed under, never the marker line of the carried text.
 - A `/clear` still gives the cleared conversation its own entry, and that entry opens its own chain.
+- An old conversation's id kept elsewhere, such as in the session stash, opens the conversation the chain ended in.
 
 ## Settings
 
