@@ -2603,9 +2603,9 @@ describe('createSessionList', () => {
         { select: true, rowId: id },
       );
 
-      const info = { ...owned(host), pastSessionIds: expected };
-      expect(adopted.session.info).toEqual(info);
-      expect(hostChanges).toEqual(isMoved ? [{ id, info }] : []);
+      const expectedInfo = { ...owned(host), pastSessionIds: expected };
+      expect(adopted.session.info).toEqual(expectedInfo);
+      expect(hostChanges).toEqual(isMoved ? [{ id, info: expectedInfo }] : []);
       for (const pastId of expected) {
         expect(() => list.connect(owned(pastId))).toThrow(/retired/);
       }
