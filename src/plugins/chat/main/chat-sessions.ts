@@ -87,6 +87,7 @@ import {
   type ProcessEndReason,
   type ProjectPastSessionRow,
   type QueuedMessage,
+  type RestartGate,
   type ResumeRequest,
   type ReturnedMessage,
   type ResumeSection,
@@ -99,6 +100,8 @@ import {
   type SessionCompaction,
   type SessionOrigin,
   type StartRequest,
+  type WaitOutcome,
+  type WaitVerdict,
 } from '../contract';
 import type { ArchivedSessions } from './archived-sessions';
 import type { ChatSlots, SessionSlots } from './chat-slots';
@@ -124,6 +127,7 @@ import {
   type RowPins,
 } from './row-pins';
 import type { ResolvedRole, RoleCatalog } from './roles';
+import { openSendWait, type SendWait } from './send-wait';
 import type { ToolCallers } from './tool-callers';
 import {
   blockNoticeText,
@@ -443,7 +447,8 @@ export interface ChatSessions {
   // instead, and each `idle` the harness reports writes the oldest queued
   // message not sent now until none is left; a permission request left waiting
   // after the turn ended queues nothing. An idle send asks the send gates once
-  // the process runs: a verdict queues the message as the held row and compacts,
+  // the process runs: a `wait` queues the message, and every later one behind
+  // it, until its outcome; a `compact` queues it as the held row and compacts,
   // and the row is written when the compaction ends, whatever its outcome, or
   // when the process's working stretch goes idle with no compaction running; a
   // `compact` that throws writes the message at once. A send at idle in a row
@@ -507,7 +512,8 @@ export interface ChatSessions {
   ): Promise<TaskProcesses | null>;
   // Returns every queued message not sent now, then interrupts the process;
   // messages sent now stay queued. While a hold is up it interrupts and returns
-  // nothing, so the compaction ends and the rows go out in order. During an
+  // nothing, so the compaction ends and the rows go out in order; while a gate's
+  // wait is open it only ends that wait as `send`. During an
   // attach it waits for the attach to settle, then does this when the row holds
   // a process.
   interrupt(sessionId: string): void;
@@ -580,7 +586,8 @@ export interface ChatSessions {
   restart(sessionId: string): Promise<void>;
   // Takes the queued message out of the queue and returns it; logs and sends
   // nothing for one no longer queued or already sent now. On the held row the
-  // compaction goes on, and the rows behind wait for its end.
+  // compaction goes on, and the rows behind wait for its end; on the row a send
+  // gate's wait is for, that wait ends and the rows behind go.
   pullBack(sessionId: string, queuedId: string): void;
   // The page put these returned messages into the session's box: the row holds
   // and saves them no longer.
@@ -588,16 +595,16 @@ export interface ChatSessions {
   // Writes the queued message at once and keeps its row, marked with the
   // entry id the write returned, until that entry arrives; logs and sends
   // nothing for one no longer queued or already sent now, and a write that
-  // throws leaves the row unsent. On the held row it interrupts as `interrupt`
-  // does and writes nothing now. A row waiting on its harness throws `send`'s
-  // refusal and writes nothing.
+  // throws leaves the row unsent. On the held row, and on any row while a gate's
+  // wait is open, it does as `interrupt` does and writes nothing now. A row
+  // waiting on its harness throws `send`'s refusal and writes nothing.
   sendNow(sessionId: string, queuedId: string): void;
   // While the harness reports the turn running, writes every queued message
   // not sent now, oldest first, then `message` as a new last row, each as
   // `sendNow` does, stopping at a write that throws; the same while a compaction
-  // runs with no hold up. While a hold is up, queues `message` behind the held row
-  // and interrupts as `interrupt` does, writing nothing now. Otherwise sends
-  // `message` as `send` does, and a null `message` does nothing. A row waiting
+  // runs with no hold up. While a hold is up or a gate's wait is open, queues
+  // `message` last and does as `interrupt` does, writing nothing now. Otherwise
+  // sends `message` as `send` does, and a null `message` does nothing. A row waiting
   // on its harness rejects with `send`'s refusal.
   sendAllNow(sessionId: string, message: OutgoingMessage | null): Promise<void>;
   // Throws `send`'s refusal for a row waiting on its harness, and throws for a
@@ -686,11 +693,13 @@ export interface ChatSessions {
   // handle is disposed. A listener that throws is logged, and the other
   // listeners and the registration go on.
   onInstructionsChanged(listener: () => void): Disposable;
-  // Adds `gate` at the end of the gates an idle send asks, in order: the first
-  // non-null verdict holds the send and no later gate is asked, and a gate that
-  // throws is logged and counts as null. Each call is its own registration, and
-  // its handle removes only it; a second `dispose` does nothing.
-  addSendGate(gate: SendGate): Disposable;
+  // Adds `gate` at the end of the gates an idle send asks, or of those added
+  // with `first`, which are asked ahead of the rest: the first non-null verdict
+  // holds the send and no later gate is asked, unless that verdict was a `wait`
+  // that ends as `next`, and a gate that throws is logged and counts as null.
+  // Each call is its own registration, and its handle removes only it; a second
+  // `dispose` does nothing.
+  addSendGate(gate: SendGate, options?: { first?: true }): Disposable;
   // Adds `read` at the end of the readers asked, in order, at each write that
   // starts a row's turn: the final write of an idle send, after its gates, and
   // each queued message written at idle. The non-empty prefixes lead the
@@ -718,9 +727,10 @@ export interface ChatSessions {
   // logged and counts as false. Its handle removes only this registration; a
   // second `dispose` does nothing.
   addRestartCompactGate(gate: RestartCompactGate): Disposable;
+  addRestartGate(gate: RestartGate): Disposable;
   // Starts an app compaction in an idle session chat holds, its process
-  // running, with no compaction running and no hold up; the session's
-  // `compaction` shows `reason` from now until the compaction ends, and a
+  // running, with no compaction running, no hold up and no gate's wait open; the
+  // session's `compaction` shows `reason` from now until the compaction ends, and a
   // message sent meanwhile queues behind it. Returns false, logged, and starts
   // nothing for any other session, during an attach, while a restart starts
   // its process, or when the process's `compact` throws.
@@ -806,6 +816,12 @@ interface RestartRun {
   // Resolves the `restart` call once the compaction begins, the restart is
   // recorded as pending, or the run ends without either.
   callSettled: PromiseWithResolvers<void>;
+  compaction: 'ask' | 'never' | { reason: string };
+}
+
+interface SendGateRegistration {
+  gate: SendGate;
+  isFirst: boolean;
 }
 
 // `process` is null whenever the session rests, while the harness's `start`
@@ -907,6 +923,7 @@ interface HeldSession {
   // The row's `/restart` from its call until its compaction ends; null when
   // none waits or runs.
   restart: RestartRun | null;
+  sendWait: SendWait | null;
   // Control id → the value the user picked in this row that a report confirmed,
   // until a report holds no value for that control. A start passes these and no
   // other model or effort. Saved with the row.
@@ -1662,7 +1679,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     role: string | null;
   }>();
   // One object per `addSendGate` call, in registration order.
-  const sendGateRegistrations = new Set<{ gate: SendGate }>();
+  const sendGateRegistrations = new Set<SendGateRegistration>();
   // Chat's own changed-pins reader first, then one object per `addSendPrefix`
   // call, in registration order.
   const sendPrefixReaders = new Set<{ read: SendPrefixReader }>([
@@ -1670,6 +1687,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ]);
   // One object per `addRestartCompactGate` call still registered.
   const restartCompactGates = new Set<{ gate: RestartCompactGate }>();
+  const restartGates = new Set<{ gate: RestartGate }>();
   // One object per `addChatOnly` call still registered.
   const chatOnlyReaders = new Set<{ read: ChatOnlyReader }>();
   // One object per `addIdleCompactThreshold` call, in registration order.
@@ -1743,6 +1761,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isTurnRunning(session) ||
       session.slots.info().compaction !== null ||
       isHoldUp(session) ||
+      session.sendWait !== null ||
       isRestartStarting(session)
     );
   }
@@ -1758,10 +1777,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return isTurnBusyForRestart(session) || hasWorkOutsideTurn(session);
   }
 
+  function isTurnBusyForRestart(session: HeldSession): boolean {
+    return session.sendWait !== null || isTurnWorkRunning(session);
+  }
+
   // A turn or a compaction runs or is asked for, an attach or a resting start
   // runs, or a message written is not taken in yet; a restart waiting on it
   // alone holds the queue.
-  function isTurnBusyForRestart(session: HeldSession): boolean {
+  function isTurnWorkRunning(session: HeldSession): boolean {
     const isCompacting =
       session.slots.info().compaction !== null ||
       session.compactionReason !== null;
@@ -2387,12 +2410,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Writes the oldest queued message not sent now to the agent, led by the
-  // send prefix texts; false when none is queued, a hold is up, a compaction
-  // runs, a restart starts, or the write throws, which puts it back at its
-  // place.
+  // send prefix texts; false when none is queued, a hold is up, a gate waits, a
+  // compaction runs, a restart starts, or the write throws, which puts it back
+  // at its place.
   function writeNextQueued(session: HeldSession): boolean {
     const isBlocked =
       isHoldUp(session) ||
+      session.sendWait !== null ||
       session.slots.info().compaction !== null ||
       isRestartStarting(session);
     if (isBlocked) {
@@ -2580,9 +2604,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // A replayed end acts on nothing that already happened: the attach's end
-  // drains the queue. A stopped process takes no more. A restart waiting runs
-  // in place of the queue's next write, unless only work outside the turn
-  // keeps it waiting.
+  // drains the queue.
   function compactionEnded(
     session: HeldSession,
     outcome: Extract<AgentEvent, { type: 'compactionEnded' }>['outcome'],
@@ -2602,8 +2624,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (isRestartCompaction && !isReplaying) {
       finishRestart(session, outcome);
     }
+    if (!isReplaying) {
+      letQueueGo(session);
+    }
+  }
+
+  // A stopped process takes no more. A restart waiting runs in place of the
+  // queue's next write, unless only work outside the turn keeps it waiting.
+  function letQueueGo(session: HeldSession) {
     const writesNext =
-      !isReplaying &&
+      session.slots.info().running &&
       !session.isStopRequested &&
       session.interruptHold === null &&
       session.harnessActivity === 'idle';
@@ -2876,6 +2906,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     updateUnheldCheck();
     historyMayBeReadable();
     clearCompactionDeadline(session);
+    dropSendWait(session);
     forgetRestart(session);
     session.restartedProcessStart = null;
     session.pending.clear();
@@ -3158,6 +3189,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
+        dropSendWait(session);
         log(`session ${sessionId} ended (code ${code})`);
         if (error !== null) {
           log(`session ${sessionId} failed: ${error}`);
@@ -3375,6 +3407,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       processStarts: 0,
       restartedProcessStart: null,
       restart: null,
+      sendWait: null,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
@@ -4199,6 +4232,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // rests, and the row's `hostSessionIdSettled` calls reject.
   function restDetached(session: HeldSession, process: AgentProcess) {
     const { sessionId } = session;
+    dropSendWait(session);
     const isResumable =
       session.hostId !== null && session.pendingClear === null;
     if (isResumable) {
@@ -5074,9 +5108,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       followReview(session, queue(session, message).id, review);
       return;
     }
-    const verdict = askSendGates(session, message);
+    const asked = new Set<SendGateRegistration>();
+    const verdict = askSendGates(session, message, asked);
+    if (verdict?.action === 'wait') {
+      const row = queue(session, message);
+      followReview(session, row.id, review);
+      openMessageWait(session, row.id, verdict, asked);
+      return;
+    }
     const heldRow =
-      verdict === null ? null : holdForCompaction(session, message, verdict);
+      verdict === null
+        ? null
+        : holdForCompaction(session, message, verdict.reason);
     if (heldRow !== null) {
       followReview(session, heldRow.id, review);
       return;
@@ -5130,23 +5173,162 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // A fresh process's first write: the send gates are asked once for the
-  // oldest unsent message, which a verdict holds for a compaction and
-  // `writeNextQueued` otherwise writes.
+  // oldest unsent message, which a verdict holds and `writeNextQueued`
+  // otherwise writes.
   function writeFirstQueued(session: HeldSession) {
     const head = session.slots.queued().find(isUnsent);
     if (head === undefined || waits(session)) {
       return;
     }
-    const verdict = askSendGates(session, userMessageOf(head));
-    if (verdict !== null) {
-      setHoldReason(session, head.id, verdict.reason);
-      log(`send held in ${session.sessionId}: ${verdict.reason}`);
-      if (startAppCompaction(session, verdict.reason)) {
-        return;
-      }
-      setHoldReason(session, head.id, null);
+    const asked = new Set<SendGateRegistration>();
+    const verdict = askSendGates(session, userMessageOf(head), asked);
+    if (!holdQueuedRow(session, head.id, verdict, asked)) {
+      writeNextQueued(session);
     }
-    writeNextQueued(session);
+  }
+
+  function holdQueuedRow(
+    session: HeldSession,
+    rowId: string,
+    verdict: SendGateVerdict | null,
+    asked: Set<SendGateRegistration>,
+  ): boolean {
+    if (verdict === null) {
+      return false;
+    }
+    if (verdict.action === 'wait') {
+      openMessageWait(session, rowId, verdict, asked);
+      return true;
+    }
+    setHoldReason(session, rowId, verdict.reason);
+    log(`send held in ${session.sessionId}: ${verdict.reason}`);
+    if (startAppCompaction(session, verdict.reason)) {
+      return true;
+    }
+    setHoldReason(session, rowId, null);
+    return false;
+  }
+
+  function openWait(
+    session: HeldSession,
+    kind: SendWait['kind'],
+    queuedId: string | null,
+    verdict: WaitVerdict,
+  ): SendWait {
+    const { sessionId, hostId } = session;
+    if (hostId === null) {
+      throw new Error(`session ${sessionId} has no host id for a gate's wait`);
+    }
+    const wait = openSendWait(
+      {
+        kind,
+        queuedId,
+        hostSessionId: hostId,
+        processStart: session.processStarts,
+      },
+      verdict.run,
+      log,
+    );
+    session.sendWait = wait;
+    log(`${kind} waits on its gate in ${sessionId}`);
+    return wait;
+  }
+
+  function openMessageWait(
+    session: HeldSession,
+    queuedId: string,
+    verdict: WaitVerdict,
+    asked: Set<SendGateRegistration>,
+  ) {
+    const wait = openWait(session, 'message', queuedId, verdict);
+    void wait.settled.then((outcome) =>
+      messageWaitSettled(session, wait, outcome, asked),
+    );
+  }
+
+  function messageWaitSettled(
+    session: HeldSession,
+    wait: SendWait,
+    waitOutcome: WaitOutcome,
+    asked: Set<SendGateRegistration>,
+  ) {
+    const outcome = sendWaitSettled(session, wait, waitOutcome);
+    if (outcome === null) {
+      return;
+    }
+    const row = session.slots
+      .queued()
+      .find((queued) => queued.id === wait.queuedId);
+    const isHeldAgain =
+      row !== undefined &&
+      holdQueuedRow(
+        session,
+        row.id,
+        verdictAfterWait(session, row, outcome, asked),
+        asked,
+      );
+    if (!isHeldAgain) {
+      letQueueGo(session);
+    }
+  }
+
+  function verdictAfterWait(
+    session: HeldSession,
+    row: QueuedMessage,
+    outcome: WaitOutcome,
+    asked: Set<SendGateRegistration>,
+  ): SendGateVerdict | null {
+    switch (outcome.action) {
+      case 'next':
+        return askSendGates(session, userMessageOf(row), asked);
+      case 'compact':
+        return outcome;
+      case 'send':
+      case 'taken':
+        return null;
+    }
+  }
+
+  function sendWaitSettled(
+    session: HeldSession,
+    wait: SendWait,
+    outcome: WaitOutcome,
+  ): WaitOutcome | null {
+    const isWaitDropped =
+      isDetached ||
+      held.get(session.sessionId) !== session ||
+      session.sendWait !== wait;
+    if (isWaitDropped) {
+      return null;
+    }
+    session.sendWait = null;
+    log(`${wait.kind} wait in ${session.sessionId} ended: ${outcome.action}`);
+    const isSameConversation =
+      session.processStarts === wait.processStart &&
+      session.hostId === wait.hostSessionId;
+    const isRowGone =
+      wait.queuedId !== null &&
+      !session.slots.queued().some((row) => row.id === wait.queuedId);
+    const canCompact =
+      isSameConversation && !isRowGone && !isTurnWorkRunning(session);
+    const mayCompact =
+      outcome.action === 'next' || outcome.action === 'compact';
+    return mayCompact && !canCompact ? { action: 'send' } : outcome;
+  }
+
+  function skipSendWait(session: HeldSession): boolean {
+    if (session.sendWait === null) {
+      return false;
+    }
+    session.sendWait.skip();
+    log(`${session.sendWait.kind} wait in ${session.sessionId} skipped`);
+    return true;
+  }
+
+  function dropSendWait(session: HeldSession) {
+    const wait = session.sendWait;
+    session.sendWait = null;
+    wait?.skip();
   }
 
   function setHoldReason(
@@ -5178,21 +5360,27 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
-  // The first verdict, in registration order; null with no running process
-  // to compact, no verdict, or no host id yet or a clear pending: a new
-  // conversation has nothing to compact.
+  // The first verdict of the gates not in `asked`, which it adds each gate it
+  // asks to: those added `first`, then the rest, each in registration order;
+  // null with no running process to compact, no verdict, or no host id yet or a
+  // clear pending: a new conversation has nothing to compact.
   function askSendGates(
     session: HeldSession,
     message: UserMessage,
+    asked: Set<SendGateRegistration>,
   ): SendGateVerdict | null {
     const { sessionId, hostId } = session;
     const isNewConversation = hostId === null || session.pendingClear !== null;
     if (session.process === null || isNewConversation) {
       return null;
     }
-    for (const { gate } of sendGateRegistrations) {
+    const inAskOrder = [...sendGateRegistrations]
+      .filter((registration) => !asked.has(registration))
+      .toSorted((a, b) => Number(b.isFirst) - Number(a.isFirst));
+    for (const registration of inAskOrder) {
+      asked.add(registration);
       try {
-        const verdict = gate({
+        const verdict = registration.gate({
           sessionId,
           hostSessionId: hostId,
           text: message.text,
@@ -5213,7 +5401,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function holdForCompaction(
     session: HeldSession,
     message: OutgoingMessage,
-    { reason }: SendGateVerdict,
+    reason: string,
   ): QueuedMessage | null {
     const { sessionId } = session;
     const row = appendQueued(session, message, reason);
@@ -5289,6 +5477,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.process === null || session.attaching !== null) {
       return 'no running process';
     }
+    if (session.sendWait !== null) {
+      return 'a send gate waits';
+    }
     if (isHoldUp(session)) {
       return 'a hold is up';
     }
@@ -5345,6 +5536,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     userSent(session);
+    if (session.sendWait !== null) {
+      if (message !== null) {
+        appendQueued(session, message);
+        save();
+      }
+      skipSendWait(session);
+      return;
+    }
     if (isHoldUp(session)) {
       if (message !== null) {
         appendQueued(session, message);
@@ -5425,11 +5624,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     });
   }
 
-  // The harness reports the turn running, with no compaction running and no
-  // hold up.
+  // The harness reports the turn running, with no compaction running, no hold
+  // up and no gate's wait open.
   function takesMessagesIntoTurn(session: HeldSession): boolean {
     return (
       isTurnRunning(session) &&
+      session.sendWait === null &&
       session.slots.info().compaction === null &&
       !isHoldUp(session)
     );
@@ -6688,6 +6888,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     session.unheldTurn = null;
     updateUnheldCheck();
+    dropSendWait(session);
     forgetRestart(session);
     loginRetries.forget(sessionId);
     setBlocked(session, null);
@@ -6756,6 +6957,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       stage: 'pending',
       processStart: null,
       callSettled: Promise.withResolvers<void>(),
+      compaction: 'ask',
     };
     session.restart = run;
     if (isBusyForRestart(session)) {
@@ -6816,14 +7018,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // At a live idle of the row's `processStart`th process: the restart's own
-  // process compacts when a gate asks for it and otherwise ends the restart,
-  // and any other idle runs a waiting restart.
+  // process compacts when its run or a gate asks for it and otherwise ends the
+  // restart, and any other idle runs a waiting restart.
   function restartAtIdle(session: HeldSession, processStart: number) {
     const run = session.restart;
     const isRestartsProcess =
       run?.stage === 'starting' && run.processStart === processStart;
-    if (isRestartsProcess && restartCompacts(session)) {
-      startRestartCompaction(session, run);
+    const compactionReason = isRestartsProcess
+      ? restartCompactionReason(session, run)
+      : null;
+    if (isRestartsProcess && compactionReason !== null) {
+      startRestartCompaction(session, run, compactionReason);
       return;
     }
     if (isRestartsProcess) {
@@ -6834,9 +7039,84 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     runPendingRestart(session);
   }
 
-  // A throw rests a row it left with no process, since its old process is
+  function restartCompactionReason(
+    session: HeldSession,
+    { compaction }: RestartRun,
+  ): string | null {
+    if (compaction === 'never') {
+      return null;
+    }
+    if (compaction === 'ask') {
+      return restartCompacts(session) ? RESTART_COMPACTION_REASON : null;
+    }
+    return compaction.reason;
+  }
+
+  function askRestartGates(session: HeldSession): WaitVerdict | null {
+    const { hostId } = session;
+    if (session.process === null || hostId === null) {
+      return null;
+    }
+    for (const { gate } of restartGates) {
+      try {
+        const verdict = gate({
+          rowId: session.sessionId,
+          hostSessionId: hostId,
+        });
+        if (verdict !== null) {
+          return verdict;
+        }
+      } catch (error) {
+        log(`restart gate failed in ${session.sessionId}: ${errorText(error)}`);
+      }
+    }
+    return null;
+  }
+
+  function restartGoesOnAfterWait(
+    session: HeldSession,
+    run: RestartRun,
+    outcome: WaitOutcome | null,
+  ): boolean {
+    if (outcome === null) {
+      return false;
+    }
+    if (outcome.action === 'taken') {
+      forgetRestart(session);
+      letQueueGo(session);
+      return false;
+    }
+    if (isBusyForRestart(session)) {
+      waitToRestart(session, run);
+      letQueueGo(session);
+      return false;
+    }
+    switch (outcome.action) {
+      case 'send':
+        run.compaction = 'never';
+        break;
+      case 'next':
+        run.compaction = 'ask';
+        break;
+      case 'compact':
+        run.compaction = { reason: outcome.reason };
+        break;
+    }
+    return true;
+  }
+
+  // The restart gates are asked first, and the run stays `pending` while one
+  // waits. A throw rests a row it left with no process, since its old process is
   // gone, and ends the run.
   async function runRestart(session: HeldSession, run: RestartRun) {
+    const verdict = askRestartGates(session);
+    if (verdict !== null) {
+      const wait = openWait(session, 'restart', null, verdict);
+      const outcome = sendWaitSettled(session, wait, await wait.settled);
+      if (!restartGoesOnAfterWait(session, run, outcome)) {
+        return;
+      }
+    }
     run.stage = 'starting';
     log(`session ${session.sessionId} restarted`);
     try {
@@ -7008,15 +7288,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Sends write again behind the compaction; one that does not start ends the
   // restart and writes the queue's first message at once.
-  function startRestartCompaction(session: HeldSession, run: RestartRun) {
-    if (!startAppCompaction(session, RESTART_COMPACTION_REASON)) {
+  function startRestartCompaction(
+    session: HeldSession,
+    run: RestartRun,
+    reason: string,
+  ) {
+    if (!startAppCompaction(session, reason)) {
       finishRestart(session, 'not started');
       writeAfterRestart(session);
       return;
     }
     setCompaction(session, {
       trigger: 'app',
-      reason: RESTART_COMPACTION_REASON,
+      reason,
       startedAt: deps.clock.now(),
     });
     run.stage = 'compacting';
@@ -7084,6 +7368,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // ended as a crash carrying the start's error, as `ended` reports one.
   function restAfterFailedRestart(session: HeldSession, error: unknown) {
     const { sessionId, hostId } = session;
+    dropSendWait(session);
     const wasRunning = session.slots.info().running;
     const reason = errorText(error);
     session.slots.setInfo({ running: false, pid: null });
@@ -7137,6 +7422,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // skipping it leaves as pending rows. The idle an interrupted turn ends
   // with writes none of the rows left queued.
   function interruptNow(session: HeldSession) {
+    if (skipSendWait(session)) {
+      return;
+    }
     if (isHoldUp(session)) {
       skipCompaction(session);
       return;
@@ -7419,6 +7707,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       save();
       returnToBox(session, [pulled]);
+      if (session.sendWait?.queuedId === pulled.id) {
+        skipSendWait(session);
+      }
     },
     returnedPlaced(sessionId, returnedIds) {
       const session = held.get(sessionId);
@@ -7449,6 +7740,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       if (!isUnsent(row)) {
         log(`queued message ${queuedId} already sent`);
+        return;
+      }
+      if (skipSendWait(session)) {
         return;
       }
       if (isHeldRow(row)) {
@@ -7545,6 +7839,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
                   session,
                   `session ${session.sessionId} not settled: chat is stopping`,
                 );
+                dropSendWait(session);
                 forgetRestart(session);
                 session.process?.detach();
               }),
@@ -7632,8 +7927,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
       });
     },
-    addSendGate(gate) {
-      const registration = { gate };
+    addSendGate(gate, options) {
+      const registration = { gate, isFirst: options?.first === true };
       sendGateRegistrations.add(registration);
       return {
         dispose() {
@@ -7701,6 +7996,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return {
         dispose() {
           restartCompactGates.delete(registration);
+        },
+      };
+    },
+    addRestartGate(gate) {
+      const registration = { gate };
+      restartGates.add(registration);
+      return {
+        dispose() {
+          restartGates.delete(registration);
         },
       };
     },

@@ -77,6 +77,8 @@ import {
   type SendGateInput,
   type SendPrefix,
   type SessionCompaction,
+  type WaitOutcome,
+  type WaitVerdict,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
 import { envelopeLine, MAIL_END_LINE } from '../../../shared/mail-envelope';
@@ -7158,8 +7160,21 @@ async function waitingMidTurn() {
   return test;
 }
 
-// A harness whose resumed processes refuse every compaction.
-function compactRefusingHarness() {
+function gateThatWaits() {
+  const { promise, resolve, reject } = Promise.withResolvers<WaitOutcome>();
+  let askedCount = 0;
+  const gate = (): WaitVerdict => {
+    askedCount += 1;
+    return { action: 'wait', run: () => promise };
+  };
+  return { gate, resolve, reject, asked: () => askedCount };
+}
+
+// A harness whose processes that `refuses` picks, the resumed ones unless given,
+// refuse every compaction.
+function compactRefusingHarness(
+  refuses: (request: AgentStart) => boolean = (request) => request.resume,
+) {
   const fake = createFakeAgentHarness(
     { now: () => 1000 },
     createMemoryFiles(),
@@ -7169,7 +7184,7 @@ function compactRefusingHarness() {
     ...fake,
     start: (request, events) => {
       const process = fake.start(request, events);
-      if (!request.resume) {
+      if (!refuses(request)) {
         return process;
       }
       return {
@@ -8243,6 +8258,181 @@ describe('createChatSessions restart', () => {
     expect(
       test.harness.processes.map((process) => process.request.instructions),
     ).toEqual([['rules 1'], ['rules 2']]);
+  });
+
+  it.each<{
+    outcome: WaitOutcome;
+    starts: number;
+    compactGateCalls: number;
+    calls: string[];
+    reasons: string[];
+    noticesAdded: number;
+    restarted: object[];
+  }>([
+    {
+      outcome: { action: 'send' },
+      starts: 2,
+      compactGateCalls: 0,
+      calls: [LATER.text],
+      reasons: [],
+      noticesAdded: 1,
+      restarted: [{ sessionId: ROW_ID, compacted: false }],
+    },
+    {
+      outcome: { action: 'next' },
+      starts: 2,
+      compactGateCalls: 1,
+      calls: ['compact', LATER.text],
+      reasons: [RESTART_REASON],
+      noticesAdded: 1,
+      restarted: [{ sessionId: ROW_ID, compacted: true }],
+    },
+    {
+      outcome: { action: 'compact', reason: 'the script failed' },
+      starts: 2,
+      compactGateCalls: 0,
+      calls: ['compact', LATER.text],
+      reasons: ['the script failed'],
+      noticesAdded: 1,
+      restarted: [{ sessionId: ROW_ID, compacted: true }],
+    },
+    {
+      outcome: { action: 'taken' },
+      starts: 1,
+      compactGateCalls: 0,
+      calls: [IDLE_SEND.text, LATER.text],
+      reasons: [],
+      noticesAdded: 0,
+      restarted: [],
+    },
+  ])(
+    'restartGate_Outcome_ActsOnTheRestart given $outcome.action',
+    async ({ outcome, ...expected }) => {
+      const test = await startedAndSent({ restartCompacts: false });
+      const { gate, resolve } = gateThatWaits();
+      let compactGateCalls = 0;
+      test.chat.addRestartCompactGate(() => {
+        compactGateCalls += 1;
+        return true;
+      });
+      test.chat.addRestartGate(gate);
+      const noticesBefore = noticesOf(test).length;
+      const emittedFrom = test.emitted.length;
+
+      const restarting = test.chat.restart(ROW_ID);
+      await test.chat.send(ROW_ID, LATER);
+      await flush();
+      const callsInTheWait = test.process.calls.map((call) => call.method);
+      resolve(outcome);
+      await restarting;
+      await flushRestart();
+
+      const reasons = test
+        .sent('compaction')
+        .flatMap(({ compaction }) => compaction?.reason ?? []);
+      expect(callsInTheWait).toEqual(['send']);
+      expect({
+        starts: startsOf(test).length,
+        compactGateCalls,
+        calls: test.harness.processes
+          .at(-1)
+          ?.calls.map((call) =>
+            call.method === 'send' ? call.text : call.method,
+          ),
+        reasons: [...new Set(reasons)],
+        noticesAdded: noticesOf(test).length - noticesBefore,
+        restarted: test.emitted
+          .slice(emittedFrom)
+          .filter((each) => each.event === 'sessionRestarted')
+          .map((each) => each.data),
+      }).toEqual(expected);
+    },
+  );
+
+  it('restartGate_WaitedForATurn_AskedAtItsIdle', async () => {
+    const test = await startedAndSent();
+    const { gate, resolve, asked } = gateThatWaits();
+    test.chat.addRestartGate(gate);
+    test.activity('working');
+
+    await test.chat.restart(ROW_ID);
+    const askedInTheTurn = asked();
+    test.activity('idle');
+    await flushRestart();
+    const atItsIdle = { asked: asked(), starts: startsOf(test).length };
+    resolve({ action: 'send' });
+    await flushRestart();
+
+    expect(askedInTheTurn).toBe(0);
+    expect(atItsIdle).toEqual({ asked: 1, starts: 1 });
+    expect(startsOf(test)).toHaveLength(2);
+  });
+
+  it('restartGate_TurnStartsInTheWait_WaitsForItsIdleAndAsksAgain', async () => {
+    const test = await startedAndSent();
+    const { gate, resolve, asked } = gateThatWaits();
+    test.chat.addRestartGate(gate);
+
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+    test.activity('working');
+    resolve({ action: 'send' });
+    await restarting;
+    const startsInTheTurn = startsOf(test).length;
+    test.activity('idle');
+    await flushRestart();
+
+    expect(noticesOf(test)).toContainEqual(RESTART_WAITS_NOTICE);
+    expect({
+      startsInTheTurn,
+      asked: asked(),
+      starts: startsOf(test).length,
+    }).toEqual({ startsInTheTurn: 1, asked: 2, starts: 2 });
+  });
+
+  it('restartGate_RestingRow_NotAsked', async () => {
+    const test = await startedAndSent();
+    const { gate, asked } = gateThatWaits();
+    test.chat.addRestartGate(gate);
+    test.process.events.ended({ code: 0, error: null });
+    await flush();
+
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+
+    expect(asked()).toBe(0);
+    expect(startsOf(test)).toHaveLength(2);
+  });
+
+  it('restartGate_RowClosesInTheWait_CallSettles', async () => {
+    const test = await startedAndSent();
+    const { gate, resolve } = gateThatWaits();
+    test.chat.addRestartGate(gate);
+
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+    test.chat.closed(ROW_ID, 'user');
+
+    await expect(restarting).resolves.toBeUndefined();
+    resolve({ action: 'send' });
+    await flushRestart();
+    expect(startsOf(test)).toHaveLength(1);
+  });
+
+  it('restartGate_SecondRestartInTheWait_Ignored', async () => {
+    const test = await startedAndSent();
+    const { gate, resolve, asked } = gateThatWaits();
+    test.chat.addRestartGate(gate);
+
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+    await test.chat.restart(ROW_ID);
+    resolve({ action: 'send' });
+    await restarting;
+    await flushRestart();
+
+    expect(asked()).toBe(1);
+    expect(startsOf(test)).toHaveLength(2);
   });
 });
 
@@ -12767,6 +12957,359 @@ describe('createChatSessions send gate and hold', () => {
       }
     },
   );
+});
+
+const COMPACT_AFTER_WAIT: WaitOutcome = { action: 'compact', reason: 'c' };
+
+async function startedAndWaiting({
+  laterGate = () => null,
+  message = IDLE_SEND,
+}: { laterGate?: SendGate; message?: UserMessage } = {}) {
+  const test = await started();
+  test.harness.holdCompactions();
+  const wait = gateThatWaits();
+  test.chat.addSendGate(laterGate);
+  const handle = test.chat.addSendGate(wait.gate, { first: true });
+  await test.chat.send(ROW_ID, message);
+  await flush();
+  return { ...test, wait, handle };
+}
+
+type Waiting = Awaited<ReturnType<typeof startedAndWaiting>>;
+
+function queuedWithReasons(test: Pick<Waiting, 'chat'>) {
+  return test.chat
+    .sessions()[0]
+    .queued.map((row) => [row.text, row.holdReason]);
+}
+
+describe('createChatSessions send gate that waits', () => {
+  it('wait_FirstGate_AskedBeforeEarlierOnes', async () => {
+    const test = await started();
+    const { gate } = gateThatWaits();
+    const asked: string[] = [];
+    test.chat.addSendGate(() => {
+      asked.push('earlier');
+      return null;
+    });
+    test.chat.addSendGate(
+      () => {
+        asked.push('first');
+        return gate();
+      },
+      { first: true },
+    );
+
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flush();
+
+    expect(asked).toEqual(['first']);
+    expect(test.process.calls).toEqual([]);
+    expect(queuedWithReasons(test)).toEqual([[IDLE_SEND.text, null]]);
+  });
+
+  it.each<{
+    given: string;
+    run(chat: ChatSessions): Promise<WaitOutcome>;
+    laterGate: SendGate;
+    refusesCompact?: true;
+    calls: object[];
+    queued: [string, string | null][];
+  }>([
+    {
+      given: 'send',
+      run: () => Promise.resolve({ action: 'send' }),
+      laterGate: answerB,
+      calls: [sendCall(IDLE_SEND)],
+      queued: [],
+    },
+    {
+      given: 'next with a later compact gate',
+      run: () => Promise.resolve({ action: 'next' }),
+      laterGate: answerB,
+      calls: [{ method: 'compact' }],
+      queued: [[IDLE_SEND.text, 'b']],
+    },
+    {
+      given: 'next with a later gate that waits',
+      run: () => Promise.resolve({ action: 'next' }),
+      laterGate: () => ({
+        action: 'wait',
+        run: () => Promise.resolve(COMPACT_AFTER_WAIT),
+      }),
+      calls: [{ method: 'compact' }],
+      queued: [[IDLE_SEND.text, 'c']],
+    },
+    {
+      given: 'next with no later verdict',
+      run: () => Promise.resolve({ action: 'next' }),
+      laterGate: () => null,
+      calls: [sendCall(IDLE_SEND)],
+      queued: [],
+    },
+    {
+      given: 'compact',
+      run: () => Promise.resolve(COMPACT_AFTER_WAIT),
+      laterGate: answerB,
+      calls: [{ method: 'compact' }],
+      queued: [[IDLE_SEND.text, 'c']],
+    },
+    {
+      given: 'compact that does not start',
+      run: () => Promise.resolve(COMPACT_AFTER_WAIT),
+      laterGate: () => null,
+      refusesCompact: true,
+      calls: [sendCall(IDLE_SEND)],
+      queued: [],
+    },
+    {
+      given: 'taken with the row gone',
+      run: (chat) => {
+        chat.pullBack(ROW_ID, 'queued-1');
+        return Promise.resolve({ action: 'taken' });
+      },
+      laterGate: answerB,
+      calls: [],
+      queued: [],
+    },
+  ])(
+    'wait_Outcome_ActsOnTheMessage given $given',
+    async ({ run, laterGate, refusesCompact, calls, queued }) => {
+      const harness = compactRefusingHarness(() => refusesCompact === true);
+      const test = await started({ harnesses: [harness] });
+      harness.holdCompactions();
+      test.chat.addSendGate(laterGate);
+      test.chat.addSendGate(
+        () => ({ action: 'wait', run: () => run(test.chat) }),
+        { first: true },
+      );
+
+      await test.chat.send(ROW_ID, IDLE_SEND);
+      await flushRestart();
+
+      expect(harness.processes[0].calls).toEqual(calls);
+      expect(queuedWithReasons(test)).toEqual(queued);
+    },
+  );
+
+  it('wait_RunRejects_AsksTheLaterGate', async () => {
+    const test = await startedAndWaiting({ laterGate: answerB });
+
+    test.wait.reject(new Error('no script'));
+    await flush();
+
+    expect(test.process.calls).toEqual([{ method: 'compact' }]);
+    expect(queuedWithReasons(test)).toEqual([[IDLE_SEND.text, 'b']]);
+    expect(test.logged).toContainEqual(expect.stringContaining('no script'));
+  });
+
+  it('wait_LaterSends_QueueInOrder', async () => {
+    const held: UserMessage = { text: FAKE_HOLD_TEXT, images: [] };
+    const third: UserMessage = { text: 'third', images: [] };
+    const test = await startedAndWaiting({ message: held });
+    await test.chat.send(ROW_ID, LATER);
+    await test.chat.send(ROW_ID, third);
+    const callsInTheWait = [...test.process.calls];
+
+    test.wait.resolve({ action: 'send' });
+    await flush();
+
+    expect(callsInTheWait).toEqual([]);
+    expect(test.process.calls).toEqual([sendCall(held)]);
+    test.activity('idle');
+    expect(test.process.calls).toEqual([sendCall(held), sendCall(LATER)]);
+    test.activity('idle');
+    expect(test.process.calls).toEqual([
+      sendCall(held),
+      sendCall(LATER),
+      sendCall(third),
+    ]);
+    expect(test.wait.asked()).toBe(1);
+  });
+
+  it('wait_AgentStartsATurn_CompactBecomesSend', async () => {
+    const test = await startedAndWaiting();
+    test.activity('working');
+
+    test.wait.resolve(COMPACT_AFTER_WAIT);
+    await flush();
+
+    expect(test.process.calls).toEqual([]);
+    expect(queuedWithReasons(test)).toEqual([[IDLE_SEND.text, null]]);
+    test.activity('idle');
+    expect(test.process.calls).toEqual([sendCall(IDLE_SEND)]);
+  });
+
+  it('wait_IdleArrives_WritesNothing', async () => {
+    const test = await startedAndWaiting();
+
+    test.activity('working');
+    test.activity('idle');
+    await flush();
+
+    expect(test.process.calls).toEqual([]);
+    expect(queuedWithReasons(test)).toEqual([[IDLE_SEND.text, null]]);
+  });
+
+  it.each<{
+    given: string;
+    act(test: Waiting): void;
+    written: UserMessage[];
+  }>([
+    {
+      given: 'interrupt',
+      act: (test) => test.chat.interrupt(ROW_ID),
+      written: [IDLE_SEND, LATER],
+    },
+    {
+      given: 'sendNow on the waiting row',
+      act: (test) => test.chat.sendNow(ROW_ID, 'queued-1'),
+      written: [IDLE_SEND, LATER],
+    },
+    {
+      given: 'sendNow on a later row',
+      act: (test) => test.chat.sendNow(ROW_ID, 'queued-2'),
+      written: [IDLE_SEND, LATER],
+    },
+    {
+      given: 'sendAllNow with a message',
+      act: (test) => void test.chat.sendAllNow(ROW_ID, PENDING),
+      written: [IDLE_SEND, LATER, PENDING],
+    },
+  ])('wait_UserActs_SkipsIt given $given', async ({ act, written }) => {
+    const test = await startedAndWaiting();
+    await test.chat.send(ROW_ID, LATER);
+
+    act(test);
+    await flush();
+    test.wait.resolve(COMPACT_AFTER_WAIT);
+    await flushRestart();
+
+    expect(test.process.calls).toEqual(written.map(sendCall));
+    expect(test.sentReturned()).toEqual([]);
+  });
+
+  it('wait_PulledBack_ReturnsToTheBoxOnce', async () => {
+    const test = await startedAndWaiting();
+    await test.chat.send(ROW_ID, LATER);
+
+    test.chat.pullBack(ROW_ID, 'queued-1');
+    test.wait.resolve(COMPACT_AFTER_WAIT);
+    await flushRestart();
+
+    expect(test.sentReturned()).toEqual([
+      { sessionId: ROW_ID, messages: [IDLE_SEND] },
+    ]);
+    expect(test.process.calls).toEqual([sendCall(LATER)]);
+  });
+
+  it.each<{
+    given: string;
+    act(test: Waiting): Promise<void>;
+    written: string[];
+  }>([
+    {
+      given: 'the process ending',
+      act: async (test) => {
+        test.process.events.ended({ code: 0, error: null });
+        await test.chat.send(ROW_ID, LATER);
+      },
+      written: [LATER.text],
+    },
+    {
+      given: '/clear',
+      act: async (test) => {
+        await test.chat.clear(ROW_ID);
+        await test.chat.send(ROW_ID, LATER);
+      },
+      written: [LATER.text],
+    },
+    {
+      given: 'a close',
+      act: async (test) => test.chat.closed(ROW_ID, 'user'),
+      written: [],
+    },
+    {
+      given: 'detachAll',
+      act: (test) => test.chat.detachAll(),
+      written: [],
+    },
+  ])(
+    'wait_RowGoes_LateOutcomeDoesNothing given $given',
+    async ({ act, written }) => {
+      const test = await startedAndWaiting();
+      test.handle.dispose();
+
+      await act(test);
+      await flushRestart();
+      test.wait.resolve(COMPACT_AFTER_WAIT);
+      await flushRestart();
+
+      expect(
+        test.harness.processes.flatMap((process) => sentTexts(process)),
+      ).toEqual(written);
+      expect(
+        test.harness.processes.flatMap((process) => process.calls),
+      ).not.toContainEqual({ method: 'compact' });
+    },
+  );
+
+  it('wait_Compact_Refused', async () => {
+    const test = await startedAndWaiting();
+
+    expect(test.chat.compact(ROW_ID, 'idle')).toBe(false);
+    expect(test.process.calls).toEqual([]);
+  });
+
+  it('wait_ReviewedMail_ResolvesWithItsTurn', async () => {
+    const test = await started();
+    const { gate, resolve } = gateThatWaits();
+    test.chat.addSendGate(gate, { first: true });
+    const turn = test.chat.sendForReview(ROW_ID, {
+      text: MAIL_FROM_PLANNER,
+      images: [],
+      mail: [
+        {
+          id: 3,
+          from: 'Planner',
+          kind: 'note',
+          subject: 'run the tests',
+          copy: false,
+          event: false,
+        },
+      ],
+    });
+    const inTheWait = await Promise.race([
+      turn,
+      flush().then(() => 'waiting' as const),
+    ]);
+
+    resolve({ action: 'send' });
+
+    expect(inTheWait).toBe('waiting');
+    expect(await turn).toBe(1);
+  });
+
+  it('wait_RestingRow_AsksOnceItsProcessRuns', async () => {
+    const test = setUp();
+    const { gate, resolve, asked } = gateThatWaits();
+    test.chat.addSendGate(gate, { first: true });
+    restoreOne(test, record('host-a', { sent: true }), []);
+
+    await Promise.all([
+      test.chat.send(ROW_ID, IDLE_SEND),
+      test.chat.send(ROW_ID, LATER),
+    ]);
+    await flush();
+    const [process] = test.harness.processes;
+    const callsInTheWait = [...process.calls];
+    resolve({ action: 'send' });
+    await flushRestart();
+
+    expect(callsInTheWait).toEqual([]);
+    expect(asked()).toBe(1);
+    expect(process.calls).toEqual([sendCall(IDLE_SEND), sendCall(LATER)]);
+  });
 });
 
 function emittedOf<K extends Emitted['event']>(

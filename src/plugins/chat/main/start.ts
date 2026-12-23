@@ -914,7 +914,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       defaultRole: () => chat.defaultRole(),
       roleRules: (role) => chat.roleRules(role),
       onRoleChanged: (listener) => consumer.track(chat.onRoleChanged(listener)),
-      addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
+      addSendGate: (gate, options) =>
+        consumer.track(chat.addSendGate(gate, options)),
       addLaunchCheck: (check) => consumer.track(launchChecks.add(check)),
       addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
       addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
@@ -924,6 +925,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         consumer.track(chat.addCompactionDeadline(read)),
       addRestartCompactGate: (gate) =>
         consumer.track(chat.addRestartCompactGate(gate)),
+      addRestartGate: (gate) => consumer.track(chat.addRestartGate(gate)),
       compact: (sessionId, reason) => chat.compact(sessionId, reason),
       addResumeSection: (section) =>
         consumer.track(chat.addResumeSection(section)),

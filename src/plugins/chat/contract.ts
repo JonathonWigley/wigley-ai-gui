@@ -309,12 +309,28 @@ export interface SendGateInput {
   now: number;
 }
 
-// `action: 'compact'` compacts the session before the send is written, and
-// `reason` names why on the held row and the dock.
-export interface SendGateVerdict {
-  action: 'compact';
-  reason: string;
+export type WaitOutcome =
+  | { action: 'send' }
+  | { action: 'next' }
+  | { action: 'compact'; reason: string }
+  | { action: 'taken' };
+
+export interface WaitVerdict {
+  action: 'wait';
+  run: () => Promise<WaitOutcome>;
 }
+
+// `action: 'compact'` compacts the session before the send is written, and
+// `reason` names why on the held row and the dock. `action: 'wait'` queues the
+// send until `run` settles, and its outcome says what happens to it then.
+export type SendGateVerdict =
+  | { action: 'compact'; reason: string }
+  | WaitVerdict;
+
+export type RestartGate = (row: {
+  rowId: string;
+  hostSessionId: string;
+}) => WaitVerdict | null;
 
 // A rule run before chat main writes a message to an idle session; null lets
 // the write go on.
@@ -1147,11 +1163,13 @@ export interface ChatMainExports {
   // texts a live start would get. A listener that throws is logged and breaks
   // no registration.
   onInstructionsChanged(listener: () => void): Disposable;
-  // Gates are asked in registration order before a write to an idle session; the
-  // first non-null verdict holds the send, and no later gate is asked. A gate
-  // that throws is logged and counts as null. Disposing the handle removes the
-  // gate.
-  addSendGate(gate: SendGate): Disposable;
+  // Gates are asked before a write to an idle session, those added with `first`
+  // ahead of the others and each group in registration order; the first non-null
+  // verdict holds the send, and no later gate is asked unless that verdict was a
+  // `wait` whose outcome is `next`. A gate that throws is logged and counts as
+  // null, and a `run` that throws or rejects is logged and counts as `next`.
+  // Disposing the handle removes the gate.
+  addSendGate(gate: SendGate, options?: { first?: true }): Disposable;
   // Checks are asked in registration order before a `start_session` call with
   // valid arguments launches; the first text refuses the launch, and no later
   // check is asked. A check that throws is logged and counts as null. `launch`
@@ -1191,14 +1209,15 @@ export interface ChatMainExports {
   addRestartCompactGate(
     gate: (row: { rowId: string; hostSessionId: string }) => boolean,
   ): Disposable;
+  addRestartGate(gate: RestartGate): Disposable;
   // Compacts an idle session chat holds (trigger `app`), its dock showing
   // `reason` from the call until the compaction ends; messages sent meanwhile
   // queue behind it, and a working stretch that ran only it raises no
   // `Turn finished` mark. True when it started one. False, logged, starting
   // nothing, for a session chat does not hold, one whose process is not
-  // running or still attaching, one not idle, one with a compaction running or
-  // a hold up, one whose restart is starting its process, or when the harness
-  // refuses.
+  // running or still attaching, one not idle, one with a compaction running, a
+  // hold up or a gate's wait open, one whose restart is starting its process, or
+  // when the harness refuses.
   compact(sessionId: string, reason: string): boolean;
   // Sections show at the top of the start prompt in registration order. One
   // whose `rows` fails is logged and left out. Disposing the handle removes the

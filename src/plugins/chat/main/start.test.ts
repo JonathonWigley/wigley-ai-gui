@@ -61,6 +61,7 @@ import {
   chatSessionSlot,
   type PoolProvider,
   type ProjectSetting,
+  type RestartGate,
   type SessionCloseReason,
   type SessionOrigin,
 } from '../contract';
@@ -1543,6 +1544,64 @@ describe('chat main part', () => {
     await chat.exports.send('row-1', message);
 
     expect(chat.processSends).toHaveBeenCalledExactlyOnceWith(message);
+  });
+
+  it('addSendGate_FirstOption_ReachesChat', async () => {
+    const chat = startChatPart();
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: null,
+    });
+    await flushMicrotasks();
+    const asked: string[] = [];
+    chat.exports.addSendGate(() => {
+      asked.push('earlier');
+      return null;
+    });
+    chat.exports.addSendGate(
+      () => {
+        asked.push('first');
+        return null;
+      },
+      { first: true },
+    );
+
+    await chat.exports.send('row-1', { text: 'hi', images: [] });
+
+    expect(asked).toEqual(['first', 'earlier']);
+  });
+
+  it('addRestartGate_ConsumerStops_GateGone', async () => {
+    const chat = startChatPart();
+    const consumer = createRegistrations();
+    const view = chat.part.exports?.(consumer) as ChatMainExports;
+    const asked: string[] = [];
+    const takingGate =
+      (name: string): RestartGate =>
+      () => {
+        asked.push(name);
+        return {
+          action: 'wait',
+          run: () => Promise.resolve({ action: 'taken' }),
+        };
+      };
+    view.addRestartGate(takingGate('stopped'));
+    chat.exports.addRestartGate(takingGate('kept'));
+    const rowId = await chat.exports.resume({
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      hostSessionId: 'host-a',
+      title: 'a',
+    });
+    await flushMicrotasks();
+
+    consumer.dispose();
+    await chat.exports.restart(rowId);
+
+    expect(asked).toEqual(['kept']);
   });
 
   it('exports_AddIdleCompactThreshold_ReachesTheNextStart', async () => {
