@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.130.0 — 2026-12-23
+
 ### Changed
 
 - The Unity pool panel says `Resetting`, with a blue dot, on a clone a reset is running on, in place of `Free`, and leaves it out of the free count, so you can see why it blocks a waiting session.
