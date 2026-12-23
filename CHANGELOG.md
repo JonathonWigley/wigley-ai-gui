@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.128.0 — 2026-12-23
+
 ### Changed
 
 - A `/compact` you type now stops at the auto-compact deadline too, 10 minutes unless you change it, so a hung one no longer holds your messages and the mailbox's. The deadline setting at 0 turns the limit off for typed and automatic ones alike.
