@@ -540,7 +540,7 @@ describe('createFlowStore', () => {
       const carried = first.store.carry('s9', 'h2');
       const second = await loadStore(JSON.stringify(await first.saved()));
 
-      expect(carried).toEqual({ isUndo: false });
+      expect(carried).toEqual({ restoredReloadsDue: null });
       expect(first.store.hostIdOf('s9')).toBe('h2');
       expect(second.store.open('s9', hostSessionId, '/r')).toEqual(opened);
     },
@@ -548,13 +548,15 @@ describe('createFlowStore', () => {
 
   it('carry_BackToTheOldId_LeavesOneEntry', async () => {
     const { store, saved } = await loadStore(null);
-    const made = { ...store.open('s1', 'h1', '/r'), stage: 'make' };
+    const opened = store.open('s1', 'h1', '/r');
+    store.put({ ...opened, reloadsDue: ['wigley:make'] });
+    const made = { ...opened, stage: 'make', reloadsDue: ['wigley:small'] };
     store.carry('s1', 'h2');
     store.put(made);
 
     const undone = store.carry('s1', 'h1');
 
-    expect(undone).toEqual({ isUndo: true });
+    expect(undone).toEqual({ restoredReloadsDue: ['wigley:make'] });
     expect((await saved()).flows).toEqual([
       { hostSessionId: 'h1', flow: onFile(made), savedAt: NOW },
     ]);

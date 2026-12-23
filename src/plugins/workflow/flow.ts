@@ -185,7 +185,7 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
     }
   }
   if (signal.type === 'carried') {
-    next.reloadsDue = signal.isUndo ? [] : [...next.claimedSkills];
+    next.reloadsDue = [...(signal.restoredReloadsDue ?? next.claimedSkills)];
   }
   if (signal.type === 'runWritten') {
     applyRunWritten(next, signal.seq, signal.items);

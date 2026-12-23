@@ -912,6 +912,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         reminder.markReminded(managerId, items),
       unmarkReminded: (managerId, items) =>
         reminder.unmarkReminded(managerId, items),
+      unremind: (managerId) => reminder.unremind(managerId),
+      isRestarting: (rowId) =>
+        chatSessions.get(rowId)?.compaction?.trigger === 'restart',
       mailbox,
     });
     const carriedPrefixReader = chat.addSendPrefix((row) =>
@@ -2109,6 +2112,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     }
     const processesHeard = chatSessions.on((rowId, session) => {
+      carriedPrefix.sessionChanged(rowId);
       if (session?.running === true) {
         runningRows.add(rowId);
         return;

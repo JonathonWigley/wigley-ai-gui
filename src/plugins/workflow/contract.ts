@@ -344,7 +344,7 @@ export type WorkflowSignal =
   // has a base, unsets `checklistReported`, and empties `claimedSkills` and
   // `reloadsDue`.
   | { type: 'conversationCleared'; at: number }
-  | { type: 'carried'; isUndo: boolean }
+  | { type: 'carried'; restoredReloadsDue: readonly string[] | null }
   // From main, once its `intake task run` for `runStart.seq` exited 0: `items`
   // is the ledger re-read after it, null when that read failed.
   | { type: 'runWritten'; seq: number; items: readonly ChecklistItem[] | null }

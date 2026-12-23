@@ -1125,22 +1125,36 @@ function finishSubagents(
   }
 }
 
-const FAKE_TURN_TEXTS: ReadonlySet<string> = new Set([
-  FAKE_HOLD_TEXT,
-  FAKE_TOOL_TEXT,
-  FAKE_PLAYTEST_TEXT,
-  FAKE_VISUAL_TEXT,
-  FAKE_BLOCKS_TEXT,
-  FAKE_STEPS_TEXT,
-  FAKE_AGENTS_TEXT,
-  FAKE_COMPACT_TEXT,
-  FAKE_COLD_TEXT,
-  FAKE_CONTEXT_TEXT,
-  FAKE_PERMISSION_TEXT,
+type FakeTurnKind =
+  | 'hold'
+  | 'tool'
+  | 'tell'
+  | 'playtest'
+  | 'visual'
+  | 'blocks'
+  | 'steps'
+  | 'agents'
+  | 'compact'
+  | 'cold'
+  | 'context'
+  | 'permission';
+
+const FAKE_TURN_KINDS: ReadonlyMap<string, FakeTurnKind> = new Map([
+  [FAKE_HOLD_TEXT, 'hold'],
+  [FAKE_TOOL_TEXT, 'tool'],
+  [FAKE_PLAYTEST_TEXT, 'playtest'],
+  [FAKE_VISUAL_TEXT, 'visual'],
+  [FAKE_BLOCKS_TEXT, 'blocks'],
+  [FAKE_STEPS_TEXT, 'steps'],
+  [FAKE_AGENTS_TEXT, 'agents'],
+  [FAKE_COMPACT_TEXT, 'compact'],
+  [FAKE_COLD_TEXT, 'cold'],
+  [FAKE_CONTEXT_TEXT, 'context'],
+  [FAKE_PERMISSION_TEXT, 'permission'],
 ]);
 
-const runsFakeTurn = (text: string): boolean =>
-  FAKE_TURN_TEXTS.has(text) || text.includes(FAKE_TELL_TEXT);
+const fakeTurnKindOf = (text: string): FakeTurnKind | null =>
+  text.includes(FAKE_TELL_TEXT) ? 'tell' : (FAKE_TURN_KINDS.get(text) ?? null);
 
 function fakeRefusal(text: string, now: number): TurnBlock | null {
   if (text.includes(FAKE_LIMIT_TEXT)) {
@@ -2140,13 +2154,14 @@ export function createFakeAgentHarness(
           });
           return `user-${sentTurn}`;
         }
-        const isHold = text === FAKE_HOLD_TEXT;
-        const isSteps = text === FAKE_STEPS_TEXT;
-        const isAgents = text === FAKE_AGENTS_TEXT;
-        const isVisual = text === FAKE_VISUAL_TEXT;
-        const isPermission = text === FAKE_PERMISSION_TEXT;
+        const kind = fakeTurnKindOf(text);
+        const isHold = kind === 'hold';
+        const isSteps = kind === 'steps';
+        const isAgents = kind === 'agents';
+        const isVisual = kind === 'visual';
+        const isPermission = kind === 'permission';
         const isTypedCompact = typedSkill(text)?.skill === 'compact';
-        const isHarnessCompact = text === FAKE_COMPACT_TEXT;
+        const isHarnessCompact = kind === 'compact';
         const startedCompaction =
           isTypedCompact || isHarnessCompact
             ? openNewCompaction(isTypedCompact ? 'manual' : 'harness', sentTurn)
@@ -2154,7 +2169,7 @@ export function createFakeAgentHarness(
         const takesScriptedReply =
           refusal === null &&
           startedCompaction === null &&
-          !runsFakeTurn(text) &&
+          kind === null &&
           workflowTurnOf(text, makeFolder, workflowPlans) === null;
         const scriptedReply = takesScriptedReply ? nextScriptedReply : null;
         if (scriptedReply !== null) {
@@ -2210,21 +2225,21 @@ export function createFakeAgentHarness(
             );
           } else if (isSteps) {
             emitStepsTurn(events, emitEntry, clock, sentTurn);
-          } else if (text === FAKE_TOOL_TEXT) {
+          } else if (kind === 'tool') {
             emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
               name: 'Bash',
               input: { command: 'echo fake' },
               result: { text: 'fake', isError: false },
               reply: 'fake agent ran a tool',
             });
-          } else if (text.includes(FAKE_TELL_TEXT)) {
+          } else if (kind === 'tell') {
             emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
               name: claudePluginToolName('auri', 'auri', 'tell_user'),
               input: { text: 'Done' },
               result: { text: 'Sent', isError: false },
               reply: 'fake agent told the user',
             });
-          } else if (text === FAKE_PLAYTEST_TEXT) {
+          } else if (kind === 'playtest') {
             emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
               name: 'Bash',
               input: {
@@ -2235,7 +2250,7 @@ export function createFakeAgentHarness(
             });
           } else if (isVisual) {
             emitVisualTurn(sentTurn);
-          } else if (text === FAKE_BLOCKS_TEXT) {
+          } else if (kind === 'blocks') {
             emitBlocksTurn(events, emitEntry, emitTurnUsage, clock, sentTurn);
           } else if (isPermission) {
             void runPermissionTurn(sentTurn);

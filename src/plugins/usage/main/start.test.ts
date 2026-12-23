@@ -384,7 +384,7 @@ describe('usageMainPart', () => {
     ]);
   });
 
-  it('conversationCarried_SpendIsTheSumOfBoth', () => {
+  it('conversationCarried_SpendIsTheSumOfBothUntilAClear', () => {
     const usage = startUsagePart([]);
     const heard = {
       sessionId: 's1',
@@ -414,6 +414,23 @@ describe('usageMainPart', () => {
     });
 
     expect(usage.snapshot()?.sessions[0].usage?.spendUsd).toBe(2.5);
+
+    usage.emit('chat.sessionCleared', {
+      sessionId: 's1',
+      oldHostSessionId: 'h2',
+      newHostSessionId: 'h3',
+      projectDir: '/p',
+      profile: 'personal',
+      titles: { user: null, agent: null, firstMessage: null },
+      sent: true,
+    });
+    usage.emit('chat.agentEvent', {
+      ...heard,
+      hostSessionId: 'h3',
+      event: { ...usageEvent('main'), at: 5_000, spendUsd: 0.1 },
+    });
+
+    expect(usage.snapshot()?.sessions[0].usage?.spendUsd).toBe(0.1);
   });
 
   it('usageMainPart_CompactionEvents_FoldIntoTheSession', () => {

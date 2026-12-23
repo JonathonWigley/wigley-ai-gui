@@ -63,7 +63,10 @@ export interface FlowStore {
   ): SessionFlow;
   // Moves the session's saved key to its new host session id (a clear).
   rekey(sessionId: string, hostSessionId: string): void;
-  carry(sessionId: string, hostSessionId: string): { isUndo: boolean };
+  carry(
+    sessionId: string,
+    hostSessionId: string,
+  ): { restoredReloadsDue: readonly string[] | null };
   dropCopies(sessionId: string): void;
   // Holds the flow and stamps its save time.
   put(flow: SessionFlow): void;
@@ -240,16 +243,17 @@ export function createFlowStore(deps: {
       const heldHostId = opened.get(sessionId);
       const flow = flows.get(sessionId);
       if (heldHostId === undefined || flow === undefined) {
-        return { isUndo: false };
+        return { restoredReloadsDue: null };
       }
       const savedAt = savedAtOfHost(heldHostId);
       const isUndo = copyHostsOf(sessionId).includes(hostSessionId);
+      const copy = isUndo ? saved.get(hostSessionId) : undefined;
       if (isUndo) {
         saved.delete(heldHostId);
       }
       hold(sessionId, hostSessionId, flow, savedAt);
       write();
-      return { isUndo };
+      return { restoredReloadsDue: copy?.flow.reloadsDue ?? null };
     },
     dropCopies(sessionId) {
       if (opened.has(sessionId) && deleteCopies(sessionId)) {

@@ -1485,7 +1485,15 @@ async function startPinnedManager(
   return part;
 }
 
+function showRestart(part: Part, rowId: string): void {
+  part.chatSessions.set(rowId, {
+    running: true,
+    compaction: { trigger: 'restart', reason: null, startedAt: 0 },
+  } as ChatSessionInfo);
+}
+
 function carry(part: Part, rowId: string): Promise<void> {
+  showRestart(part, rowId);
   return part.emit('sessions.hostSessionChanged', {
     id: rowId,
     info: {} as SessionInfo,
@@ -5434,14 +5442,18 @@ describe('managersMainPart', () => {
     });
   });
 
-  it('carriedPrefix_NoMessageWaits_HoldsTheReviews', async () => {
+  it('carriedPrefix_NoMessageWaits_RemindsOnceWhenTheRestartEnds', async () => {
     const part = await startWithReviewsTakenIn();
+    const remindersBefore = remindersMailed(part);
 
     await carry(part, 'm');
     part.chatSessions.set('m', RESTING);
     await flush();
 
-    expect(part.sendPrefixesOf('m')).toEqual([null, REVIEWS_NOTE]);
+    expect({
+      prefixes: part.sendPrefixesOf('m'),
+      reminders: remindersMailed(part),
+    }).toEqual({ prefixes: [null, null], reminders: remindersBefore + 1 });
   });
 
   it('carriedPrefix_Undone_LeadsTheMessageToTheOldConversation', async () => {
@@ -5456,6 +5468,21 @@ describe('managersMainPart', () => {
       first: REVIEWS_NOTE,
       second: [null, null],
     });
+  });
+
+  it('carriedPrefix_NoRestartShown_HoldsNothing', async () => {
+    const part = await startWithReviewsTakenIn();
+
+    await part.emit('sessions.hostSessionChanged', {
+      id: 'm',
+      info: {} as SessionInfo,
+      carried: true,
+    });
+
+    expect({
+      prefixes: part.sendPrefixesOf('m'),
+      dropped: part.droppedOwed,
+    }).toEqual({ prefixes: [null, null], dropped: [] });
   });
 
   it('carriedPrefix_WorkerAndNoRole_HoldNothing', async () => {
@@ -5535,6 +5562,8 @@ describe('managersMainPart', () => {
   it('hostSessionChanged_Carried_ReleasesNothingAndTellsNoPeer', async () => {
     const part = await startPinnedManager();
     holdFormAndStage(part);
+    showRestart(part, 'm');
+    showRestart(part, 'w');
     await settleRuns();
     const seen = () => ({
       mailbox: [...part.mailbox],

@@ -285,6 +285,21 @@ export function withCarriedConversation(
   return withSessions({ ...state, spends }, sessions);
 }
 
+export function withoutCarriedSpend(
+  state: UsageState,
+  sessionId: string,
+): UsageState {
+  const spend = state.spends.get(sessionId);
+  if (spend === undefined || spend.carriedUsd === null) {
+    return state;
+  }
+  const spends = new Map(state.spends).set(sessionId, {
+    ...spend,
+    carriedUsd: null,
+  });
+  return { ...state, spends };
+}
+
 // A known session takes `compaction` and the profile, keeping its usage; an
 // unknown one is appended with no usage while `compaction` is not null.
 export function withSessionCompaction(

@@ -1007,12 +1007,12 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         () =>
           foldInOrder(id, () => {
             if (carried === true) {
-              const { isUndo } =
+              const { restoredReloadsDue } =
                 hostSessionId === null
-                  ? { isUndo: false }
+                  ? { restoredReloadsDue: null }
                   : store.carry(id, hostSessionId);
               runMeter.carried(id);
-              apply(id, { type: 'carried', isUndo }, 'live');
+              apply(id, { type: 'carried', restoredReloadsDue }, 'live');
               return null;
             }
             if (hostSessionId !== null) {

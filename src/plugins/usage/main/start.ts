@@ -35,6 +35,7 @@ import {
   type UsageState,
   withCarriedConversation,
   withLiveRows,
+  withoutCarriedSpend,
   withoutSession,
   withPollResult,
   withProfiles,
@@ -58,7 +59,7 @@ type UsageApi = MainApi<
 // `core.agentHarnesses` changes the profiles the last round read, and
 // hears `chat.planUsage` (live rows), `chat.sessionOpened` (a session's
 // profile), `chat.conversationCarried` (the ended conversation's spend stays on
-// its row), `chat.agentEvent` (the main agent's `usage`, and each compaction's
+// its row), `chat.sessionCleared` (a clear drops that carried spend), `chat.agentEvent` (the main agent's `usage`, and each compaction's
 // start and end, and a live turn end on a profile with a signed-out row, which polls soon) and `sessions.ended`.
 // Each good poll reports the profile's login to `chat.loginWorked`. Reads each due `spendLines` entry on every poll
 // round, settings change and `refreshSpendLines`. It hands the self-test its script, and
@@ -168,6 +169,9 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
             toHostSessionId,
           ),
         ),
+    );
+    events.on('chat.sessionCleared', ({ sessionId }) =>
+      apply(withoutCarriedSpend(currentState(), sessionId)),
     );
     events.on('chat.agentEvent', (agentEvent) => {
       const { sessionId, profileDir, hostSessionId, event } = agentEvent;

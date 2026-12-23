@@ -213,7 +213,8 @@ function stageKey(managerId: string, workerId: string, heldAt: number): string {
 // to another manager, is named again; a send that fails forgets its keys, so the next turn end or change sends them
 // again. While a manager's own subagents or background tasks run, nothing is sent to it: what is due goes at the first
 // turn end with none running, when the last of them ends while the manager is idle, or when its process ends. A manager
-// `isMarked` names is sent nothing: its next message names what `takenIn` gives.
+// `isMarked` names is sent nothing: its next message names what `takenIn` gives. `unremind` forgets that any of that
+// was named, so it is due again once the mark ends.
 export function createReviewReminder(deps: ReviewReminderDeps): {
   started(event: { sessionId: string }): void;
   finished(event: {
@@ -227,6 +228,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   takenIn(managerId: string): TakenIn;
   markReminded(managerId: string, items: TakenIn): void;
   unmarkReminded(managerId: string, items: TakenIn): void;
+  unremind(managerId: string): void;
   dispose(): void;
 } {
   const { held, flows, chatSessions, log } = deps;
@@ -441,6 +443,40 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
     }
   });
 
+  const takenIn = (managerId: string): TakenIn => {
+    const forms = dueForms(
+      held,
+      managerId,
+      Number.POSITIVE_INFINITY,
+      NONE_REMINDED,
+      deps.title,
+    );
+    const stages = dueStages(
+      flows,
+      managerId,
+      {
+        lastTurn: Number.POSITIVE_INFINITY,
+        lostBefore: turnStarts.get(managerId) ?? null,
+        earlierRun: true,
+      },
+      NONE_REMINDED,
+      earlierRunHolds,
+      deps.title,
+    );
+    return {
+      forms: forms.map((form) => ({
+        ...form,
+        wasReminded: remindedForms.has(formKey(managerId, form.roundId)),
+      })),
+      stages: stages.map((stage) => ({
+        ...stage,
+        wasReminded: remindedStages.has(
+          stageKey(managerId, stage.workerRowId, stage.heldAt),
+        ),
+      })),
+    };
+  };
+
   return {
     started({ sessionId }) {
       if (deps.isManager(sessionId)) {
@@ -496,40 +532,11 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
         });
       }
     },
-    takenIn(managerId) {
-      const forms = dueForms(
-        held,
-        managerId,
-        Number.POSITIVE_INFINITY,
-        NONE_REMINDED,
-        deps.title,
-      );
-      const stages = dueStages(
-        flows,
-        managerId,
-        {
-          lastTurn: Number.POSITIVE_INFINITY,
-          lostBefore: turnStarts.get(managerId) ?? null,
-          earlierRun: true,
-        },
-        NONE_REMINDED,
-        earlierRunHolds,
-        deps.title,
-      );
-      return {
-        forms: forms.map((form) => ({
-          ...form,
-          wasReminded: remindedForms.has(formKey(managerId, form.roundId)),
-        })),
-        stages: stages.map((stage) => ({
-          ...stage,
-          wasReminded: remindedStages.has(
-            stageKey(managerId, stage.workerRowId, stage.heldAt),
-          ),
-        })),
-      };
-    },
+    takenIn,
     markReminded: addReminded,
+    unremind(managerId) {
+      deleteReminded(managerId, takenIn(managerId));
+    },
     unmarkReminded(managerId, { forms, stages }) {
       deleteReminded(managerId, {
         forms: forms.filter(({ wasReminded }) => !wasReminded),

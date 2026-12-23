@@ -1180,8 +1180,8 @@ const CARRYING = [
   ),
 ];
 
-const CARRIED: WorkflowSignal = { type: 'carried', isUndo: false };
-const UNDONE: WorkflowSignal = { type: 'carried', isUndo: true };
+const CARRIED: WorkflowSignal = { type: 'carried', restoredReloadsDue: null };
+const UNDONE: WorkflowSignal = { type: 'carried', restoredReloadsDue: [] };
 
 const PRIMER = 'wigley:feature-primer';
 const MAKE = 'wigley:make';
@@ -1342,6 +1342,16 @@ describe('foldFlow after a carried change', () => {
       flow: MAKING,
       signals: [CARRIED, UNDONE, skill(MAKE)],
       expected: { checklistReported: false, plan: planWithRounds(2) },
+    },
+    {
+      name: 'an undo where an earlier carry still owes a reload',
+      flow: { ...MAKING, reloadsDue: [PRIMER] },
+      signals: [
+        CARRIED,
+        { type: 'carried', restoredReloadsDue: [PRIMER] },
+        skill(PRIMER),
+      ],
+      expected: { reloadsDue: [], checklistReported: true },
     },
     {
       name: 'a clear',
