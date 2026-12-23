@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.129.0 — 2026-12-23
+
 ### Changed
 
 - Forms no longer show you record ids, such as `R68` or `managers/D48`: a form, a manager's note or a callout that holds one goes back to the agent to say the point in plain words.
