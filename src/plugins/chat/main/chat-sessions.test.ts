@@ -18,12 +18,14 @@ import {
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
+  type TaskProcesses,
   type TurnBlock,
   type UserDelivery,
   type UserMessage,
 } from '../../../contracts/agent';
 import type { GitWorktree } from '../../../contracts/git';
 import type { HostedProcessInfo } from '../../../contracts/session-host';
+import type { ProcessSample } from '../../../contracts/system-stats';
 import {
   createFakeAgentHarness,
   FAKE_AGENT_PID,
@@ -7100,6 +7102,29 @@ function firstIdleHoldingHarness() {
   return { harness, releaseIdle };
 }
 
+function taskCallHarness(found: TaskProcesses) {
+  const fake = createFakeAgentHarness(
+    { now: () => 1000 },
+    createMemoryFiles(),
+    FAKE_MICROTASK_TIMERS,
+  );
+  const finds: [string, readonly ProcessSample[]][] = [];
+  const harness: FakeAgentHarness = {
+    ...fake,
+    start: (request, events) => ({
+      ...fake.start(request, events),
+      stopTask: () => {
+        throw new Error('refused');
+      },
+      findTask: (taskId, processes) => {
+        finds.push([taskId, processes]);
+        return Promise.resolve(found);
+      },
+    }),
+  };
+  return { harness, finds };
+}
+
 // A running row whose restart waits for its turn to end.
 async function waitingMidTurn() {
   const test = await startedAndSent();
@@ -7132,6 +7157,99 @@ function compactRefusingHarness() {
   };
   return harness;
 }
+
+describe('createChatSessions task calls', () => {
+  it.each([
+    {
+      given: 'a running session',
+      arrange: () => started(),
+      sessionId: ROW_ID,
+      answer: true,
+      calls: [{ method: 'stopTask', taskId: 'task-1' }],
+    },
+    {
+      given: 'an unknown session',
+      arrange: () => started(),
+      sessionId: 'row-x',
+      answer: false,
+      calls: [],
+    },
+    {
+      given: 'a resting session',
+      arrange: () => Promise.resolve(restoredResting()),
+      sessionId: ROW_ID,
+      answer: false,
+      calls: [],
+    },
+    {
+      given: 'an attaching session',
+      arrange: () => {
+        const test = setUp();
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          turns: 0,
+          replay: (events) => events.activity('working'),
+        });
+        restoreOne(test, hostedRecord(), [hostedP1()]);
+        return Promise.resolve(test);
+      },
+      sessionId: ROW_ID,
+      answer: false,
+      calls: [],
+    },
+    {
+      given: 'a process that throws',
+      arrange: () =>
+        started({
+          harnesses: [
+            taskCallHarness({ rootPid: 42, outputPath: '/tmp/task-1' }).harness,
+          ],
+        }),
+      sessionId: ROW_ID,
+      answer: false,
+      calls: [],
+    },
+  ])(
+    'stopTask_AsksOnlyARunningProcess given $given',
+    async ({ arrange, sessionId, answer, calls }) => {
+      const test = await arrange();
+
+      const asked = test.chat.stopTask(sessionId, 'task-1');
+      await flush();
+
+      expect(asked).toBe(answer);
+      expect(
+        test.harness.processes.flatMap((process) => process.calls),
+      ).toEqual(calls);
+    },
+  );
+
+  it('findTask_AnswersFromTheProcessAndNullWhenResting', async () => {
+    const found: TaskProcesses = { rootPid: 42, outputPath: '/tmp/task-1' };
+    const processes: ProcessSample[] = [
+      {
+        pid: 42,
+        ppid: 7,
+        name: 'sleep',
+        path: '/bin/sleep',
+        cpuTimeMs: 3,
+        rssBytes: 4096,
+        gpuTimeNs: null,
+      },
+    ];
+    const { harness, finds } = taskCallHarness(found);
+    const running = await started({ harnesses: [harness] });
+    const resting = restoredResting({ harnesses: [harness] });
+
+    await expect(
+      running.chat.findTask(ROW_ID, 'task-1', processes),
+    ).resolves.toEqual(found);
+    await expect(
+      resting.chat.findTask(ROW_ID, 'task-2', processes),
+    ).resolves.toBeNull();
+    expect(finds).toEqual([['task-1', processes]]);
+  });
+});
 
 describe('createChatSessions restart', () => {
   // Breaks if the restart starts before the old end settles, starts a new
