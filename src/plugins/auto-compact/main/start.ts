@@ -13,6 +13,7 @@ import {
   agentWaitReason,
   withCompactStarted,
   withFlow,
+  withoutWait,
   withWaitEvent,
 } from './agent-wait';
 import { registerDemoSteps } from './demo-steps';
@@ -36,7 +37,8 @@ type AutoCompactApi = MainApi<
 // applies at the next send, process start or restart. It also compacts a
 // session waiting on its subagents through chat's `compact`, asked at each
 // `workflow.flows` change and each `chat.turnFinished`: the flow's turn end folds after chat's idle, and an
-// idle can come after the flow's last change. It registers the auto compact
+// idle can come after the flow's last change. A carried conversation drops the old
+// host's usage and the row's wait. It registers the auto compact
 // demo step's main half, which launches its cold sessions on the demo harness.
 export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
   manifest: autoCompactManifest,
@@ -69,6 +71,16 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
       }
       waits = withWaitEvent(waits, sessionId, event);
     });
+    api.events.on(
+      'chat.conversationCarried',
+      ({ sessionId, fromHostSessionId, toHostSessionId }) => {
+        const kept = new Map(latest);
+        kept.delete(fromHostSessionId);
+        latest = kept;
+        hostIds.set(sessionId, toHostSessionId);
+        waits = withoutWait(waits, sessionId);
+      },
+    );
     api.events.on('chat.turnFinished', ({ sessionId, how }) => {
       if (how === 'idle') {
         compactIfWaiting(sessionId);

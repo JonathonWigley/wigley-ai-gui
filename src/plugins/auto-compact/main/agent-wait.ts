@@ -85,7 +85,7 @@ export function withFlow(
     : waits;
 }
 
-function withoutWait(waits: AgentWaits, sessionId: string): AgentWaits {
+export function withoutWait(waits: AgentWaits, sessionId: string): AgentWaits {
   const next = new Map(waits);
   next.delete(sessionId);
   return next;

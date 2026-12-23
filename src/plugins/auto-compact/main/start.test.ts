@@ -252,6 +252,49 @@ describe('autoCompactMainPart', () => {
     expect(part.compacts).toHaveLength(2);
   });
 
+  it('conversationCarried_DropsTheOldUsageAndTheWait', () => {
+    const part = startPart();
+    const [gate] = part.gates;
+    part.setting.agentWaitMinTokens = 100_000;
+    part.harness.emit('chat.agentEvent', COLD_USAGE);
+    part.flows.set('s1', WAITING_FLOW);
+    part.harness.emit('chat.agentEvent', {
+      ...COLD_USAGE,
+      event: {
+        type: 'compactionEnded',
+        at: 950_000,
+        trigger: 'app',
+        outcome: 'failed',
+        beforeTokens: null,
+        durationMs: null,
+      },
+    });
+
+    part.harness.emit('chat.conversationCarried', {
+      sessionId: 's1',
+      fromHostSessionId: 'h1',
+      toHostSessionId: 'h2',
+      projectDir: '/repo',
+      profile: 'work',
+      titles: {},
+      sent: true,
+      at: 960_000,
+    });
+    part.flows.set('s1', WAITING_FLOW);
+
+    expect(gate(ASK)).toBeNull();
+    expect(part.compacts).toHaveLength(1);
+
+    part.harness.emit('chat.agentEvent', {
+      ...usageOf(120_000),
+      hostSessionId: 'h2',
+    });
+    part.flows.set('s1', WAITING_FLOW);
+
+    expect(part.compacts).toHaveLength(2);
+    expect(part.compacts[1]).toEqual(['s1', 'auto · agents running · 120k']);
+  });
+
   it('agentWait_OldHostsEndAfterAClear_ReadsTheNewHostsUsage', () => {
     const part = startPart();
     part.harness.emit('chat.agentEvent', usageOf(214_000));
