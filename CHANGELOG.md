@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.124.0 — 2026-12-23
+
 ### Added
 
 - The drive's `drag` command takes an offset from the element's centre, for a card whose centre is covered, and a self-test step can drag an element.
