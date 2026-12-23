@@ -106,11 +106,8 @@ describe('deliveryOf', () => {
     { kind: 'form-handoff', copy: false, expected: 'interrupt' },
     { kind: 'review-reminder', copy: false, expected: 'interrupt' },
     { kind: 'role-changed', copy: false, expected: 'next-turn' },
-    { kind: 'link-changed', copy: false, expected: 'next-turn' },
-    { kind: 'standing-changed', copy: false, expected: 'next-turn' },
-    { kind: 'decisions-pinned', copy: false, expected: 'next-turn' },
     {
-      kind: 'decisions-pinned',
+      kind: 'role-changed',
       copy: false,
       important: true,
       expected: 'interrupt',

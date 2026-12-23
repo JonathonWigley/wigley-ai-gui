@@ -592,11 +592,11 @@ describe('createDeliveryQueue', () => {
     expect(delivery.written()).toEqual(['1 returned']);
   });
 
-  // Breaks if role, link or standing notes reach a new process, whose
-  // instructions carry them, whatever started it, or are dropped at a write
-  // into a running one or from a lead already in flight; or if a decisions pin,
-  // which nothing else carries, is dropped at a new process's start. `started`
-  // fires the transport's process start before or after the lead is read.
+  // Breaks if a role note reaches a new process, whose instructions carry it,
+  // whatever started it, or is dropped at a write into a running one or from a
+  // lead already in flight; or if other mail is dropped at a new process's
+  // start. `started` fires the transport's process start before or after the
+  // lead is read.
   it.each<{
     name: string;
     state: RecipientState;
@@ -610,61 +610,48 @@ describe('createDeliveryQueue', () => {
       state: 'idle',
       via: 'lead',
       started: 'before-lead',
-      carried: [4, 5],
-      written: [
-        `1 dropped ${NEW_PROCESS_REASON}`,
-        `2 dropped ${NEW_PROCESS_REASON}`,
-        `3 dropped ${NEW_PROCESS_REASON}`,
-      ],
+      carried: [2],
+      written: [`1 dropped ${NEW_PROCESS_REASON}`],
     },
     {
       name: 'a process start under the lead it carries',
       state: 'idle',
       via: 'lead',
       started: 'after-lead',
-      carried: [1, 2, 3, 4, 5],
+      carried: [1, 2],
       written: [],
     },
     {
       name: 'a lead into an idle row',
       state: 'idle',
       via: 'lead',
-      carried: [1, 2, 3, 4, 5],
+      carried: [1, 2],
       written: [],
     },
     {
       name: 'an interrupt starting a resting row',
       state: 'resting',
       via: 'interrupt',
-      carried: [4, 5, 6],
+      carried: [2, 3],
       written: [
         `1 dropped ${NEW_PROCESS_REASON}`,
-        `2 dropped ${NEW_PROCESS_REASON}`,
-        `3 dropped ${NEW_PROCESS_REASON}`,
-        `4 delivered ${TURN}`,
-        `5 delivered ${TURN}`,
-        `6 delivered ${TURN}`,
+        `2 delivered ${TURN}`,
+        `3 delivered ${TURN}`,
       ],
     },
     {
       name: 'an interrupt into an idle row',
       state: 'idle',
       via: 'interrupt',
-      carried: [1, 2, 3, 4, 5, 6],
-      written: [1, 2, 3, 4, 5, 6].map((id) => `${id} delivered ${TURN}`),
+      carried: [1, 2, 3],
+      written: [1, 2, 3].map((id) => `${id} delivered ${TURN}`),
     },
   ])(
-    'drops role, link and standing notes, never a decisions pin, only at $name',
+    'drops a role note, never other mail, only at $name',
     async ({ state, via, started, carried, written }) => {
       const delivery = startQueue();
       delivery.fake.state = state;
-      const kinds: MailKind[] = [
-        'role-changed',
-        'link-changed',
-        'standing-changed',
-        'decisions-pinned',
-        'note',
-      ];
+      const kinds: MailKind[] = ['role-changed', 'note'];
       if (via === 'interrupt') {
         kinds.push('question');
       }
@@ -690,31 +677,26 @@ describe('createDeliveryQueue', () => {
     },
   );
 
-  // Breaks if a role or link note out to a process that ended comes back to
+  // Breaks if a role note out to a process that ended comes back to
   // the queue once a new process started, or is dropped when none did.
   it.each<{ started: boolean; written: string[] }>([
     {
       started: true,
-      written: [
-        `1 dropped ${NEW_PROCESS_REASON}`,
-        `2 dropped ${NEW_PROCESS_REASON}`,
-        '3 returned',
-      ],
+      written: [`1 dropped ${NEW_PROCESS_REASON}`, '2 returned'],
     },
     {
       started: false,
-      written: ['1 returned', '2 returned', '3 returned'],
+      written: ['1 returned', '2 returned'],
     },
   ])(
-    'returns a batch in flight, its notes dropped when a process started since (started $started)',
+    'returns a batch in flight, its role note dropped when a process started since (started $started)',
     async ({ started, written }) => {
       const delivery = startQueue();
       delivery.fake.state = 'in-turn';
       const outcome = deferred<TransportOutcome>();
       delivery.fake.outcome = () => outcome.promise;
       delivery.queue.owe(ROW, owed(1, 'role-changed'));
-      delivery.queue.owe(ROW, owed(2, 'link-changed'));
-      delivery.queue.owe(ROW, owed(3));
+      delivery.queue.owe(ROW, owed(2));
       await settle();
 
       if (started) {

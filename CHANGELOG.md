@@ -16,6 +16,17 @@ changes for the user.
 - A manager now records a rule that binds only its own domains without a change card, and shows you one for any rule that reaches further.
 - A manager now pins only what workers need from their first message, and reviews those pins before each worker start.
 
+## 1.136.0 — 2026-12-23
+
+### Changed
+
+- Instructions that change while a manager or worker runs now reach it once, at its next turn, as only the lines that changed.
+- Managers and workers now start with their domains' pinned and open decisions, and a count of the other decisions in force.
+
+### Fixed
+
+- After an app restart, a manager is no longer reminded to tell you about a worker's result it took in before the restart.
+
 ## 1.135.0 — 2026-12-23
 
 ### Changed

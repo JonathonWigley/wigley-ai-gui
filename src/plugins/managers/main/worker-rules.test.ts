@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
@@ -89,6 +89,26 @@ describe('createWorkerBriefs', () => {
       read: true,
       changes: 3,
     });
+  });
+
+  it('createWorkerBriefs_FirstReadFails_TellsEndedUnread', async () => {
+    const files = createMemoryFiles();
+    vi.spyOn(files, 'read').mockRejectedValue(new Error('EIO'));
+    let ended = 0;
+    const briefs = createWorkerBriefs({
+      files,
+      paths: posixPaths,
+      folderOf: (node) => FOLDERS[node] ?? null,
+      log: () => {},
+      endedUnread: () => {
+        ended += 1;
+      },
+    });
+
+    briefs.ensure(['hermes']);
+    await settled();
+
+    expect(ended).toBe(1);
   });
 
   // Each step is one `refresh` or `ensure` of `nodes`, `hermes`'s file read answering `file`, an Error rejecting it.

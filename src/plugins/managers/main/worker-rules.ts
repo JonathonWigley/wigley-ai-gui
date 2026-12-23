@@ -63,6 +63,7 @@ export function createWorkerBriefs(deps: {
   folderOf(node: string): string | null;
   log: PluginLog;
   changed?: () => void;
+  endedUnread?: () => void;
 }): WorkerBriefs {
   const { log } = deps;
 
@@ -90,6 +91,9 @@ export function createWorkerBriefs(deps: {
     changed(node, _before, after) {
       log(`worker brief ${node}: ${ruleLineCount(after)} lines`);
       deps.changed?.();
+    },
+    endedUnread() {
+      deps.endedUnread?.();
     },
   });
 

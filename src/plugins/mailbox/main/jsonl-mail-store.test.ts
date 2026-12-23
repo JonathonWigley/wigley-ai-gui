@@ -104,6 +104,35 @@ describe('createJsonlMailStore', () => {
     expect(logged).toHaveLength(1);
   });
 
+  it('load_MessagesOfRemovedKinds_SkippedWithOneLogLine', async () => {
+    const first = mailMessage({ id: 1 });
+    const removed = [
+      { kind: 'link-changed', managerRowId: null, managerTitle: 'Harness' },
+      { kind: 'standing-changed', nodes: ['harness'] },
+      { kind: 'decisions-pinned', domains: ['harness'] },
+    ].map((data, index) =>
+      mailMessage({
+        id: index + 2,
+        kind: data.kind as never,
+        data: data as never,
+      }),
+    );
+    await files.write(DAY_FILE, [first, ...removed].map(lineOf).join(''));
+    const receipts = [1, 2, 3, 4].map((messageId) => receipt({ messageId }));
+    await files.write(
+      `${RECEIPTS_FOLDER}/2026-12-04.jsonl`,
+      receipts.map(lineOf).join(''),
+    );
+
+    const loaded = await store.load();
+
+    expect(loaded).toEqual({ messages: [first], receipts, holds: [] });
+    expect(logged).toEqual([
+      '3 messages of kinds the app no longer has skipped',
+    ]);
+    expect(await store.nextId()).toBe(5);
+  });
+
   // Breaks if a worker event saved before stop events carried facts loads
   // without them, or with facts made up.
   it.each([
