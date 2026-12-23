@@ -3,7 +3,7 @@
 **Contents**
 
 - **A stop's facts and flags** — what the lines under a stop mean, and what to do on a flag.
-- **A stop that wakes you** — nudge the worker, ask the user, or ask for its result.
+- **A stop that wakes you** — nudge the worker, ask the user, ask for its result, or wait out a refused turn.
 - **Answering a worker** — an answer that would add design work.
 - **A worker blocked on another session** — reaching the holder.
 - **A worker's escalation ticket** — settling it or sending it up.
@@ -15,7 +15,7 @@ A stop that leads your next turn rather than waking you needs no reply: act on i
 The facts under a stop are read from git and the worker's own check runs, never from its words. `unproven` means its last
 run hid the exit code, filtered the check or ran it in the background. A stop is flagged when a check is not `passed`
 (`stale`, `none` and `unproven` count), a test is deleted or skipped, for as long as it stays so, or the `Stop gate:`
-line says `let through`. Unpushed commits flag nowhere: judge them yourself. Act on a flag before anything else, except a refused turn's (A stop that wakes you):
+line says `let through`. Unpushed commits flag nowhere: judge them yourself. Act on a flag before anything else:
 
 - **Flagged, and `Flagged stops in a row` is 1 or 2**: send the worker a `handoff` naming each flag and what clears
   it (run the check, restore the test, report the result), unless the worker's own message accounts for that flag in
@@ -38,11 +38,10 @@ On a stop that wakes you, read the lines, then do one of these:
   `read_messages`, so a step that cannot wait goes to the user in your form.
 - **The worker's work looks done but it sent no `result`**: ask it for its `result` with a `handoff`. The app closes
   its cards on that `result`.
-- **The event says its turn was refused**: nothing is wrong with the work, and a message to it now is held, not lost.
-  After a sign-in refusal the app starts the worker again by itself once the login works, so send no `handoff`. Only the
-  user can sign in: ask once per profile, not once per worker. After any other refusal, send one `handoff` saying to go
-  on from where it stopped; the app delivers it when the refusal lifts (the line says what lifts it). Leave the stop's
-  flags until the worker has run again.
+- **The event says its turn was refused**: nothing is wrong with the work, so leave the stop's flags. After a sign-in
+  refusal, ask the user to sign in, once per profile, and send no `handoff`: the app starts the worker again once the
+  login works. After any other refusal, send one `handoff` to go on from where it stopped; the app delivers it when the
+  refusal lifts.
 
 ## Answering a worker
 
@@ -58,8 +57,8 @@ A worker that waits on something another session holds — a lock, a pool clone,
 may have long gone idle, so act on it in the same turn:
 
 1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now. For the ledger writer lock, the
-   board's first line names the holder while the lock is held. When the blocker names no holder, look for the session whose claims, touches or folder match the resource; when the board shows none, ask
-   the user in your own form.
+   board's first line names the holder while the lock is held. When the blocker names no holder, look for the session
+   whose claims, touches or folder match the resource; when the board shows none, ask the user in your own form.
 2. Forward the worker's blocker (`forwardOf`) to the holder's manager, or to the holder itself when it has none, and
    ask in your body for a release or a way to share it (an order, a hand-off, a time).
 3. Tell your worker what you did and what to do meanwhile, with a `handoff` or `decision`: other work, a wait for the
