@@ -6,6 +6,17 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager's setting "Roles that need no card" (`managers.cardFreeRoles`, default `artifact-publisher`) names the roles a manager may start without an Initiatives card.
+
+### Changed
+
+- A manager's start in any role but its own and the card-free ones must now name a card, not only a start in the default worker role.
+- The form tool and the app's session notes are shorter, so each session starts with less text.
+- The forms and mailbox skills hold the rules on asking, approvals and shared trees themselves.
+- A change card with no proof reads "Not checked yet against the edit challenges."
+
 ## 1.121.3 — 2026-12-23
 
 ### Fixed

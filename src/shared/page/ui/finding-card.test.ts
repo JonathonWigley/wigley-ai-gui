@@ -695,9 +695,7 @@ describe('findingCard', () => {
       case: 'not checked',
       size: 'small' as const,
       challenges: null,
-      unassessed: [
-        'Not checked yet against the edit challenges (decisions.md § Docs).',
-      ],
+      unassessed: ['Not checked yet against the edit challenges.'],
       rows: [],
       results: [],
       edge: null,
