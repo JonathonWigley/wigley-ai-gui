@@ -575,6 +575,7 @@ describe('sessions view side bar', () => {
         .filter((id) => ['p1', 'c1', 'p2'].includes(id));
     expect(sectionRows()).toEqual(['p2', 'p1', 'c1']);
     expect(uiState.get('section-orders')).toEqual({ 'plugin-a': ['p2', 'p1'] });
+    expect(setup.logged).toContain('moved label p1 to plugin-a 1');
 
     dropRow('p1', -1);
     expect(sectionRows()).toEqual(['p1', 'c1', 'p2']);
@@ -1381,6 +1382,19 @@ describe('the sessions list', () => {
       expect(drawnList(setup)).toEqual({ ringed, prompted });
     },
   );
+
+  it('sessionList_RowsBoxIsFocusableOnlyWhileTheListHoldsTheKeys', () => {
+    const setup = listSetup();
+    const [box] = findAll(setup.sideBar, 'session-sidebar');
+    const tabindexes = [box.getAttribute('tabindex')];
+
+    setup.view.list.enter();
+    tabindexes.push(box.getAttribute('tabindex'));
+    setup.view.list.leave();
+    tabindexes.push(box.getAttribute('tabindex'));
+
+    expect(tabindexes).toEqual([null, '-1', null]);
+  });
 
   // Breaks: the scroll run on every draw, yanking a wheel scroll back, or
   // skipped on a move.

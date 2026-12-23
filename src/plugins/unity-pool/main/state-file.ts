@@ -27,7 +27,11 @@ const EDITOR_STATES: readonly EditorState[] = [
   'unknown',
 ];
 const CLAIM_KINDS = ['agent', 'hold'] as const;
-const STRANDED_REASONS = ['expired-dirty', 'session-ended-dirty'] as const;
+const STRANDED_REASONS = [
+  'expired-dirty',
+  'session-ended-dirty',
+  'switch-failed',
+] as const;
 const WARMUP_STATES = ['running', 'done', 'failed'] as const;
 const CLONE_KEY = /^[1-9]\d*$/;
 
@@ -140,10 +144,15 @@ function readHandoff(handoff: Fields, at: string): CloneHandoff {
 }
 
 function readStranded(stranded: Fields, at: string): CloneStranded {
+  const { rowClosed = false } = stranded;
+  if (typeof rowClosed !== 'boolean') {
+    throw unread(rowClosed, `${at}.rowClosed`, 'a boolean');
+  }
   return {
     ...readHolder(stranded, at),
     since: requireTime(stranded.since, `${at}.since`),
     reason: requireWord(stranded.reason, `${at}.reason`, STRANDED_REASONS),
+    rowClosed,
   };
 }
 

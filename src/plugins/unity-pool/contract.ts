@@ -35,7 +35,8 @@ export interface CloneHandoff extends PoolHolder {
 
 export interface CloneStranded extends PoolHolder {
   since: number;
-  reason: 'expired-dirty' | 'session-ended-dirty';
+  reason: 'expired-dirty' | 'session-ended-dirty' | 'switch-failed';
+  rowClosed: boolean;
 }
 
 export interface CloneWarmup {

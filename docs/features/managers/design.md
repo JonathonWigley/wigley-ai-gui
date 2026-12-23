@@ -696,8 +696,8 @@ row shows it. The demo step's managers are not chat-only.
   unreviewed, the managers plugin sends the manager one `review-reminder` event through the mailbox: `Worker forms wait
   for your review: <list>. Review each with pass_round, send_back_round or answer_round (before the user) or
   release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round
-  with the look critic's report and a form holding a memory review takes pass_round, never answer_round. This
-  reminder comes once per form.`, each entry of `<list>` being
+  with the look critic's report and a form holding a memory review or a choice that approves an action takes
+  pass_round, never answer_round. This reminder comes once per form.`, each entry of `<list>` being
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
   `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end
   with no newly unreviewed hold sends nothing. Nothing is sent while the manager's own subagents or background tasks

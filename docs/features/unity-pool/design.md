@@ -97,15 +97,16 @@ with:
   selects that row on a click; `Held by
   you` for a user hold; or `session <id start>` for a session the app has no row for; a stranded clone adds `Stranded`
 - an open handoff with its time left, a stranded mark with its reason (`claim expired with changes`,
-  `session ended with changes`) and age, and a warm-up while it runs, or `not warmed` after it failed, with the error
-  in its tooltip since a failed warm-up blocks no claim
+  `session ended with changes`, `branch switch failed with changes`) and age, and a warm-up while it runs, or
+  `not warmed` after it failed, with the error in its tooltip since a failed warm-up blocks no claim
 - its Hold or Release button and its Open button (below)
 
 Under the clones it lists the queue in order: position, the waiting session, its branch and how long it has waited.
 
 When a ticket has waited past the pool's long-wait mark (`longWait`, 10 minutes, set by `unity-pool`), the panel
-marks every clone that blocks the queue — held, handed off, stranded or dirty — and shows each holder's idle time
-since its last renewal. The app sends no notification for a long wait.
+marks every clone that blocks the queue — claimed, held, handed off, or stranded with a mark no claim takes (a
+`switch-failed` one, or one whose session has not ended) — and shows each holder's idle time since its last renewal.
+A dirty clone with no mark can be claimed, so it is not marked. The app sends no notification for a long wait.
 
 The panel redraws on each state change, each change of the shown session, and once a minute for the times.
 

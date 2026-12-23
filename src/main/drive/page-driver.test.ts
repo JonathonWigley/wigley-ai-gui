@@ -420,10 +420,35 @@ describe('click', () => {
 });
 
 describe('drag', () => {
+  const noLog = () => {};
+
+  // Catches an offset that never reaches the point the page is asked about, or
+  // an error that names the centre for a press away from it.
+  it('drag_PressPointOffTheCentreIsCovered_RejectsNamingThePressPoint', async () => {
+    const { window, inputs } = pageWithTargetAt60x40('div.ui-scrim');
+    const scripts: string[] = [];
+    const run = window.run;
+    window.run = <T>(script: string) => {
+      scripts.push(script);
+      return run<T>(script);
+    };
+
+    await expect(
+      drag(
+        window,
+        { selector: '.target', dx: 80, dy: 0, offsetX: 10, offsetY: -5 },
+        noLog,
+      ),
+    ).rejects.toThrow('.target is covered at its press point by div.ui-scrim');
+    expect(scripts[0]).toContain('width / 2 + 10');
+    expect(scripts[0]).toContain('height / 2 + -5');
+    expect(inputs).toEqual([]);
+  });
+
   it('drag_ToTheRight_EveryMoveHoldsTheLeftButton', async () => {
     const { window, inputs } = pageWithTargetAt60x40(null);
 
-    await drag(window, '.target', 80, 0);
+    await drag(window, { selector: '.target', dx: 80, dy: 0 }, noLog);
 
     const moves = inputs.filter((input) => input.type === 'mouseMove');
     expect(moves.length).toBeGreaterThan(0);
@@ -451,7 +476,7 @@ describe('drag', () => {
       }
     };
 
-    await drag(window, '.target', 80, 0);
+    await drag(window, { selector: '.target', dx: 80, dy: 0 }, noLog);
 
     expect(dragging.steps.map(({ step }) => step)).toEqual([
       'dragEnter',
@@ -477,7 +502,9 @@ describe('drag', () => {
         ? Promise.reject(new Error('page gone'))
         : Promise.resolve();
 
-    await expect(drag(window, '.target', 80, 0)).rejects.toThrow('page gone');
+    await expect(
+      drag(window, { selector: '.target', dx: 80, dy: 0 }, noLog),
+    ).rejects.toThrow('page gone');
 
     expect(inputs.at(-1)).toMatchObject({ type: 'mouseUp' });
     expect(dragging.holding).toBe(false);
@@ -487,12 +514,21 @@ describe('drag', () => {
     const { window, inputs } = pageWithTargetAt60x40(null);
     window.holdDrags = () => Promise.reject(new Error('debugger held'));
 
-    await drag(window, '.target', 80, 0);
+    const logged: string[] = [];
+
+    await drag(
+      window,
+      { selector: '.target', dx: 80, dy: 0 },
+      (source, message) => logged.push(`[${source}] ${message}`),
+    );
 
     expect(inputs.filter((input) => input.type === 'mouseMove')).toHaveLength(
       10,
     );
     expect(inputs.at(-1)).toMatchObject({ type: 'mouseUp', x: 140, y: 40 });
+    expect(logged).toEqual([
+      expect.stringMatching(/^\[main\].*debugger held$/),
+    ]);
   });
 });
 

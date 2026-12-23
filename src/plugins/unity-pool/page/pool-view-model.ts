@@ -46,6 +46,7 @@ const EDITOR_WORDS: Record<EditorState, string> = {
 const STRANDED_WORDS: Record<CloneStranded['reason'], string> = {
   'expired-dirty': 'claim expired with changes',
   'session-ended-dirty': 'session ended with changes',
+  'switch-failed': 'branch switch failed with changes',
 };
 
 const ORDINAL_SUFFIXES: Readonly<Record<number, string>> = {
@@ -257,6 +258,15 @@ function isUnheld(clone: PoolClone): boolean {
   );
 }
 
+function isClaimableStranded(stranded: CloneStranded): boolean {
+  const isSwitchFailed = stranded.reason === 'switch-failed';
+  const hasRow = stranded.row !== null;
+  const hasSessionEnded = hasRow
+    ? stranded.rowClosed
+    : stranded.reason === 'session-ended-dirty';
+  return !isSwitchFailed && hasSessionEnded;
+}
+
 function cloneInput(
   pool: string,
   clone: PoolClone,
@@ -268,6 +278,8 @@ function cloneInput(
   const { facts, handoff, stranded, warmup } = clone;
   const isDirty = facts.dirty === true;
   const unheld = isUnheld(clone);
+  const isClaimedOrHandedOff = clone.claim !== null || handoff !== null;
+  const isKeptStranded = stranded !== null && !isClaimableStranded(stranded);
   return {
     title: `Unity ${clone.number}`,
     path: clone.path,
@@ -287,7 +299,7 @@ function cloneInput(
       warmup === null || warmup.state === 'done'
         ? null
         : { state: warmup.state, error: warmup.error },
-    blocking: longWait && (!unheld || isDirty),
+    blocking: longWait && (isClaimedOrHandedOff || isKeptStranded),
     action: cloneAction(pool, clone, unheld, pending),
     open: {
       command: unityPoolOpenCommand.id,
