@@ -261,9 +261,12 @@ export interface SessionFlow {
   // before one and after a run switch until the re-read. Not saved.
   taskLedger: readonly ChecklistItem[] | null;
   runStart: RunStart | null;
-  // True once a live `tasksChanged` folded; a claim or clear sets it false;
+  // True once a live `tasksChanged` folded; a claim (but no reload after a
+  // carried change) or a clear sets it false;
   // the re-read after a run write sets it to whether the run holds a task.
   checklistReported: boolean;
+  claimedSkills: readonly string[];
+  reloadsDue: readonly string[];
   // The plan capability's; null on another workflow's claim.
   plan: PlanState | null;
   // The declared workflow's counters by name.
@@ -338,8 +341,10 @@ export type WorkflowSignal =
   // nothing and leaves nothing unfinished.
   | { type: 'cleared' }
   // From a `/clear`: a switch to a clear run, labelled `clear`, unless the flow
-  // has a base, and unsets `checklistReported`.
+  // has a base, unsets `checklistReported`, and empties `claimedSkills` and
+  // `reloadsDue`.
   | { type: 'conversationCleared'; at: number }
+  | { type: 'carried'; isUndo: boolean }
   // From main, once its `intake task run` for `runStart.seq` exited 0: `items`
   // is the ledger re-read after it, null when that read failed.
   | { type: 'runWritten'; seq: number; items: readonly ChecklistItem[] | null }
@@ -438,6 +443,8 @@ export function sampleFlow(
     taskLedger: null,
     runStart: null,
     checklistReported: false,
+    claimedSkills: [],
+    reloadsDue: [],
     plan: null,
     counters: {},
     enteredFrom: null,

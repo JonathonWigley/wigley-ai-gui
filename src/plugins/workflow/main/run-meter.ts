@@ -1,7 +1,8 @@
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
 
 // Each session's active time and spend since its run began, added across its
-// clears: a clear starts a new process with no spend and resets chat's clock.
+// clears and carried changes: both start a new process with no spend, and only a
+// clear resets chat's clock.
 // Held in memory only. A session the meter has not seen reads as having none.
 export interface RunMeter {
   // Stores a main `usage`'s non-null spend as the process's, and the largest
@@ -12,6 +13,7 @@ export interface RunMeter {
   // Adds the process's spend and the largest active time seen to the carried
   // totals.
   cleared(sessionId: string): void;
+  carried(sessionId: string): void;
   // A workflow first took the flow: what came before counts toward no run.
   claimed(sessionId: string): void;
   // The run so far. `costUsd` is null when no spend was stored since the run began.
@@ -61,6 +63,11 @@ export function createRunMeter(deps: {
   const totalUsd = (meter: SessionMeter) =>
     meter.carriedUsd + (meter.processUsd ?? 0);
 
+  const carrySpend = (meter: SessionMeter) => {
+    meter.carriedUsd = totalUsd(meter);
+    meter.processUsd = null;
+  };
+
   const startRunHere = (sessionId: string) => {
     const meter = meterOf(sessionId);
     meter.baselineMs = totalMs(sessionId, meter);
@@ -89,10 +96,15 @@ export function createRunMeter(deps: {
       if (meter === undefined) {
         return;
       }
-      meter.carriedUsd = totalUsd(meter);
+      carrySpend(meter);
       meter.carriedMs += meter.sampleMs;
-      meter.processUsd = null;
       meter.sampleMs = 0;
+    },
+    carried(sessionId) {
+      const meter = meters.get(sessionId);
+      if (meter !== undefined) {
+        carrySpend(meter);
+      }
     },
     claimed: startRunHere,
     read(sessionId) {

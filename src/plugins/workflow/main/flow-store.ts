@@ -19,7 +19,7 @@ import { newFlow } from '../flow';
 export const FLOWS_FILE = 'flows.json';
 
 // The open sessions' flows, and every flow saved in `flows.json`, keyed by
-// host session id (a row id is fresh on each launch). `load` reads the file
+// host session id (a restored row may open under a new row id). `load` reads the file
 // once; a flow read from it runs no turn and no subagent, has `turnCut` set
 // when it was saved with it or with either running, holds no task ledger
 // read (the file never holds one), no step report and no fact of a turn (the
@@ -29,13 +29,15 @@ export const FLOWS_FILE = 'flows.json';
 // state, when it was saved with no workflow or on a retired level id.
 // A flow saved on any other workflow keeps it, registered or not. No flow's
 // base is saved: every flow opens with none, and its setter sets it again.
-// `put`, `putKeepingSavedAt`, `rekey`, `drop`, `open` and `forgetFlows` each
-// write the whole file, one write after another in call order; a write that
+// `put`, `putKeepingSavedAt`, `rekey`, `carry`, `drop`, `open` and
+// `forgetFlows` each write the whole file, as does a `dropCopies` that deleted
+// an entry, one write after another in call order; a write that
 // fails is logged and the next change writes again. `flushed` resolves once
 // every write asked so far has settled, so a store stopped before a restart
-// leaves the file current for the next store's `load`. `rekey`, `put`,
-// `putKeepingSavedAt` and `drop` ignore a session the store does not hold. A
-// saved entry no open session took stays in the file. An open session's flow
+// leaves the file current for the next store's `load`. `rekey`, `carry`,
+// `put`, `putKeepingSavedAt`, `drop` and `dropCopies` ignore a session the
+// store does not hold. A saved entry no open session took stays in the file,
+// apart from the copies of an open session that `carry` left. An open session's flow
 // sits in the `flows` slot, keyed by session id, and only there: each change sets
 // or deletes that session's key. The file is the truth across a restart, so
 // creating a store deletes every key the slot still holds.
@@ -61,12 +63,14 @@ export interface FlowStore {
   ): SessionFlow;
   // Moves the session's saved key to its new host session id (a clear).
   rekey(sessionId: string, hostSessionId: string): void;
+  carry(sessionId: string, hostSessionId: string): { isUndo: boolean };
+  dropCopies(sessionId: string): void;
   // Holds the flow and stamps its save time.
   put(flow: SessionFlow): void;
   // Holds the flow under the save time it has: a change that says nothing of
   // what the session's log has reached.
   putKeepingSavedAt(flow: SessionFlow): void;
-  // Forgets the session's flow and its saved entry.
+  // Forgets the session's flow and its saved entries.
   drop(sessionId: string): void;
   // Forgets every flow in `projectDir`, open and saved alike; returns the
   // session ids of the open ones forgotten.
@@ -147,6 +151,23 @@ export function createFlowStore(deps: {
   const savedAtOfHost = (hostSessionId: string) =>
     saved.get(hostSessionId)?.savedAt ?? 0;
 
+  const copyHostsOf = (sessionId: string): string[] => {
+    const heldHostId = opened.get(sessionId);
+    return [...saved].flatMap(([hostSessionId, { flow }]) =>
+      hostSessionId !== heldHostId && flow.sessionId === sessionId
+        ? [hostSessionId]
+        : [],
+    );
+  };
+
+  const deleteCopies = (sessionId: string): boolean => {
+    const copyHosts = copyHostsOf(sessionId);
+    for (const hostSessionId of copyHosts) {
+      saved.delete(hostSessionId);
+    }
+    return copyHosts.length > 0;
+  };
+
   const putAt = (
     flow: SessionFlow,
     savedAt: (hostSessionId: string) => number,
@@ -215,6 +236,26 @@ export function createFlowStore(deps: {
       hold(sessionId, hostSessionId, flow, savedAt);
       write();
     },
+    carry(sessionId, hostSessionId) {
+      const heldHostId = opened.get(sessionId);
+      const flow = flows.get(sessionId);
+      if (heldHostId === undefined || flow === undefined) {
+        return { isUndo: false };
+      }
+      const savedAt = savedAtOfHost(heldHostId);
+      const isUndo = copyHostsOf(sessionId).includes(hostSessionId);
+      if (isUndo) {
+        saved.delete(heldHostId);
+      }
+      hold(sessionId, hostSessionId, flow, savedAt);
+      write();
+      return { isUndo };
+    },
+    dropCopies(sessionId) {
+      if (opened.has(sessionId) && deleteCopies(sessionId)) {
+        write();
+      }
+    },
     put: (flow) => putAt(flow, () => clock.now()),
     putKeepingSavedAt: (flow) => putAt(flow, savedAtOfHost),
     drop(sessionId) {
@@ -222,6 +263,7 @@ export function createFlowStore(deps: {
       if (hostSessionId === undefined) {
         return;
       }
+      deleteCopies(sessionId);
       opened.delete(sessionId);
       saved.delete(hostSessionId);
       flows.delete(sessionId);
@@ -363,6 +405,8 @@ function isFileFlow(value: unknown): value is FileFlow {
     isMissingOr(value.unclaimedWork, isBoolean) &&
     isMissingOr(value.turnStartedAt, isNumberOrNull) &&
     isMissingOr(value.checklistReported, isBoolean) &&
+    isMissingOr(value.claimedSkills, isStringArray) &&
+    isMissingOr(value.reloadsDue, isStringArray) &&
     isMissingOr(value.plan, isObjectOrNull) &&
     isMissingOr(value.counters, isCounters) &&
     isMissingOr(value.enteredFrom, isStringOrNull) &&

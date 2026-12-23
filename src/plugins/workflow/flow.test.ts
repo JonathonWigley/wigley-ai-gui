@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { posixPaths } from '../../shared/paths/posix-paths';
 import {
   CHECKLIST_STAGE,
   CHECKLIST_WORKFLOW_ID,
@@ -10,11 +11,16 @@ import {
   type MainWorkflow,
   type RunStart,
   type SessionFlow,
+  type SkillStartedSignal,
   startsSkill,
   type TurnFact,
   type WorkflowSignal,
 } from './contract';
+import { buildMainWorkflow } from './declared/build-main';
+import { samplePlan } from './declared/sample-fixtures.test-support';
+import { sampleDeclared } from './declared/sample-workflows';
 import { foldFlow, markUnclaimedWork, newFlow } from './flow';
+import { createPlanFold } from './plan/plan-fold';
 
 function flowWith(fields: Partial<SessionFlow>): SessionFlow {
   return { ...newFlow('s1', '/r'), ...fields };
@@ -23,13 +29,16 @@ function flowWith(fields: Partial<SessionFlow>): SessionFlow {
 // Every signal that can decide a run switch carries this time.
 const AT = 9_000;
 
-function skill(name: string): WorkflowSignal {
+function skill(
+  name: string,
+  argsPath: string | null = null,
+): SkillStartedSignal {
   return {
     type: 'skillStarted',
     at: AT,
     skill: name,
-    args: '',
-    argsPath: null,
+    args: argsPath ?? '',
+    argsPath,
   };
 }
 
@@ -140,9 +149,19 @@ const WORKFLOW_ROWS: {
   },
   {
     name: "the current workflow's own claim with no list changes nothing",
-    flow: flowWith({ ...SMALL_AT_BUILD, movedUpFrom: 'medium' }),
+    flow: flowWith({
+      ...SMALL_AT_BUILD,
+      movedUpFrom: 'medium',
+      claimedSkills: ['wigley:small'],
+    }),
     signal: skill('wigley:small'),
     expected: UNCHANGED,
+  },
+  {
+    name: "the current workflow's own claim of a skill not claimed yet keeps its name",
+    flow: flowWith(SMALL_AT_BUILD),
+    signal: skill('wigley:small'),
+    expected: { stage: 'build', claimedSkills: ['wigley:small'] },
   },
   {
     name: "the current workflow's own claim mid-run keeps the list, unsets checklistReported and keeps the rest",
@@ -849,11 +868,15 @@ describe('foldFlow on a run switch', () => {
           snapshots: {},
         },
         counters: { n: 1 },
+        claimedSkills: ['wigley:small'],
+        reloadsDue: ['wigley:small'],
         enteredFrom: 'build',
         countdownEndsAt: 5_000,
       }),
       expected: {
         ...ON_CHECKLIST,
+        claimedSkills: [],
+        reloadsDue: [],
         movedUpFrom: null,
         plan: null,
         counters: {},
@@ -1142,6 +1165,204 @@ describe('foldFlow on runWritten', () => {
       expect(folded).toMatchObject(expected);
       expect(folded.runStart).not.toBe(flow.runStart);
     }
+  });
+});
+
+const SAMPLE_LARGE = sampleDeclared('large');
+const SAMPLE_MEDIUM = sampleDeclared('medium');
+const CARRYING = [
+  SMALL,
+  ...[SAMPLE_MEDIUM, SAMPLE_LARGE].map((declared) =>
+    buildMainWorkflow(declared, {
+      planFold: createPlanFold(),
+      paths: posixPaths,
+    }),
+  ),
+];
+
+const CARRIED: WorkflowSignal = { type: 'carried', isUndo: false };
+const UNDONE: WorkflowSignal = { type: 'carried', isUndo: true };
+
+const PRIMER = 'wigley:feature-primer';
+const MAKE = 'wigley:make';
+const PLAN_F = '/r/plan-f';
+const PLAN_G = '/r/plan-g';
+
+const planWithRounds = (recorded: number) =>
+  samplePlan(
+    { counters: { reviewRounds: 2 } },
+    { dir: PLAN_F, snapshots: { reviewRounds: recorded } },
+  );
+
+const MAKING = flowWith({
+  workflow: SAMPLE_LARGE.id,
+  stage: 'make',
+  ...READ,
+  runStart: { ...decided(3, 'Large', 1_000), written: true },
+  checklistReported: true,
+  claimedSkills: [PRIMER, MAKE],
+  plan: planWithRounds(1),
+  counters: { n: 1 },
+  enteredFrom: 'review',
+});
+
+describe('foldFlow after a carried change', () => {
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    signals: WorkflowSignal[];
+    expected: Partial<SessionFlow>;
+  }>([
+    {
+      name: 'a reload named in full',
+      flow: MAKING,
+      signals: [CARRIED, skill(MAKE)],
+      expected: { reloadsDue: [PRIMER] },
+    },
+    {
+      name: 'a reload by its bare name',
+      flow: MAKING,
+      signals: [CARRIED, skill('make')],
+      expected: { reloadsDue: [PRIMER] },
+    },
+    {
+      name: 'a reload in full of a skill claimed by its bare name',
+      flow: { ...MAKING, claimedSkills: ['make'] },
+      signals: [CARRIED, skill(MAKE)],
+      expected: { reloadsDue: [] },
+    },
+    {
+      name: 'a reload naming the plan the flow follows',
+      flow: MAKING,
+      signals: [CARRIED, skill(MAKE, PLAN_F)],
+      expected: { reloadsDue: [PRIMER] },
+    },
+    {
+      name: 'a reload whose skill trigger has no from',
+      flow: MAKING,
+      signals: [CARRIED, skill(PRIMER)],
+      expected: { reloadsDue: [MAKE] },
+    },
+    {
+      name: 'a reload on a clear run',
+      flow: { ...MAKING, runStart: CLEAR_RUN },
+      signals: [CARRIED, skill(MAKE)],
+      expected: { reloadsDue: [PRIMER] },
+    },
+    {
+      name: 'a reload of a skill whose claim resets a counter',
+      flow: flowWith({
+        workflow: SAMPLE_MEDIUM.id,
+        stage: 'interview',
+        checklistReported: true,
+        claimedSkills: ['wigley:medium'],
+        counters: { fix: 2 },
+      }),
+      signals: [CARRIED, skill('wigley:medium')],
+      expected: { reloadsDue: [] },
+    },
+    {
+      name: 'a second load of one name',
+      flow: MAKING,
+      signals: [CARRIED, skill(MAKE), skill(MAKE)],
+      expected: {
+        reloadsDue: [PRIMER],
+        checklistReported: false,
+        plan: planWithRounds(2),
+      },
+    },
+    {
+      name: 'a first load of another claimed skill',
+      flow: {
+        ...MAKING,
+        stage: 'planReady',
+        claimedSkills: ['wigley:feature'],
+      },
+      signals: [CARRIED, skill(MAKE)],
+      expected: {
+        stage: 'make',
+        claimedSkills: ['wigley:feature', MAKE],
+        reloadsDue: ['wigley:feature'],
+        checklistReported: false,
+        plan: planWithRounds(2),
+      },
+    },
+    {
+      name: 'another plan in the arguments',
+      flow: MAKING,
+      signals: [CARRIED, skill(MAKE, PLAN_G)],
+      expected: {
+        reloadsDue: [PRIMER],
+        checklistReported: false,
+        plan: {
+          dir: PLAN_G,
+          reported: false,
+          unreportedDir: null,
+          progress: null,
+          snapshots: {},
+        },
+      },
+    },
+    {
+      name: 'a finished stage',
+      flow: { ...MAKING, stage: 'closed' },
+      signals: [CARRIED, skill(MAKE)],
+      expected: {
+        stage: 'make',
+        runStart: decided(4, 'Large'),
+        taskLedger: null,
+        checklist: null,
+        checklistReported: false,
+        claimedSkills: [MAKE],
+        reloadsDue: [],
+        plan: planWithRounds(2),
+      },
+    },
+    {
+      name: "another workflow's skill",
+      flow: MAKING,
+      signals: [CARRIED, skill('wigley:small')],
+      expected: {
+        workflow: 'small',
+        movedUpFrom: SAMPLE_LARGE.id,
+        stage: 'scope',
+        runStart: decided(4, 'Small'),
+        taskLedger: null,
+        checklist: null,
+        checklistReported: false,
+        claimedSkills: ['wigley:small'],
+        reloadsDue: [],
+        plan: null,
+        counters: {},
+        enteredFrom: null,
+      },
+    },
+    {
+      name: 'an undo',
+      flow: MAKING,
+      signals: [CARRIED, UNDONE, skill(MAKE)],
+      expected: { checklistReported: false, plan: planWithRounds(2) },
+    },
+    {
+      name: 'a clear',
+      flow: MAKING,
+      signals: [CARRIED, CONVERSATION_CLEARED, skill(MAKE)],
+      expected: {
+        runStart: decided(5, 'Large'),
+        taskLedger: null,
+        checklist: null,
+        checklistReported: false,
+        claimedSkills: [MAKE],
+        plan: planWithRounds(2),
+      },
+    },
+  ])('skillStarted_AfterCarried_$name', ({ flow, signals, expected }) => {
+    const folded = signals.reduce(
+      (each, signal) => foldFlow(each, signal, CARRYING),
+      flow,
+    );
+
+    expect(folded).toEqual({ ...flow, ...expected });
   });
 });
 

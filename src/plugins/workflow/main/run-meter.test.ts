@@ -21,7 +21,10 @@ function usage(agentId: string, spendUsd: number | null): AgentEvent {
 type Step =
   | number
   | AgentEvent
-  | Extract<keyof RunMeter, 'cleared' | 'claimed' | 'finished' | 'forget'>;
+  | Extract<
+      keyof RunMeter,
+      'cleared' | 'carried' | 'claimed' | 'finished' | 'forget'
+    >;
 
 describe('createRunMeter', () => {
   it.each<{
@@ -60,6 +63,46 @@ describe('createRunMeter', () => {
       ],
       activeMs: 5500,
       costUsd: 0.75,
+    },
+    {
+      name: 'a carried change to a process whose first spend is higher',
+      steps: [
+        4000,
+        usage(MAIN_AGENT_ID, 2),
+        'carried',
+        5500,
+        usage(MAIN_AGENT_ID, 3),
+      ],
+      activeMs: 5500,
+      costUsd: 5,
+    },
+    {
+      name: 'two carried changes in a row',
+      steps: [
+        4000,
+        usage(MAIN_AGENT_ID, 2),
+        'carried',
+        'carried',
+        usage(MAIN_AGENT_ID, 3),
+      ],
+      activeMs: 4000,
+      costUsd: 5,
+    },
+    {
+      name: 'a carried change then a clear, the active time counted once',
+      steps: [
+        4000,
+        usage(MAIN_AGENT_ID, 2),
+        'carried',
+        4500,
+        usage(MAIN_AGENT_ID, 3),
+        0,
+        'cleared',
+        1000,
+        usage(MAIN_AGENT_ID, 1),
+      ],
+      activeMs: 5500,
+      costUsd: 6,
     },
     {
       name: 'a second run after finished',

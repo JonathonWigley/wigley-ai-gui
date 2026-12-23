@@ -67,6 +67,22 @@ describe('createHeadlessLines', () => {
       steps: [{ flag: false, host: 'h2', launched: true }, { flag: false }],
       expected: [OFF, 'text'],
     },
+    {
+      name: 'headless, then restarted under a new host',
+      launched: true,
+      steps: [{ flag: true }, { flag: true, host: 'h2', launched: true }],
+      expected: [ON, ON],
+    },
+    {
+      name: 'attended after headless, then restarted under a new host',
+      launched: true,
+      steps: [
+        { flag: true },
+        { flag: false },
+        { flag: false, host: 'h2', launched: false },
+      ],
+      expected: [ON, OFF, 'text'],
+    },
   ])(
     'append_HeadlessState_AddsTheMatchingLine ($name)',
     ({ launched, steps, expected }) => {

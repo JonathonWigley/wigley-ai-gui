@@ -42,6 +42,7 @@ import {
   type AgentSession,
   type ContributeToolsOptions,
   type HookHandler,
+  type HostSessionChangedEvent,
   type PresenterChange,
   type SessionsMainEvents,
   type SessionsMainExports,
@@ -269,6 +270,10 @@ function session(id: string, hostSessionId: string): AgentSession {
       rowId: null,
     },
   };
+}
+
+function carriedTo(hostSessionId: string): HostSessionChangedEvent {
+  return { ...session('s1', hostSessionId), carried: true };
 }
 
 // Starts workflow's main part over fakes, returning each fake and the hooks it
@@ -739,6 +744,39 @@ async function savedFlowData(
     }),
   );
   return data;
+}
+
+async function savedHosts(
+  workflow: ReturnType<typeof startWorkflowPart>,
+): Promise<string[]> {
+  await settled();
+  const saved = JSON.parse(await workflow.data.read(FLOWS_FILE)) as {
+    flows: { hostSessionId: string }[];
+  };
+  return saved.flows.map(({ hostSessionId }) => hostSessionId);
+}
+
+async function startMidRun() {
+  const workflow = startWorkflowPart({
+    data: await savedFlowData({
+      stage: 'second',
+      plan: samplePlan({ checked: 1, total: 3 }),
+      checklistReported: true,
+      counters: { fix: 2 },
+      claimedSkills: ['x:stub'],
+      runStart: {
+        seq: 1,
+        label: 'Stub',
+        kind: 'workflow',
+        carrySince: 1,
+        written: true,
+      },
+    }),
+  });
+  workflow.exported().addWorkflow(stubWorkflow());
+  workflow.scriptTasks([T1_PENDING]);
+  await workflow.openS1();
+  return workflow;
 }
 
 // A workflow that claims the skill `x:stub`.
@@ -2440,6 +2478,111 @@ describe('workflowMainPart', () => {
 
     expect(await runLogLines(workflow)).toMatchObject([{ activeMs: 5500 }]);
   });
+
+  it('hostSessionChanged_Carried_KeepsTheFlow', async () => {
+    const workflow = await startMidRun();
+    const before = workflow.lastFlow();
+
+    await workflow.emit('sessions.hostSessionChanged', carriedTo('h2'));
+
+    expect(before).toMatchObject({
+      workflow: 'stub',
+      stage: 'second',
+      checklist: [{ id: 'T1' }],
+    });
+    expect(workflow.lastFlow()).toEqual({ ...before, reloadsDue: ['x:stub'] });
+    expect(workflow.taskRuns()).toEqual([]);
+    expect(await savedHosts(workflow)).toEqual(['h1', 'h2']);
+  });
+
+  it('hostSessionChanged_CarriedThenUndone_KeepsTheFlow', async () => {
+    const workflow = await startMidRun();
+    const before = workflow.lastFlow();
+
+    await workflow.emit('sessions.hostSessionChanged', carriedTo('h2'));
+    await workflow.emit('sessions.hostSessionChanged', carriedTo('h1'));
+
+    expect(workflow.lastFlow()).toEqual(before);
+    expect(await savedHosts(workflow)).toEqual(['h1']);
+  });
+
+  it('hostSessionChanged_Carried_KeepsApprovalStopAndStaleListGate', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.changeTasks([T1_PENDING]);
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent({
+      type: 'fileWritten',
+      at: 10_000,
+      agentId: 'main',
+      path: '/r/a.ts',
+    });
+    const ask = (hook: string, hostSessionId: string, request: unknown) =>
+      workflow.hooks.get(hook)?.(session('s1', hostSessionId), request);
+    await ask(APPROVAL_STOP_HOOK, 'h1', { mode: 'denied', tool: 'Bash' });
+    const staleBefore = await ask(STALE_LIST_GATE_HOOK, 'h1', { mode: 'stop' });
+
+    await workflow.emit('sessions.hostSessionChanged', carriedTo('h2'));
+
+    expect(await ask(APPROVAL_STOP_HOOK, 'h2', { mode: 'stop' })).toEqual({
+      remind: true,
+      text: approvalReminderText(['Bash']),
+    });
+    expect([
+      staleBefore,
+      await ask(STALE_LIST_GATE_HOOK, 'h2', { mode: 'stop' }),
+    ]).toMatchObject([
+      { remind: true, text: expect.stringContaining('blocked 1 of 2') },
+      { remind: true, text: expect.stringContaining('blocked 2 of 2') },
+    ]);
+  });
+
+  it('RunLog_CarriedRun_SumsBothProcesses', async () => {
+    const workflow = startWorkflowPart();
+    workflow.exported().addWorkflow(finishingWorkflow());
+    await workflow.openS1();
+    await workflow.agentEvent(skill('x:stub', ''));
+    workflow.setActiveTime(activeFor(4000));
+    await workflow.agentEvent(spent(2));
+    await workflow.emit('sessions.hostSessionChanged', carriedTo('h2'));
+    workflow.setActiveTime(activeFor(5500));
+    await workflow.agentEvent(spent(3), 'h2');
+
+    workflow.exported().signal('s1', FINISH, 'live');
+
+    expect(await runLogLines(workflow)).toMatchObject([
+      { activeMs: 5500, costUsd: 5 },
+    ]);
+  });
+
+  it.each([
+    { name: 'a live start', host: 'h2', replayed: false, hosts: ['h2'] },
+    {
+      name: 'a replayed start',
+      host: 'h2',
+      replayed: true,
+      hosts: ['h1', 'h2'],
+    },
+    {
+      name: 'a live start of the old host',
+      host: 'h1',
+      replayed: false,
+      hosts: ['h1', 'h2'],
+    },
+  ])(
+    'turnStarted_AfterCarried_DropsTheOldEntry ($name)',
+    async ({ host, replayed, hosts }) => {
+      const workflow = startWorkflowPart();
+      await workflow.openS1();
+      await workflow.emit('sessions.hostSessionChanged', carriedTo('h2'));
+
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 }, host, replayed);
+
+      expect(await savedHosts(workflow)).toEqual(hosts);
+    },
+  );
 
   it('RunLog_StubWorkflowWithNoFixCycles', async () => {
     const workflow = startWorkflowPart();

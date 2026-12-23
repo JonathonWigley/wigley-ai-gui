@@ -51,6 +51,8 @@ const WAITING_FLOW: SessionFlow = {
   taskLedger: null,
   runStart: null,
   checklistReported: false,
+  claimedSkills: [],
+  reloadsDue: [],
   plan: null,
   counters: {},
   enteredFrom: null,

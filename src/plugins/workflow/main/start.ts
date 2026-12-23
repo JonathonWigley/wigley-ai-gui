@@ -1000,11 +1000,20 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       string,
       { planReadStarted: boolean; planReadAfterWrite: boolean }
     >();
-    events.on('sessions.hostSessionChanged', ({ id, info }) => {
+    events.on('sessions.hostSessionChanged', ({ id, info, carried }) => {
       const hostSessionId = info.sessionId;
       void whenReady(
         () =>
           foldInOrder(id, () => {
+            if (carried === true) {
+              const { isUndo } =
+                hostSessionId === null
+                  ? { isUndo: false }
+                  : store.carry(id, hostSessionId);
+              runMeter.carried(id);
+              apply(id, { type: 'carried', isUndo }, 'live');
+              return null;
+            }
             if (hostSessionId !== null) {
               store.rekey(id, hostSessionId);
             }
@@ -1255,6 +1264,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
       if (!replayed) {
         foldResumedWork(sessionId, event.at, false);
+      }
+      const isLiveTurnStart = event.type === 'turnStarted' && !replayed;
+      if (isLiveTurnStart && fromCurrentHost) {
+        store.dropCopies(sessionId);
       }
       return null;
     };

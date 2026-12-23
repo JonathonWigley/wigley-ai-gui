@@ -12,6 +12,8 @@ import {
   type MainWorkflow,
   type RunStart,
   type SessionFlow,
+  type SkillStartedSignal,
+  startsSkill,
   type TurnFact,
   type WorkflowSignal,
 } from './contract';
@@ -33,6 +35,8 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     taskLedger: null,
     runStart: null,
     checklistReported: false,
+    claimedSkills: [],
+    reloadsDue: [],
     plan: null,
     counters: {},
     enteredFrom: null,
@@ -66,6 +70,10 @@ export function foldFlow(
   const next: SessionFlow = { ...flow };
   applyBookkeeping(next, signal);
   applyResumedWork(next, signal, workflows);
+  const reloaded = foldReload(next, signal, workflows);
+  if (reloaded !== null) {
+    return reloaded;
+  }
   const workflowBeforeClaim = next.workflow;
   applyClaim(next, signal, workflows);
   applyTasks(next, signal);
@@ -170,9 +178,14 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   }
   if (signal.type === 'conversationCleared') {
     next.checklistReported = false;
+    next.claimedSkills = [];
+    next.reloadsDue = [];
     if (next.base === null) {
       switchRun(next, CLEAR_RUN_LABEL, 'clear', signal.at);
     }
+  }
+  if (signal.type === 'carried') {
+    next.reloadsDue = signal.isUndo ? [] : [...next.claimedSkills];
   }
   if (signal.type === 'runWritten') {
     applyRunWritten(next, signal.seq, signal.items);
@@ -213,7 +226,59 @@ function applyResumedWork(
   next.enteredFrom = null;
   next.countdownEndsAt = null;
   next.checklistReported = false;
+  next.claimedSkills = [];
+  next.reloadsDue = [];
   next.stepReportedInTurn = false;
+}
+
+function foldReload(
+  flow: SessionFlow,
+  signal: WorkflowSignal,
+  workflows: readonly MainWorkflow[],
+): SessionFlow | null {
+  if (signal.type !== 'skillStarted') {
+    return null;
+  }
+  const claimer = workflows.find((workflow) => workflow.claims(signal));
+  const isDue = holdsSkill(flow.reloadsDue, signal);
+  if (
+    claimer === undefined ||
+    claimer.id !== flow.workflow ||
+    !isDue ||
+    stageFinishes(flow, workflows)
+  ) {
+    return null;
+  }
+  const fielded = claimer.foldFields?.(flow, signal) ?? flow;
+  const namesAnotherPlan = fielded.plan?.dir !== flow.plan?.dir;
+  return namesAnotherPlan
+    ? null
+    : {
+        ...fielded,
+        counters: flow.counters,
+        reloadsDue: withoutSkill(flow.reloadsDue, signal),
+      };
+}
+
+function isSameSkill(signal: SkillStartedSignal, held: string): boolean {
+  return (
+    startsSkill(signal, held) ||
+    startsSkill({ ...signal, skill: held }, signal.skill)
+  );
+}
+
+function holdsSkill(
+  skills: readonly string[],
+  signal: SkillStartedSignal,
+): boolean {
+  return skills.some((held) => isSameSkill(signal, held));
+}
+
+function withoutSkill(
+  skills: readonly string[],
+  signal: SkillStartedSignal,
+): string[] {
+  return skills.filter((held) => !isSameSkill(signal, held));
 }
 
 // A claim starts, moves up or continues a run, and may switch the ledger's run:
@@ -246,6 +311,13 @@ function applyClaim(
       ? (next.turnStartedAt ?? signal.at)
       : signal.at;
     switchRun(next, claimer.label, 'workflow', carrySince);
+    next.claimedSkills = [signal.skill];
+    next.reloadsDue = [];
+  } else {
+    if (!holdsSkill(next.claimedSkills, signal)) {
+      next.claimedSkills = [...next.claimedSkills, signal.skill];
+    }
+    next.reloadsDue = withoutSkill(next.reloadsDue, signal);
   }
   if (startsNewRun) {
     next.movedUpFrom = null;
@@ -400,8 +472,8 @@ export function sameChecklist(
   );
 }
 
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((id, index) => id === b[index]);
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((text, index) => text === b[index]);
 }
 
 // `checklist` and `taskLedger` compare by reference, `runStart`, `plan`,
@@ -418,6 +490,8 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.taskLedger === b.taskLedger &&
     JSON.stringify(a.runStart) === JSON.stringify(b.runStart) &&
     a.checklistReported === b.checklistReported &&
+    sameStrings(a.claimedSkills, b.claimedSkills) &&
+    sameStrings(a.reloadsDue, b.reloadsDue) &&
     JSON.stringify(a.plan) === JSON.stringify(b.plan) &&
     JSON.stringify(a.counters) === JSON.stringify(b.counters) &&
     a.enteredFrom === b.enteredFrom &&
@@ -425,7 +499,7 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.unclaimedWork === b.unclaimedWork &&
     a.turnRunning === b.turnRunning &&
     a.turnStartedAt === b.turnStartedAt &&
-    sameIds(a.runningSubagents, b.runningSubagents) &&
+    sameStrings(a.runningSubagents, b.runningSubagents) &&
     a.turnCut === b.turnCut &&
     JSON.stringify(a.base) === JSON.stringify(b.base) &&
     JSON.stringify(a.review) === JSON.stringify(b.review) &&

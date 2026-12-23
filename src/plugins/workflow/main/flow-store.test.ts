@@ -162,6 +162,14 @@ describe('createFlowStore', () => {
       flow: { ...SAVED_H1, reviewSendBacks: { '/r/plan-f/plan.md': '1' } },
     },
     {
+      name: 'a claimedSkills not a list',
+      flow: { ...SAVED_H1, claimedSkills: 'wigley:small' },
+    },
+    {
+      name: 'a reloadsDue holding a number',
+      flow: { ...SAVED_H1, reloadsDue: ['wigley:small', 7] },
+    },
+    {
       name: 'a turnCut not a boolean',
       flow: { ...SAVED_H1, turnCut: 'yes' },
     },
@@ -221,6 +229,14 @@ describe('createFlowStore', () => {
         reviewSendBacks: { '/r/plan-f/plan.md': 1 },
       },
     },
+    {
+      name: 'the claimed skills and the reloads due',
+      flow: {
+        ...SAVED_H1,
+        claimedSkills: ['wigley:feature', 'wigley:make'],
+        reloadsDue: ['wigley:make'],
+      },
+    },
     { name: 'a review saved as null', flow: { ...SAVED_H1, review: null } },
   ])('Load_ValidFlow_RoundTrips ($name)', async ({ flow }) => {
     const { store } = await loadStore(
@@ -248,6 +264,8 @@ describe('createFlowStore', () => {
       name: 'a saved flow with no declared-workflow fields takes their defaults',
       flow: (({
         checklistReported: _reported,
+        claimedSkills: _claimedSkills,
+        reloadsDue: _reloadsDue,
         runStart: _runStart,
         turnStartedAt: _turnStartedAt,
         taskLedger: _ledger,
@@ -263,6 +281,8 @@ describe('createFlowStore', () => {
         workflow: 'small',
         stage: 'build',
         checklistReported: false,
+        claimedSkills: [],
+        reloadsDue: [],
         runStart: null,
         turnStartedAt: null,
         taskLedger: null,
@@ -507,6 +527,51 @@ describe('createFlowStore', () => {
       { hostSessionId: 'h-x', flow: onFile(unopened), savedAt: NOW },
     ]);
     expect(store.get('s1')).toBeNull();
+  });
+
+  it.each(['h1', 'h2'])(
+    'carry_ThenLoad_OpensUnderEitherId (%s)',
+    async (hostSessionId) => {
+      const first = await loadStore(
+        flowsFile([{ hostSessionId: 'h1', flow: SAVED_H1 }]),
+      );
+      const opened = first.store.open('s9', 'h1', '/r');
+
+      const carried = first.store.carry('s9', 'h2');
+      const second = await loadStore(JSON.stringify(await first.saved()));
+
+      expect(carried).toEqual({ isUndo: false });
+      expect(first.store.hostIdOf('s9')).toBe('h2');
+      expect(second.store.open('s9', hostSessionId, '/r')).toEqual(opened);
+    },
+  );
+
+  it('carry_BackToTheOldId_LeavesOneEntry', async () => {
+    const { store, saved } = await loadStore(null);
+    const made = { ...store.open('s1', 'h1', '/r'), stage: 'make' };
+    store.carry('s1', 'h2');
+    store.put(made);
+
+    const undone = store.carry('s1', 'h1');
+
+    expect(undone).toEqual({ isUndo: true });
+    expect((await saved()).flows).toEqual([
+      { hostSessionId: 'h1', flow: onFile(made), savedAt: NOW },
+    ]);
+  });
+
+  it('drop_AfterCarry_RemovesTheCopy', async () => {
+    const { store, saved } = await loadStore(
+      flowsFile([{ hostSessionId: 'h-x', flow: newFlow('s-x', '/q') }]),
+    );
+    store.open('s1', 'h1', '/r');
+    store.carry('s1', 'h2');
+
+    store.drop('s1');
+
+    expect(
+      (await saved()).flows.map(({ hostSessionId }) => hostSessionId),
+    ).toEqual(['h-x']);
   });
 
   it.each<{
