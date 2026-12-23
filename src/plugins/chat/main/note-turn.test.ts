@@ -260,6 +260,25 @@ describe('createNoteTurn', () => {
     },
   );
 
+  it('noteTurn_EndAt_IsOverAndHearsNothingLater', async () => {
+    const { turn, interrupt } = startedTurn();
+    turn.entry(assistant('a1', 'the note'));
+    turn.event(REPLY_ENDED);
+
+    turn.endAt(10_500);
+    turn.entry(assistant('a2', 'a later turn'));
+    turn.event(toolStarted());
+    turn.activity('idle');
+
+    expect(turn.isOver).toBe(true);
+    expect(turn.endedAt).toBe(10_500);
+    await expect(turn.ended).resolves.toEqual({
+      kind: 'text',
+      text: 'the note',
+    });
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+
   it('noteTurn_IdleBeforeWork_DoesNotEnd', async () => {
     const turn = createNoteTurn({
       from: 1,

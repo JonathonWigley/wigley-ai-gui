@@ -127,7 +127,7 @@ its transcript does not show yet.
 
 | The app quit | What the host and disk show | The next start |
 |---|---|---|
-| in the note turn | a note-turn mark on the row | attaches, interrupts the turn, drops the note |
+| in the note turn | a note-turn mark on the row | attaches and drops the note; interrupts the turn unless the process's log holds its end, after which a later turn is an ordinary one |
 | after 3 | the old process may run, no new id | ends nothing, puts the message back, keeps the note ready, asks the gate again |
 | after 4 | no process, no new id | resumes the old conversation, then the same |
 | in 5, before the row's save | a new process the record does not name, never written to | ends each process of this row the record does not name, then as after 4 |
@@ -178,7 +178,7 @@ A row owns a form when both hold:
 | `sessions.hostSessionChanged` with `carried: true` | the new id is set, and again on an undo | what can be reversed: workflow changes its key and keeps the run; managers marks a manager as owed the reviews it took in; board, docs and chat take the id as before |
 | `chat.conversationCarried` | when the swap is done, and again only after a quit in step 7 | what cannot be reversed: auto-retro, the session log, the agent roster, scoped agents, auto-compact, usage |
 | `chat.noteTurnFinished` | the note turn ended | the mailbox tries its delivery |
-| `chat.processAttached` | chat holds a process it attached to, its replay done | own restart asks about an idle row with no waiting message, as at rest |
+| `chat.processAttached` | chat holds a process it attached to, its replay done and the row's recovery over | own restart asks about an idle row with no waiting message, as at rest |
 
 `carried` is an optional field on the payload, which stays the session. A swap's `contextReset` carries
 `isNewConversation: false`: it makes mail whole again, and mail that a `/clear` would drop is kept.

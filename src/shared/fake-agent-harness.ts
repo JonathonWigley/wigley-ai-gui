@@ -1645,11 +1645,11 @@ export function createFakeAgentHarness(
       });
     };
 
-    const echoTurnUsage = (text: string): EmitTurnUsage => {
-      if (text === FAKE_COLD_TEXT) {
+    const echoTurnUsage = (kind: FakeTurnKind | null): EmitTurnUsage => {
+      if (kind === 'cold') {
         return emitColdTurnUsage;
       }
-      return text === FAKE_CONTEXT_TEXT ? emitContextTurnUsage : emitTurnUsage;
+      return kind === 'context' ? emitContextTurnUsage : emitTurnUsage;
     };
 
     const openNewCompaction = (
@@ -2258,7 +2258,7 @@ export function createFakeAgentHarness(
             emitEchoTurn(
               events,
               emitEntry,
-              echoTurnUsage(text),
+              echoTurnUsage(kind),
               clock,
               sentTurn,
               text,

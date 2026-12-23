@@ -16,9 +16,11 @@ export interface NoteTurn {
   readonly ended: Promise<NoteTurnEnd>;
   readonly isStopped: boolean;
   readonly isOver: boolean;
+  readonly endedAt: number | null;
   entry(entry: ChatEntry): void;
   event(event: AgentEvent): void;
   activity(activity: ProcessActivity): void;
+  endAt(at: number): void;
   fail(why: string): void;
   stop(): void;
   processEnded(): void;
@@ -29,6 +31,8 @@ export interface NoteTurnDeps {
   now(): number;
   interrupt(): void;
 }
+
+const ENDED_BEFORE_ITS_REPLY = 'the turn ended before its reply did';
 
 type MainAgentEntry = Extract<
   ChatEntry,
@@ -59,6 +63,7 @@ export function createNoteTurn(deps: NoteTurnDeps): NoteTurn {
   let isStopped = false;
   let isWorking = false;
   let isOver = false;
+  let endedAt: number | null = null;
   let lastInterruptAt: number | null = null;
 
   function interrupt() {
@@ -76,11 +81,12 @@ export function createNoteTurn(deps: NoteTurnDeps): NoteTurn {
     end ??= { kind: 'failed', why };
   }
 
-  function finish(whyWithNoEnd: string) {
+  function finish(whyWithNoEnd: string, at: number | null = null) {
     if (isOver) {
       return;
     }
     isOver = true;
+    endedAt = at;
     resolve(
       isStopped
         ? { kind: 'stopped' }
@@ -111,6 +117,9 @@ export function createNoteTurn(deps: NoteTurnDeps): NoteTurn {
     },
     get isOver() {
       return isOver;
+    },
+    get endedAt() {
+      return endedAt;
     },
     entry(entry) {
       if (isOver || !isMainAgentEntry(entry)) {
@@ -160,8 +169,11 @@ export function createNoteTurn(deps: NoteTurnDeps): NoteTurn {
       const wasWorking = isWorking;
       isWorking = activity !== 'idle';
       if (wasWorking && !isWorking) {
-        finish('the turn ended before its reply did');
+        finish(ENDED_BEFORE_ITS_REPLY);
       }
+    },
+    endAt(at) {
+      finish(ENDED_BEFORE_ITS_REPLY, at);
     },
     fail(why) {
       failWith(why);

@@ -2216,7 +2216,27 @@ describe('recover', () => {
     },
   );
 
-  it('recover_SendPastTheAttachLimit_AttachesAgain', async () => {
+  it.each<{
+    given: string;
+    queuesFirst: boolean;
+    send(app: Test): Promise<void> | void;
+  }>([
+    {
+      given: 'send',
+      queuesFirst: false,
+      send: (app) => app.chat.send(ROW_ID, LATER),
+    },
+    {
+      given: 'sendAllNow',
+      queuesFirst: false,
+      send: (app) => app.chat.sendAllNow(ROW_ID, LATER),
+    },
+    {
+      given: 'sendNow',
+      queuesFirst: true,
+      send: (app) => app.chat.sendNow(ROW_ID, app.row().queued[0].id),
+    },
+  ])('recover_SendPastTheAttachLimit_AttachesAgain: $given', async (row) => {
     const first = await quitInASwap(holdOldProcess);
     const oldProcess = processIdOf(first, 'old');
     const reject = (app: Test) =>
@@ -2228,6 +2248,9 @@ describe('recover', () => {
       running: ['old'],
       arrange: reject,
     });
+    if (row.queuesFirst) {
+      await app.chat.send(ROW_ID, LATER);
+    }
     for (let check = 0; check < UNHELD_ATTACH_LIMIT + 2; check++) {
       reject(app);
       app.timers.runAfter(check === 0 ? HOST_LIST_RETRY_MS : UNHELD_CHECK_MS);
@@ -2241,7 +2264,7 @@ describe('recover', () => {
       turns: 1,
       replay: () => undefined,
     });
-    await app.chat.send(ROW_ID, LATER);
+    await row.send(app);
     await settled();
 
     expect(attachesBeforeTheSend).toBe(UNHELD_ATTACH_LIMIT);

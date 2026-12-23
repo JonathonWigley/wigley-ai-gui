@@ -19807,7 +19807,7 @@ describe('createChatSessions note turn', () => {
       },
       writtenAtFirst: [LATER.text],
       interrupts: [],
-      spans: [{ hostSessionId: 'host-a', from: 2000, to: 6000 }],
+      spans: [{ hostSessionId: 'host-a', from: 2000, to: 2300 }],
     },
     {
       given: 'the prompt never written',
@@ -19885,6 +19885,128 @@ describe('createChatSessions note turn', () => {
       ).toEqual(['turnStarted', 'turnFinished']);
     },
   );
+
+  const WOKEN_REPLY = 'woken by the timer';
+  const WOKEN_CARD: Extract<ChatEntry, { kind: 'permission' }> = {
+    kind: 'permission',
+    id: 'woken-card',
+    at: 3060,
+    toolName: 'Bash',
+    input: { command: 'ls' },
+    summary: 'ls',
+    answer: null,
+    raw: [],
+  };
+  const NOTE_SPAN = { hostSessionId: 'host-a', from: 2000, to: 2300 };
+
+  function replayNoteThenALaterTurn(events: AgentProcessEvents) {
+    replayNoteSoFar(events);
+    events.agentEvent({ type: 'replyEnded', at: 2300 });
+    events.entry({ ...assistant('note-last', 'the end of it'), at: 2300 });
+    events.agentEvent({ type: 'turnEnded', at: 2300 });
+    events.agentEvent({ type: 'turnStarted', at: 3000 });
+    events.entry({ ...assistant('woken', WOKEN_REPLY), at: 3050 });
+  }
+
+  async function restoredAfterTheNote(
+    replay: (events: AgentProcessEvents) => void,
+    queued: UserMessage[] = [],
+  ) {
+    const test = setUp({ clockNow: 6000 });
+    test.harness.setHistory('host-a', [
+      userEntry('history:u1', 'earlier', 'received'),
+    ]);
+    test.harness.scriptAttach('p1', { outcome: 'process', turns: 0, replay });
+    test.chat.addCompactionDeadline(() => DEADLINE_MS);
+    restoreOne(
+      test,
+      hostedRecord({ sent: true, queued, noteTurn: { from: 2000 } }),
+      [hostedP1({ startedAt: 1500 })],
+    );
+    await flushRestart();
+    return { ...test, attached: attachedOf(test)[0] };
+  }
+
+  it('restore_NoteTurnMark_LaterTurnFinished_IsShownAndReported', async () => {
+    const test = await restoredAfterTheNote((events) => {
+      replayNoteThenALaterTurn(events);
+      events.agentEvent({ type: 'turnEnded', at: 3100 });
+      events.activity('idle');
+    });
+
+    expect(
+      test.chat
+        .sessions()[0]
+        .entries.flatMap((entry) =>
+          entry.kind === 'user' || entry.kind === 'assistant'
+            ? [entry.text]
+            : [],
+        ),
+    ).toEqual(['earlier', WOKEN_REPLY]);
+    expect(
+      emittedOf(test, 'agentEvent')
+        .filter(({ event }) => event.type.startsWith('turn'))
+        .map(({ event }) => [event.type, event.at]),
+    ).toEqual([
+      ['turnStarted', 3000],
+      ['turnEnded', 3100],
+    ]);
+    expect(test.carried.noteSpansOf('host-a')).toEqual([NOTE_SPAN]);
+    expect(interruptsOf(test.attached)).toEqual([]);
+    expect(emittedOf(test, 'noteTurnFinished')).toEqual([
+      { sessionId: ROW_ID },
+    ]);
+  });
+
+  it('restore_NoteTurnMark_LaterTurnRunning_IsLeftToRun', async () => {
+    const test = await restoredAfterTheNote(
+      (events) => {
+        replayNoteThenALaterTurn(events);
+        events.permission({ entry: WOKEN_CARD });
+        events.activity('working');
+      },
+      [LATER],
+    );
+    const { events } = test.attached;
+    const row = () => test.chat.sessions()[0];
+    const activityAtTheCard = row().activity;
+    const markAtTheCard = test.saved.last()?.sessions[0].noteTurn;
+    const cards = row().entries.filter(({ kind }) => kind === 'permission');
+
+    events.entry({ ...WOKEN_CARD, answer: { allowed: true, reason: null } });
+    const activityAfterTheCard = row().activity;
+    const writtenInTheTurn = sentTexts(test.attached);
+    events.activity('idle');
+    await flushRestart();
+
+    expect(activityAtTheCard).toBe('waiting');
+    expect(markAtTheCard).toBeNull();
+    expect(cards).toMatchObject([{ answer: null }]);
+    expect(permissionAnswers(test.attached)).toEqual([]);
+    expect(activityAfterTheCard).toBe('working');
+    expect(writtenInTheTurn).toEqual([]);
+    expect(sentTexts(test.attached)).toEqual([LATER.text]);
+    expect(interruptsOf(test.attached)).toEqual([]);
+    expect(test.carried.noteSpansOf('host-a')).toEqual([NOTE_SPAN]);
+  });
+
+  it('restore_NoteTurnMark_LaterCompaction_KeepsItsDeadline', async () => {
+    const test = await restoredAfterTheNote((events) => {
+      replayNoteThenALaterTurn(events);
+      events.agentEvent({
+        type: 'compactionStarted',
+        at: 3060,
+        trigger: 'harness',
+      });
+      events.activity('working');
+    });
+    const interruptsBefore = interruptsOf(test.attached);
+
+    test.retryTimers.runAfter(DEADLINE_MS);
+
+    expect(interruptsBefore).toEqual([]);
+    expect(interruptsOf(test.attached)).toHaveLength(1);
+  });
 });
 
 describe('createChatSessions swap', () => {
@@ -20094,6 +20216,107 @@ describe('createChatSessions swap', () => {
       expect(test.endedHosted).toEqual(ended);
       expect(test.saved.last()?.sessions).toEqual([]);
       expect(test.harness.processes).toEqual([]);
+    },
+  );
+
+  function replayNotePrompt(events: AgentProcessEvents) {
+    events.entry({
+      ...userEntry('note-prompt', 'write the note', 'received'),
+      at: 2000,
+    });
+  }
+
+  it.each<{
+    given: string;
+    fields: Partial<SavedSession>;
+    hosted: HostedProcessInfo[];
+    replay(events: AgentProcessEvents): void;
+    busyWhenTold: boolean[];
+    starts: number;
+  }>([
+    {
+      given: 'the old conversation kept',
+      fields: { swap: { ...SAVED_SWAP, message: null } },
+      hosted: [hostedP1()],
+      replay: () => undefined,
+      busyWhenTold: [false],
+      starts: 0,
+    },
+    {
+      given: 'the new process taken up',
+      fields: {
+        hostSessionId: 'host-b',
+        swap: { ...SAVED_SWAP, to: 'host-b', toProcessId: 'p2' },
+      },
+      hosted: [hostedP1({ id: 'p2' })],
+      replay: (events) =>
+        events.entry(userEntry('first', `${CARRIED_TEXT}\n\nidle send`)),
+      busyWhenTold: [false],
+      starts: 0,
+    },
+    {
+      given: 'the note turn ended in the log',
+      fields: { noteTurn: { from: 2000 } },
+      hosted: [hostedP1()],
+      replay(events) {
+        replayNotePrompt(events);
+        events.agentEvent({ type: 'turnEnded', at: 2300 });
+      },
+      busyWhenTold: [false],
+      starts: 0,
+    },
+    {
+      given: 'the note turn stopped',
+      fields: { noteTurn: { from: 2000 } },
+      hosted: [hostedP1()],
+      replay(events) {
+        replayNotePrompt(events);
+        events.activity('working');
+      },
+      busyWhenTold: [false],
+      starts: 0,
+    },
+    {
+      given: 'the note turn never written',
+      fields: { noteTurn: { from: 2000 } },
+      hosted: [hostedP1()],
+      replay: () => undefined,
+      busyWhenTold: [false],
+      starts: 0,
+    },
+    {
+      given: 'a new process started',
+      fields: { swap: SAVED_SWAP },
+      hosted: [],
+      replay: () => undefined,
+      busyWhenTold: [],
+      starts: 1,
+    },
+  ])(
+    'processAttached_Recovery_FiresOnceAtItsEnd: $given',
+    async ({ fields, hosted, replay, busyWhenTold, starts }) => {
+      const test = setUp({ clockNow: 6000 });
+      test.harness.setHistory('host-a', []);
+      test.harness.setHistory('host-b', []);
+      for (const { id } of hosted) {
+        test.harness.scriptAttach(id, { outcome: 'process', turns: 0, replay });
+      }
+      const busy: (boolean | undefined)[] = [];
+      test.setOnEmit(({ event }) => {
+        if (event === 'processAttached') {
+          busy.push(test.chat.restartFacts(ROW_ID)?.busy.turn);
+        }
+      });
+
+      restoreOne(test, hostedRecord({ sent: true, ...fields }), hosted);
+      await flushRestart();
+      for (const { events } of attachedOf(test)) {
+        events.activity('idle');
+      }
+      await flushRestart();
+
+      expect(busy).toEqual(busyWhenTold);
+      expect(emittedOf(test, 'processStarted')).toHaveLength(starts);
     },
   );
 

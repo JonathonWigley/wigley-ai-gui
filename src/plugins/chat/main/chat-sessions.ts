@@ -1154,6 +1154,7 @@ interface HeldSession {
   unheldTurn: 'quit' | 'elsewhere' | null;
   // Attaches rejected in a row.
   attachRejections: number;
+  untoldAttachStart: number | null;
   // The start of the resting row's process that sends to it share; true when
   // it started one.
   restingStart: Promise<boolean> | null;
@@ -3619,7 +3620,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (isLiveNow && event.type === 'turnStarted' && noteTurn === null) {
           harnessTurnStarted(session);
         }
-        noteTurn?.event(event);
+        const endsReplayedTurn =
+          replay.isReplaying && event.type === 'turnEnded';
+        if (noteTurn !== null && endsReplayedTurn) {
+          endReplayedNoteTurn(session, noteTurn, event.at);
+        } else {
+          noteTurn?.event(event);
+        }
       },
       // The agent queued a written message: a `sendIntoTurn` call waiting on it
       // settles.
@@ -3757,6 +3764,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     turn.activity(session.harnessActivity);
     session.harnessActivity = 'idle';
     updateActivity(session, true);
+  }
+
+  function endReplayedNoteTurn(
+    session: HeldSession,
+    turn: NoteTurn,
+    at: number,
+  ) {
+    turn.endAt(at);
+    if (session.noteTurnMark !== null) {
+      session.noteTurnMark.isWorking = false;
+    }
   }
 
   function restInRecovery(session: HeldSession, { code, error }: ProcessExit) {
@@ -4054,6 +4072,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       unheldProcessId: null,
       unheldTurn: null,
       attachRejections: 0,
+      untoldAttachStart: null,
       unheldSettling: null,
       restingStart: null,
       waiting: null,
@@ -4773,7 +4792,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.harnessActivity === 'idle' && !runPendingRestart(session)) {
       writeNextQueued(session);
     }
-    deps.emit('processAttached', { sessionId });
+    session.untoldAttachStart = session.processStarts;
+    if (!isRecovering(session)) {
+      tellAttached(session);
+    }
+  }
+
+  function tellAttached(session: HeldSession) {
+    const isUntold = session.untoldAttachStart === session.processStarts;
+    session.untoldAttachStart = null;
+    if (isUntold) {
+      deps.emit('processAttached', { sessionId: session.sessionId });
+    }
   }
 
   function noteAttachRejected(session: HeldSession) {
@@ -6227,8 +6257,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     note: NoteRequest,
   ): Promise<NoteOutcome> {
     const { sessionId } = session;
-    const span = { hostSessionId, from: turn.from, to: deps.clock.now() };
-    if (session.noteTurn === turn) {
+    const to = turn.endedAt ?? deps.clock.now();
+    const span = { hostSessionId, from: turn.from, to };
+    if (session.noteTurn === turn && turn.endedAt === null) {
       clearCompactionDeadline(session);
     }
     if (end.kind === 'failed') {
@@ -7292,6 +7323,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const { sessionId, exit } = session;
     if (session.process !== null) {
       goOnAttached(session);
+      tellAttached(session);
       return;
     }
     const startsProcess =
@@ -7404,11 +7436,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     loaded: LoadedHarness,
   ) {
     const { sessionId, hostId } = session;
-    armCompactionDeadline(session);
-    if (session.process === null || !mark.isWorking) {
-      turn.processEnded();
+    if (!turn.isOver) {
+      armCompactionDeadline(session);
+      if (session.process === null || !mark.isWorking) {
+        turn.processEnded();
+      }
+      turn.stop();
     }
-    turn.stop();
     await turn.ended;
     if (hostId !== null) {
       await settleNoteEnd(session, turn, hostId, { kind: 'stopped' }, NO_NOTE);
@@ -7654,6 +7688,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         save();
       }
       stopBuildingSwap(session);
+      retryGivenUpRecovery(session);
       return;
     }
     if (session.noteTurn !== null || session.sendWait !== null) {
@@ -10091,6 +10126,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       if (isSwappingOrRecovering(session)) {
         stopBuildingSwap(session);
+        retryGivenUpRecovery(session);
         return;
       }
       if (stopNoteTurnOrSkipWait(session)) {
