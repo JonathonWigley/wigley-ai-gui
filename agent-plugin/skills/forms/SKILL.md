@@ -306,6 +306,8 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
 - `notes` is the user's own free text. An `untouched` answer with notes is an answer, not a blank. Carry notes into the
   work: they hold the reasoning a choice leaves out. An item left blank throughout is re-asked in a follow-up form. The
   one exception is an item another answer made moot: name that answer and report the drop.
+- On a finding, `action` is the picked action, and `choice` the picked choice's number in `choices` as sent, or 0
+  with an empty `choice_text` when the user picked an action with no choices. That is an answer, not a blank.
 - `dont_ask: true` means the user says the agent should have settled that kind of item alone. The choice still
   counts. Settle that kind of item without asking for the rest of the session. Its reason, when given, sets how far
   that kind reaches, and it covers every item not yet sent.

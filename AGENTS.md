@@ -1229,7 +1229,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   the words of its sections, the fields it requires (`requiresSeverity`, `requiresProof`; `proof` is required on
   `nit` alone), its choice bounds, its meaning, its chip text and theme token, and the actions it offers with the
   card's word for each. Origins that share a card carry equal card-level fields. Main's parser (which rejects a choice
-  opening with one of those words), the tool text (`findingCardsText()` in `main/kinds/finding/finding-text.ts`) and
+  opening with one of those words), the tool text (`main/kinds/finding/finding-text.ts`) and
   the page's card read the registered specs; a disposed origin is retired, so new rounds refuse it and open rounds
   keep reading it. An origin's chip colour is its qualified `themeToken`, which its plugin declares in its manifest's
   `themeTokens`. A saved finding entry carries `action_label` and `recommend_action_label`, the card's words for the

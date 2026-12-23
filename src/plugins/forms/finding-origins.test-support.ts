@@ -8,7 +8,6 @@ export const SECURITY_ORIGIN: FindingOriginSpec = {
   id: 'security',
   card: 'risk',
   words: { kind: 'Risk', finding: 'Risk', proof: 'Exposure' },
-  choiceNoun: 'its mitigations',
   meaning: 'a hole an attacker could use',
   minChoices: 1,
   maxChoices: 3,
