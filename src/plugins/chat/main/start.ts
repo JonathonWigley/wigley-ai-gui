@@ -14,7 +14,10 @@ import type {
   MainPart,
   QualifiedEvents,
 } from '../../../contracts/plugin';
-import type { HostedProcessInfo } from '../../../contracts/session-host';
+import type {
+  HostedExit,
+  HostedProcessInfo,
+} from '../../../contracts/session-host';
 import type { KeyedSlotReader } from '../../../contracts/state';
 import { callEach } from '../../../shared/call-each';
 import { carriedTextBody } from '../../../shared/carried-text';
@@ -60,6 +63,7 @@ import { createArchivedSessions } from './archived-sessions';
 import { createCarriedConversations } from './carried-conversations';
 import { type ChatSessions, createChatSessions } from './chat-sessions';
 import { createChatSlots } from './chat-slots';
+import { SWAP_TERM_AFTER_MS } from './conversation-swap';
 import { askFixturePermission } from './fixtures';
 import { createFolderChoices } from './folder-choices';
 import {
@@ -115,10 +119,49 @@ const SESSION_TITLE_INSTRUCTION =
 // row while chat waits on the host.
 const SESSION_HOST_LIST_WAIT_MS = 3_000;
 
+const HOSTED_KILL_AFTER_MS = 3_000;
+
+type HostServices = Pick<MainServices, 'sessionHost' | 'timers' | 'log'>;
+
+async function endHostedProcess(
+  services: HostServices,
+  processId: string,
+): Promise<void> {
+  const { sessionHost, timers, log } = services;
+  const closed = Promise.withResolvers<HostedExit>();
+  const attached = await sessionHost.attach(processId, {
+    line() {},
+    spawned() {},
+    closed: closed.resolve,
+  });
+  if (attached === null) {
+    return;
+  }
+  const { process } = attached;
+  let signalTimer = timers.set(() => {
+    log(
+      `hosted process ${processId} not ended ${SWAP_TERM_AFTER_MS} ms after its input closed: SIGTERM`,
+    );
+    process.kill('SIGTERM');
+    signalTimer = timers.set(() => {
+      log(
+        `hosted process ${processId} not ended ${HOSTED_KILL_AFTER_MS} ms after SIGTERM: SIGKILL`,
+      );
+      process.kill('SIGKILL');
+    }, HOSTED_KILL_AFTER_MS);
+  }, SWAP_TERM_AFTER_MS);
+  process.endInput();
+  const { error } = await closed.promise;
+  timers.clear(signalTimer);
+  if (error !== null) {
+    throw new Error(`hosted process ${processId} may still run: ${error}`);
+  }
+}
+
 // The host's processes, or null after logging when the list rejects or outlasts
 // its wait.
 function listHostedProcesses(
-  services: Pick<MainServices, 'sessionHost' | 'timers' | 'log'>,
+  services: HostServices,
 ): Promise<HostedProcessInfo[] | null> {
   return new Promise((resolve) => {
     const timer = services.timers.set(() => {
@@ -477,6 +520,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       timers: services.timers,
       randomUuid: services.randomUuid,
       sessionHost: services.sessionHost,
+      endHosted: (processId) => endHostedProcess(services, processId),
       projects: () => projects,
       poolProvider,
       homeDir: services.homeDir,

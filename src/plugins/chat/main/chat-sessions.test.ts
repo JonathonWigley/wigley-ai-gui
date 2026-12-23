@@ -113,6 +113,7 @@ import type {
   SavedSession,
   SavedSessions,
 } from './open-sessions';
+import type { SwapRecord } from './conversation-swap';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
 import { NO_PINS, pinsChangedNote } from './row-pins';
 import { createRecentFolders, RECENT_FOLDERS_FILE } from './recent-folders';
@@ -664,6 +665,8 @@ function setUp(
     register(each);
   }
   let uuidCalls = 0;
+  const endedHosted: string[] = [];
+  let endHostedError: string | null = null;
   const chat = createChatSessions({
     randomUuid: () => {
       uuidCalls++;
@@ -717,6 +720,12 @@ function setUp(
       list: () => (options.sessionHost ?? sessionHost).list(),
       onConnected: (listener) => sessionHost.onConnected(listener),
     },
+    endHosted: (processId) => {
+      endedHosted.push(processId);
+      return endHostedError === null
+        ? Promise.resolve()
+        : Promise.reject(new Error(endHostedError));
+    },
     projects: () => options.projects ?? [],
     poolProvider: () => options.poolProvider ?? null,
     homeDir: '/home/me',
@@ -743,6 +752,10 @@ function setUp(
       return release;
     },
     sessionHost,
+    endedHosted,
+    failEndHosted: (error: string | null) => {
+      endHostedError = error;
+    },
     data,
     logged,
     opened,
@@ -9389,6 +9402,15 @@ function attachedOf(test: ReturnType<typeof setUp>) {
   return test.harness.processes.filter((process) => process.attached);
 }
 
+function textsAskedAtTheGate(test: Pick<ReturnType<typeof setUp>, 'chat'>) {
+  const asked: string[] = [];
+  test.chat.addSendGate(({ text }) => {
+    asked.push(text);
+    return null;
+  });
+  return asked;
+}
+
 describe('createChatSessions carried text', () => {
   const CARRIED_THEN_TYPED = `${CARRIED_TEXT}\n\nfix it`;
   const userTextsOf = (test: ReturnType<typeof setUp>) =>
@@ -10398,6 +10420,38 @@ describe('createChatSessions attaching', () => {
       ).toEqual([null]);
     },
   );
+
+  it('attach_EarlierNoteSpan_LeftOutOfTheReplay', async () => {
+    const test = setUp();
+    test.harness.setHistory('host-a', []);
+    await test.carried.noteEnded({
+      hostSessionId: 'host-a',
+      from: 2000,
+      to: 3000,
+    });
+    await test.carried.noteEnded({
+      hostSessionId: 'host-b',
+      from: 0,
+      to: 9000,
+    });
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 0,
+      replay(events) {
+        for (const at of [1999, 2000, 2500, 3000, 3001]) {
+          events.entry({ ...assistant(`at-${at}`, 'a reply'), at });
+        }
+      },
+    });
+
+    restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]);
+    await flush();
+
+    expect(test.chat.sessions()[0].entries.map(({ id }) => id)).toEqual([
+      'at-1999',
+      'at-3001',
+    ]);
+  });
 
   it('attach_ProcessExitsDuringTheReplay_KeepsItsSavedQueued', async () => {
     const test = setUp();
@@ -18369,7 +18423,6 @@ describe('createChatSessions restart facts', () => {
       harness: FAKE_HARNESS_ID,
       profileDir: '~/.claude-personal',
       projectDir: '/w/app',
-      title: 'own title',
       role: 'reviewer',
       model: 'fake-small',
       isUnattended: true,
@@ -18604,6 +18657,15 @@ describe('createChatSessions note turn', () => {
 
   function interruptsOf(process: { calls: readonly FakeAgentCall[] }) {
     return process.calls.filter(({ method }) => method === 'interrupt');
+  }
+
+  function replayNoteSoFar(events: AgentProcessEvents) {
+    events.activity('working');
+    events.entry({
+      ...userEntry('note-prompt', NOTE_PROMPT, 'received'),
+      at: 2000,
+    });
+    events.entry({ ...assistant('note-reply', NOTE_REPLY), at: 2200 });
   }
 
   it('writeNote_WholeTurn_EmitsOnlyUsageAndItsEnd', async () => {
@@ -19271,9 +19333,331 @@ describe('createChatSessions note turn', () => {
     expect(test.carried.noteSpansOf(OLD_CONVERSATION)).toEqual([]);
     expect(emittedOf(test, 'noteTurnFinished')).toEqual([]);
   });
+
+  it.each<{
+    given: string;
+    hosted: HostedProcessInfo[];
+    replay(events: AgentProcessEvents): void;
+    writtenAtFirst: string[];
+    interrupts: { method: string }[];
+    spans: { hostSessionId: string; from: number; to: number }[];
+  }>([
+    {
+      given: 'running',
+      hosted: [hostedP1({ startedAt: 1500 })],
+      replay: replayNoteSoFar,
+      writtenAtFirst: [],
+      interrupts: [INTERRUPT],
+      spans: [{ hostSessionId: 'host-a', from: 2000, to: 6000 }],
+    },
+    {
+      given: 'ended in the log',
+      hosted: [hostedP1({ startedAt: 1500 })],
+      replay(events) {
+        replayNoteSoFar(events);
+        events.agentEvent({ type: 'replyEnded', at: 2300 });
+        events.agentEvent({ type: 'turnEnded', at: 2300 });
+        events.activity('idle');
+      },
+      writtenAtFirst: [LATER.text],
+      interrupts: [],
+      spans: [{ hostSessionId: 'host-a', from: 2000, to: 6000 }],
+    },
+    {
+      given: 'the prompt never written',
+      hosted: [hostedP1({ startedAt: 1500 })],
+      replay: () => undefined,
+      writtenAtFirst: [LATER.text],
+      interrupts: [],
+      spans: [],
+    },
+    {
+      given: 'the process gone',
+      hosted: [],
+      replay: () => undefined,
+      writtenAtFirst: [LATER.text],
+      interrupts: [],
+      spans: [{ hostSessionId: 'host-a', from: 2000, to: 6000 }],
+    },
+  ])(
+    'restore_NoteTurnMark_InterruptsAndHides: $given',
+    async ({ hosted, replay, writtenAtFirst, interrupts, spans }) => {
+      const test = setUp({ clockNow: 6000 });
+      test.harness.setHistory('host-a', [
+        userEntry('history:u1', 'earlier', 'received'),
+      ]);
+      test.harness.scriptAttach('p1', { outcome: 'process', turns: 0, replay });
+      const asked = textsAskedAtTheGate(test);
+
+      restoreOne(
+        test,
+        hostedRecord({ sent: true, queued: [LATER], noteTurn: { from: 2000 } }),
+        hosted,
+      );
+      await flushRestart();
+      const written = test.harness.processes.flatMap(sentTexts);
+      for (const { events } of attachedOf(test)) {
+        events.activity('idle');
+      }
+      await flushRestart();
+
+      expect(written).toEqual(writtenAtFirst);
+      expect(test.harness.processes.flatMap(interruptsOf)).toEqual(interrupts);
+      expect(test.carried.noteSpansOf('host-a')).toEqual(spans);
+      expect(test.saved.last()?.sessions[0].noteTurn).toBeNull();
+      expect(asked).toEqual([LATER.text]);
+      expect(test.harness.processes.map(sentTexts)).toEqual([[LATER.text]]);
+      expect(
+        test.chat
+          .sessions()[0]
+          .entries.flatMap((entry) =>
+            entry.kind === 'user' || entry.kind === 'assistant'
+              ? [entry.text]
+              : [],
+          ),
+      ).toEqual(['earlier', LATER.text, `fake agent heard: ${LATER.text}`]);
+      expect(
+        test.emitted
+          .map(({ event }) => event)
+          .filter(
+            (event) => event === 'turnStarted' || event === 'turnFinished',
+          ),
+      ).toEqual(['turnStarted', 'turnFinished']);
+    },
+  );
 });
 
 describe('createChatSessions swap', () => {
+  const SAVED_SWAP: SwapRecord = {
+    from: 'host-a',
+    to: null,
+    fromProcessId: 'p1',
+    toProcessId: null,
+    message: IDLE_SEND,
+    mailIds: [],
+    pins: NO_PINS,
+    path: '/carried/one.md',
+    line: { beforeTokens: 180_000, reason: 'Restart', startedAt: 1000 },
+  };
+  const UNRECORDED = hostedP1({ id: `${ROW_ID}-2-900` });
+
+  it.each<{
+    given: string;
+    hosted: HostedProcessInfo[] | null;
+    endError: string | null;
+    listed: HostedProcessInfo[];
+    arrive(test: ReturnType<typeof setUp>): void;
+    ended: string[];
+  }>([
+    {
+      given: 'the host connects',
+      hosted: null,
+      endError: null,
+      listed: [],
+      arrive: (test) => test.sessionHost.connectAgain(),
+      ended: [],
+    },
+    {
+      given: 'the retry timer runs',
+      hosted: null,
+      endError: null,
+      listed: [],
+      arrive: (test) => test.retryTimers.runAfter(HOST_LIST_RETRY_MS),
+      ended: [],
+    },
+    {
+      given: 'a process that may still run ends at the next check',
+      hosted: [UNRECORDED],
+      endError: 'the link dropped',
+      listed: [UNRECORDED],
+      arrive: (test) => test.sessionHost.connectAgain(),
+      ended: [UNRECORDED.id, UNRECORDED.id],
+    },
+  ])(
+    'restore_SwapRecord_HostUnknown_Waits: $given',
+    async ({ hosted, endError, listed, arrive, ended }) => {
+      const test = setUp();
+      test.harness.setHistory('host-a', []);
+      test.failEndHosted(endError);
+      const asked = textsAskedAtTheGate(test);
+      restoreOne(
+        test,
+        hostedRecord({ sent: true, queued: [PENDING], swap: SAVED_SWAP }),
+        hosted,
+      );
+      await flushRestart();
+      await test.chat.send(ROW_ID, LATER);
+      await flushRestart();
+      const queuedInTheWait = test.chat
+        .sessions()[0]
+        .queued.map(({ text }) => text);
+      const processesInTheWait = test.harness.processes.length;
+      const savedInTheWait = test.saved.last()?.sessions[0].swap;
+
+      test.failEndHosted(null);
+      test.sessionHost.setList(listed);
+      arrive(test);
+      await flushRestart();
+
+      expect(queuedInTheWait).toEqual([PENDING.text, LATER.text]);
+      expect(processesInTheWait).toBe(0);
+      expect(savedInTheWait).toEqual(SAVED_SWAP);
+      expect(test.endedHosted).toEqual(ended);
+      expect(asked).toEqual([IDLE_SEND.text]);
+      expect(
+        test.harness.processes.map((process) => ({
+          sessionId: process.request.sessionId,
+          resume: process.request.resume,
+          texts: sentTexts(process),
+        })),
+      ).toEqual([
+        {
+          sessionId: 'host-a',
+          resume: true,
+          texts: [IDLE_SEND.text, PENDING.text, LATER.text],
+        },
+      ]);
+      expect(test.saved.last()?.sessions[0].swap).toBeNull();
+    },
+  );
+
+  it('restore_SwapRecord_OlderHost_Waits', async () => {
+    const test = setUp();
+    test.harness.setHistory('host-a', []);
+    const older = [hostedP1({ current: false })];
+    restoreOne(test, hostedRecord({ sent: true, swap: SAVED_SWAP }), older);
+    await flushRestart();
+    test.sessionHost.setList(older);
+    test.sessionHost.connectAgain();
+    await flushRestart();
+    const noticesInTheWait = noticesOf(test).map(({ text }) => text);
+    const processesInTheWait = test.harness.processes.length;
+    const savedInTheWait = test.saved.last()?.sessions[0].swap;
+
+    test.sessionHost.setList([]);
+    test.sessionHost.connectAgain();
+    await flushRestart();
+
+    expect(noticesInTheWait).toEqual([OLDER_HOST_NOTICE]);
+    expect(processesInTheWait).toBe(0);
+    expect(savedInTheWait).toEqual(SAVED_SWAP);
+    expect(test.endedHosted).toEqual([]);
+    expect(noticesOf(test).map(({ text }) => text)).not.toContain(
+      OLDER_HOST_NOTICE,
+    );
+    expect(startsOf(test).map(sentTexts)).toEqual([[IDLE_SEND.text]]);
+  });
+
+  it('restore_SwapRecord_HarnessMissing_Waits', async () => {
+    const test = setUp();
+    const gone = createFakeAgentHarness(
+      { now: () => 1000 },
+      createMemoryFiles(),
+      FAKE_MICROTASK_TIMERS,
+      { id: 'gone', label: 'Gone', profiles: PROFILES },
+    );
+    gone.setHistory('host-a', []);
+    test.sessionHost.setList([UNRECORDED]);
+    restoreOne(
+      test,
+      hostedRecord({ harness: 'gone', sent: true, swap: SAVED_SWAP }),
+      [UNRECORDED],
+    );
+    test.sessionHost.connectAgain();
+    await flushRestart();
+    const endedInTheWait = [...test.endedHosted];
+    const savedInTheWait = test.saved.last()?.sessions[0].swap;
+
+    test.register(gone);
+    await test.chat.harnessReturned('gone');
+    await flushRestart();
+
+    expect(endedInTheWait).toEqual([]);
+    expect(savedInTheWait).toEqual(SAVED_SWAP);
+    expect(test.endedHosted).toEqual([UNRECORDED.id]);
+    expect(gone.processes.map(sentTexts)).toEqual([[IDLE_SEND.text]]);
+    expect(test.harness.processes).toEqual([]);
+  });
+
+  it('restore_SwapRecord_StopInTheWait_DoesNothing', async () => {
+    const test = setUp();
+    test.harness.setHistory('host-a', []);
+    restoreOne(test, hostedRecord({ sent: true, swap: SAVED_SWAP }), null);
+    await flushRestart();
+
+    test.chat.interrupt(ROW_ID);
+    await flushRestart();
+    const savedAfterStop = test.saved.last()?.sessions[0].swap;
+    const endedAfterStop = [...test.endedHosted];
+    test.sessionHost.setList([]);
+    test.sessionHost.connectAgain();
+    await flushRestart();
+
+    expect(savedAfterStop).toEqual(SAVED_SWAP);
+    expect(endedAfterStop).toEqual([]);
+    expect(
+      test.harness.processes.map((process) => ({
+        sessionId: process.request.sessionId,
+        texts: sentTexts(process),
+      })),
+    ).toEqual([{ sessionId: 'host-a', texts: [IDLE_SEND.text] }]);
+  });
+
+  it.each<{
+    given: string;
+    fields: Partial<SavedSession>;
+    ended: string[];
+  }>([
+    {
+      given: 'a swap with a new process',
+      fields: {
+        hostSessionId: 'host-b',
+        swap: { ...SAVED_SWAP, to: 'host-b', toProcessId: 'p2' },
+      },
+      ended: ['p1', 'p2'],
+    },
+    {
+      given: 'a note turn',
+      fields: { noteTurn: { from: 2000 } },
+      ended: ['p1'],
+    },
+  ])(
+    'closed_RowWaitsToRecover_EndsItsProcesses: $given',
+    async ({ fields, ended }) => {
+      const test = setUp();
+      restoreOne(test, hostedRecord({ sent: true, ...fields }), null);
+      await flushRestart();
+
+      test.chat.closed(ROW_ID, 'user');
+      await flushRestart();
+
+      expect(test.endedHosted).toEqual(ended);
+      expect(test.saved.last()?.sessions).toEqual([]);
+      expect(test.harness.processes).toEqual([]);
+    },
+  );
+
+  it('restore_SwapRecord_ProfileMissing_Waits', async () => {
+    const test = setUp();
+    test.harness.setHistory('host-a', []);
+    test.sessionHost.setList([UNRECORDED]);
+
+    restoreOne(
+      test,
+      hostedRecord({ profile: 'retired', sent: true, swap: SAVED_SWAP }),
+      [UNRECORDED],
+    );
+    test.sessionHost.connectAgain();
+    await flushRestart();
+
+    expect(noticesOf(test).map(({ text }) => text)).toEqual([
+      expect.stringContaining('Profile retired is not declared'),
+    ]);
+    expect(test.harness.processes).toEqual([]);
+    expect(test.endedHosted).toEqual([]);
+    expect(test.saved.last()?.sessions[0].swap).toEqual(SAVED_SWAP);
+  });
+
   function swapAtTheNextSend(test: Pick<ReturnType<typeof setUp>, 'chat'>) {
     const outcomes: SwapOutcome[] = [];
     test.chat.addSendGate(() => ({

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatEntry, UserMessage } from '../../../contracts/agent';
+import type {
+  AgentProcess,
+  AgentProcessEvents,
+  ChatEntry,
+  UserMessage,
+} from '../../../contracts/agent';
+import type { HostedProcessInfo } from '../../../contracts/session-host';
 import { harnessRegistryOf } from '../../../shared/agent-harness-registry.test-support';
 import { appNoteBlock } from '../../../shared/app-note';
 import {
@@ -40,7 +46,13 @@ import {
 } from './carried-conversations';
 import { type ChatSessionsDeps, createChatSessions } from './chat-sessions';
 import { createChatSlots } from './chat-slots';
-import { SWAP_START_LIMIT_MS, type SwapRequest } from './conversation-swap';
+import {
+  type Recovery,
+  recoveryOf,
+  SWAP_START_LIMIT_MS,
+  type SwapRecord,
+  type SwapRequest,
+} from './conversation-swap';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
 import type { SavedSession, SavedSessions } from './open-sessions';
 import { createRecentFolders } from './recent-folders';
@@ -52,6 +64,10 @@ const NEW_ID = 'fake-session-2';
 const PROJECT_DIR = '/work/app';
 const RULE_BEFORE = 'the rule before';
 const RULE_NOW = 'the rule now';
+const RULES_NOTE = appNoteBlock(
+  'chat',
+  pinsChangedNote([RULE_BEFORE], [RULE_NOW]) ?? '',
+);
 
 const NO_TITLES: SessionTitles = {
   user: null,
@@ -61,9 +77,9 @@ const NO_TITLES: SessionTitles = {
 const EARLIER: OutgoingMessage = { text: 'earlier', images: [] };
 const WORK: OutgoingMessage = { text: 'work', images: [] };
 const LATER: OutgoingMessage = { text: 'later', images: [] };
-const MAIL: OutgoingMessage = {
+const mailOf = (id: number, body: string): OutgoingMessage => ({
   text: `${envelopeLine({
-    id: 3,
+    id,
     kind: 'note',
     copy: false,
     app: false,
@@ -71,19 +87,20 @@ const MAIL: OutgoingMessage = {
     to: [],
     time: '14:02',
     forwarding: false,
-  })}\nrun the tests`,
+  })}\n${body}`,
   images: [],
   mail: [
     {
-      id: 3,
+      id,
       from: 'Planner',
       kind: 'note',
-      subject: 'run the tests',
+      subject: body,
       copy: false,
       event: false,
     },
   ],
-};
+});
+const MAIL = mailOf(3, 'run the tests');
 const PUSH_APPROVAL: PostedApproval = {
   roundId: 'round-1',
   action: 'push main to origin',
@@ -116,8 +133,8 @@ const carriesARecord: RowPredicate = (row) => row.swap !== null;
 const namesTheNewId: RowPredicate = (row) =>
   row.swap !== null && row.swap.to !== null;
 
-async function flush() {
-  for (let turn = 0; turn < 200; turn++) {
+async function flush(turns = 200) {
+  for (let turn = 0; turn < turns; turn++) {
     await Promise.resolve();
   }
 }
@@ -134,11 +151,11 @@ function saveStep({ hostSessionId, swap }: SavedSession): string {
     : `saved ${hostSessionId}, ${swap.from} to ${swap.to ?? 'no id'}`;
 }
 
-function markedEntry(text: string): ChatEntry {
+function markedEntry(text: string, at = 1000): ChatEntry {
   return {
     kind: 'user',
     id: 'history:first',
-    at: 1000,
+    at,
     text,
     images: [],
     delivery: null,
@@ -146,8 +163,12 @@ function markedEntry(text: string): ChatEntry {
   };
 }
 
-function fakeSavedFile(steps: string[]) {
-  const landed: SavedSessions[] = [];
+const emptyDisk = () => ({
+  data: createMemoryFiles(),
+  landed: [] as SavedSessions[],
+});
+
+function fakeSavedFile(steps: string[], landed: SavedSessions[]) {
   let lastWrite: Promise<void> = Promise.resolve();
   let lastStep = '';
   let isRefused: RowPredicate = () => false;
@@ -196,15 +217,15 @@ function fakeSavedFile(steps: string[]) {
   };
 }
 
-function setUp() {
+function openApp(disk: ReturnType<typeof emptyDisk>) {
   let clockNow = 1000;
   const clock = { now: () => clockNow };
   const steps: string[] = [];
   const logged: string[] = [];
   const log = (message: string) => logged.push(message);
-  const data = createMemoryFiles();
+  const { data } = disk;
   const timers = fakeTimers();
-  const saved = fakeSavedFile(steps);
+  const saved = fakeSavedFile(steps, disk.landed);
 
   const fake = createFakeAgentHarness(
     clock,
@@ -214,6 +235,38 @@ function setUp() {
   let startsToFail = 0;
   const silentIds = new Set<string>();
   const sendRefusingIds = new Set<string>();
+  let areNewIdsHeld = false;
+
+  function traced(process: AgentProcess): AgentProcess {
+    const record = fake.processes[fake.processes.length - 1];
+    let silentSends = 0;
+    return {
+      ...process,
+      send(message, options) {
+        if (sendRefusingIds.has(record.sessionId)) {
+          throw new Error('write refused');
+        }
+        steps.push('write');
+        if (!silentIds.has(record.sessionId)) {
+          return process.send(message, options);
+        }
+        silentSends += 1;
+        record.calls.push({
+          method: 'send',
+          text: message.text,
+          imageCount: message.images.length,
+        });
+        return `user-${silentSends}`;
+      },
+      end(options) {
+        steps.push('end');
+        const ended = process.end(options);
+        void ended.then(() => steps.push('ended'));
+        return ended;
+      },
+    };
+  }
+
   const harness: FakeAgentHarness = {
     ...fake,
     start(request, events) {
@@ -222,34 +275,15 @@ function setUp() {
         throw new Error('no binary');
       }
       steps.push('start');
-      const process = fake.start(request, events);
-      const record = fake.processes[fake.processes.length - 1];
-      let silentSends = 0;
-      return {
-        ...process,
-        send(message, options) {
-          if (sendRefusingIds.has(record.sessionId)) {
-            throw new Error('write refused');
-          }
-          steps.push('write');
-          if (!silentIds.has(record.sessionId)) {
-            return process.send(message, options);
-          }
-          silentSends += 1;
-          record.calls.push({
-            method: 'send',
-            text: message.text,
-            imageCount: message.images.length,
-          });
-          return `user-${silentSends}`;
-        },
-        end(options) {
-          steps.push('end');
-          const ended = process.end(options);
-          void ended.then(() => steps.push('ended'));
-          return ended;
-        },
-      };
+      const heard = areNewIdsHeld
+        ? { ...events, sessionId: () => undefined }
+        : events;
+      return traced(fake.start(request, heard));
+    },
+    async attach(request, events) {
+      steps.push('attach');
+      const process = await fake.attach(request, events);
+      return process === null ? null : traced(process);
     },
   };
 
@@ -315,6 +349,8 @@ function setUp() {
   const emitted: Emitted[] = [];
   const rested: unknown[] = [];
   const sessionHost = createFakeSessionHost(clock);
+  const endedHosted: string[] = [];
+  let hostedEnds: () => void = () => undefined;
   const chat = createChatSessions({
     randomUuid: () => 'uuid-1',
     harnesses: chatHarnessesOfRegistry(harnessRegistryOf([harness])),
@@ -360,6 +396,17 @@ function setUp() {
     clock,
     timers: timers.timers,
     sessionHost,
+    async endHosted(processId) {
+      steps.push('end hosted');
+      endedHosted.push(processId);
+      await flush();
+      hostedEnds();
+      const isHosted = sessionHost.processes.some(({ id }) => id === processId);
+      if (isHosted) {
+        sessionHost.close(processId, { code: 0, signal: null, error: null });
+      }
+      steps.push('hosted ended');
+    },
     projects: () => [],
     poolProvider: () => null,
     homeDir: '/home/me',
@@ -371,11 +418,14 @@ function setUp() {
       folder: () => '',
     },
   });
-  chat.restore({ sessions: [], selectedHostSessionId: null }, []);
 
   return {
+    disk,
     chat,
     harness,
+    sessionHost,
+    endedHosted,
+    loadCarried: () => carried.load(),
     processes: fake.processes,
     steps,
     logged,
@@ -400,6 +450,12 @@ function setUp() {
     refuseSendsTo: (hostId: string) => sendRefusingIds.add(hostId),
     refuseHostId: (hostId: string) => refusedHostIds.add(hostId),
     silence: (hostId: string) => silentIds.add(hostId),
+    holdNewIds() {
+      areNewIdsHeld = true;
+    },
+    atHostedEnd(run: () => void) {
+      hostedEnds = run;
+    },
     holdRefreshes() {
       const hold = Promise.withResolvers<void>();
       refreshing = hold.promise;
@@ -411,7 +467,13 @@ function setUp() {
   };
 }
 
-type Test = ReturnType<typeof setUp>;
+type Test = ReturnType<typeof openApp>;
+
+function setUp(): Test {
+  const test = openApp(emptyDisk());
+  test.chat.restore({ sessions: [], selectedHostSessionId: null }, []);
+  return test;
+}
 
 async function startRow(test: Test) {
   await test.chat.start({
@@ -443,6 +505,15 @@ async function startedAndSent(earlier: OutgoingMessage = EARLIER) {
 }
 
 type Started = Awaited<ReturnType<typeof startedAndSent>>;
+
+type HoldAt = (test: Started) => () => void;
+
+const holdOldEnd: HoldAt = (test) => {
+  test.harness.holdEnd();
+  return () => test.harness.releaseEnd();
+};
+const holdOldProcess: HoldAt = (test) => test.holdRefreshes();
+const holdNewStart: HoldAt = (test) => test.saved.holdWhen(namesTheNewId);
 
 function addSwappingGate(test: Test, request: Partial<SwapRequest> = {}) {
   const outcomes: SwapOutcome[] = [];
@@ -781,14 +852,10 @@ describe('swapConversation', () => {
         act?.(test);
         await flush();
 
-        const rulesNote = appNoteBlock(
-          'chat',
-          pinsChangedNote([RULE_BEFORE], [RULE_NOW]) ?? '',
-        );
         expect(outcomes).toEqual(['undone']);
         expect(textsTo(test, OLD_ID)).toEqual([
           'earlier',
-          `${rulesNote}\n\nwork`,
+          `${RULES_NOTE}\n\nwork`,
         ]);
         expect(test.processes.at(-1)?.request).toMatchObject({
           sessionId: OLD_ID,
@@ -807,6 +874,8 @@ describe('swapConversation', () => {
         expect(new Set(test.running)).toEqual(new Set([true]));
         expect(test.emittedOf('processEnded')).toEqual([]);
         expect(test.emittedOf('conversationCarried')).toEqual([]);
+        expect(test.emittedOf('sessionClosed')).toEqual([]);
+        expect(test.emittedOf('sessionCleared')).toEqual([]);
         expect(test.rested).toEqual([]);
       },
     );
@@ -1166,7 +1235,7 @@ describe('swapConversation', () => {
   describe('swap_UserStops_ByStage', () => {
     interface StopRow {
       given: string;
-      hold: (test: Started) => () => void;
+      hold: HoldAt;
       expected: {
         outcome: SwapOutcome;
         texts: string[][];
@@ -1183,15 +1252,12 @@ describe('swapConversation', () => {
     it.each<StopRow>([
       {
         given: 'while the old process ends',
-        hold: (test) => {
-          test.harness.holdEnd();
-          return () => test.harness.releaseEnd();
-        },
+        hold: holdOldEnd,
         expected: inTheNewConversation,
       },
       {
         given: 'while the new process starts',
-        hold: (test) => test.saved.holdWhen(namesTheNewId),
+        hold: holdNewStart,
         expected: inTheNewConversation,
       },
       {
@@ -1249,12 +1315,6 @@ describe('swapConversation', () => {
   });
 
   describe('swap_RowLeaves_StartsNothing', () => {
-    const holdOldEnd = (test: Started) => {
-      test.harness.holdEnd();
-      return () => test.harness.releaseEnd();
-    };
-    const holdOldProcess = (test: Started) => test.holdRefreshes();
-    const holdNewStart = (test: Started) => test.saved.holdWhen(namesTheNewId);
     const close = (test: Started) => test.chat.closed(ROW_ID, 'user');
     const detach = (test: Started) => void test.chat.detachAll();
     const stop = (test: Started) => test.chat.stopAll();
@@ -1589,4 +1649,771 @@ describe('swapConversation', () => {
       expect.stringContaining('merge the branch'),
     ]);
   });
+});
+
+describe('recoveryOf', () => {
+  const OLD_PROCESS = `${OLD_ID}-3-900`;
+  const NEW_PROCESS = `${ROW_ID}-4-1000`;
+  const UNRECORDED = `${ROW_ID}-5-1100`;
+  const beforeTheNewId: SwapRecord = {
+    from: OLD_ID,
+    to: null,
+    fromProcessId: OLD_PROCESS,
+    toProcessId: null,
+    message: WORK,
+    mailIds: [],
+    pins: { held: null, launch: null, due: false },
+    path: START.path,
+    line: { beforeTokens: 180_000, reason: 'large', startedAt: 1000 },
+  };
+  const withTheNewId: SwapRecord = {
+    ...beforeTheNewId,
+    to: NEW_ID,
+    toProcessId: NEW_PROCESS,
+  };
+
+  const here = (id: string): HostedProcessInfo => ({
+    id,
+    startedAt: 900,
+    running: true,
+    current: true,
+  });
+  const elsewhere = (id: string): HostedProcessInfo => ({
+    ...here(id),
+    current: false,
+  });
+  const ended = (id: string): HostedProcessInfo => ({
+    ...here(id),
+    running: false,
+  });
+
+  interface AnswerRow {
+    given: string;
+    record: SwapRecord;
+    hosted: HostedProcessInfo[] | null;
+    kind: Recovery['kind'];
+    end?: string[];
+  }
+
+  it.each<AnswerRow>([
+    {
+      given: 'no new id, no list',
+      record: beforeTheNewId,
+      hosted: null,
+      kind: 'wait',
+    },
+    {
+      given: 'no new id, the old process in an older host',
+      record: beforeTheNewId,
+      hosted: [elsewhere(OLD_PROCESS)],
+      kind: 'wait',
+    },
+    {
+      given: 'no new id, an unrecorded process in an older host',
+      record: beforeTheNewId,
+      hosted: [here(OLD_PROCESS), elsewhere(UNRECORDED)],
+      kind: 'wait',
+    },
+    {
+      given: 'no new id, the old process running',
+      record: beforeTheNewId,
+      hosted: [here(OLD_PROCESS)],
+      kind: 'keepOld',
+    },
+    {
+      given: 'no new id, the old and an unrecorded process running',
+      record: beforeTheNewId,
+      hosted: [here(OLD_PROCESS), here(UNRECORDED)],
+      kind: 'keepOld',
+      end: [UNRECORDED],
+    },
+    {
+      given: 'no new id, every process ended',
+      record: beforeTheNewId,
+      hosted: [ended(OLD_PROCESS), { ...ended(UNRECORDED), current: false }],
+      kind: 'backToOld',
+    },
+    {
+      given: 'no new id, an unrecorded process running',
+      record: beforeTheNewId,
+      hosted: [here(UNRECORDED)],
+      kind: 'backToOld',
+      end: [UNRECORDED],
+    },
+    {
+      given: 'no new id, a process of another row in each host',
+      record: beforeTheNewId,
+      hosted: [here('row-2-1-900'), elsewhere('row-3-1-900')],
+      kind: 'backToOld',
+    },
+    {
+      given: "no new id, processes that share only the start of the row's id",
+      record: beforeTheNewId,
+      hosted: [here(`${ROW_ID}2-1-900`), elsewhere(`${ROW_ID}3-1-900`)],
+      kind: 'backToOld',
+    },
+    {
+      given: 'a new id, no list',
+      record: withTheNewId,
+      hosted: null,
+      kind: 'wait',
+    },
+    {
+      given: 'a new id, the new process in an older host',
+      record: withTheNewId,
+      hosted: [elsewhere(NEW_PROCESS)],
+      kind: 'wait',
+    },
+    {
+      given: 'a new id, the old process in an older host',
+      record: withTheNewId,
+      hosted: [here(NEW_PROCESS), elsewhere(OLD_PROCESS)],
+      kind: 'wait',
+    },
+    {
+      given: 'a new id, the new process running',
+      record: withTheNewId,
+      hosted: [ended(OLD_PROCESS), here(NEW_PROCESS)],
+      kind: 'attachNew',
+    },
+    {
+      given: 'a new id, every process running',
+      record: withTheNewId,
+      hosted: [here(OLD_PROCESS), here(NEW_PROCESS), here(UNRECORDED)],
+      kind: 'attachNew',
+      end: [OLD_PROCESS, UNRECORDED],
+    },
+    {
+      given: 'a new id, the new process ended',
+      record: withTheNewId,
+      hosted: [ended(NEW_PROCESS)],
+      kind: 'readNew',
+    },
+    {
+      given: 'a new id, only the old and an unrecorded process running',
+      record: withTheNewId,
+      hosted: [here(OLD_PROCESS), here(UNRECORDED)],
+      kind: 'readNew',
+      end: [OLD_PROCESS, UNRECORDED],
+    },
+  ])(
+    'recoveryOf_RecordAndHost_Answer: $given',
+    ({ record, hosted, kind, end = [] }) => {
+      const recovery = recoveryOf(record, ROW_ID, hosted);
+
+      const endedIds = recovery.kind === 'wait' ? [] : recovery.end;
+      expect(recovery.kind).toBe(kind);
+      expect(endedIds.toSorted()).toEqual(end.toSorted());
+    },
+  );
+});
+
+describe('recover', () => {
+  type SwapProcess = 'old' | 'new';
+
+  interface NextStart {
+    running?: readonly SwapProcess[];
+    isHostKnown?: boolean;
+    replay?: (events: AgentProcessEvents) => void;
+    transcript?: readonly ChatEntry[];
+    arrange?: (app: Test) => void;
+  }
+
+  const TAKEN_AT = 4000;
+  const NEXT_START_AT = 9000;
+  const ACTS: ReadonlySet<string> = new Set([
+    'attach',
+    'end hosted',
+    'hosted ended',
+    'start',
+    'gate',
+    'write',
+  ]);
+  const WORK_AFTER_THE_RULES = `${RULES_NOTE}\n\nwork`;
+  const TAKEN_WORK = markedEntry(ledByTheCarry('work'), TAKEN_AT);
+
+  const nothingToRelease = () => undefined;
+  const holdNewId: HoldAt = (test) => {
+    test.holdNewIds();
+    return nothingToRelease;
+  };
+  const holdNewTurn: HoldAt = (test) => {
+    test.silence(NEW_ID);
+    return nothingToRelease;
+  };
+
+  function sendWork(test: Test) {
+    void test.chat.send(ROW_ID, WORK);
+  }
+
+  function sendMail(test: Test) {
+    void test.chat.sendForReview(ROW_ID, MAIL);
+  }
+
+  function restartWithNoMessage(test: Test) {
+    test.chat.addRestartGate(() => ({
+      action: 'wait',
+      run: async () => {
+        await flush();
+        await test.chat.swapConversation(ROW_ID, REQUEST);
+        return { action: 'taken' };
+      },
+    }));
+    void test.chat.restart(ROW_ID);
+  }
+
+  async function quit(test: Test, release: () => void = nothingToRelease) {
+    void test.chat.detachAll();
+    release();
+    await flush();
+  }
+
+  async function quitInASwap(
+    holdAt: HoldAt,
+    begin: (test: Test) => void = sendWork,
+  ) {
+    const test = await startedAndSent();
+    test.changeTheRules();
+    const release = holdAt(test);
+    addSwappingGate(test);
+    begin(test);
+    await flush(400);
+    await quit(test, release);
+    return test;
+  }
+
+  const settled = () => flush(1000);
+
+  const processIdOf = (first: Test, which: SwapProcess) =>
+    first.processes[which === 'old' ? 0 : 1].request.processId;
+
+  async function startAgain(
+    first: Test,
+    {
+      running = [],
+      isHostKnown = true,
+      replay = () => undefined,
+      transcript,
+      arrange,
+    }: NextStart,
+  ) {
+    const app = openApp(first.disk);
+    app.setNow(NEXT_START_AT);
+    app.chat.addInstructions(RULE_NOW);
+    app.chat.addSendGate(() => {
+      app.steps.push('gate');
+      return null;
+    });
+    app.harness.setHistory(OLD_ID, [markedEntry('earlier', 500)]);
+    if (transcript !== undefined) {
+      app.harness.setHistory(NEW_ID, transcript);
+    }
+    for (const which of running) {
+      const id = processIdOf(first, which);
+      app.sessionHost.addRunning({
+        id,
+        startedAt: 1000,
+        current: true,
+        log: [],
+      });
+      app.harness.scriptAttach(id, { outcome: 'process', turns: 1, replay });
+    }
+    arrange?.(app);
+    await app.loadCarried();
+    const saved = app.saved.landed.at(-1);
+    if (saved === undefined) {
+      throw new Error('the earlier run saved nothing');
+    }
+    const hosted = isHostKnown ? await app.sessionHost.list() : null;
+    app.chat.restore(saved, hosted);
+    await settled();
+    return app;
+  }
+
+  const textsAcross = (apps: readonly Test[], hostId: string) =>
+    apps.flatMap((app) => textsTo(app, hostId));
+
+  const actsOf = (app: Test) => app.steps.filter((step) => ACTS.has(step));
+
+  const runningHosts = (app: Test) =>
+    app.processes
+      .filter((process) => !process.ended && !process.detached)
+      .map(({ sessionId }) => sessionId);
+
+  const linesOf = (app: Test) =>
+    app.row().entries.filter((entry) => entry.kind === 'restart');
+
+  interface Standing {
+    oldTexts: string[];
+    newTexts: string[];
+    running: string[];
+    host: string;
+    heldPins: string[];
+    carriedAt: number[];
+    lines: { durationMs: number; afterTokens: number | null }[];
+  }
+
+  interface QuitRow {
+    given: string;
+    holdAt: HoldAt;
+    next: NextStart;
+    acts: string[];
+    ended: SwapProcess[];
+    standing: Standing;
+  }
+
+  const onTheOld: Standing = {
+    oldTexts: ['earlier', WORK_AFTER_THE_RULES],
+    newTexts: [],
+    running: [OLD_ID],
+    host: OLD_ID,
+    heldPins: [RULE_NOW],
+    carriedAt: [],
+    lines: [],
+  };
+  const onTheNew: Standing = {
+    oldTexts: ['earlier'],
+    newTexts: [ledByTheCarry('work')],
+    running: [],
+    host: NEW_ID,
+    heldPins: [RULE_NOW],
+    carriedAt: [TAKEN_AT],
+    lines: [{ durationMs: 3000, afterTokens: null }],
+  };
+
+  it.each<QuitRow>([
+    {
+      given: 'after 3, the old process running',
+      holdAt: holdOldProcess,
+      next: { running: ['old'] },
+      acts: ['attach', 'gate', 'write'],
+      ended: [],
+      standing: {
+        ...onTheOld,
+        oldTexts: ['earlier', 'work'],
+        heldPins: [RULE_BEFORE],
+      },
+    },
+    {
+      given: 'after 3, the old process gone',
+      holdAt: holdOldProcess,
+      next: {},
+      acts: ['start', 'gate', 'write'],
+      ended: [],
+      standing: onTheOld,
+    },
+    {
+      given: 'after 4',
+      holdAt: holdOldEnd,
+      next: {},
+      acts: ['start', 'gate', 'write'],
+      ended: [],
+      standing: onTheOld,
+    },
+    {
+      given: 'in 5, with an unrecorded process',
+      holdAt: holdNewId,
+      next: { running: ['new'] },
+      acts: ['end hosted', 'hosted ended', 'start', 'gate', 'write'],
+      ended: ['new'],
+      standing: onTheOld,
+    },
+    {
+      given: 'after 5',
+      holdAt: holdNewStart,
+      next: { running: ['new'] },
+      acts: ['attach', 'end hosted', 'hosted ended', 'start', 'gate', 'write'],
+      ended: ['new'],
+      standing: onTheOld,
+    },
+    {
+      given: 'after 6, the new process running',
+      holdAt: holdNewTurn,
+      next: {
+        running: ['new'],
+        transcript: [TAKEN_WORK],
+        replay(events) {
+          events.entry(TAKEN_WORK);
+          events.agentEvent({ type: 'turnStarted', at: TAKEN_AT });
+          events.activity('working');
+          events.agentEvent(fakeUsageEvent(2, 4500));
+        },
+      },
+      acts: ['attach'],
+      ended: [],
+      standing: {
+        ...onTheNew,
+        running: [NEW_ID],
+        lines: [{ durationMs: 3000, afterTokens: 84_000 }],
+      },
+    },
+    {
+      given: 'after 6, the new process ended with the marker',
+      holdAt: holdNewTurn,
+      next: { transcript: [TAKEN_WORK] },
+      acts: [],
+      ended: [],
+      standing: onTheNew,
+    },
+    {
+      given: 'after 6, the new process ended without the marker',
+      holdAt: holdNewTurn,
+      next: { transcript: [markedEntry('work', TAKEN_AT)] },
+      acts: ['start', 'gate', 'write'],
+      ended: [],
+      standing: { ...onTheOld, newTexts: [ledByTheCarry('work')] },
+    },
+  ])(
+    'recover_QuitAt_DeliversOnce: $given',
+    async ({ holdAt, next, acts, ended, standing }) => {
+      const first = await quitInASwap(holdAt);
+
+      const app = await startAgain(first, next);
+
+      const saved = app.saved.landed.at(-1)?.sessions[0];
+      expect(actsOf(app)).toEqual(acts);
+      expect(app.endedHosted).toEqual(
+        ended.map((which) => processIdOf(first, which)),
+      );
+      expect({
+        oldTexts: textsAcross([first, app], OLD_ID),
+        newTexts: textsAcross([first, app], NEW_ID),
+        running: runningHosts(app),
+        host: saved?.hostSessionId,
+        heldPins: saved?.pins.held,
+        carriedAt: app.emittedOf('conversationCarried').map(({ at }) => at),
+        lines: linesOf(app).map(({ durationMs, afterTokens }) => ({
+          durationMs,
+          afterTokens,
+        })),
+      }).toEqual(standing);
+      expect(savedRow(app)).toEqual(restingOn(standing.host));
+      expect(app.row().compaction).toBeNull();
+    },
+  );
+
+  it.each<{ given: string; next: NextStart }>([
+    {
+      given: 'the new process running',
+      next: {
+        running: ['new'],
+        transcript: [TAKEN_WORK],
+        replay: (events) => events.entry(TAKEN_WORK),
+      },
+    },
+    {
+      given: 'the new process ended',
+      next: { transcript: [TAKEN_WORK] },
+    },
+  ])('recover_QuitAfterTheEvent_OneLine: $given', async ({ next }) => {
+    const first = await startedAndSent();
+    first.saved.holdWhen(
+      (row) => row.hostSessionId === NEW_ID && !carriesARecord(row),
+    );
+    await sendIntoASwap(first);
+    await quit(first);
+    const savedAtTheQuit = savedRow(first);
+    const linesAtTheQuit = linesOf(first);
+
+    const app = await startAgain(first, next);
+
+    expect(savedAtTheQuit?.carries).toBe('work');
+    expect(first.emittedOf('conversationCarried')).toHaveLength(1);
+    expect(app.emittedOf('conversationCarried')).toMatchObject([
+      { fromHostSessionId: OLD_ID, toHostSessionId: NEW_ID },
+    ]);
+    expect(linesAtTheQuit).toHaveLength(1);
+    expect(linesOf(app)).toEqual(linesAtTheQuit);
+    expect(textsAcross([first, app], OLD_ID)).toEqual(['earlier']);
+    expect(textsAcross([first, app], NEW_ID)).toEqual([ledByTheCarry('work')]);
+    expect(savedRow(app)).toEqual(restingOn(NEW_ID));
+  });
+
+  it('recover_FirstMessageInTheTranscriptOnly_Finishes', async () => {
+    const first = await quitInASwap(holdNewTurn);
+
+    const app = await startAgain(first, {
+      running: ['new'],
+      transcript: [],
+      arrange: (next) =>
+        next.atHostedEnd(() => next.harness.setHistory(NEW_ID, [TAKEN_WORK])),
+    });
+
+    expect(actsOf(app)).toEqual(['attach', 'end hosted', 'hosted ended']);
+    expect(app.endedHosted).toEqual([processIdOf(first, 'new')]);
+    expect(app.emittedOf('conversationCarried')).toMatchObject([
+      { fromHostSessionId: OLD_ID, toHostSessionId: NEW_ID, at: TAKEN_AT },
+    ]);
+    expect(linesOf(app)).toHaveLength(1);
+    expect(runningHosts(app)).toEqual([]);
+    expect(app.row().running).toBe(false);
+    expect(savedRow(app)).toEqual(restingOn(NEW_ID));
+  });
+
+  describe('recover_MailInTheRecord_NotDoubled', () => {
+    const NEWER = mailOf(4, 'read the log');
+    const MIXED: OutgoingMessage = {
+      text: `${MAIL.text}\n\n${NEWER.text}`,
+      images: [],
+      mail: [...(MAIL.mail ?? []), ...(NEWER.mail ?? [])],
+    };
+    const takenIn: NextStart = {
+      running: ['new'],
+      transcript: [],
+      replay: (events) =>
+        events.entry(markedEntry(ledByTheCarry(MAIL.text), TAKEN_AT)),
+    };
+    const takenOnce = {
+      oldTexts: ['earlier'],
+      newTexts: [ledByTheCarry(MAIL.text)],
+    };
+    const writtenToTheOld = {
+      oldTexts: ['earlier', `${RULES_NOTE}\n\n${MAIL.text}`],
+      newTexts: [ledByTheCarry(MAIL.text)],
+    };
+
+    interface MailRow {
+      given: string;
+      next: NextStart;
+      isGivenInTheWait: boolean;
+      gives: OutgoingMessage[];
+      turns: (number | null)[];
+      toldTaken: number[][];
+      texts: { oldTexts: string[]; newTexts: string[] };
+    }
+
+    it.each<MailRow>([
+      {
+        given: 'the mailbox before the finish',
+        next: takenIn,
+        isGivenInTheWait: true,
+        gives: [MAIL],
+        turns: [null],
+        toldTaken: [[3]],
+        texts: takenOnce,
+      },
+      {
+        given: 'the mailbox after the finish',
+        next: takenIn,
+        isGivenInTheWait: false,
+        gives: [MAIL],
+        turns: [null],
+        toldTaken: [[3], [3]],
+        texts: takenOnce,
+      },
+      {
+        given: 'a batch of taken and new mail, then the new mail',
+        next: takenIn,
+        isGivenInTheWait: false,
+        gives: [MIXED, NEWER],
+        turns: [null, 1],
+        toldTaken: [[3], [3]],
+        texts: {
+          ...takenOnce,
+          newTexts: [...takenOnce.newTexts, NEWER.text],
+        },
+      },
+      {
+        given: 'the mailbox before the row is set back',
+        next: {},
+        isGivenInTheWait: true,
+        gives: [MAIL],
+        turns: [1],
+        toldTaken: [],
+        texts: writtenToTheOld,
+      },
+      {
+        given: 'the mailbox after the row is set back',
+        next: {},
+        isGivenInTheWait: false,
+        gives: [MAIL],
+        turns: [1],
+        toldTaken: [],
+        texts: writtenToTheOld,
+      },
+    ])(
+      '$given',
+      async ({ next, isGivenInTheWait, gives, turns, toldTaken, texts }) => {
+        const first = await quitInASwap(holdNewTurn, sendMail);
+        const app = await startAgain(first, { ...next, isHostKnown: false });
+        const connect = async () => {
+          app.sessionHost.connectAgain();
+          await settled();
+        };
+
+        if (!isGivenInTheWait) {
+          await connect();
+        }
+        const given: Promise<number | null>[] = [];
+        for (const message of gives) {
+          given.push(app.chat.sendForReview(ROW_ID, message));
+          await settled();
+        }
+        if (isGivenInTheWait) {
+          await connect();
+        }
+
+        expect(await Promise.all(given)).toEqual(turns);
+        const toldIds = app.emittedOf('mailTakenInLate').map(({ ids }) => ids);
+        expect(toldIds).toEqual(toldTaken);
+        expect({
+          oldTexts: textsAcross([first, app], OLD_ID),
+          newTexts: textsAcross([first, app], NEW_ID),
+        }).toEqual(texts);
+        expect(app.row().queued).toEqual([]);
+        expect(app.row().returned).toEqual([]);
+      },
+    );
+  });
+
+  it.each<{
+    given: string;
+    holdAt: HoldAt;
+    running: SwapProcess[];
+    acts: string[];
+    runningAfter: string[];
+  }>([
+    {
+      given: 'the old process running',
+      holdAt: holdOldProcess,
+      running: ['old'],
+      acts: ['attach'],
+      runningAfter: [OLD_ID],
+    },
+    {
+      given: 'no process running',
+      holdAt: holdOldEnd,
+      running: [],
+      acts: [],
+      runningAfter: [],
+    },
+  ])(
+    'recover_NoMessage_Rests: $given',
+    async ({ holdAt, running, acts, runningAfter }) => {
+      const first = await quitInASwap(holdAt, restartWithNoMessage);
+      const recorded = first.saved.landed.at(-1)?.sessions[0].swap;
+
+      const app = await startAgain(first, { running });
+
+      expect(recorded).toMatchObject({ message: null, mailIds: [] });
+      expect(actsOf(app)).toEqual(acts);
+      expect(runningHosts(app)).toEqual(runningAfter);
+      expect(app.row()).toMatchObject({
+        running: runningAfter.length > 0,
+        activity: 'idle',
+        compaction: null,
+      });
+      expect(savedRow(app)).toEqual(restingOn(OLD_ID));
+    },
+  );
+
+  it.each<{
+    given: string;
+    second: NextStart;
+    third: NextStart;
+    later: string;
+  }>([
+    {
+      given: 'while the unused process does not end',
+      second: {
+        running: ['new'],
+        arrange: (app) =>
+          app.atHostedEnd(() => {
+            throw new Error('it may still run');
+          }),
+      },
+      third: { running: ['new'] },
+      later: 'later',
+    },
+    {
+      given: 'before the row set back is saved',
+      second: {
+        running: ['new'],
+        arrange: (app) => app.saved.refuseWhen((row) => !carriesARecord(row)),
+      },
+      third: {},
+      later: 'later',
+    },
+    {
+      given: 'after the row set back is saved, before its message is written',
+      second: {
+        running: ['new'],
+        arrange: (app) => void app.holdRefreshes(),
+      },
+      third: {},
+      later: `${RULES_NOTE}\n\nlater`,
+    },
+  ])('recover_QuitAgain_SameEnd: $given', async ({ second, third, later }) => {
+    const first = await quitInASwap(holdNewStart);
+    const stopped = await startAgain(first, second);
+    const textsBeforeTheQuit = stopped.processes.flatMap(sendTexts);
+    await quit(stopped);
+
+    const app = await startAgain(first, third);
+    await app.chat.send(ROW_ID, LATER);
+    await settled();
+
+    const apps = [first, stopped, app];
+    expect(textsBeforeTheQuit).toEqual([]);
+    expect(textsAcross(apps, OLD_ID)).toEqual([
+      'earlier',
+      WORK_AFTER_THE_RULES,
+      later,
+    ]);
+    expect(textsAcross(apps, NEW_ID)).toEqual([]);
+    expect(runningHosts(app)).toEqual([OLD_ID]);
+    expect(app.row().returned).toEqual([]);
+    expect(savedRow(app)).toEqual(restingOn(OLD_ID));
+    const carriedEvents = apps.flatMap((each) =>
+      each.emittedOf('conversationCarried'),
+    );
+    expect(carriedEvents).toEqual([]);
+  });
+
+  it.each<{
+    given: string;
+    holdAt: HoldAt;
+    running: SwapProcess[];
+    actsWhileRefused: string[];
+    actsAtTheEnd: string[];
+    text: string;
+  }>([
+    {
+      given: 'the old process running',
+      holdAt: holdOldProcess,
+      running: ['old'],
+      actsWhileRefused: ['attach'],
+      actsAtTheEnd: ['attach', 'gate', 'write'],
+      text: 'work',
+    },
+    {
+      given: 'no process running',
+      holdAt: holdNewTurn,
+      running: [],
+      actsWhileRefused: [],
+      actsAtTheEnd: ['start', 'gate', 'write'],
+      text: WORK_AFTER_THE_RULES,
+    },
+  ])(
+    'recover_SaveFails_WritesNothing: $given',
+    async ({ holdAt, running, actsWhileRefused, actsAtTheEnd, text }) => {
+      const first = await quitInASwap(holdAt);
+      const app = await startAgain(first, {
+        running,
+        arrange: (next) => next.saved.refuseWhen((row) => !carriesARecord(row)),
+      });
+      const actsBeforeTheSave = actsOf(app);
+      const savedBeforeTheSave = savedRow(app);
+
+      app.saved.refuseWhen(() => false);
+      app.sessionHost.connectAgain();
+      await settled();
+
+      expect(actsBeforeTheSave).toEqual(actsWhileRefused);
+      expect(savedBeforeTheSave?.carries).toBe('work');
+      expect(actsOf(app)).toEqual(actsAtTheEnd);
+      expect(textsAcross([first, app], OLD_ID)).toEqual(['earlier', text]);
+      expect(savedRow(app)).toEqual(restingOn(OLD_ID));
+    },
+  );
 });

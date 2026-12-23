@@ -1,6 +1,7 @@
 import type { ChatEntry } from '../../../contracts/agent';
 import type { Timers } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
+import type { HostedProcessInfo } from '../../../contracts/session-host';
 import { CARRIED_TEXT_MARKER_START } from '../../../shared/carried-text';
 import { joinParts } from '../../../shared/message-parts';
 import type {
@@ -35,7 +36,20 @@ export interface SwapRecord {
   line: { beforeTokens: number | null; reason: string; startedAt: number };
 }
 
-export type SwapStage = 'building' | 'ending' | 'starting' | 'written' | 'done';
+export type SwapStage =
+  | 'building'
+  | 'ending'
+  | 'starting'
+  | 'written'
+  | 'done'
+  | 'recovering';
+
+export type Recovery =
+  | { kind: 'wait' }
+  | { kind: 'keepOld'; end: readonly string[] }
+  | { kind: 'backToOld'; end: readonly string[] }
+  | { kind: 'attachNew'; end: readonly string[] }
+  | { kind: 'readNew'; end: readonly string[] };
 
 export interface SwapCall {
   readonly outcome: Promise<SwapOutcome>;
@@ -43,10 +57,45 @@ export interface SwapCall {
   settle(outcome: SwapOutcome): void;
 }
 
-export function isFirstMessage(entry: ChatEntry): boolean {
-  return (
-    entry.kind === 'user' && entry.text.startsWith(CARRIED_TEXT_MARKER_START)
+export type FirstMessage = Extract<ChatEntry, { kind: 'user' }>;
+
+export function isFirstMessageText(text: string): boolean {
+  return text.startsWith(CARRIED_TEXT_MARKER_START);
+}
+
+export function isFirstMessage(entry: ChatEntry): entry is FirstMessage {
+  return entry.kind === 'user' && isFirstMessageText(entry.text);
+}
+
+export function recoveryOf(
+  record: SwapRecord,
+  rowId: string,
+  hosted: readonly HostedProcessInfo[] | null,
+): Recovery {
+  if (hosted === null) {
+    return { kind: 'wait' };
+  }
+  const { to, fromProcessId, toProcessId } = record;
+  const isNamed = (id: string) => id === fromProcessId || id === toProcessId;
+  const running = hosted.filter(
+    (listed) =>
+      listed.running &&
+      (isNamed(listed.id) || listed.id.startsWith(`${rowId}-`)),
   );
+  if (running.some(({ current }) => !current)) {
+    return { kind: 'wait' };
+  }
+  const runningIds = running.map(({ id }) => id);
+  const unrecorded = runningIds.filter((id) => !isNamed(id));
+  const isOldRunning = runningIds.includes(fromProcessId);
+  if (to === null) {
+    return { kind: isOldRunning ? 'keepOld' : 'backToOld', end: unrecorded };
+  }
+  const isNewRunning = toProcessId !== null && runningIds.includes(toProcessId);
+  return {
+    kind: isNewRunning ? 'attachNew' : 'readNew',
+    end: isOldRunning ? [...unrecorded, fromProcessId] : unrecorded,
+  };
 }
 
 export function openSwapCall(timers: Timers): SwapCall {

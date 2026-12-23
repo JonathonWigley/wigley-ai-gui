@@ -62,7 +62,6 @@ import {
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
-  editableTitle,
   type OpenOptions,
   type OwnedSession,
   type SessionsMainExports,
@@ -116,8 +115,11 @@ import type {
 import type { ChatSlots, SessionSlots } from './chat-slots';
 import {
   carriedSwapOf,
+  type FirstMessage,
   isFirstMessage,
+  isFirstMessageText,
   openSwapCall,
+  recoveryOf,
   restartEntryIdOf,
   restartEntryOf,
   type SwapCall,
@@ -222,8 +224,9 @@ export interface ChatSessionsDeps {
   // it may answer now; a refusal also retries after `HOST_LIST_RETRY_MS`,
   // since a reply that timed out on a link that stays up brings no connect.
   // Also listed on a timer and on each `onConnected` while an unheld row's
-  // saved turn has no end yet.
+  // saved turn has no end yet or a row waits to recover a swap or note turn.
   sessionHost: Pick<SessionHost, 'list' | 'onConnected'>;
+  endHosted(processId: string): Promise<void>;
   // Refreshed here before each process start: `start`, `launch`, `clear`, a
   // send that starts a resting row, `resume`, `adopt` and `prepareLaunch`.
   // Resolved at each process start, attach and prepared launch.
@@ -392,7 +395,9 @@ export interface ChatSessions {
   // leaves a row, and attaches nothing until `harnessReturned`. A row whose
   // process `hosted` lists running in the current host re-attaches to it; any
   // other row rests, unheld when the host may still run its process (`hosted`
-  // null: the host list is unknown). With the list unknown a saved busy turn may
+  // null: the host list is unknown). A row saved in the middle of a swap or a
+  // note turn recovers it instead, or waits, its messages queued, while the host
+  // cannot tell where that stands. With the list unknown a saved busy turn may
   // still run, so it adds no quit-during-turn notice. A record already open in
   // the app is skipped, and stays saved while it holds queued or returned
   // messages, until a row chat holds opens under its host id and takes them over
@@ -409,8 +414,9 @@ export interface ChatSessions {
   // with none pending. It waits out a running attach, and resolves once any
   // read already running has landed. It reads nothing, leaving the history
   // pending for a later call, while the row waits on its harness, while its
-  // harness or profile is missing, and while its unheld process runs in
-  // another app version or the host cannot be listed.
+  // harness or profile is missing, while its unheld process runs in
+  // another app version or the host cannot be listed, and while the row waits to
+  // recover a swap or a note turn. It waits out a recovery that runs.
   loadHistory(sessionId: string): Promise<void>;
   // `loadHistory`, tried again each time the history may have turned readable
   // (a read ended, a harness returned or published new profiles, a row
@@ -420,7 +426,8 @@ export interface ChatSessions {
   // with the reason, while the row's unheld process runs in another app
   // version, since chat cannot see it end; `gone` for a session chat does not
   // hold, one it stops holding while the call waits, and after `detachAll`. A
-  // row waiting on its harness, whose harness or profile is missing, or whose
+  // row waiting on its harness or to recover a swap or a note turn, whose
+  // harness or profile is missing, or whose
   // host list was refused (the host not started, a reply timeout, a dropped
   // link) keeps the call waiting until that cause clears.
   loadHistoryWhenReadable(sessionId: string): Promise<HistoryLoad>;
@@ -678,8 +685,9 @@ export interface ChatSessions {
   // drops its saved record, ends the process, then the owned session, which
   // drops its row; a resting session has its owned session ended at once.
   // During an attach it waits for the attach to settle first. An unheld process
-  // is left running on the host: chat holds nothing to end it with. Any other
-  // session id does nothing.
+  // is left running on the host, unless the row still waited to recover a swap
+  // or a note turn: each process that one recorded ends too. Any other session
+  // id does nothing.
   closed(sessionId: string, reason: SessionCloseReason): void;
   // Kills every process chat holds, a closed session's still ending included,
   // and rests its row with a notice. A row still attaching or an unheld row's
@@ -797,7 +805,8 @@ export interface ChatSessions {
   harnessLeft(harnessId: string): void;
   // The harness `harnessId` is registered again: each row waiting on it waits
   // no more and loses its waiting notice. A row whose profile the harness no
-  // longer declares rests with the missing-profile notice; a row with no unheld
+  // longer declares rests with the missing-profile notice; a row whose swap or
+  // note turn stopped in the middle recovers it; a row with no unheld
   // process changes nothing more; any other row drops its entries, re-attaches
   // through the harness's `attach` as a relaunch does (the older-host guard
   // included) and reads its earlier conversation at once. Resolves once each
@@ -895,7 +904,13 @@ interface SwapFirstMessage {
   follower: ReviewCall | null;
 }
 
+interface NoteTurnMark {
+  from: number;
+  isWorking: boolean;
+}
+
 interface SwapState {
+  rowId: string;
   stage: SwapStage;
   record: SwapRecord | null;
   queuedId: string | null;
@@ -905,12 +920,27 @@ interface SwapState {
   goOnText: string | null;
   first: SwapFirstMessage | null;
   firstEntryId: string | null;
+  firstMessage: FirstMessage | null;
+  firstUsage: UsageAgentEvent | null;
   isUndoing: boolean;
   isStopped: boolean;
   oldEnd: Promise<void> | null;
   newProcessStart: number | null;
   newEnd: ProcessExit | null;
   tellSessionEnded: (() => void) | null;
+}
+
+interface LoadedHarness {
+  harness: AgentHarness;
+  profile: HarnessProfile;
+}
+
+interface SwapRecovery {
+  session: HeldSession;
+  swap: SwapState;
+  record: SwapRecord;
+  loaded: LoadedHarness;
+  hosted: readonly HostedProcessInfo[];
 }
 
 // `process` is null whenever the session rests, while the harness's `start`
@@ -1021,6 +1051,11 @@ interface HeldSession {
   noteTurn: NoteTurn | null;
   swap: SwapState | null;
   finishedSwap: CarriedSwap | null;
+  noteTurnMark: NoteTurnMark | null;
+  recovery: Promise<void> | null;
+  restoredOrder: number;
+  takenMailIds: ReadonlySet<number>;
+  asksGatesAtIdle: boolean;
   interruptsNextTurn: boolean;
   // Control id → the value the user picked in this row that a report confirmed,
   // until a report holds no value for that control. A start passes these and no
@@ -1218,6 +1253,11 @@ const OLDER_HOST_REFUSAL_TEXT =
   'This session is still finishing in another app version. Send again once it ends.';
 
 const STOPPED_TEXT = 'Session stopped. Your next message resumes this session.';
+
+const NO_NOTE: NoteRequest = {
+  prompt: '',
+  save: () => Promise.resolve(false),
+};
 
 const RESTART_COMPACTION_REASON = 'Restart: loading current rules';
 
@@ -1624,6 +1664,7 @@ function savedSessionOf(
   const { projectDir, harness, profile, activity, activeTime } =
     session.slots.info();
   const { swap } = session;
+  const noteFrom = session.noteTurn?.from ?? session.noteTurnMark?.from ?? null;
   const carriedRowId =
     swap === null || swap.record === null ? null : swap.queuedId;
   return {
@@ -1666,8 +1707,7 @@ function savedSessionOf(
     pins: session.pins,
     pastHostSessionIds: [...pastHostSessionIdsOf(session)],
     approvals: [...savedApprovalsOf(session)],
-    noteTurn:
-      session.noteTurn === null ? null : { from: session.noteTurn.from },
+    noteTurn: noteFrom === null ? null : { from: noteFrom },
     swap: swap?.record ?? null,
   };
 }
@@ -1735,11 +1775,13 @@ function tellPrefixes(
 }
 
 function swapStateOf(
+  rowId: string,
   stage: SwapStage,
   record: SwapRecord | null,
   queuedId: string | null,
 ): SwapState {
   return {
+    rowId,
     stage,
     record,
     queuedId,
@@ -1749,6 +1791,8 @@ function swapStateOf(
     goOnText: null,
     first: null,
     firstEntryId: null,
+    firstMessage: null,
+    firstUsage: null,
     isUndoing: false,
     isStopped: false,
     oldEnd: null,
@@ -1943,13 +1987,23 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isHoldUp(session) ||
       session.sendWait !== null ||
       session.noteTurn !== null ||
-      isSwapping(session) ||
+      isSwappingOrRecovering(session) ||
       isRestartStarting(session)
     );
   }
 
   function isSwapping(session: HeldSession): boolean {
     return session.swap !== null && session.swap.stage !== 'done';
+  }
+
+  function isRecovering(session: HeldSession): boolean {
+    return (
+      session.swap?.stage === 'recovering' || session.noteTurnMark !== null
+    );
+  }
+
+  function isSwappingOrRecovering(session: HeldSession): boolean {
+    return isSwapping(session) || isRecovering(session);
   }
 
   function isAwaitingSwapTurn(session: HeldSession): boolean {
@@ -1994,7 +2048,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isTurnRunning(session) ||
       isCompacting ||
       session.noteTurn !== null ||
-      isSwapping(session) ||
+      isSwappingOrRecovering(session) ||
       hasWriteNotTakenIn
     );
   }
@@ -2026,7 +2080,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       harness,
       profileDir: session.processProfileDir,
       projectDir,
-      title: editableTitle(sessions.titles(sessionId) ?? NO_TITLES),
       role: session.role,
       model: modelControl?.value ?? null,
       isUnattended: session.unattended,
@@ -2589,7 +2642,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Lets go of the row's process. While a swap's record holds the message
-  // written, or a replay can still return what the
+  // written, the row recovers, or a replay can still return what the
   // process dropped (the attach replaying now, or a later attach of the
   // process left running on the session host as the row's unheld process,
   // which `restDetached` keeps only for a settled host id with no clear or
@@ -2603,6 +2656,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const isHeldByRecord = isSwapping(session) && session.swap?.record !== null;
     const isReplayable =
       isHeldByRecord ||
+      isRecovering(session) ||
       session.replay.isReplaying ||
       session.unheldProcessId !== null;
     if (isReplayable) {
@@ -2668,7 +2722,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.sendWait !== null ||
       session.slots.info().compaction !== null ||
       session.noteTurn !== null ||
-      isSwapping(session) ||
+      isSwappingOrRecovering(session) ||
       isRestartStarting(session);
     if (isBlocked) {
       return false;
@@ -3274,13 +3328,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
+        if (replay.isReplaying) {
+          beginMarkedNoteTurn(session, entry);
+        }
         session.noteTurn?.entry(entry);
         if (session.noteTurn !== null && entry.kind !== 'compaction') {
           return;
         }
+        if (replay.isReplaying && isInNoteSpan(session, entry)) {
+          return;
+        }
         const rowEntry = rowEntryOf(entry, processStart);
         if (session.swap !== null && isFirstMessage(rowEntry)) {
-          session.swap.firstEntryId = rowEntry.id;
+          noteFirstMessage(session.swap, rowEntry, processStart);
         }
         const shownEntry = withoutCarriedEntry(rowEntry);
         if (shownEntry !== null) {
@@ -3345,10 +3405,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           return;
         }
         if (session.noteTurn !== null) {
+          if (session.noteTurnMark !== null) {
+            session.noteTurnMark.isWorking = activity !== 'idle';
+          }
           session.noteTurn.activity(activity);
           return;
         }
-        if (isSwapping(session) && !isAwaitingSwapTurn(session)) {
+        const isHiddenBySwap =
+          isSwapping(session) &&
+          !isAwaitingSwapTurn(session) &&
+          !isRecovering(session);
+        if (isHiddenBySwap) {
           session.harnessActivity = activity;
           return;
         }
@@ -3376,13 +3443,20 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         const isQueueHeldByRestart =
           session.restart?.stage === 'pending' && !hasWorkOutsideTurn(session);
-        if (writesNext && !isQueueHeldByRestart && writeNextQueued(session)) {
+        const asksGates = writesNext && session.asksGatesAtIdle;
+        const writesWithNoGate =
+          writesNext && !isQueueHeldByRestart && !asksGates;
+        if (writesWithNoGate && writeNextQueued(session)) {
           return;
         }
         session.harnessActivity = activity;
         updateActivity(session, replay.isReplaying);
         if (isLiveIdle) {
           restartAtIdle(session, processStart);
+        }
+        if (asksGates) {
+          session.asksGatesAtIdle = false;
+          writeFirstQueued(session);
         }
       },
       commands(commands) {
@@ -3497,6 +3571,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         const isLiveNow = isLiveEvent && !replay.isReplaying;
         if (isLiveNow && event.type === 'usage') {
           completeAfterTokens(session, event);
+        } else if (isLiveEvent && event.type === 'usage') {
+          noteFirstUsage(session, event);
         }
         if (isLiveNow && event.type === 'turnStarted' && noteTurn === null) {
           harnessTurnStarted(session);
@@ -3511,7 +3587,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
       },
       // Returns a written message the agent let go without taking it in; one a
-      // swap wrote undoes the swap instead.
+      // swap wrote undoes the swap instead, or its recovery sends it again.
       messageDropped(entryId, message) {
         if (!isLive(session, processStart)) {
           return;
@@ -3521,9 +3597,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           return;
         }
         session.titleCandidates.delete(entryId);
+        const isSentAgain =
+          isRecovering(session) && isFirstMessageText(message.text);
         if (isAwaitingSwapTurn(session)) {
           void undoSwap(session, 'its first message was dropped');
-        } else {
+        } else if (!isSentAgain) {
           returnDropped(session, entryId, message);
         }
       },
@@ -3543,6 +3621,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           running.delete(started.process);
         }
         if (!isLive(session, processStart)) {
+          return;
+        }
+        if (isRecovering(session)) {
+          restInRecovery(session, { code, error });
           return;
         }
         const { swap } = session;
@@ -3570,6 +3652,82 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         );
       },
     };
+  }
+
+  function noteFirstMessage(
+    swap: SwapState,
+    entry: FirstMessage,
+    processStart: number,
+  ) {
+    if (swap.stage !== 'recovering') {
+      swap.firstEntryId = entry.id;
+    } else if (swap.newProcessStart === processStart) {
+      swap.firstEntryId = entry.id;
+      swap.firstMessage = entry;
+    }
+  }
+
+  function noteFirstUsage(session: HeldSession, event: UsageAgentEvent) {
+    const { swap } = session;
+    const isCounted =
+      event.agentId === MAIN_AGENT_ID && event.contextTokens > 0;
+    const isAwaited =
+      swap?.stage === 'recovering' &&
+      swap.firstMessage !== null &&
+      swap.firstUsage === null;
+    if (isCounted && isAwaited) {
+      swap.firstUsage = event;
+    }
+  }
+
+  function isInNoteSpan({ hostId }: HeldSession, { at }: ChatEntry): boolean {
+    const spans = hostId === null ? [] : deps.carried.noteSpansOf(hostId);
+    return spans.some(({ from, to }) => from <= at && at <= to);
+  }
+
+  function beginMarkedNoteTurn(session: HeldSession, entry: ChatEntry) {
+    const { noteTurnMark: mark, sessionId } = session;
+    const isPrompt =
+      mark !== null &&
+      session.noteTurn === null &&
+      entry.kind === 'user' &&
+      entry.at >= mark.from;
+    if (!isPrompt) {
+      return;
+    }
+    const { replay } = session;
+    const turn = createNoteTurn({
+      from: mark.from,
+      now: () => (replay.isReplaying ? -Infinity : deps.clock.now()),
+      interrupt() {
+        if (session.process !== null) {
+          interruptNoteTurn(sessionId, session.process);
+        }
+      },
+    });
+    session.noteTurn = turn;
+    mark.isWorking = session.harnessActivity !== 'idle';
+    turn.activity(session.harnessActivity);
+    session.harnessActivity = 'idle';
+    updateActivity(session, true);
+  }
+
+  function restInRecovery(session: HeldSession, { code, error }: ProcessExit) {
+    const { sessionId } = session;
+    log(`session ${sessionId} ended while it recovers (code ${code})`);
+    if (error !== null) {
+      log(`session ${sessionId} failed: ${error}`);
+    }
+    session.slots.setInfo({ running: false, pid: null });
+    session.process = null;
+    forgetCompaction(session);
+    session.pending.clear();
+    letGoOfProcess(session);
+    clearBackground(session);
+    showRestingIdle(session);
+    session.noteTurn?.processEnded();
+    save();
+    updateUnheldCheck();
   }
 
   function restEnded(
@@ -3604,16 +3762,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     letGoOfProcess(session);
     const isCleanExit = code === 0 && error === null;
-    if (session.isStopRequested) {
-      addNotice(session, STOPPED_TEXT, 'info');
-      session.slots.setInfo({ userStopped: true });
-    } else {
-      addNotice(
-        session,
-        exitNoticeText(harnessLabel, code, error),
-        isCleanExit ? 'info' : 'error',
-      );
-    }
+    addExitNotice(session, { code, error }, harnessLabel);
     if (isRestartDropped) {
       addNotice(session, RESTART_DROPPED_TEXT, 'info');
     }
@@ -3631,6 +3780,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         ...ephemeralKeyOf(session.ephemeral),
       });
     }
+  }
+
+  function addExitNotice(
+    session: HeldSession,
+    { code, error }: ProcessExit,
+    harnessLabel: string,
+  ) {
+    if (session.isStopRequested) {
+      addNotice(session, STOPPED_TEXT, 'info');
+      session.slots.setInfo({ userStopped: true });
+      return;
+    }
+    const isCleanExit = code === 0 && error === null;
+    addNotice(
+      session,
+      exitNoticeText(harnessLabel, code, error),
+      isCleanExit ? 'info' : 'error',
+    );
   }
 
   // The harness the row runs on; throws naming it when it is not registered.
@@ -3806,6 +3973,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       noteTurn: null,
       swap: null,
       finishedSwap: null,
+      noteTurnMark: null,
+      recovery: null,
+      restoredOrder: 0,
+      takenMailIds: new Set(),
+      asksGatesAtIdle: false,
       interruptsNextTurn: false,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
@@ -4023,7 +4195,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Queues what `records` saved, behind any row the session holds, and returns
-  // to the box what they saved as not yet placed.
+  // to the box what they saved as not yet placed and the message a swap of
+  // theirs held.
   function takeSavedMessages(
     session: HeldSession,
     records: readonly SavedSession[],
@@ -4037,7 +4210,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     returnMessages(
       session,
-      records.flatMap((record) => record.returned),
+      records.flatMap(({ returned, swap }) => {
+        const carried = swap?.message ?? null;
+        return carried === null ? returned : [...returned, carried];
+      }),
     );
   }
 
@@ -4205,11 +4381,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Numbers the row's next process. A pick still pending, the background work,
   // a stop request and the user's stop, an ended turn, an interrupt's hold on
-  // the queue, an interrupt of its next turn, a hold's stretch, a swap's line
+  // the queue, an interrupt of its next turn, a recovery's gates to ask at its
+  // idle, a hold's stretch, a swap's line
   // waiting on its usage and the title candidates belong to the old process and
   // are dropped.
   function beginProcess(session: HeldSession) {
     session.processStarts += 1;
+    session.asksGatesAtIdle = false;
     session.interruptHold = null;
     session.interruptsNextTurn = false;
     session.finishedSwap = null;
@@ -4569,11 +4747,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // process only once it is idle, so a turn last seen there finished; any other
   // is judged by the row's transcript, read as its pending history. A row
   // waiting on its harness, or with a missing harness or profile, reads nothing
-  // and counts as cut. Nothing is told once the row closed, cleared or started
-  // again during the read, or chat stopped.
+  // and counts as cut. Nothing is told while the row recovers, nor once the row
+  // closed, cleared or started again during the read, or chat stopped.
   async function settleLostTurn(session: HeldSession) {
     updateUnheldCheck();
-    if (session.unheldTurn === null) {
+    if (session.unheldTurn === null || isRecovering(session)) {
       return;
     }
     let finished = session.unheldTurn === 'elsewhere';
@@ -4602,9 +4780,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The row's harness and profile; null while it waits on its harness or either
   // is missing.
-  function loadedHarnessOf(
-    session: HeldSession,
-  ): { harness: AgentHarness; profile: HarnessProfile } | null {
+  function loadedHarnessOf(session: HeldSession): LoadedHarness | null {
     const { harness: harnessId, profile: profileName } = session.slots.info();
     const harness = deps.harnesses.get(harnessId);
     const profile = registeredProfile(harnessId, profileName);
@@ -4811,7 +4987,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Lifts the row's wait on `harness` and re-attaches its unheld process as a
-  // relaunch does. The entries are rebuilt from the transcript and the replay:
+  // relaunch does, or recovers its swap or note turn. The entries are rebuilt
+  // from the transcript and the replay:
   // the attach numbers its entries under a new process start, so kept entries
   // would show twice.
   async function resumeOnHarness(session: HeldSession, harness: AgentHarness) {
@@ -4834,6 +5011,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         missingProfileText(profileName, deps.harnessLabelOf(harness.id)),
         'error',
       );
+      return;
+    }
+    if (isRecovering(session)) {
+      session.attachRejections = 0;
+      await session.recovery;
+      await recover(session, listHostOrNull);
       return;
     }
     if (session.unheldProcessId === null) {
@@ -4893,6 +5076,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     historyMayBeReadable();
+    updateUnheldCheck();
   }
 
   // Wakes every `loadHistoryWhenReadable` call waiting, so each tries its row
@@ -4913,9 +5097,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }, HOST_LIST_RETRY_MS);
   }
 
-  // Whether only a check can tell the end of the row's saved turn: its process
-  // is unheld and no harness return will settle it.
+  // Whether only a check can tell the end of the row's saved turn, its process
+  // unheld and no harness return to settle it, or take up its waiting recovery.
   function needsUnheldCheck(session: HeldSession): boolean {
+    if (isRecovering(session)) {
+      return (
+        session.recovery === null &&
+        session.noteTurn === null &&
+        loadedHarnessOf(session) !== null
+      );
+    }
     return (
       session.unheldTurn !== null &&
       session.unheldProcessId !== null &&
@@ -4971,7 +5162,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         session.unheldProcessId === unheldId &&
         session.unheldSettling === null &&
         needsUnheldCheck(session);
-      if (isUnchanged) {
+      if (isUnchanged && isRecovering(session)) {
+        void recover(session, () => Promise.resolve(listed));
+      } else if (isUnchanged) {
         settleListed(session, listed);
       }
     }
@@ -5030,6 +5223,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       log(`session host not listed: ${errorText(error)}`);
       throw error;
     }
+  }
+
+  function listHostOrNull(): Promise<readonly HostedProcessInfo[] | null> {
+    return listHost().catch(() => null);
   }
 
   // One step of the guard on `unheldId`: reads the host's processes from `list`,
@@ -6069,7 +6266,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const call = openSwapCall(deps.timers);
     const queuedId = rowOfWait(session, session.sendWait)?.id ?? null;
     const swap: SwapState = {
-      ...swapStateOf('building', null, queuedId),
+      ...swapStateOf(sessionId, 'building', null, queuedId),
       call,
       goOnText: request.goOnText,
     };
@@ -6232,18 +6429,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function parkSwap(session: HeldSession) {
     const { swap } = session;
-    if (swap === null || !isSwapping(session)) {
+    const isParked = swap?.stage === 'recovering';
+    if (swap === null || isParked || !isSwapping(session)) {
       return;
     }
     clearSwap(session, 'stopped');
     swap.tellSessionEnded?.();
     if (swap.record !== null) {
-      session.swap = swapStateOf(swap.stage, swap.record, swap.queuedId);
+      session.swap = {
+        ...swapStateOf(swap.rowId, 'recovering', swap.record, swap.queuedId),
+        oldEnd: swap.oldEnd,
+      };
     }
   }
 
   function stopSwap(session: HeldSession) {
-    if (session.swap?.stage === 'building') {
+    if (session.swap?.stage === 'recovering') {
+      log(`swap of ${session.sessionId} recovers; not stopped`);
+    } else if (session.swap?.stage === 'building') {
       stopBuildingSwap(session);
     } else if (session.swap !== null) {
       session.swap.stopAsked = true;
@@ -6263,7 +6466,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function endSwapForStop(session: HeldSession) {
     const { swap } = session;
     const isRunningSwap = isSwapping(session) && session.slots.info().running;
-    if (swap === null || !isRunningSwap) {
+    if (swap === null || swap.stage === 'recovering' || !isRunningSwap) {
       return;
     }
     if (swap.stage === 'building') {
@@ -6342,14 +6545,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  function finishSwap(session: HeldSession): void {
+  function finishSwap(session: HeldSession, at = deps.clock.now()): void {
     const { swap, sessionId } = session;
     const record = swap?.record ?? null;
     const to = record?.to ?? null;
     if (swap === null || record === null || to === null) {
       return;
     }
-    const finished = carriedSwapOf(record, to, deps.clock.now());
+    const recorded = deps.carried.chainOf(to).at(-1);
+    const finished =
+      recorded?.from === record.from ? recorded : carriedSwapOf(record, to, at);
     const entries = session.slots.entries();
     const hasLine = entries.some(({ id }) => id === restartEntryIdOf(to));
     if (!hasLine) {
@@ -6357,7 +6562,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         withEntryBefore(entries, restartEntryOf(finished), swap.firstEntryId),
       );
     }
-    session.finishedSwap = finished;
+    session.finishedSwap = finished.line.afterTokens === null ? finished : null;
     const { projectDir, profile } = session.slots.info();
     deps.emit('conversationCarried', {
       sessionId,
@@ -6438,7 +6643,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.isCarriedStart = false;
     const newEnd = session.process === null ? null : endReplaced(session);
     await Promise.all([swap.oldEnd, newEnd]);
-    const isTaken = wasWritten && (await hasFirstMessage(session, record.to));
+    const isTaken =
+      wasWritten && (await firstMessageOf(session, record.to)) !== null;
     if (!isSwapHere(session, swap)) {
       return;
     }
@@ -6474,12 +6680,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
-  async function hasFirstMessage(
+  async function firstMessageOf(
     session: HeldSession,
     hostSessionId: string | null,
-  ): Promise<boolean> {
+  ): Promise<FirstMessage | null> {
     if (hostSessionId === null) {
-      return false;
+      return null;
     }
     try {
       const harness = harnessOfRow(session);
@@ -6489,12 +6695,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         profileDirOf(profileOfRow(session, harness)),
         null,
       );
-      return entries.some(isFirstMessage);
+      return entries.find(isFirstMessage) ?? null;
     } catch (error) {
       log(
         `history of ${hostSessionId} not read for its undo: ${errorText(error)}`,
       );
-      return false;
+      return null;
     }
   }
 
@@ -6622,6 +6828,508 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       tellTypedWritten(session, row);
     }
     return true;
+  }
+
+  function recover(
+    session: HeldSession,
+    list: () => Promise<readonly HostedProcessInfo[] | null>,
+  ): Promise<void> {
+    if (!isRecovering(session)) {
+      return Promise.resolve();
+    }
+    session.recovery ??= runRecovery(session, list)
+      .catch((error: unknown) =>
+        log(`recovery of ${session.sessionId} failed: ${errorText(error)}`),
+      )
+      .finally(() => {
+        session.recovery = null;
+        historyMayBeReadable();
+        updateUnheldCheck();
+      });
+    return session.recovery;
+  }
+
+  async function runRecovery(
+    session: HeldSession,
+    list: () => Promise<readonly HostedProcessInfo[] | null>,
+  ) {
+    const loaded = loadedHarnessOf(session);
+    if (loaded === null) {
+      return;
+    }
+    const { swap, noteTurnMark: mark } = session;
+    session.unheldProcessId = null;
+    await swap?.oldEnd;
+    await session.historyRead;
+    const hosted = await list();
+    if (swap?.stage === 'recovering' && isSwapHere(session, swap)) {
+      await recoverSwap(session, swap, loaded, hosted);
+    } else if (mark !== null && isMarkHere(session, mark)) {
+      await recoverNoteTurn(session, mark, loaded, hosted);
+    }
+    const showsHistory =
+      !isDetached &&
+      held.get(session.sessionId) === session &&
+      session.waiting === null &&
+      (session.process !== null || !isRecovering(session));
+    if (showsHistory) {
+      await historyReadOf(session, loaded.profile, loaded.harness);
+    }
+  }
+
+  function isMarkHere(session: HeldSession, mark: NoteTurnMark): boolean {
+    return (
+      !isDetached &&
+      held.get(session.sessionId) === session &&
+      session.noteTurnMark === mark &&
+      session.waiting === null
+    );
+  }
+
+  async function recoverSwap(
+    session: HeldSession,
+    swap: SwapState,
+    loaded: LoadedHarness,
+    hosted: readonly HostedProcessInfo[] | null,
+  ) {
+    const { record } = swap;
+    if (record === null) {
+      return;
+    }
+    const recovery = recoveryOf(record, swap.rowId, hosted);
+    if (hosted === null || recovery.kind === 'wait') {
+      waitToRecover(session, hosted !== null);
+      return;
+    }
+    const isAttach =
+      recovery.kind === 'keepOld' || recovery.kind === 'attachNew';
+    if (!startsRecovery(session, isAttach)) {
+      return;
+    }
+    log(`recovery of ${session.sessionId}: ${recovery.kind}`);
+    const areEnded = await endEachHosted(session, recovery.end);
+    if (!areEnded || !isSwapHere(session, swap)) {
+      return;
+    }
+    const run: SwapRecovery = { session, swap, record, loaded, hosted };
+    switch (recovery.kind) {
+      case 'keepOld':
+        await keepOldConversation(run);
+        break;
+      case 'backToOld':
+        await goBackToOld(run);
+        break;
+      case 'attachNew':
+        await takeUpNewProcess(run);
+        break;
+      case 'readNew':
+        await readNewConversation(run);
+        break;
+    }
+  }
+
+  function waitToRecover(session: HeldSession, runsElsewhere: boolean) {
+    const { sessionId } = session;
+    if (!runsElsewhere) {
+      log(`recovery of ${sessionId} waits for the session host`);
+      return;
+    }
+    const isNoticed = session.slots
+      .entries()
+      .some(
+        (entry) =>
+          entry.kind === 'notice' && entry.text === OLDER_HOST_NOTICE_TEXT,
+      );
+    if (!isNoticed) {
+      addNotice(session, OLDER_HOST_NOTICE_TEXT, 'info');
+      log(`recovery of ${sessionId} waits on a process in another app version`);
+    }
+  }
+
+  function startsRecovery(session: HeldSession, isAttach: boolean): boolean {
+    removeOlderHostNotice(session);
+    if (session.process !== null) {
+      return true;
+    }
+    if (isAttach && session.attachRejections >= UNHELD_ATTACH_LIMIT) {
+      return false;
+    }
+    if (session.slots.entries().some(({ kind }) => kind !== 'notice')) {
+      dropShownConversation(session);
+    }
+    return true;
+  }
+
+  async function endEachHosted(
+    session: HeldSession,
+    processIds: readonly string[],
+  ): Promise<boolean> {
+    const ends = await Promise.all(
+      processIds.map(async (processId) => {
+        try {
+          await deps.endHosted(processId);
+          return true;
+        } catch (error) {
+          log(
+            `process ${processId} of session ${session.sessionId} not ended: ${errorText(error)}`,
+          );
+          return false;
+        }
+      }),
+    );
+    return ends.every(Boolean);
+  }
+
+  async function attachRecovered(
+    session: HeldSession,
+    { harness, profile }: LoadedHarness,
+    hosted: readonly HostedProcessInfo[],
+    processId: string | null,
+  ): Promise<boolean> {
+    const listed = hosted.find(({ id }) => id === processId);
+    if (listed === undefined) {
+      return true;
+    }
+    const error = await attachProcess(session, harness, profile, listed);
+    if (error === null) {
+      return true;
+    }
+    session.unheldProcessId = null;
+    return false;
+  }
+
+  async function keepOldConversation(run: SwapRecovery) {
+    const { session, swap, record, loaded, hosted } = run;
+    const isAttached =
+      session.process !== null ||
+      (await attachRecovered(session, loaded, hosted, record.fromProcessId));
+    if (!isAttached || !isSwapHere(session, swap)) {
+      return;
+    }
+    if (session.process === null) {
+      await goBackToOld(run);
+      return;
+    }
+    await setBackAndGoOn(run);
+  }
+
+  async function goBackToOld(run: SwapRecovery) {
+    const { session, swap } = run;
+    dropShownConversation(session);
+    session.unheldTurn = null;
+    session.exit = null;
+    swap.firstEntryId = null;
+    await setBackAndGoOn(run);
+  }
+
+  async function setBackAndGoOn(run: SwapRecovery) {
+    const { session, record, loaded } = run;
+    if (!(await setRowBack(run))) {
+      return;
+    }
+    log(`swap of ${session.sessionId} set back: ${record.from} goes on`);
+    clearSwap(session, 'undone');
+    clearRestartSlot(session);
+    await goOnRecovered(session, loaded, session.restoredOrder);
+  }
+
+  async function setRowBack({
+    session,
+    swap,
+    record,
+  }: SwapRecovery): Promise<boolean> {
+    putFirstBack(session, swap, record.message);
+    if (session.hostId !== record.from) {
+      setCarriedHostId(session, record.from);
+    }
+    if (session.process === null) {
+      session.processId = record.fromProcessId;
+    }
+    session.pins = record.pins;
+    swap.record = null;
+    let isSaved = true;
+    try {
+      await saveOrThrow();
+    } catch (error) {
+      isSaved = false;
+      log(
+        `recovered swap of ${session.sessionId} not saved: ${errorText(error)}`,
+      );
+    }
+    if (isSaved && isSwapHere(session, swap)) {
+      return true;
+    }
+    swap.record = { ...record, to: null, toProcessId: null };
+    if (isSaved) {
+      save();
+    }
+    return false;
+  }
+
+  async function takeUpNewProcess(run: SwapRecovery) {
+    const { session, swap, record, loaded, hosted } = run;
+    const { toProcessId } = record;
+    awaitFirstMessage(swap, session.processStarts + 1);
+    const isAttached = await attachRecovered(
+      session,
+      loaded,
+      hosted,
+      toProcessId,
+    );
+    if (!isAttached || !isSwapHere(session, swap)) {
+      return;
+    }
+    const { firstMessage } = swap;
+    if (firstMessage !== null) {
+      finishRecovery(run, firstMessage);
+      if (session.process === null) {
+        swap.tellSessionEnded?.();
+      }
+      await goOnRecovered(session, loaded, session.restoredOrder);
+      return;
+    }
+    letGoOfUnusedProcess(session);
+    const isEnded = await endEachHosted(
+      session,
+      toProcessId === null ? [] : [toProcessId],
+    );
+    if (isEnded && isSwapHere(session, swap)) {
+      await readNewConversation(run);
+    }
+  }
+
+  function awaitFirstMessage(swap: SwapState, processStart: number) {
+    swap.newProcessStart = processStart;
+    swap.firstMessage = null;
+    swap.firstUsage = null;
+  }
+
+  function letGoOfUnusedProcess(session: HeldSession) {
+    const { process } = session;
+    if (process !== null) {
+      process.detach();
+      running.delete(process);
+    }
+    session.process = null;
+    session.slots.setInfo({ running: false, pid: null });
+    session.pending.clear();
+    forgetCompaction(session);
+    clearBackground(session);
+    showUndoneIdle(session);
+    dropShownConversation(session);
+  }
+
+  async function readNewConversation(run: SwapRecovery) {
+    const { session, swap, record, loaded } = run;
+    const first = await firstMessageOf(session, record.to);
+    if (!isSwapHere(session, swap)) {
+      return;
+    }
+    if (first === null) {
+      await goBackToOld(run);
+      return;
+    }
+    await historyReadOf(session, loaded.profile, loaded.harness);
+    if (!isSwapHere(session, swap)) {
+      return;
+    }
+    finishRecovery(run, first);
+    swap.tellSessionEnded?.();
+    await settleLostTurn(session);
+    await goOnRecovered(session, loaded, session.restoredOrder);
+  }
+
+  function finishRecovery(
+    { session, swap, record }: SwapRecovery,
+    first: FirstMessage,
+  ) {
+    swap.firstEntryId = first.id;
+    finishSwap(session, first.at);
+    if (swap.firstUsage !== null) {
+      completeAfterTokens(session, swap.firstUsage);
+    }
+    takeRecordedMail(session, [
+      ...record.mailIds,
+      ...mailIdsIn(withoutCarriedText(first.text)),
+    ]);
+  }
+
+  function takeRecordedMail(session: HeldSession, ids: readonly number[]) {
+    const taken = new Set(ids);
+    if (taken.size === 0) {
+      return;
+    }
+    session.takenMailIds = new Set([...session.takenMailIds, ...taken]);
+    tellMailTaken(session, [...taken]);
+    const isTaken = (row: QueuedMessage) =>
+      isUnsent(row) && takenMailOf(session, row).length > 0;
+    const rows = session.slots.queued().filter(isTaken);
+    for (const row of rows) {
+      session.rowOrders.delete(row.id);
+      settleReviewNotTakenIn(session, row.id);
+    }
+    if (rows.length > 0) {
+      setQueued(
+        session,
+        session.slots.queued().filter((row) => !rows.includes(row)),
+      );
+      save();
+    }
+  }
+
+  function takenMailOf(
+    session: HeldSession,
+    { mail }: OutgoingMessage,
+  ): readonly number[] {
+    const ids = mail?.map(({ id }) => id) ?? [];
+    return ids.filter((id) => session.takenMailIds.has(id));
+  }
+
+  function tellMailTaken(session: HeldSession, ids: readonly number[]) {
+    deps.emit('mailTakenInLate', {
+      sessionId: session.sessionId,
+      ids,
+      turn: session.turnCount,
+    });
+  }
+
+  async function goOnRecovered(
+    session: HeldSession,
+    { harness, profile }: LoadedHarness,
+    afterOrder: number,
+  ) {
+    const { sessionId, exit } = session;
+    if (session.process !== null) {
+      goOnAttached(session);
+      return;
+    }
+    const startsProcess =
+      !session.isStopRequested &&
+      session.slots
+        .queued()
+        .some((row) => isUnsent(row) && rowOrderOf(session, row) > afterOrder);
+    if (startsProcess) {
+      try {
+        await restingStartOf(session, harness, profile);
+      } catch (error) {
+        const reason = errorText(error);
+        log(`recovered session ${sessionId} not started: ${reason}`);
+        send('sessionRested', { sessionId, error: reason });
+      }
+      return;
+    }
+    if (exit !== null) {
+      addExitNotice(session, exit, harness.info().label);
+    }
+    showRestingIdle(session);
+    send('sessionRested', { sessionId, error: exit?.error ?? null });
+    if (session.sent) {
+      restoreSavedUsageOrLog(session, profile);
+    }
+    save();
+  }
+
+  function goOnAttached(session: HeldSession) {
+    if (session.harnessActivity !== 'idle') {
+      session.asksGatesAtIdle = true;
+    } else if (!runPendingRestart(session)) {
+      writeFirstUnlessInterrupted(session);
+    }
+  }
+
+  async function recoverNoteTurn(
+    session: HeldSession,
+    mark: NoteTurnMark,
+    loaded: LoadedHarness,
+    hosted: readonly HostedProcessInfo[] | null,
+  ) {
+    const { sessionId, processId } = session;
+    const listed = hosted?.find(
+      (process) => process.id === processId && process.running,
+    );
+    if (hosted === null || listed?.current === false) {
+      waitToRecover(session, hosted !== null);
+      return;
+    }
+    if (!startsRecovery(session, listed !== undefined)) {
+      return;
+    }
+    if (listed === undefined) {
+      await endGoneNoteTurn(session, mark, loaded);
+      return;
+    }
+    if (!(await attachRecovered(session, loaded, hosted, processId))) {
+      endNoteTurn(session);
+      return;
+    }
+    if (!isMarkHere(session, mark)) {
+      return;
+    }
+    const { noteTurn } = session;
+    if (noteTurn !== null) {
+      stopMarkedNoteTurn(session, mark, noteTurn, loaded).catch(
+        (error: unknown) =>
+          log(`note turn in ${sessionId} not ended: ${errorText(error)}`),
+      );
+      return;
+    }
+    if (session.process === null && session.exit === null) {
+      await endGoneNoteTurn(session, mark, loaded);
+      return;
+    }
+    log(`note turn in ${sessionId} was never written`);
+    session.noteTurnMark = null;
+    save();
+    await goOnRecovered(session, loaded, 0);
+  }
+
+  async function endGoneNoteTurn(
+    session: HeldSession,
+    mark: NoteTurnMark,
+    loaded: LoadedHarness,
+  ) {
+    const { sessionId, hostId } = session;
+    if (hostId !== null) {
+      await deps.carried.noteEnded({
+        hostSessionId: hostId,
+        from: mark.from,
+        to: deps.clock.now(),
+      });
+    }
+    if (!isMarkHere(session, mark)) {
+      return;
+    }
+    log(`note turn in ${sessionId} ended with its process`);
+    session.noteTurnMark = null;
+    save();
+    await settleLostTurn(session);
+    await goOnRecovered(session, loaded, 0);
+  }
+
+  async function stopMarkedNoteTurn(
+    session: HeldSession,
+    mark: NoteTurnMark,
+    turn: NoteTurn,
+    loaded: LoadedHarness,
+  ) {
+    const { sessionId, hostId } = session;
+    armCompactionDeadline(session);
+    if (session.process === null || !mark.isWorking) {
+      turn.processEnded();
+    }
+    turn.stop();
+    await turn.ended;
+    if (hostId !== null) {
+      await settleNoteEnd(session, turn, hostId, { kind: 'stopped' }, NO_NOTE);
+    }
+    if (!isMarkHere(session, mark)) {
+      return;
+    }
+    session.noteTurnMark = null;
+    releaseNoteTurn(session, turn);
+    log(`note turn in ${sessionId} ended: stopped`);
+    deps.emit('noteTurnFinished', { sessionId });
+    await goOnRecovered(session, loaded, 0);
   }
 
   function dropSendWait(session: HeldSession) {
@@ -6792,7 +7500,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.noteTurn !== null) {
       return 'a note turn runs';
     }
-    if (isSwapping(session)) {
+    if (isSwappingOrRecovering(session)) {
       return 'a swap runs';
     }
     if (session.slots.info().compaction !== null) {
@@ -6848,7 +7556,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     userSent(session);
-    if (isSwapping(session)) {
+    if (isSwappingOrRecovering(session)) {
       if (message !== null) {
         appendQueued(session, message);
         save();
@@ -6951,7 +7659,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isTurnRunning(session) &&
       session.sendWait === null &&
       session.noteTurn === null &&
-      !isSwapping(session) &&
+      !isSwappingOrRecovering(session) &&
       session.slots.info().compaction === null &&
       !isHoldUp(session)
     );
@@ -7019,6 +7727,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
+    const takenMail = takenMailOf(session, message);
+    if (takenMail.length > 0) {
+      log(`mail not sent to ${sessionId}: its swap took it in`);
+      tellMailTaken(session, takenMail);
+      return;
+    }
     const isRefusedMail =
       message.byUser !== true && refusesMail(session, message);
     if (isRefusedMail || !takesMessagesIntoTurn(session)) {
@@ -7198,7 +7912,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The prefix of each reader with text, in registration order; a prefix read
-  // with no text hears `returned` at once. None while the texts written into a
+  // with no text, or naming mail a recovered swap took in, hears `returned` at
+  // once. None while the texts written into a
   // turn the agent began have not settled.
   function readSendPrefixes(session: HeldSession): SendPrefix[] {
     if (session.isPrefixIntoTurnUnsettled) {
@@ -7208,7 +7923,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     for (const { read } of sendPrefixReaders) {
       try {
         const prefix = read({ rowId: session.sessionId });
-        if (prefix !== null && prefix.text !== '') {
+        const takenIds = mailIdsIn(prefix?.text ?? '').filter((id) =>
+          session.takenMailIds.has(id),
+        );
+        if (takenIds.length > 0) {
+          tellMailTaken(session, takenIds);
+        }
+        const isWritten = prefix?.text !== '' && takenIds.length === 0;
+        if (prefix !== null && isWritten) {
           prefixes.push(prefix);
         } else if (prefix !== null) {
           tellPrefixes([prefix], null, log);
@@ -7483,7 +8205,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // A skipped record holding queued or returned messages stays saved, so they
   // are not lost.
   function keepSkipped(record: SavedSession) {
-    const heldCount = record.queued.length + record.returned.length;
+    const carriedCount = (record.swap?.message ?? null) === null ? 0 : 1;
+    const heldCount =
+      record.queued.length + record.returned.length + carriedCount;
     if (heldCount === 0) {
       return;
     }
@@ -7570,8 +8294,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       takeSavedTyped(holder, [record]);
       return;
     }
-    if (record.processId !== null) {
-      processIdsOfHost.set(hostSessionId, record.processId);
+    const { swap } = record;
+    const processId =
+      swap === null
+        ? record.processId
+        : (swap.toProcessId ?? swap.fromProcessId);
+    if (processId !== null) {
+      processIdsOfHost.set(hostSessionId, processId);
+    }
+    if (swap !== null) {
+      processIdsOfHost.set(swap.from, swap.fromProcessId);
     }
     if (isOpenOnOtherRow(hostSessionId)) {
       log(`session ${hostSessionId} already open; not restored`);
@@ -7583,7 +8315,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     let session: HeldSession;
     try {
       session = openRestoredRow(
-        record,
+        { ...record, processId },
         profile === undefined ? null : profileDirOf(profile),
         'restored',
       );
@@ -7592,8 +8324,60 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       keepSkipped(record);
       return;
     }
+    if (swap !== null || record.noteTurn !== null) {
+      restoreForRecovery(session, record, harness, profile, hosted);
+      return;
+    }
     takeSavedMessages(session, [record]);
     attachOrRest(session, record, harness, profile, hosted);
+  }
+
+  function restoreForRecovery(
+    session: HeldSession,
+    record: SavedSession,
+    harness: AgentHarness | null,
+    profile: HarnessProfile | undefined,
+    hosted: readonly HostedProcessInfo[] | null,
+  ) {
+    const { swap, noteTurn } = record;
+    if (swap !== null) {
+      session.swap = swapStateOf(
+        record.rowId ?? session.sessionId,
+        'recovering',
+        swap,
+        null,
+      );
+    } else if (noteTurn !== null) {
+      session.noteTurnMark = { from: noteTurn.from, isWorking: false };
+    }
+    takeSavedMessages(session, [{ ...record, swap: null }]);
+    session.restoredOrder = session.heldCount;
+    if (record.busy) {
+      session.unheldTurn = 'quit';
+    }
+    if (harness === null) {
+      session.waiting = { harnessId: record.harness, noticeId: null };
+    }
+    showWhyNotLoaded(session, record, harness, profile);
+    void recover(session, () => Promise.resolve(hosted));
+    updateUnheldCheck();
+  }
+
+  function showWhyNotLoaded(
+    session: HeldSession,
+    record: SavedSession,
+    harness: AgentHarness | null,
+    profile: HarnessProfile | undefined,
+  ) {
+    if (harness === null) {
+      showWaitingNotice(session);
+    } else if (profile === undefined) {
+      addNotice(
+        session,
+        missingProfileText(record.profile, deps.harnessLabelOf(record.harness)),
+        'error',
+      );
+    }
   }
 
   // The profile named `name` that the registry publishes for harness
@@ -7649,15 +8433,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (isKnownNotRunning) {
       void settleLostTurn(session);
     }
-    if (harness === null) {
-      showWaitingNotice(session);
-    } else if (profile === undefined) {
-      addNotice(
-        session,
-        missingProfileText(record.profile, deps.harnessLabelOf(record.harness)),
-        'error',
-      );
-    }
+    showWhyNotLoaded(session, record, harness, profile);
     if (record.sent && profile !== undefined) {
       restoreSavedUsageOrLog(session, profile);
     }
@@ -7959,6 +8735,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session === undefined) {
       return { kind: 'gone' };
     }
+    if (session.recovery !== null) {
+      await session.recovery;
+      if (held.get(sessionId) !== session) {
+        return { kind: 'gone' };
+      }
+    }
+    if (isRecovering(session) && session.process === null) {
+      return { kind: 'pending' };
+    }
     if (!session.historyPending) {
       // Another caller's read may still be running: resolve once its entries land.
       await session.historyRead;
@@ -8224,7 +9009,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.attaching !== null) {
       throw new Error(`session ${sessionId} is still attaching`);
     }
-    if (isRestartStarting(session) || isSwapping(session)) {
+    if (isRestartStarting(session) || isSwappingOrRecovering(session)) {
       throw new Error(`session ${sessionId} is restarting`);
     }
     const harness = harnessOfRow(session);
@@ -8296,7 +9081,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
-    if (isSwapping(session)) {
+    if (isSwappingOrRecovering(session)) {
       throw new Error(`session ${sessionId} is restarting`);
     }
     const hasConversation =
@@ -8761,6 +9546,28 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
+  function recoveringProcessIdsOf(session: HeldSession): readonly string[] {
+    const { swap, noteTurnMark, processId } = session;
+    const record = swap?.stage === 'recovering' ? swap.record : null;
+    const ids =
+      record === null
+        ? [noteTurnMark === null ? null : processId]
+        : [record.fromProcessId, record.toProcessId];
+    return ids.filter((id) => id !== null);
+  }
+
+  async function endRecovering(
+    session: HeldSession,
+    processIds: readonly string[],
+  ) {
+    const heldId = session.process === null ? null : session.processId;
+    await session.recovery;
+    await endEachHosted(
+      session,
+      processIds.filter((id) => id !== heldId),
+    );
+  }
+
   // Today's end of a closed row: its process's, then the owned session's.
   function endClosed(session: HeldSession) {
     const { sessionId } = session;
@@ -9130,7 +9937,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`queued message ${queuedId} already sent`);
         return;
       }
-      if (isSwapping(session)) {
+      if (isSwappingOrRecovering(session)) {
         stopBuildingSwap(session);
         return;
       }
@@ -9182,10 +9989,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       if (!session) {
         return;
       }
+      const recoveringIds = recoveringProcessIdsOf(session);
       fireSessionClosed(session, reason);
       drop(session);
       save();
-      void afterAttach(session, () => endClosed(session));
+      void afterAttach(session, () => {
+        endClosed(session);
+        void endRecovering(session, recoveringIds);
+      });
     },
     stopAll() {
       for (const session of held.values()) {

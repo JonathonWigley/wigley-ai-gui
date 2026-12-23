@@ -14,7 +14,10 @@ import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { DemoMainStep } from '../../../contracts/demo';
 import type { Files } from '../../../contracts/files';
 import type { PartStop } from '../../../contracts/plugin';
-import type { HostedProcessInfo } from '../../../contracts/session-host';
+import type {
+  HostedExit,
+  HostedProcessInfo,
+} from '../../../contracts/session-host';
 import type { KeyedSlotKey } from '../../../contracts/state';
 import {
   harnessInfo,
@@ -55,6 +58,7 @@ import {
   type ToolSession,
 } from '../../sessions/contract';
 import {
+  type ChatMainEvents,
   type ChatMainExports,
   chatEntriesSlot,
   type ChatSessionState,
@@ -67,9 +71,11 @@ import {
   type SwapOutcome,
 } from '../contract';
 import { CARRIED_CONVERSATIONS_FILE } from './carried-conversations';
+import type { SwapRecord } from './conversation-swap';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
 import { OPEN_SESSIONS_FILE } from './open-sessions';
 import { PREVIEW_CARRIED_TEXT } from './preview/preview-session';
+import { NO_PINS } from './row-pins';
 import { addDriveActions, chatMainPart, createHarnessFollower } from './start';
 import { CALLER_WAIT_MS, SUBAGENT_CALL_TEXT } from './tool-callers';
 
@@ -380,6 +386,7 @@ function startChatPart(
   }
   const sent: { message: string; data: unknown }[] = [];
   const emitted: { event: string; data: unknown }[] = [];
+  const emitListeners = new Map<string, (data: unknown) => void>();
   const logged: string[] = [];
   const starts = { count: 0 };
   const startInstructions: (readonly string[])[] = [];
@@ -573,7 +580,10 @@ function startChatPart(
         listeners.set(name, listener);
         return { dispose: () => undefined };
       },
-      emit: (event: string, data: unknown) => emitted.push({ event, data }),
+      emit: (event: string, data: unknown) => {
+        emitted.push({ event, data });
+        emitListeners.get(event)?.(data);
+      },
     },
     state: {
       read: (key: KeyedSlotKey<unknown>) => store.read(key, 'chat'),
@@ -677,6 +687,18 @@ function startChatPart(
     timers,
     timerRuns,
     timerDelays,
+    passTimer: (ms: number) => {
+      const due = [...timerDelays].find(([, delay]) => delay === ms);
+      if (due === undefined) {
+        throw new Error(`no timer of ${ms} ms is pending`);
+      }
+      const [handle] = due;
+      const run = timerRuns.get(handle);
+      timers.clear(handle);
+      run?.();
+    },
+    onEmitted: (event: string, listener: (data: unknown) => void) =>
+      emitListeners.set(event, listener),
     heldConnects,
     harnessAttaches,
     preparedRuns,
@@ -708,21 +730,26 @@ function fakePoolProvider(
 }
 
 // A data folder holding one saved session whose process id is `p1`, with its
-// history pending when `sent`.
-async function dataWithSavedRow(sent = false): Promise<Files> {
+// history pending when `sent` and the swap record `swap`, under whose new id it
+// is saved once that is known.
+async function dataWithSavedRow(
+  sent = false,
+  swap: SwapRecord | null = null,
+): Promise<Files> {
   const data = createMemoryFiles();
   await data.write(
     OPEN_SESSIONS_FILE,
     JSON.stringify({
       sessions: [
         {
-          hostSessionId: 'host-a',
+          hostSessionId: swap?.to ?? 'host-a',
           projectDir: '/p',
           profile: 'work',
           sent,
           busy: false,
           titles: { user: null, agent: null, firstMessage: null },
           processId: 'p1',
+          swap,
         },
       ],
       selectedHostSessionId: null,
@@ -2335,6 +2362,180 @@ describe('chat main part', () => {
       const listed = chat.sessionsInSlots();
       expect(listed.map((state) => state.running)).toEqual([false]);
       expect(chat.harnessAttaches).toEqual([]);
+    },
+  );
+
+  const SAVED_SWAP: SwapRecord = {
+    from: 'host-a',
+    to: null,
+    fromProcessId: 'p1',
+    toProcessId: null,
+    message: { text: 'work', images: [] },
+    mailIds: [],
+    pins: NO_PINS,
+    path: '/carried/one.md',
+    line: { beforeTokens: null, reason: 'Restart', startedAt: 1000 },
+  };
+  const UNRECORDED_ID = 'row-1-2-900';
+  const CLEAN_EXIT: HostedExit = { code: 0, signal: null, error: null };
+
+  it.each<{
+    given: string;
+    running: string[];
+    passed: number[];
+    exits: HostedExit[];
+    kills: string[][];
+    startsAtFirst: number;
+    startsAtLast: number;
+  }>([
+    {
+      given: 'a clean end',
+      running: [UNRECORDED_ID],
+      passed: [],
+      exits: [CLEAN_EXIT],
+      kills: [[]],
+      startsAtFirst: 0,
+      startsAtLast: 1,
+    },
+    {
+      given: 'an end after 15 s',
+      running: [UNRECORDED_ID],
+      passed: [15_000],
+      exits: [{ code: null, signal: 'SIGTERM', error: null }],
+      kills: [['SIGTERM']],
+      startsAtFirst: 0,
+      startsAtLast: 1,
+    },
+    {
+      given: 'an end after 18 s',
+      running: [UNRECORDED_ID],
+      passed: [15_000, 3_000],
+      exits: [{ code: null, signal: 'SIGKILL', error: null }],
+      kills: [['SIGTERM', 'SIGKILL']],
+      startsAtFirst: 0,
+      startsAtLast: 1,
+    },
+    {
+      given: 'a process that is gone',
+      running: [],
+      passed: [],
+      exits: [],
+      kills: [],
+      startsAtFirst: 1,
+      startsAtLast: 1,
+    },
+    {
+      given: 'a host link that drops',
+      running: [UNRECORDED_ID],
+      passed: [],
+      exits: [{ code: null, signal: null, error: 'the link dropped' }],
+      kills: [[]],
+      startsAtFirst: 0,
+      startsAtLast: 0,
+    },
+  ])(
+    'endHosted_Process_InputThenSignals given $given',
+    async ({ running, passed, exits, kills, startsAtFirst, startsAtLast }) => {
+      const chat = startChatPart({
+        list: () =>
+          Promise.resolve([
+            { id: UNRECORDED_ID, startedAt: 900, running: true, current: true },
+          ]),
+        data: await dataWithSavedRow(true, SAVED_SWAP),
+      });
+      const hosted = running.map((id) =>
+        chat.sessionHost.addRunning({
+          id,
+          startedAt: 900,
+          current: true,
+          log: [],
+        }),
+      );
+      await settle();
+      const atFirst = hosted.map((process) => ({
+        inputEnded: process.inputEnded,
+        kills: [...process.kills],
+      }));
+      const startedAtFirst = chat.starts.count;
+
+      for (const ms of passed) {
+        chat.passTimer(ms);
+      }
+      await settle();
+      const startedBeforeTheExit = chat.starts.count;
+      for (const exit of exits) {
+        chat.sessionHost.close(UNRECORDED_ID, exit);
+      }
+      await settle();
+
+      expect(atFirst).toEqual(
+        running.map(() => ({ inputEnded: true, kills: [] })),
+      );
+      expect(hosted.map((process) => process.kills)).toEqual(kills);
+      expect(startedAtFirst).toBe(startsAtFirst);
+      expect(startedBeforeTheExit).toBe(startsAtFirst);
+      expect(chat.starts.count).toBe(startsAtLast);
+    },
+  );
+
+  it.each<{
+    given: string;
+    swap: SwapRecord;
+    history: ChatEntry[];
+    steps: string[];
+  }>([
+    {
+      given: 'a swap set back',
+      swap: SAVED_SWAP,
+      history: [],
+      steps: ['asked work', 'wrote work'],
+    },
+    {
+      given: 'a swap that finishes',
+      swap: { ...SAVED_SWAP, to: 'host-b', toProcessId: 'p2' },
+      history: [
+        {
+          kind: 'user',
+          id: 'history:u1',
+          at: 4000,
+          text: '[carry-over v1 row row-1]\nhalfway there\n[end of the carried text]\n\nwork',
+          images: [],
+          delivery: null,
+          raw: [],
+        },
+      ],
+      steps: ['carried host-a to host-b'],
+    },
+  ])(
+    'restore_AddedAtStart_InTime given $given',
+    async ({ swap, history, steps }) => {
+      const data = await dataWithSavedRow(true, swap);
+      const heard: string[] = [];
+      const chat = startChatPart({
+        list: () => Promise.resolve([]),
+        history,
+        data,
+      });
+      chat.processSends.mockImplementation((message) => {
+        const { text } = message as UserMessage;
+        heard.push(`wrote ${text.split('\n').at(-1)}`);
+      });
+      const dependent = chat.part.exports?.(
+        createRegistrations(),
+      ) as ChatMainExports;
+      dependent.addSendGate(({ text }) => {
+        heard.push(`asked ${text}`);
+        return null;
+      });
+      chat.onEmitted('conversationCarried', (event) => {
+        const { fromHostSessionId, toHostSessionId } =
+          event as ChatMainEvents['conversationCarried'];
+        heard.push(`carried ${fromHostSessionId} to ${toHostSessionId}`);
+      });
+
+      await settle();
+
+      expect(heard).toEqual(steps);
     },
   );
 

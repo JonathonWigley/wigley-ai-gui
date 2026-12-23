@@ -282,7 +282,6 @@ export interface RestartFacts {
   harness: string;
   profileDir: string | null;
   projectDir: string;
-  title: string;
   role: string | null;
   model: string | null;
   isUnattended: boolean;
