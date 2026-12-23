@@ -59,8 +59,8 @@ A worker that waits on something another session holds — a lock, a pool clone,
 `blocker` naming the resource and its holder. A worker left waiting there sits paused while the holder
 may have long gone idle, so act on it in the same turn:
 
-1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now. When the blocker names no
-   holder, look for the session whose claims, touches or folder match the resource; when the board shows none, ask
+1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now. For the ledger writer lock, the
+   board's first line names the holder while the lock is held. When the blocker names no holder, look for the session whose claims, touches or folder match the resource; when the board shows none, ask
    the user in your own form.
 2. Forward the worker's blocker (`forwardOf`) to the holder's manager, or to the holder itself when it has none, and
    ask in your body for a release or a way to share it (an order, a hand-off, a time).

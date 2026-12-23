@@ -25,7 +25,7 @@ first turn goes to its spec. What the app pins in its note is not said again.
   page to publish takes role `artifact-publisher`.
 - **Title.** Name a 2 to 4 word `title` on every worker.
 - **Model and effort.** Name `model` and `effort` on every start: the user's word or a standing decision first, else the
-  routing table in `roles.md`. A model named in the prompt does nothing, and a left-out one falls to the profile's
+  routing table in the `wigley` plugin's `roles.md` § Starting an agent. A model named in the prompt does nothing, and a left-out one falls to the profile's
   default, Opus on a Claude profile, whatever the work: the user cancelled such workers.
 
 ## The start message
