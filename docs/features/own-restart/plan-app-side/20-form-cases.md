@@ -1,6 +1,6 @@
 # 20 — The sixteen form cases
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · crosses plugins through async lifecycle
 Wave: 7 · Depends on: 07, 10, 12, 15, 16
@@ -144,3 +144,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit d7006efd8 · proof: 22 of 22 tests pass alone on the merged tree; typecheck, lint and the whole run follow once 18 is in · concerns: no app defect found; form probe settings are off in this file; primer and picker wakes are counted by the collect tool's name; three planned test names have their variable part moved to the end, since vitest reads it as one key; chat-view.test.ts and chat-sessions.test.ts hold older names of the shape that prints undefined

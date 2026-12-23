@@ -316,7 +316,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 ### Wave 7
 - [ ] [History and the resume list](18-history-and-resume.md) — after 01, 08, 16
 - [ ] [Self-test and demo](19-selftest-and-demo.md) — after 17
-- [ ] [The sixteen form cases](20-form-cases.md) — after 07, 10, 12, 15, 16
+- [x] [The sixteen form cases](20-form-cases.md) — after 07, 10, 12, 15, 16
 
 ### Wave 8
 - [ ] [Doc re-read](21-doc-re-read.md) — after 18, 19, 20
@@ -344,11 +344,13 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 15 · deep: context bound → deep, tests on hard · 87fd56a29 · 62 swap tests, the other chat tests, the typecheck and lint pass; in the whole run (27,503 tests) only the load-sensitive own-commits test failed · concerns: an end() that never settles hangs an undo; after the harness's plugin leaves mid-swap the row stays busy with its record until 16 lands; an undone new conversation whose sessionStarted went out gets no sessionEnded; usage, planUsage and turnBlocked events of the new process reach listeners even when undone; mailKept can go out before an undo rewrites the same mail; the busy rows of compact and sendIntoTurn are also refused by the open gate wait, so they do not isolate the swap check; noteTurnRefusal checks blocked last, so only the logged reason differs; a turn the old agent both starts and finishes during the build leaves it idle, so the swap goes on and the carried text lacks that turn
 - 16 · deep: context and call bounds → deep over 3 agents, tests on hard and standard · 86662ccaa · 101 swap, 1,042 chat-sessions and 154 chat start tests pass; typecheck and lint pass; whole run follows on the merged tree · concerns: an unreadable new history counts as not taken, so a taken message can be sent twice (plan accepts); keepOld can write to an old process told to end but still listed; a quit between the set-back save and the write leaves the message queued and visible, sent only with the next send; after 5 rejected attaches the row waits, and it can only be closed; another row holding the old id makes set-back throw each check; mailTakenInLate now also fires for recovered mail and each later delivery, so its contract.ts comment is to correct; history does not filter note spans until 18; the recovering branch of stopSwap is not reached by the stop test; a harness leaving during an ordinary note turn drops the mark; two messages queued on a resting row both lead with the changed-rules note, since the second is written before the first turn begins, as before this branch
 - 17 · deep: context and gap bounds → deep, tests on hard · 8ce3511ef · own-restart tests pass, 189 of them again after the contract amend (431014c6a); typecheck and lint pass · concerns: start-tokens repeats the load and write shape of note-state; NoteStates.drop writes even with no state; a turn started and finished during build is not seen; auto-compact turned off leaves its last threshold in the slot until restart; ephemeral rows can get a start-tokens entry; latest keeps closed conversations' usage; an undone after gone answers taken; flush in start.test.ts is a real setTimeout(0)
+- 20 · deep · d7006efd8 · 22 of 22 tests pass alone on the merged tree; typecheck, lint and the whole run follow once 18 is in · concerns: no app defect found; form probe settings are off in this file; primer and picker wakes are counted by the collect tool's name; three planned test names have their variable part moved to the end, since vitest reads it as one key; chat-view.test.ts and chat-sessions.test.ts hold older names of the shape that prints undefined
 ### Contract changes
 - NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
 - ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
 - isTurnWorkRunning: one check → split; the private isProcessWorking holds the turn, a compaction (not a restart slot), the note turn and a message not taken in, and isTurnWorkRunning adds an attach and a resting start · why: a gate's run begins before restingStart clears · consumers: 15 · group 09
 - HeldSession.swap: SwapRecord | null → the saved record plus in-memory fields (call, first, isUndoing, oldEnd, the held-back end and sessionEnded) · why: the running swap needs state that is never saved · consumers: 16 · group 15
+- CarriedPrefixDeps: isManager, nodesOf, blockOf, isEmpty, reviews → without nodesOf, blockOf, isEmpty; decisionsText and decision-pins.ts gone · why: main 1.136.0 puts a manager's pinned and open decisions in the system prompt every fresh conversation reads, so task 12's decisions half has nothing left to send · consumers: managers start.ts · group merge 34511727a
 ### Rulings
 - Contract docs at ai own-restart 2bcfc0aa2 checked against tasks 08, 13, 14, 15, 17, 19 and design.md: the carried line keeps event, sessionId, oldHostSessionId, newHostSessionId, at, with projectDir, profile, titles, sent as additions; live approvals hold roundId and action; only 19 changed (build exits 1 for a bad live JSON) — manager amend 12550 — nothing · main agent
 - A kept row adopted under a new host id with no past list gets [], by the table - the given list is what wins over the table - an owner that adopts under a new id without its list loses the past ids · group 03
@@ -443,6 +445,10 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - notePrompt takes the role from the facts just sent — they are the newest — none · group 17
 - an overtaken run whose notePrompt is null counts no failure — the tool did not fail — none · group 17
 - a second reset keeps the first excluded id — the usage of that id is what is stale — none · group 17
+- recovery's set-back keeps due when the record or the live row has it — an attached old process is not resumed, so a pinsMoved between the attach and the set-back was lost — one extra changed-rules note at worst · group merge 34511727a
+- the settle row uses answer_round for every item — pass_round refuses to settle all of them — its settle field is not covered across a swap · group 20
+- the pass row also releases after the submit — the answers stay held until then — one step more than planned · group 20
+- case 10 aborts the old connection as the new process starts — the old one has ended and the new id is not yet recorded — an abort at another moment is not covered · group 20
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
@@ -456,6 +462,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - src/plugins/chat/contract.ts and main/chat-sessions.ts — comments on compact, interrupt, sendNow, sendAllNow, sendIntoTurn, agentEvent, send, pullBack and the queue helpers were untrue once a note turn exists — reworded · group 09
 - src/plugins/chat/main/chat-sessions.ts skipSendWait — an interrupt at the swap's turn start would only skip the gate's old wait — it ignores a wait opened under an earlier process · group 15
 - src/plugins/chat/main/chat-sessions.ts restDetached — isCarriedStart stayed set after the harness left — reset there · group 15
+- own-restart facts.test.ts and start.test.ts — main's Initiative gained six fields — fixtures build on initiativeOf · group merge 34511727a
 ### Review depth
 ### Review rounds
 ### Test gate

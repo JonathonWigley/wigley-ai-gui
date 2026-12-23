@@ -1,6 +1,6 @@
 # 18 — History and the resume list
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · one history built from several transcripts, read by two paths and three openers
 Wave: 7 · Depends on: 01, 08, 16
