@@ -309,8 +309,8 @@ Every message the app sends a session on its own behalf goes through the mailbox
   `cards-left-open` (`next-turn`) to the manager that received a worker's result, at most once per result, when the
   result would close cards or open an install card and is not pushed (`docs/features/managers/design.md` § Result
   cards and install cards). Its `data` holds `cards`, the ids of the cards left open or the one the install card was
-  not opened on, and `reasons`, a line per cause. It starts nothing: the manager closes the cards once the commits are
-  pushed.
+  not opened on, and `reasons`, a line per cause. It starts nothing: its message asks the manager to close the cards, or tell the user of the install, once
+  the commits are pushed.
   `ledger-unreadable` (`next-turn`) to a ledger's manager, the first time the card sync holds a write for the ledger
   while its `show` cannot be read, and once more each time it turns unreadable again after a good read
   (`docs/features/managers/design.md` § Every card's ledger is read). Its `data` holds `ledger`, the ledger's folder

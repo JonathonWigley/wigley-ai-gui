@@ -568,12 +568,19 @@ describe('createCheckRuns', () => {
     expect((await runs.recorded(SESSION)).runs).toEqual([]);
   });
 
-  it('passes on a replayed commit call whose result comes live', async () => {
+  it.each<{ name: string; command: string; output: string }>([
+    { name: 'commit call', command: 'git commit -qm mine', output: '' },
+    {
+      name: 'call that prints a commit line',
+      command: './release.sh',
+      output: '[main abc1234] mine\n',
+    },
+  ])('passes on a replayed $name whose result comes live', async (row) => {
     const { heard, runs, event, put } = commitCallSetUp();
-    put('git commit -qm mine', null);
+    put(row.command, null);
     event(STARTED, true);
 
-    put('git commit -qm mine', { text: '', isError: false });
+    put(row.command, { text: row.output, isError: false });
     await runs.commitCallsHeard(SESSION);
 
     expect(heard).toMatchObject([{ endedAt: null, replayed: true }]);
@@ -584,6 +591,7 @@ describe('createCheckRuns', () => {
     name: string;
     command: string | null;
     after?: (session: ReturnType<typeof commitCallSetUp>) => void;
+    agentId?: string;
     isWaiting: boolean;
   }>([
     {
@@ -621,6 +629,13 @@ describe('createCheckRuns', () => {
       isWaiting: false,
     },
     {
+      name: 'waits on for a subagent’s commit call once the main turn ends',
+      command: 'git commit -qm mine',
+      agentId: 'agent-7',
+      after: ({ event }) => event({ type: 'turnEnded', at: AT }, false),
+      isWaiting: true,
+    },
+    {
       name: 'stops waiting once the call ends with no result',
       command: 'git commit -qm mine',
       after: ({ event }) => event(FINISHED, false),
@@ -633,17 +648,23 @@ describe('createCheckRuns', () => {
       isWaiting: false,
     },
     {
+      name: 'stops waiting once the process ends',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event({ type: 'sessionEnded', at: AT }, false),
+      isWaiting: false,
+    },
+    {
       name: 'stops waiting once the session is forgotten',
       command: 'git commit -qm mine',
       after: ({ runs }) => runs.forget(SESSION),
       isWaiting: false,
     },
-  ])('$name', async ({ command, after, isWaiting }) => {
+  ])('$name', async ({ command, after, agentId = 'main', isWaiting }) => {
     const session = commitCallSetUp();
     if (command !== null) {
       session.put(command, null);
     }
-    session.event(STARTED, false);
+    session.event({ ...STARTED, agentId }, false);
 
     let isHeard = false;
     void session.runs.commitCallsHeard(SESSION).then(() => {

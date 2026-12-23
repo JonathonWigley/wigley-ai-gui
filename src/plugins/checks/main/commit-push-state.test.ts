@@ -97,14 +97,30 @@ function pushMain(clone: string): void {
   run(clone, 'push', '--quiet', 'origin', 'main');
 }
 
-// Commits `fixup! fix` onto `fix` and squashes the two, as one commit.
-async function autosquash(clone: string, test: Session): Promise<void> {
-  commit(clone, 'fixup! fix', 'more.txt');
-  test.record(clone, 'fixup! fix');
+// Commits `<prefix>! fix` onto `fix` and squashes the two, as one commit.
+async function autosquash(
+  clone: string,
+  test: Session,
+  prefix: 'fixup' | 'squash' = 'fixup',
+): Promise<void> {
+  writeFileSync(path.join(clone, 'more.txt'), 'more\n');
+  run(clone, 'add', '-A');
+  run(clone, 'commit', '--quiet', `--${prefix}=HEAD`, '--no-edit');
+  test.record(clone, `${prefix}! fix`);
   await test.recorded();
   commitLater();
-  const editor = 'sequence.editor=true';
-  run(clone, '-c', editor, 'rebase', '--quiet', '-i', '--autosquash', 'HEAD~2');
+  run(
+    clone,
+    '-c',
+    'sequence.editor=true',
+    '-c',
+    'core.editor=true',
+    'rebase',
+    '--quiet',
+    '-i',
+    '--autosquash',
+    'HEAD~2',
+  );
 }
 
 // Each test runs real git: a second or two alone, past 5 s on a busy machine.
@@ -334,6 +350,14 @@ describe.skipIf(!gitOnPath)('judgedCommits', { timeout: 30_000 }, () => {
       name: 'finds a fixup squashed into its commit, then pushed',
       after: async (clone, _sha, test) => {
         await autosquash(clone, test);
+        pushMain(clone);
+      },
+      expected: () => [],
+    },
+    {
+      name: 'finds a squash! commit squashed into its commit, then pushed',
+      after: async (clone, _sha, test) => {
+        await autosquash(clone, test, 'squash');
         pushMain(clone);
       },
       expected: () => [],

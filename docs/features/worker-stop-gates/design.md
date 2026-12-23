@@ -134,7 +134,7 @@ It judges (`commit-push-state.ts`) by the refs each clone holds, with no fetch:
 - Otherwise it is `lost`, as when neither its checkout nor main clone is still one.
 - An unresolved or named sha no clone holds is `unknown`, but a named run of digits is skipped as a count.
 
-A commit judged pushed is saved and never judged again, so a squash-merge or deleted branch cannot make it `lost`.
+A recorded commit judged pushed is saved and never judged again, so a squash-merge or deleted branch cannot make it `lost`.
 
 Known gaps:
 

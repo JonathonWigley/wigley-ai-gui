@@ -6765,6 +6765,20 @@ describe('managersMainPart', () => {
       lines: [NOT_PUSHED_LINE],
     },
     {
+      given: 'an unpushed result whose only card another open worker shares',
+      pushState: 'unpushed',
+      secondWorker: true,
+      items: [CARD_OF_W_AND_N],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
       given: 'a result whose commits could not all be known',
       pushState: 'unread',
       act: async (part) => {

@@ -57,11 +57,18 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     command: (clone: string) => string;
     output: (sha: string) => string;
     folder?: () => string;
+    branch?: string | null;
   }>([
     {
       name: 'a commit by its printed line',
       command: () => 'git commit -F msg.txt',
       output: (sha) => lineOf(sha, 'mine'),
+    },
+    {
+      name: 'a commit by its printed detached HEAD line',
+      command: () => 'git commit -F msg.txt',
+      output: (sha) => `[detached HEAD ${sha.slice(0, 7)}] mine\n`,
+      branch: null,
     },
     {
       name: 'a quiet commit',
@@ -80,7 +87,7 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
       output: () => '',
       folder: newFolder,
     },
-  ])('records $name', async ({ command, output, folder }) => {
+  ])('records $name', async ({ command, output, folder, branch = 'main' }) => {
     const clone = newClone();
     const sha = commit(clone, 'mine');
     const { own } = ownCommits();
@@ -97,22 +104,44 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
         subject: 'mine',
         root: clone,
         mainClone: null,
-        branch: 'main',
+        branch,
       },
     ]);
+    expect(await own.commitsOf(SESSION)).toHaveLength(1);
+  });
+
+  it('reads the session’s clones too when the call’s folder was not reported', async () => {
+    const folder = newClone();
+    const clone = newClone();
+    commit(clone, 'mine');
+    const { own } = ownCommits();
+
+    own.bashCall(SESSION, {
+      ...call(folder, 'git commit -qm mine', '', [
+        { root: clone, mainClone: null },
+      ]),
+      isFolderReported: false,
+    });
+
+    expect(await own.commitsOf(SESSION)).toMatchObject([{ subject: 'mine' }]);
     expect(await own.commitsOf(SESSION)).toHaveLength(1);
   });
 
   it('records what a commit command shows no trace of from its folder’s reflog', async () => {
     const clone = newClone();
     commit(clone, 'Fix `foo`');
-    const recordedFrom = async (command: string) => {
+    const recordedFrom = async (command: string, folder = clone) => {
       const { own } = ownCommits();
-      own.bashCall(SESSION, call(clone, command));
+      own.bashCall(SESSION, call(folder, command));
       return (await own.commitsOf(SESSION)).map(({ subject }) => subject);
     };
 
+    const reverted = newClone();
+    commit(reverted, 'mine');
+    run(reverted, 'revert', '--no-edit', 'HEAD');
+
     const recorded = {
+      revert: await recordedFrom('git revert --no-edit HEAD', reverted),
       messageFile: await recordedFrom('git commit -qF msg.txt'),
       escaped: await recordedFrom('git commit -qm "Fix \\`foo\\`"'),
       afterKeyword: await recordedFrom(
@@ -122,6 +151,7 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     };
 
     expect(recorded).toEqual({
+      revert: ['mine', 'Revert "mine"'],
       messageFile: ['Fix `foo`'],
       escaped: ['Fix `foo`'],
       afterKeyword: ['Fix `foo`'],
@@ -298,6 +328,18 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     {
       name: 'no call that had nothing to commit',
       settled: { output: 'nothing to commit, working tree clean\n' },
+      unreadCount: 0,
+    },
+    {
+      name: 'no call with no changes added to commit',
+      settled: { output: 'no changes added to commit\n' },
+      unreadCount: 0,
+    },
+    {
+      name: 'no call with only untracked files to add',
+      settled: {
+        output: 'nothing added to commit but untracked files present\n',
+      },
       unreadCount: 0,
     },
     {
@@ -601,18 +643,24 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     },
   );
 
-  it('leaves out a commit made before the call started', async () => {
-    const clone = newClone();
-    commit(clone, 'mine');
-    const { own } = ownCommits();
+  it.each<{ name: string; output: (sha: string) => string }>([
+    { name: 'its reflog holds', output: () => '' },
+    { name: 'its output prints', output: (sha) => lineOf(sha, 'mine') },
+  ])(
+    'leaves out a commit made before the call started that $name',
+    async (row) => {
+      const clone = newClone();
+      const sha = commit(clone, 'mine');
+      const { own } = ownCommits();
 
-    own.bashCall(SESSION, {
-      ...call(clone, 'git commit -qm mine'),
-      startedAt: Date.now() + 5000,
-    });
+      own.bashCall(SESSION, {
+        ...call(clone, 'git commit -qm mine', row.output(sha)),
+        startedAt: Date.now() + 5000,
+      });
 
-    expect(await own.commitsOf(SESSION)).toEqual([]);
-  });
+      expect(await own.commitsOf(SESSION)).toEqual([]);
+    },
+  );
 
   it('records from the main clone a commit whose worktree the call removed', async () => {
     const clone = newClone();
