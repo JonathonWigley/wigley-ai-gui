@@ -1764,20 +1764,60 @@ describe('createStopReports', () => {
     });
   });
 
-  it.each([
-    { given: 'a turn started', processRuns: true, after: 'working' as const },
+  it.each<{
+    given: string;
+    atTheMark?: Partial<{ processRuns: boolean; userStopped: boolean }>;
+    during: Partial<{
+      processRuns: boolean;
+      activity: ProcessActivity;
+      background: number;
+    }>;
+    armed: number[];
+    later: MailKind[];
+  }>([
+    {
+      given: 'a turn started',
+      during: { activity: 'working' },
+      armed: [1_800_000],
+      later: [],
+    },
     {
       given: 'its process runs again',
-      processRuns: false,
-      after: 'idle' as const,
+      atTheMark: { processRuns: false },
+      during: { processRuns: true },
+      armed: [1_800_000, 60_000],
+      later: ['worker-stopped'],
     },
-  ])('waitEnded_MovedOnDuringTheRead_SendsNothing: $given', async (row) => {
+    {
+      given: "its process runs again after the user's stop",
+      atTheMark: { processRuns: false, userStopped: true },
+      during: { processRuns: true },
+      armed: [1_800_000, 60_000],
+      later: ['worker-stopped'],
+    },
+    {
+      given: 'new work with no turn',
+      during: { background: 1 },
+      armed: [1_800_000],
+      later: [],
+    },
+    {
+      given: 'its process ended',
+      during: { processRuns: false },
+      armed: [1_800_000, 60_000],
+      later: ['worker-ended'],
+    },
+  ])('waitEnded_MovedOnDuringTheRead_PutsTheWaitBack: $given', async (row) => {
     const { reports, sends, fake, chatChanged } = reportsFixture();
+    const settleTime = async (): Promise<void> => {
+      [...fake.timers.values()].find((timer) => timer.ms === 60_000)?.run();
+      await flush();
+    };
     fake.background = 2;
     reports.finished(WORKER_IDLE);
     await flush();
     const sentAtTheHeldEnd = sends().length;
-    fake.processRuns = row.processRuns;
+    Object.assign(fake, row.atTheMark);
     fake.background = 0;
     chatChanged();
     let settleFacts: (facts: SessionFacts) => void = () => undefined;
@@ -1789,14 +1829,24 @@ describe('createStopReports', () => {
       settleMail = resolve;
     });
 
-    [...fake.timers.values()].find((timer) => timer.ms === 60_000)?.run();
-    fake.processRuns = true;
-    fake.activity = row.after;
+    await settleTime();
+    Object.assign(fake, row.during);
     settleFacts(NO_FACTS_FOUND);
     settleMail([]);
     await flush();
+    const atOnce = sends().slice(sentAtTheHeldEnd);
+    const armed = [...fake.timers.values()].map((timer) => timer.ms);
+    fake.factsWait = null;
+    fake.mailWait = null;
+    await settleTime();
 
-    expect(sends().slice(sentAtTheHeldEnd)).toEqual([]);
+    expect({
+      atOnce,
+      armed,
+      later: sends()
+        .slice(sentAtTheHeldEnd)
+        .map(([, kind]) => kind),
+    }).toEqual({ atOnce: [], armed: row.armed, later: row.later });
   });
 
   // Breaks if a stall mark whose wait ended while its commits were read is still sent.

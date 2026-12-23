@@ -1060,8 +1060,8 @@ each event is delivered (§ Delivery there).
   is idle and no turn follows within 60 s runs the mark at once: the worker gets its `worker-stopped` event, the body
   adding `What it waited on ended, and no turn of its own followed.` The 60 s is because, of 1,060 waits that ended,
   the worker's own turn followed within 53 s in all but one; a stall mark that comes due inside them is put off to the
-  next one, and the event is dropped when the worker is no longer idle with nothing waited on once its mail and facts
-  are read. A worker whose process has ended by then gets `worker-ended` instead: after a user's stop it leads the
+  next one. When the row reads differently once the mail and facts are read (a turn, new work, or its process ended or
+  running again), the event is not sent and the timers are armed again, so the wait is decided again. A worker whose process has ended by then gets `worker-ended` instead: after a user's stop it leads the
   manager's next turn, and otherwise it carries `The work it waited on ended with it.` and wakes the manager unless the
   run had a terminal action. A turn end that is not held, its process end, its close and its clear drop the timer.
 - **Waited items**: `waited-work.ts` holds, in memory, the subagents and background tasks each worker waits on, from

@@ -81,6 +81,8 @@ export interface StopWait {
 
 type Liveness = 'dead' | 'quiet' | 'running';
 
+type EndedWaitStop = Extract<Stop, { how: 'idle' | 'rested' }>;
+
 // One stop a report tells: a finished turn, with what it still waits on or null when its run ended, a process end,
 // mid-turn or not, or a stall mark with how long the worker has waited and on how many of its own subagents or tasks,
 // the epoch ms its wait began, and whether it wakes the manager (decided once its commits are read).
@@ -689,6 +691,7 @@ export function createStopReports(deps: StopReportsDeps): {
   const endedWaitTimers = new Map<string, number>();
   // Bumped by `forget`, so a report whose stop was read across it sends nothing.
   const generations = new Map<string, number>();
+  let isDisposed = false;
   // The fallback timer of each finished turn that waits for its flow to settle, and how its stop tells `stopped`, by
   // worker row id.
   const settleWaits = new Map<string, { handle: number; tell: Tell }>();
@@ -744,6 +747,7 @@ export function createStopReports(deps: StopReportsDeps): {
     managerId: string,
     stop: Stop,
     tell: Tell,
+    endedWaitHeldAt?: number,
   ): Promise<void> {
     const workerTitle = deps.title(workerId);
     const generation = generations.get(workerId) ?? 0;
@@ -772,11 +776,15 @@ export function createStopReports(deps: StopReportsDeps): {
       tell(notReported('forgotten or unlinked'));
       return;
     }
-    if (stop.waitEnded === true && hasMovedOn(workerId, stop.how)) {
+    if (
+      endedWaitHeldAt !== undefined &&
+      !readsTheSameEndedWait(workerId, stop)
+    ) {
       log(
         `stop report dropped: ${workerTitle} moved on while its ended wait was read`,
       );
       tell(notReported('moved on'));
+      putWaitBack(workerId, endedWaitHeldAt);
       return;
     }
     const terminal = terminalActionOf({
@@ -805,13 +813,44 @@ export function createStopReports(deps: StopReportsDeps): {
     sendStop(workerId, managerId, stop, run, turnRead, tell);
   }
 
-  function hasMovedOn(workerId: string, how: 'idle' | 'rested'): boolean {
+  function isIdleWithNothingWaitedOn(
+    info: ChatSessionInfo | undefined,
+  ): boolean {
+    return info?.activity === 'idle' && info.background === 0;
+  }
+
+  function readsTheSameEndedWait(
+    workerId: string,
+    stop: EndedWaitStop,
+  ): boolean {
     const info = deps.chatSessions.get(workerId);
-    if (info === undefined) {
-      return false;
+    const now = endedWaitStop(info);
+    return (
+      isIdleWithNothingWaitedOn(info) &&
+      now.how === stop.how &&
+      now.waitEnded === stop.waitEnded
+    );
+  }
+
+  function armEndedWaitTimer(workerId: string): void {
+    if (!endedWaitTimers.has(workerId)) {
+      endedWaitTimers.set(
+        workerId,
+        deps.timers.set(() => endedWaitReached(workerId), ENDED_WAIT_SETTLE_MS),
+      );
     }
-    const isBusy = info.activity !== 'idle' || info.background !== 0;
-    return isBusy || (how === 'rested' && info.running);
+  }
+
+  function putWaitBack(workerId: string, heldAt: number): void {
+    if (isDisposed) {
+      return;
+    }
+    if (!stallTimers.has(workerId)) {
+      armStallTimer(workerId, heldAt);
+    }
+    if (isIdleWithNothingWaitedOn(deps.chatSessions.get(workerId))) {
+      armEndedWaitTimer(workerId);
+    }
   }
 
   // Sends a stall mark's event, which wakes the manager once per wait when the worker made no commit since its last
@@ -1180,7 +1219,7 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     const backgroundRunning = info?.background ?? 0;
     if (backgroundRunning === 0) {
-      void report(workerId, managerId, endedWaitStop(info), NO_TELL);
+      void report(workerId, managerId, endedWaitStop(info), NO_TELL, heldAt);
       return;
     }
     const minutes = Math.round((deps.now() - heldAt) / MS_PER_MINUTE);
@@ -1202,7 +1241,7 @@ export function createStopReports(deps: StopReportsDeps): {
     armStallTimer(workerId, heldAt);
   }
 
-  function endedWaitStop(info: ChatSessionInfo | undefined): Stop {
+  function endedWaitStop(info: ChatSessionInfo | undefined): EndedWaitStop {
     if (info?.running === true) {
       return { how: 'idle', wait: null, waitEnded: true };
     }
@@ -1283,11 +1322,8 @@ export function createStopReports(deps: StopReportsDeps): {
       info.background === 0;
     if (!hasWaitEnded) {
       clearEndedWaitTimer(workerId);
-    } else if (!endedWaitTimers.has(workerId)) {
-      endedWaitTimers.set(
-        workerId,
-        deps.timers.set(() => endedWaitReached(workerId), ENDED_WAIT_SETTLE_MS),
-      );
+    } else {
+      armEndedWaitTimer(workerId);
     }
   });
 
@@ -1332,6 +1368,7 @@ export function createStopReports(deps: StopReportsDeps): {
       generations.set(workerId, (generations.get(workerId) ?? 0) + 1);
     },
     dispose() {
+      isDisposed = true;
       // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const workerId of [...settleWaits.keys()]) {
         dropSettleWait(workerId);
