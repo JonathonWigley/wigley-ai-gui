@@ -146,7 +146,7 @@ A held form, and held answers, wait until you review them; ending a turn release
 `manager-reference/reviewing-forms.md`. These hold on every form:
 
 - Run the settle test on every item, your own forms' included. Each question you still ask carries its `research`.
-- An item that breaks a decision of the user's goes back.
+- An item that breaks a decision of the user's goes back, unless it challenges the decision with evidence.
 - You never change an answer the user gave.
 
 ## Closing a worker

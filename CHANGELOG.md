@@ -6,6 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Agents now put a past decision of yours back to you, with the evidence, when current practice or evidence contradicts it, and follow it until you answer.
+- A manager with the Answers forms switch off may now answer a form itself when its remaining items are small forked ones the settle test leaves to its judgement.
+
+### Fixed
+
+- The mailbox skill now says a manager may write to sessions with no manager, as the app already allows.
+
 ## 1.134.0 — 2026-12-23
 
 ### Changed

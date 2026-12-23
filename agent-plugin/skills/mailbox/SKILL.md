@@ -136,7 +136,7 @@ send again; the user never relays a message between sessions.
 
 - A subagent writes only to the session that started it. Every subagent's prompt says so.
 - A worker writes to its manager and to the other workers of its manager.
-- A manager writes to its workers and to other managers.
+- A manager writes to its workers, to other managers and to sessions with no manager.
 - A session with no manager writes to any session with no manager, in any project.
 - A message for another manager's worker goes to that manager.
 
