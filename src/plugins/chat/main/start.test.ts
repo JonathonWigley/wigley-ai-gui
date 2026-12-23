@@ -920,6 +920,45 @@ describe('chat main part', () => {
     },
   );
 
+  it('restartText_AfterRestore_ReadsTheFile', async () => {
+    const data = await dataWithSavedRow(true);
+    await data.write(
+      CARRIED_CONVERSATIONS_FILE,
+      JSON.stringify({
+        swaps: [
+          {
+            from: 'host-old',
+            to: 'host-a',
+            at: 1000,
+            line: {
+              beforeTokens: 202_000,
+              afterTokens: 29_000,
+              reason: 'auto',
+              durationMs: 9000,
+              path: '/carried/r1.md',
+            },
+          },
+        ],
+        noteSpans: [],
+      }),
+    );
+    const files = createMemoryFiles();
+    await files.write('/carried/r1.md', PREVIEW_CARRIED_TEXT);
+    const chat = startChatPart({
+      data,
+      files: {
+        list: () => Promise.resolve([]),
+        stat: () => Promise.resolve({ isFolder: true, isLink: false }),
+        read: (file) => files.read(file),
+      },
+    });
+    await chat.exports.loadHistory('row-1');
+
+    expect(await chat.invoke('restartText', 'row-1', 'restart:host-a')).toBe(
+      carriedTextBody(PREVIEW_CARRIED_TEXT),
+    );
+  });
+
   it('restartText_PreviewSession_AnswersTheSampleAndReadsNoFile', async () => {
     const read = vi.fn<Files['read']>(() => Promise.reject(new Error('read')));
     const chat = startChatPart({

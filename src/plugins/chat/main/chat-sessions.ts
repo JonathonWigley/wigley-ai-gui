@@ -113,6 +113,13 @@ import type {
   CarriedConversations,
   CarriedSwap,
 } from './carried-conversations';
+import {
+  chainHistory,
+  isInSpan,
+  restartEntryIdOf,
+  restartEntryOf,
+  withHistoryAhead,
+} from './chain-history';
 import type { ChatSlots, SessionSlots } from './chat-slots';
 import {
   carriedSwapOf,
@@ -121,8 +128,6 @@ import {
   isFirstMessageText,
   openSwapCall,
   recoveryOf,
-  restartEntryIdOf,
-  restartEntryOf,
   type SwapCall,
   swapLeadOf,
   SWAP_START_LIMIT_MS,
@@ -444,8 +449,10 @@ export interface ChatSessions {
   selected(sessionId: string | null): void;
   // The folder's saved sessions under the profile, newest first, leaving out
   // every session open in the app on a row chat does not hold or on a row with
-  // an owner. When the archived-sessions file cannot be read, every row lists
-  // as not archived and the failure is logged; the file is left as it is.
+  // an owner, and every one a restart carried on; the one it went on as takes
+  // the title of the oldest of them the harness still lists. When the
+  // archived-sessions file cannot be read, every row lists as not archived and
+  // the failure is logged; the file is left as it is.
   pastSessions(projectDir: string, profile: string): Promise<PastSessionRow[]>;
   // Each resume section's rows, in registration order, never rejecting for a
   // section's failure: one that fails is logged and left out, as is one with no
@@ -456,7 +463,8 @@ export interface ChatSessions {
   // Writes the archived flag, then fires `sessionArchived`; a rejected write
   // fires nothing.
   setArchived(hostSessionId: string, archived: boolean): Promise<void>;
-  // Opens a row for a saved session, its earlier conversation as the first
+  // Opens a row for a saved session, or for the one its restarts went on as,
+  // its earlier conversation, back through each restart, as the first
   // entries and the request's title as its first-message title, and resumes
   // its process on the request's harness, else on the harness that declares
   // its profile; resolves to the row's sessionId. The request's `instructions`
@@ -1647,6 +1655,8 @@ function backgroundCountOf(session: HeldSession, kind: BackgroundKind): number {
   return [...session.backgroundIds.values()].filter((held) => held === kind)
     .length;
 }
+
+const UNREAD_HISTORY_ID = 'history:unread';
 
 // Whether the main agent's last entry is a reply, so its turn came to its own
 // end; notices, compactions and lines outside the conversation say nothing of
@@ -3691,7 +3701,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function isInNoteSpan({ hostId }: HeldSession, { at }: ChatEntry): boolean {
     const spans = hostId === null ? [] : deps.carried.noteSpansOf(hostId);
-    return spans.some(({ from, to }) => from <= at && at <= to);
+    return isInSpan(spans, at);
   }
 
   function beginMarkedNoteTurn(session: HeldSession, entry: ChatEntry) {
@@ -5390,6 +5400,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       // The title the launch gave the row, already in `titles`; left out for a
       // row its launch did not title.
       launchTitle?: string;
+      pastHostSessionIds: readonly string[];
     },
     options: OpenOptions,
   ): HeldSession {
@@ -5429,7 +5440,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         owner: opening.owner,
         unblockedAt: null,
         pins: NO_PINS,
-        pastHostSessionIds: [],
+        pastHostSessionIds: opening.pastHostSessionIds,
         approvals: [],
         recordsRecentFolder: opening.recordsRecentFolder,
         ephemeral: opening.ephemeral,
@@ -5482,6 +5493,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       owner: string | null;
       headless: boolean;
       role: string;
+      pastHostSessionIds: readonly string[];
     },
     select: boolean,
   ): HeldSession {
@@ -5518,7 +5530,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         owner: opening.owner,
         unblockedAt: null,
         pins: NO_PINS,
-        pastHostSessionIds: [],
+        pastHostSessionIds: opening.pastHostSessionIds,
         approvals: [],
         recordsRecentFolder: true,
         ephemeral: false,
@@ -5623,6 +5635,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         origin,
         ...flags,
         recordsRecentFolder: !target.isProject && !flags.ephemeral,
+        pastHostSessionIds: [],
       },
       options,
     );
@@ -6559,6 +6572,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
+  function finishedSwapOf(
+    record: SwapRecord,
+    to: string,
+    at: number,
+  ): CarriedSwap {
+    const recorded = deps.carried.chainOf(to).at(-1);
+    return recorded?.from === record.from
+      ? recorded
+      : carriedSwapOf(record, to, at);
+  }
+
   function finishSwap(session: HeldSession, at = deps.clock.now()): void {
     const { swap, sessionId } = session;
     const record = swap?.record ?? null;
@@ -6566,9 +6590,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (swap === null || record === null || to === null) {
       return;
     }
-    const recorded = deps.carried.chainOf(to).at(-1);
-    const finished =
-      recorded?.from === record.from ? recorded : carriedSwapOf(record, to, at);
+    const finished = finishedSwapOf(record, to, at);
     const entries = session.slots.entries();
     const hasLine = entries.some(({ id }) => id === restartEntryIdOf(to));
     if (!hasLine) {
@@ -7136,14 +7158,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   async function readNewConversation(run: SwapRecovery) {
     const { session, swap, record, loaded } = run;
-    const first = await firstMessageOf(session, record.to);
+    const { to } = record;
+    const first = await firstMessageOf(session, to);
     if (!isSwapHere(session, swap)) {
       return;
     }
-    if (first === null) {
+    if (first === null || to === null) {
       await goBackToOld(run);
       return;
     }
+    void deps.carried.swapDone(finishedSwapOf(record, to, first.at));
     await historyReadOf(session, loaded.profile, loaded.harness);
     if (!isSwapHere(session, swap)) {
       return;
@@ -8456,12 +8480,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     updateUnheldCheck();
   }
 
-  // The row that already holds the run's host session id, logged; null when
-  // none does. Throws after `detachAll`.
-  function adoptedRowOf(hostSessionId: string): string | null {
+  // The row that already holds the run's host session id, or the one its
+  // restarts went on as, logged; null when none does. Throws after `detachAll`.
+  function adoptedRowOf(runHostId: string): string | null {
     if (isDetached) {
-      throw new Error(`session ${hostSessionId} not adopted: chat is stopping`);
+      throw new Error(`session ${runHostId} not adopted: chat is stopping`);
     }
+    const hostSessionId = deps.carried.endOf(runHostId);
     const rowId =
       holding(hostSessionId)?.sessionId ?? otherRowOf(hostSessionId);
     if (rowId === undefined) {
@@ -8627,22 +8652,22 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     projectDir: string,
     profileDir: string,
     before: number | null,
+    unreadId: string,
   ): Promise<ChatEntry[]> {
     try {
-      const entries = await harness.history(
+      return await harness.history(
         hostSessionId,
         projectDir,
         profileDir,
         before,
       );
-      return entries.flatMap((entry) => withoutCarriedEntry(entry) ?? []);
     } catch (error) {
       const reason = errorText(error);
       log(`history of ${hostSessionId} not read: ${reason}`);
       return [
         {
           kind: 'notice',
-          id: 'history:unread',
+          id: unreadId,
           at: deps.clock.now(),
           text: `Earlier conversation not read: ${reason}`,
           tone: 'error',
@@ -8650,6 +8675,32 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         },
       ];
     }
+  }
+
+  function readChain(
+    harness: AgentHarness,
+    hostSessionId: string,
+    projectDir: string,
+    profileDir: string,
+    before: number | null,
+  ): Promise<ChatEntry[]> {
+    return chainHistory(
+      deps.carried.chainOf(hostSessionId),
+      hostSessionId,
+      before,
+      (id, cut) =>
+        readHistory(
+          harness,
+          id,
+          projectDir,
+          profileDir,
+          cut,
+          id === hostSessionId
+            ? UNREAD_HISTORY_ID
+            : `${UNREAD_HISTORY_ID}:${id}`,
+        ),
+      (id) => deps.carried.noteSpansOf(id),
+    );
   }
 
   // Starts reading the session's pending earlier conversation, which then
@@ -8692,7 +8743,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     const clearAtRead = session.pendingClear;
-    const history = await readHistory(
+    const history = await readChain(
       harness,
       hostId,
       session.slots.info().projectDir,
@@ -8716,7 +8767,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         );
       }
     }
-    session.slots.replaceEntries([...history, ...session.slots.entries()]);
+    session.slots.replaceEntries(
+      withHistoryAhead(history, session.slots.entries()),
+    );
   }
 
   async function loadHistory(sessionId: string): Promise<void> {
@@ -8822,13 +8875,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       harness.listSessions(projectDir, profileDirOf(profile)),
       archivedIdsOrNone(),
     ]);
+    const titleById = new Map(
+      saved.map(({ sessionId, title }) => [sessionId, title]),
+    );
+    const oldestTitleOf = (hostSessionId: string) =>
+      deps.carried
+        .chainOf(hostSessionId)
+        .flatMap(({ from }) => titleById.get(from) ?? [])
+        .at(0);
     return saved
       .filter(
-        (past) => !isOpenOnOtherRow(past.sessionId) && !isOwned(past.sessionId),
+        (past) =>
+          !isOpenOnOtherRow(past.sessionId) &&
+          !isOwned(past.sessionId) &&
+          !deps.carried.isCarriedAway(past.sessionId),
       )
       .map((past) => ({
         hostSessionId: past.sessionId,
-        title: past.title,
+        title: oldestTitleOf(past.sessionId) ?? past.title,
         modified: past.modified,
         archived: archivedIds.has(past.sessionId),
       }));
@@ -8842,6 +8906,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const isResumable = (hostSessionId: string) =>
       !listed.has(hostSessionId) &&
       !archivedIds.has(hostSessionId) &&
+      !deps.carried.isCarriedAway(hostSessionId) &&
       holding(hostSessionId) === undefined &&
       !isOpenOnOtherRow(hostSessionId);
     const answers: ResumeSectionRows[] = [];
@@ -8881,7 +8946,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       deps.harnesses.profilesOf(harness.id),
       request.profile,
     );
-    const { hostSessionId, projectDir } = request;
+    const { projectDir } = request;
+    const hostSessionId = deps.carried.endOf(request.hostSessionId);
+    const pastHostSessionIds = deps.carried
+      .chainOf(hostSessionId)
+      .map(({ from }) => from);
     const owner = request.owner ?? null;
     const rowAtStart = activateRowOf(hostSessionId, owner);
     if (rowAtStart !== null) {
@@ -8920,6 +8989,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           owner,
           headless: request.headless === true,
           role,
+          pastHostSessionIds,
         },
         select,
       );
@@ -8930,7 +9000,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const profileDir = profileDirOf(profile);
     const [entries, usage] = await Promise.all([
-      readHistory(harness, hostSessionId, projectDir, profileDir, null),
+      readChain(harness, hostSessionId, projectDir, profileDir, null),
       readSavedUsage(harness, hostSessionId, projectDir, profileDir),
     ]);
     const rowAfterRead = activateRowOf(hostSessionId, owner);
@@ -8958,6 +9028,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         controls: {},
         recordsRecentFolder: true,
         ephemeral: false,
+        pastHostSessionIds,
       },
       { select },
     );

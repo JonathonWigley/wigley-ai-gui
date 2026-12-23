@@ -421,9 +421,10 @@ export interface ResumeSectionRows {
 // A titled list of saved sessions at the top of the start prompt. `rows` is in
 // list order: the last row sits next to the cursor. `isResumable` is false for
 // a session chat holds, one open in the app on another row, an archived one,
-// and one an earlier section listed: chat asks the sections one at a time, in
-// registration order, so a section's cap counts only sessions it shows. The
-// start prompt waits for `rows`, so a section that never settles holds it.
+// one a restart carried on, and one an earlier section listed: chat asks the
+// sections one at a time, in registration order, so a section's cap counts only
+// sessions it shows. The start prompt waits for `rows`, so a section that never
+// settles holds it.
 export interface ResumeSection {
   title: string;
   rows(
@@ -906,10 +907,13 @@ export interface ConversationCarried {
 // `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
 // when the user's interrupt stopped the running turn that ended idle; false for
 // every other end, `rested` included.
-// `mailTakenInLate`: a message whose `sendForReview` call or send prefix a
-// let-go a replay can undo settled as not taken in, whose replay then shows
-// its process received it after all; `ids` are the mail its text holds, and
-// `turn` the row's turn at that entry. Once per such entry.
+// `mailTakenInLate`: the row's conversation holds the mail `ids`, though no
+// `sendForReview` call or send prefix settled as taken in for it. It fires when
+// a replay shows the process received a message whose call or prefix a let-go
+// had settled as not taken in, when a recovered swap finds its first message
+// was taken in, and for each later message or prefix that brings mail such a
+// swap took in, which is then not written. `turn` is the row's turn at that
+// moment. One id can come more than once.
 // `mailKept`: a turn ended before the agent answered, and the conversation
 // still holds the mail `ids`; before the write's follower hears it was not
 // taken in, and in a replay too.

@@ -30,6 +30,7 @@ export interface CarriedConversations {
   chainOf(hostSessionId: string): readonly CarriedSwap[];
   noteSpansOf(hostSessionId: string): readonly NoteSpan[];
   isCarriedAway(hostSessionId: string): boolean;
+  endOf(hostSessionId: string): string;
 }
 
 interface StoredRecord {
@@ -109,6 +110,13 @@ export function createCarriedConversations(
     swapByNewId.set(swap.to, swap);
     const newIds = newIdsByOldId.get(swap.from) ?? new Set<string>();
     newIdsByOldId.set(swap.from, newIds.add(swap.to));
+  }
+
+  function latestSwapFrom(hostSessionId: string): CarriedSwap | undefined {
+    return [...(newIdsByOldId.get(hostSessionId) ?? [])]
+      .flatMap((newId) => swapByNewId.get(newId) ?? [])
+      .toSorted((a, b) => a.at - b.at)
+      .at(-1);
   }
 
   function putSpan(span: NoteSpan): void {
@@ -192,6 +200,17 @@ export function createCarriedConversations(
     },
     isCarriedAway(hostSessionId) {
       return (newIdsByOldId.get(hostSessionId)?.size ?? 0) > 0;
+    },
+    endOf(hostSessionId) {
+      const metIds = new Set([hostSessionId]);
+      let id = hostSessionId;
+      let swap = latestSwapFrom(id);
+      while (swap !== undefined && !metIds.has(swap.to)) {
+        id = swap.to;
+        metIds.add(id);
+        swap = latestSwapFrom(id);
+      }
+      return id;
     },
   };
 }

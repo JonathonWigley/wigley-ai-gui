@@ -73,6 +73,37 @@ describe('createCarriedConversations', () => {
   });
 
   it.each([
+    { given: 'not carried', swaps: [swapOf('x', 'y')], end: 'a' },
+    { given: 'one', swaps: [swapOf('a', 'b')], end: 'b' },
+    {
+      given: 'three in a chain',
+      swaps: [swapOf('a', 'b'), swapOf('b', 'c'), swapOf('c', 'd')],
+      end: 'd',
+    },
+    {
+      given: 'two swaps from one, the latest recorded first',
+      swaps: [
+        swapOf('a', 'late', 3000),
+        swapOf('a', 'early', 2000),
+        swapOf('late', 'end', 4000),
+      ],
+      end: 'end',
+    },
+    {
+      given: 'a cycle',
+      swaps: [swapOf('a', 'b'), swapOf('b', 'a')],
+      end: 'b',
+    },
+  ])('endOf_Conversation_WhereItWent: $given', async ({ swaps, end }) => {
+    const test = setUp();
+    for (const swap of swaps) {
+      await test.carried.swapDone(swap);
+    }
+
+    expect(test.carried.endOf('a')).toBe(end);
+  });
+
+  it.each([
     { file: 'missing', text: null, chain: [], spans: [], logged: [] },
     {
       file: 'valid',

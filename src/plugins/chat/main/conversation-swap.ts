@@ -170,14 +170,6 @@ export function carriedSwapOf(
   };
 }
 
-export function restartEntryIdOf(to: string): string {
-  return `restart:${to}`;
-}
-
-export function restartEntryOf({ to, at, line }: CarriedSwap): ChatEntry {
-  return { kind: 'restart', id: restartEntryIdOf(to), at, ...line, raw: [] };
-}
-
 export function withEntryBefore(
   entries: readonly ChatEntry[],
   entry: ChatEntry,

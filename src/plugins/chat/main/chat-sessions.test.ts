@@ -95,7 +95,10 @@ import {
   ARCHIVED_SESSIONS_FILE,
   createArchivedSessions,
 } from './archived-sessions';
-import { createCarriedConversations } from './carried-conversations';
+import {
+  type CarriedSwap,
+  createCarriedConversations,
+} from './carried-conversations';
 import {
   type ChatSessions,
   type ChatSessionsDeps,
@@ -876,6 +879,21 @@ function assistant(id: string, text: string): ChatEntry {
 
 const IDLE_SEND: UserMessage = { text: 'idle send', images: [] };
 const PENDING: UserMessage = { text: 'pending', images: [] };
+
+function carriedSwap(from: string, to: string): CarriedSwap {
+  return {
+    from,
+    to,
+    at: 900,
+    line: {
+      beforeTokens: 200_000,
+      afterTokens: 30_000,
+      reason: 'auto',
+      durationMs: 4000,
+      path: `/carried/${to}.md`,
+    },
+  };
+}
 
 // Two messages sent while the session's harness reports `working`.
 function queueTwo(
@@ -11324,7 +11342,7 @@ describe('createChatSessions turns lost while their process is unheld', () => {
     test.harness.scriptAttach('p1', { outcome: 'null' });
 
     test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
-    await flush();
+    await flushRestart();
 
     expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
   });
@@ -15917,6 +15935,34 @@ describe('createChatSessions resume sections', () => {
     },
   );
 
+  it('resumeSections_CarriedAway_NotResumable', async () => {
+    const test = setUp();
+    await test.carried.swapDone(carriedSwap('host-a', 'host-b'));
+    await test.carried.swapDone(carriedSwap('host-b', 'host-c'));
+
+    expect(await resumableAmong(test, ['host-a', 'host-b', 'host-c'])).toEqual([
+      'host-c',
+    ]);
+  });
+
+  it('resumeSections_ClearedAfterASwap_StillListed', async () => {
+    const test = setUp();
+    await test.chat.start(START);
+    await flush();
+    await test.carried.swapDone(carriedSwap('host-a', 'fake-session-1'));
+    test.chat.recordOpenHostId(connected(ROW_ID, 'fake-session-1'));
+    await test.chat.clear(ROW_ID);
+    await flush();
+
+    expect(
+      await resumableAmong(test, [
+        'host-a',
+        'fake-session-1',
+        'fake-session-2',
+      ]),
+    ).toEqual(['fake-session-1']);
+  });
+
   it('resumeSections_NoRows_LeavesSectionOut', async () => {
     const test = setUp();
     const slow = rowFor('host-slow');
@@ -20005,4 +20051,320 @@ describe('createChatSessions swap', () => {
         ),
     ).toEqual(['earlier message', 'earlier reply', 'restart', LATER.text]);
   });
+});
+
+describe('createChatSessions carried chains', () => {
+  type SetUp = ReturnType<typeof setUp>;
+
+  const FIRST_SWAP = carriedSwap('host-a', 'host-b');
+  const SECOND_SWAP = carriedSwap('host-b', 'host-c');
+  const WHOLE = [
+    'text a',
+    'restart:host-b',
+    'text b',
+    'restart:host-c',
+    'text c',
+  ];
+  const LAST_ENTRY: ChatEntry = {
+    ...userEntry('c1', `${CARRIED_TEXT}\n\ntext c`),
+    at: 5000,
+  };
+  const REQUEST = {
+    projectDir: '/w/app',
+    profile: 'work',
+    title: 'a session',
+  };
+
+  function setHistories(test: SetUp) {
+    test.harness.setHistory('host-a', [assistant('a1', 'text a')]);
+    test.harness.setHistory('host-b', [assistant('b1', 'text b')]);
+    test.harness.setHistory('host-c', [LAST_ENTRY]);
+  }
+
+  async function chained(options?: Parameters<typeof setUp>[0]) {
+    const test = setUp(options);
+    setHistories(test);
+    await test.carried.swapDone(FIRST_SWAP);
+    await test.carried.swapDone(SECOND_SWAP);
+    return test;
+  }
+
+  const shownIn = (test: SetUp) =>
+    test.chat
+      .sessions()[0]
+      .entries.map((entry) =>
+        entry.kind === 'user' || entry.kind === 'assistant'
+          ? entry.text
+          : entry.id,
+      );
+
+  const readsOf = (test: SetUp) =>
+    historyCallsOf(test).map(({ sessionId, before }) => [sessionId, before]);
+
+  const pastIdsOf = (test: SetUp) =>
+    test.opened.map(({ pastSessionIds }) => pastSessionIds);
+
+  function replayLast(test: SetUp, processId: string) {
+    test.harness.scriptAttach(processId, {
+      outcome: 'process',
+      turns: 0,
+      replay: (events) => events.entry(LAST_ENTRY),
+    });
+  }
+
+  it.each([
+    { given: 'the end', hostSessionId: 'host-c' },
+    { given: 'the oldest', hostSessionId: 'host-a' },
+    { given: 'a middle one', hostSessionId: 'host-b' },
+  ])(
+    'resume_Chain_WholeHistoryAndPastIds: $given',
+    async ({ hostSessionId }) => {
+      const test = await chained();
+
+      const opened = await test.chat.resume({ ...REQUEST, hostSessionId });
+      await flush();
+      const again = await test.chat.resume({ ...REQUEST, hostSessionId });
+
+      expect(shownIn(test)).toEqual(WHOLE);
+      expect(pastIdsOf(test)).toEqual([['host-a', 'host-b']]);
+      expect(startsOf(test).map(({ request }) => request.sessionId)).toEqual([
+        'host-c',
+      ]);
+      expect(test.harness.lastUsageCalls).toEqual(['host-c']);
+      expect(again).toBe(opened);
+    },
+  );
+
+  it('resume_ProcessRunning_TakesPastIds', async () => {
+    const hosted = hostedP1({ id: 'host-c-1-900' });
+    const test = await chained({
+      sessionHost: { list: () => Promise.resolve([hosted]) },
+    });
+    replayLast(test, hosted.id);
+
+    await test.chat.resume({ ...REQUEST, hostSessionId: 'host-a' });
+    await test.chat.loadHistory(ROW_ID);
+
+    expect(pastIdsOf(test)).toEqual([['host-a', 'host-b']]);
+    expect(startsOf(test)).toEqual([]);
+    expect(readsOf(test)).toEqual([
+      ['host-a', null],
+      ['host-b', null],
+      ['host-c', hosted.startedAt],
+    ]);
+    expect(shownIn(test)).toEqual(WHOLE);
+  });
+
+  it('adopt_IdCarriedAway_AnswersTheRowThatWentOn', async () => {
+    const test = await chained();
+    restoreOne(test, record('host-c', { sent: true }), []);
+
+    const rowId = await test.chat.adopt({
+      hostSessionId: 'host-a',
+      processId: 'host-a-1-900',
+      rowId: 'row-run',
+      projectDir: '/w/app',
+      harness: FAKE_HARNESS_ID,
+      profile: 'work',
+      headless: true,
+      unattended: true,
+      instructions: [],
+      owner: 'scheduling',
+      controls: {},
+      titles: NO_TITLES,
+      role: null,
+    });
+
+    expect(rowId).toBe(ROW_ID);
+    expect(test.opened).toHaveLength(1);
+    expect(test.harness.processes).toEqual([]);
+  });
+
+  const TAKEN_SWAP: SwapRecord = {
+    from: 'host-b',
+    to: 'host-c',
+    fromProcessId: 'p0',
+    toProcessId: 'p1',
+    message: IDLE_SEND,
+    mailIds: [],
+    pins: NO_PINS,
+    path: '/carried/host-c.md',
+    line: { beforeTokens: 180_000, reason: 'Restart', startedAt: 1000 },
+  };
+
+  it.each<{
+    given: string;
+    swaps: CarriedSwap[];
+    swap: SwapRecord | null;
+    hosted: HostedProcessInfo[];
+  }>([
+    {
+      given: 'attached',
+      swaps: [FIRST_SWAP, SECOND_SWAP],
+      swap: null,
+      hosted: [hostedP1()],
+    },
+    {
+      given: 'resting',
+      swaps: [FIRST_SWAP, SECOND_SWAP],
+      swap: null,
+      hosted: [],
+    },
+    {
+      given: 'a swap recovery finished, its process running',
+      swaps: [FIRST_SWAP],
+      swap: TAKEN_SWAP,
+      hosted: [hostedP1()],
+    },
+    {
+      given: 'a swap recovery finished, its process gone',
+      swaps: [FIRST_SWAP],
+      swap: TAKEN_SWAP,
+      hosted: [],
+    },
+  ])('restore_Chain_LinesOnce: $given', async ({ swaps, swap, hosted }) => {
+    const test = setUp();
+    setHistories(test);
+    for (const each of swaps) {
+      await test.carried.swapDone(each);
+    }
+    replayLast(test, 'p1');
+
+    restoreOne(
+      test,
+      record('host-c', { sent: true, processId: 'p1', swap }),
+      hosted,
+    );
+    await flushRestart();
+    await test.chat.loadHistory(ROW_ID);
+
+    expect(shownIn(test)).toEqual(WHOLE);
+    expect(test.carried.chainOf('host-c').map(({ from }) => from)).toEqual([
+      'host-a',
+      'host-b',
+    ]);
+  });
+
+  it.each([
+    {
+      given: 'both earlier ones',
+      saved: 'host-c',
+      expected: [
+        'history:unread:host-a',
+        'restart:host-b',
+        'history:unread:host-b',
+        'restart:host-c',
+        'a reply',
+      ],
+    },
+    {
+      given: "an earlier one and the row's own",
+      saved: 'host-b',
+      expected: [
+        'history:unread:host-a',
+        'restart:host-b',
+        'a reply',
+        'restart:host-c',
+        'history:unread',
+      ],
+    },
+  ])(
+    'history_MemberUnreadable_OneNoticeEach: $given',
+    async ({ saved, expected }) => {
+      const test = setUp();
+      await test.carried.swapDone(FIRST_SWAP);
+      await test.carried.swapDone(SECOND_SWAP);
+      test.harness.setHistory(saved, [assistant('r1', 'a reply')]);
+
+      await test.chat.resume({ ...REQUEST, hostSessionId: 'host-c' });
+
+      expect(shownIn(test)).toEqual(expected);
+    },
+  );
+
+  it('unheldStep_Chain_ReadAgainWhole', async () => {
+    const test = await chained();
+    const rejects = { outcome: 'reject', message: 'defs failed' } as const;
+    test.harness.scriptAttach('p1', rejects);
+    restoreOne(test, record('host-c', { sent: true, processId: 'p1' }), [
+      hostedP1(),
+    ]);
+    await flush();
+    test.sessionHost.setList([hostedP1()]);
+    test.harness.scriptAttach('p1', rejects);
+    await test.chat.loadHistory(ROW_ID);
+    const shownUnheld = shownIn(test);
+    replayLast(test, 'p1');
+
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flushRestart();
+    const shownHeld = shownIn(test).slice(0, WHOLE.length);
+    test.leave(FAKE_HARNESS_ID);
+    replayLast(test, 'p1');
+    test.register(test.harness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flushRestart();
+
+    expect(shownUnheld).toEqual(WHOLE);
+    expect(shownHeld).toEqual(WHOLE);
+    expect(shownIn(test)).toEqual(WHOLE);
+  });
+
+  const pastOf = (sessionId: string, modified: number) => ({
+    sessionId,
+    title: `title of ${sessionId}`,
+    modified,
+  });
+
+  it.each<{
+    given: string;
+    swaps: CarriedSwap[];
+    saved: ReturnType<typeof pastOf>[];
+    expected: [string, string, number][];
+  }>([
+    {
+      given: 'the oldest present',
+      swaps: [FIRST_SWAP, SECOND_SWAP],
+      saved: [pastOf('host-c', 30), pastOf('host-b', 20), pastOf('host-a', 10)],
+      expected: [['host-c', 'title of host-a', 30]],
+    },
+    {
+      given: 'the oldest gone',
+      swaps: [FIRST_SWAP, SECOND_SWAP],
+      saved: [pastOf('host-c', 30), pastOf('host-b', 20)],
+      expected: [['host-c', 'title of host-b', 30]],
+    },
+    {
+      given: 'an undone swap',
+      swaps: [FIRST_SWAP],
+      saved: [
+        pastOf('host-unused', 30),
+        pastOf('host-b', 20),
+        pastOf('host-a', 10),
+      ],
+      expected: [
+        ['host-unused', 'title of host-unused', 30],
+        ['host-b', 'title of host-a', 20],
+      ],
+    },
+  ])(
+    'pastSessions_Chain_OneEntryUnderTheOldestTitle: $given',
+    async ({ swaps, saved, expected }) => {
+      const test = setUp();
+      for (const swap of swaps) {
+        await test.carried.swapDone(swap);
+      }
+      test.harness.listSessions = () => Promise.resolve(saved);
+
+      const rows = await test.chat.pastSessions('/w/app', 'work');
+
+      expect(
+        rows.map(({ hostSessionId, title, modified }) => [
+          hostSessionId,
+          title,
+          modified,
+        ]),
+      ).toEqual(expected);
+    },
+  );
 });
