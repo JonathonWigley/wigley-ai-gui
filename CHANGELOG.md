@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.125.0 — 2026-12-23
+
 ### Added
 
 - A manager's setting "Roles that need no card" (`managers.cardFreeRoles`, default `artifact-publisher`) names the roles a manager may start without an Initiatives card.
