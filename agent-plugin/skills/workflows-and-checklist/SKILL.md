@@ -61,7 +61,7 @@ the app sets.
   items then; the pane does not show them.
 - **A manager session with a domain** keeps no task list of its own: its intake ledger's initiatives are its list
   (§ Intake in the manager rules the app pins on manager sessions, `agent-plugin/rules/manager.md`). A manager gets no
-  turn-end reminder, and no edit gate or re-show after a compaction unless it runs a workflow such as Small; then that
+  turn-end reminder, and no edit gate or re-show after a compaction unless it runs a workflow such as Build; then that
   run's list is gated and re-shown as in any session. A manager's list never closes: no claim or `/clear` starts a new
   run on a manager session.
 - **Only the main agent writes the list.** A subagent writes no session items: only the main agent runs `intake task`.

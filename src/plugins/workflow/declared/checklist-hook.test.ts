@@ -42,7 +42,7 @@ const ONE_OPEN = {
   checklist: [{ id: 'T1', text: 'a', done: false }],
 };
 
-const LARGE = sampleDeclared('large');
+const BUILD = sampleDeclared('build');
 
 const MANAGER_BASE = {
   base: { workflow: 'manager', stage: 'managing', needYou: 3 },
@@ -229,8 +229,8 @@ describe('checklistHookReply', () => {
     },
     {
       name: 'a stage whose step name differs from its id',
-      flow: flowWith({ workflow: LARGE.id, stage: 'coldRead' }),
-      context: { ...DUE, workflow: LARGE },
+      flow: flowWith({ workflow: BUILD.id, stage: 'coldRead' }),
+      context: { ...DUE, workflow: BUILD },
       reply: { ...NOTHING_REPORTED, step: 'cold_read' },
     },
     {
@@ -472,7 +472,7 @@ describe('checklistHookHandler', () => {
     const handler = checklistHookHandler({
       ready,
       flowOf: (sessionId) => flows.get(sessionId) ?? null,
-      workflowOf: (flow) => (flow.workflow === LARGE.id ? LARGE : null),
+      workflowOf: (flow) => (flow.workflow === BUILD.id ? BUILD : null),
       trackingWorkflowOf: () => null,
       baseWorkflowOf: () => null,
       runFinished: () => false,
@@ -486,7 +486,7 @@ describe('checklistHookHandler', () => {
     const reply = handler({ id: 's1' } as Parameters<typeof handler>[0], {});
     flows.set(
       's1',
-      flowWith({ ...REPORTED_CHECKLIST, workflow: LARGE.id, stage: 'plan' }),
+      flowWith({ ...REPORTED_CHECKLIST, workflow: BUILD.id, stage: 'plan' }),
     );
     open();
 

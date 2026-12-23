@@ -8,7 +8,7 @@ and tests.
 
 A new item joins the section that matches it, below the items it builds on. Remove an item when its work lands.
 *agent-ready* marks an item an implementer can take as it stands; *needs a feature plan* marks one with a design
-decision left, to plan with `wigley:feature`. This file stays list-shaped (no `**Contents**` line and no `###`
+decision left, to plan with `wigley:build`. This file stays list-shaped (no `**Contents**` line and no `###`
 headings): the Backlog plugin reads it as one follow-up per top-level list item.
 
 ## Foundations
@@ -370,7 +370,7 @@ plugin features need.
 - **Pending plans name removed symbols** — *agent-ready*: re-read these before running them.
   `intent-alignment/plan-lane-e-extension-points/06-forms-kinds-main.md` and `08-finding-origins.md` use `arraySchema`
   and `argsErrorName`, which lane H replaced with `describe()` and `argsErrorText`. Update each plan to the landed names
-  before `wigley:make` runs it.
+  before `wigley:build` runs it.
 - **`AgentHarnessRegistry.register` pushes the harness before it calls `info()`** — *agent-ready*:
   `src/main/agent-harness-registry.ts:75` pushes to `harnesses`, then `setChangedEntries` (`:52-53`) runs
   `computeEntries` (`:20-23`), which calls `info()`. A throwing `info()` leaves the harness listed with no slot key.
@@ -667,12 +667,12 @@ User-facing features, those other work builds on first.
 - **Usage's cache mark has no preview route** — *needs a feature plan*: `rowCache` draws nothing without a cache expiry,
   and no `Space z l` sample holds usage, so a usage layout author cannot see the mark in the app. Decide between a usage
   preview and seeding chat's preview session (`AGENTS.md`: a view needing agent data has a preview sample).
-- **Judge Large's agent count from the run log** — *needs a feature plan*: does Large use more agents than its results
+- **Judge Build's agent count from the run log** — *needs a feature plan*: does Build use more agents than its results
   earn? The evidence is `runs.jsonl` in the `workflow` plugin's data folder of the stable app (`plugins/workflow/` in the
   app's user data folder), one JSON object per finished workflow with `at`, `sessionId`, `projectDir`, `workflow`,
-  `movedUpFrom`, `activeMs`, `costUsd` and `fixCycles`: compare Large's lines against Medium's. Plan it when the file
-  holds 20 Large lines, so that one odd run does not set the answer. The options: keep Large's agents as they are;
-  reduce the plan drafters and cold readers in `wigley:feature`; reduce the review lanes in `wigley:review`. It waited
+  `movedUpFrom`, `activeMs`, `costUsd` and `fixCycles`: compare Build's lines against the `wigley:medium` ones logged before it. Plan it when the file
+  holds 20 Build lines, so that one odd run does not set the answer. The options: keep Build's agents as they are;
+  reduce the plan drafters and cold readers in `wigley:build`; reduce the review lanes in `wigley:review`. It waited
   because of `docs/features/workflow-levels/design.md` § Decisions, "Large stays exactly as it was": published guidance
   against many agents on coding work is vendor evidence, and the log gives the user's own.
 - **An image, video, HTML and artifact viewer** — *needs a feature plan*: a viewer in the app, so a render or page
@@ -683,8 +683,8 @@ User-facing features, those other work builds on first.
 - **Wrap-up action chips act on click** — *needs a feature plan*: the wrap-up card (`wigley:wrap-up` § Your move)
   draws standard actions — `push`, `install`, `/clear`, `restart`, `make`, `device build` — as chips, but a visual's
   frame is sandboxed, so a chip only shows the word the user then types. A click could send that word to the
-  session, or run the command behind it (`install` through app-update's install line, `make` through the Large workflow's
-  Clear & make action). It needs a way for a visual to ask the page to act, and which chips may run without a confirm.
+  session, or run the command behind it (`install` through app-update's install line, `make` through the Build workflow's
+  Clear & build action). It needs a way for a visual to ask the page to act, and which chips may run without a confirm.
   Source session: Claude Code 2d49f095-112d-44a6-acba-0359d2074186 in ai.
 - **Dock badge counts sessions that need the user** — *needs a feature plan*: the Dock badge counts only unviewed
   scheduled runs (`docs/features/scheduled-tasks/design.md`), and session-titles leaves a needs-you badge out of
@@ -726,7 +726,7 @@ User-facing features, those other work builds on first.
   when the user submits. The seam it tests is built (forms-queue plan, `docs/features/forms-queue/`): `ask_round`
   returns at once with outcome `open` and a `round_id` wherever the app can wake the session (no `wait` argument), and
   the wake names that `round_id` for `collect_last_round`. Not built: the `auri:forms` rule on which work may run
-  between collects, and the trial. Test: run three Medium sessions whose rounds leave independent work, and compare
+  between collects, and the trial. Test: run three Build sessions whose rounds leave independent work, and compare
   their wall time and any work an answer undid against runs that wait. Adopt it when the time saved holds and nothing
   needs redoing. Accepted in planning-execution watch 2026-11-24
   (`~/wigley-agents/factories/planning-execution-watch/ledger/INDEX.md`).

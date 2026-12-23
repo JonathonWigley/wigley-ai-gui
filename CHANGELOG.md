@@ -6,6 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The app follows the Build and Spike workflows. A session saved on Small, Medium or Large moves to the plain checklist once the plugin drops them.
+- The text a manager reads when it starts a worker or answers its escalation now names the Build workflow and skill.
+
+### Added
+
+- A workflow's start can clear the old plan while keeping one its argument names.
+
 ## 1.134.0 — 2026-12-23
 
 ### Changed

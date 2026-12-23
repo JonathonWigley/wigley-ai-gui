@@ -26,28 +26,29 @@ const SELFTEST_PROJECT_NAME = 'workflow-selftest';
 
 // Relative to the self-test's temp home, as `writeFile` takes it.
 const SETTINGS_FILE = '.config/wigley-ai-gui/settings.json';
-const LARGE_WORKFLOW = sampleQualified('large');
-const MAKE_SEND = `/${sampleQualified('make')}`;
+const BUILD_WORKFLOW = sampleQualified('build');
+const BUILD_SEND = `/${sampleQualified('build')}`;
 
 // 30 s outlasts every step's wait, so the countdown never runs out mid-group.
 const AUTO_START_SETTINGS = JSON.stringify({
-  workflow: { autoStart: [{ workflow: LARGE_WORKFLOW, seconds: 30 }] },
+  workflow: { autoStart: [{ workflow: BUILD_WORKFLOW, seconds: 30 }] },
 });
 const NO_SETTINGS = '{}';
 
-const FEATURE_SEND = `/${sampleQualified('feature')} ${FAKE_WORKFLOW_FEATURE_TEXT}`;
+const FEATURE_SEND = `${BUILD_SEND} ${FAKE_WORKFLOW_FEATURE_TEXT}`;
 
 // A send the fake answers as any other, whose turn end makes the
 // `set_workflow_step` call this step would come with from a real agent.
 const REPORT_SEND_PREFIX = 'fake: report ';
-const REPORT_FIX_SEND = `${REPORT_SEND_PREFIX}fix`;
+const reportSend = (step: string) => `${REPORT_SEND_PREFIX}${step}`;
+const NEXT_TURN_SEND = 'fake: next turn';
 // A send whose turn end writes the session's plan report file, naming
 // `REPORTED_PLAN_FOLDER`.
 const REPORT_PLAN_SEND = 'fake: plan report';
 // Relative to the self-test's temp home: a plan folder outside the project.
 const REPORTED_PLAN_FOLDER = 'workflow-selftest-reported/plan-reported';
 
-export interface SampleLargeSelfTestDeps {
+export interface SampleBuildSelfTestDeps {
   homeDir: string;
   files: Pick<Files, 'append' | 'makeFolder' | 'realPath' | 'trash' | 'write'>;
   chat: Pick<ChatMainExports, 'launch' | 'closeSessionsIn'>;
@@ -61,7 +62,7 @@ export interface SampleLargeSelfTestDeps {
 // The launched session's id, or the launch's error; `turnEnds` holds the
 // session id of each main turn end main heard during the run, and
 // `planReportErrors` each plan report file write that failed.
-interface SampleLargeSelfTestResult {
+interface SampleBuildSelfTestResult {
   project: string;
   sessionId: string | null;
   launchError: string | null;
@@ -74,6 +75,8 @@ interface SampleLargeSelfTestResult {
 const sendKeys = (text: string) => ['i', ...text, 'Escape', 'Enter'];
 
 const FEATURE_KEYS = sendKeys(FEATURE_SEND);
+const REPORT_PLAN_STEP_KEYS = sendKeys(reportSend('plan'));
+const NEXT_TURN_KEYS = sendKeys(NEXT_TURN_SEND);
 
 const line = (text: string) => `[workflow] ${SELFTEST_PROJECT_NAME} ${text}`;
 // `text` holds no regex metacharacter.
@@ -82,14 +85,41 @@ const anchored = (text: string) =>
 
 const GROUPS: SelfTestGroup[] = [
   {
-    name: 'Large: feature to plan ready',
-    why: 'A feature-skill turn that writes a plan and ends moves the session to plan ready on the chip, the strip and the side pane, and ws hides and shows the pane.',
+    name: 'Build: answer only',
+    why: 'A session that only answers goes from Explore to Answered, a neutral end with no step of the trail done, with the B badge and the trail.',
     steps: [
       {
         width: 1200,
+        keys: sendKeys(BUILD_SEND),
+        expect: line('shows explore'),
+        alsoExpect: [
+          anchored('level B'),
+          anchored(
+            'trail Explore › Interview › Cold read › Make › Review › Fix › Close',
+          ),
+        ],
+        screenshot: 'build-explore',
+      },
+      {
+        keys: sendKeys(reportSend('answered')),
+        expect: line('shows answered'),
+        screenshot: 'build-answered',
+      },
+    ],
+  },
+  {
+    name: 'Build: feature to plan ready',
+    why: 'A build-skill turn that writes a plan, a reported plan step and the next turn end move the session to plan ready on the chip, the strip and the side pane, and ws hides and shows the pane.',
+    steps: [
+      {
         keys: FEATURE_KEYS,
-        expect: line('shows planReady'),
+        expect: line('shows explore'),
         alsoExpect: [anchored('progress 0/3 wave 1')],
+      },
+      { keys: REPORT_PLAN_STEP_KEYS, expect: line('shows plan') },
+      {
+        keys: NEXT_TURN_KEYS,
+        expect: line('shows planReady'),
         screenshot: 'strip-plan-ready',
       },
       {
@@ -105,13 +135,16 @@ const GROUPS: SelfTestGroup[] = [
     ],
   },
   {
-    name: 'Large: clear and make',
-    why: 'ww runs Clear & make: the session clears and sends the make command with the plan folder, and make shows progress.',
+    name: 'Build: clear and make',
+    why: 'ww runs Clear & build: the session clears and sends the build command with the plan folder, which enters explore, and the first ticked box moves it to make with progress.',
     steps: [
       {
         keys: [' ', 'w', 'w'],
         expect: line('shows make'),
-        alsoExpect: [anchored('progress 1/3 wave 1')],
+        alsoExpect: [
+          anchored('shows explore'),
+          anchored('progress 1/3 wave 1'),
+        ],
       },
       {
         keys: sendKeys(FAKE_WORKFLOW_STEP_TEXT),
@@ -121,7 +154,7 @@ const GROUPS: SelfTestGroup[] = [
     ],
   },
   {
-    name: 'Large: review',
+    name: 'Build: review',
     why: 'A review round in the Run log lights review.',
     steps: [
       {
@@ -132,18 +165,20 @@ const GROUPS: SelfTestGroup[] = [
     ],
   },
   {
-    name: 'Large: reported fix',
-    why: 'A set_workflow_step call from review moves the session to fix, and the strip draws the trail at Fix with its cycle.',
+    name: 'Build: reported fix',
+    why: 'set_workflow_step calls move the session from review to fix, back to review and to fix again, and the strip draws the trail at Fix with its cycle.',
     steps: [
       {
-        keys: sendKeys(REPORT_FIX_SEND),
+        keys: sendKeys(reportSend('fix')),
         expect: line('shows fix'),
         screenshot: 'strip-fix',
       },
+      { keys: sendKeys(reportSend('review')), expect: line('shows review') },
+      { keys: sendKeys(reportSend('fix')), expect: line('shows fix') },
     ],
   },
   {
-    name: 'Large: close and dismiss',
+    name: 'Build: close and dismiss',
     why: 'The plan folder deleted closes the run, from fix too, and wd returns the session to idle.',
     steps: [
       {
@@ -155,16 +190,31 @@ const GROUPS: SelfTestGroup[] = [
     ],
   },
   {
-    name: 'Large: auto-start countdown',
+    name: 'Build: reported close and done',
+    why: 'Reports move a run with no plan to make, close and done.',
+    steps: [
+      { keys: sendKeys(reportSend('make')), expect: line('shows make') },
+      { keys: sendKeys(reportSend('close')), expect: line('shows land') },
+      {
+        keys: sendKeys(reportSend('done')),
+        expect: line('shows done'),
+        screenshot: 'strip-done',
+      },
+    ],
+  },
+  {
+    name: 'Build: auto-start countdown',
     why: 'With auto-start on, plan ready counts down, and ww during it cancels without clearing.',
     steps: [
       {
         writeFile: { path: SETTINGS_FILE, text: AUTO_START_SETTINGS },
         keys: [],
-        expect: `[workflow] settings: autoStart ${LARGE_WORKFLOW} 30s`,
+        expect: `[workflow] settings: autoStart ${BUILD_WORKFLOW} 30s`,
       },
+      { keys: FEATURE_KEYS, expect: line('shows explore') },
+      { keys: REPORT_PLAN_STEP_KEYS, expect: line('shows plan') },
       {
-        keys: FEATURE_KEYS,
+        keys: NEXT_TURN_KEYS,
         expect: `[workflow] countdown shown in ${SELFTEST_PROJECT_NAME}`,
         alsoExpect: [anchored('shows planReady')],
         screenshot: 'strip-countdown',
@@ -181,7 +231,7 @@ const GROUPS: SelfTestGroup[] = [
     ],
   },
   {
-    name: 'Large: reported plan',
+    name: 'Build: reported plan',
     why: 'A report file moves the checklist to the reported copy.',
     steps: [
       {
@@ -201,21 +251,29 @@ function expectedSends(project: string): string[] {
     0,
     -'/plan.md'.length,
   );
+  const planReadySends = [FEATURE_SEND, reportSend('plan'), NEXT_TURN_SEND];
   return [
     'hello',
-    FEATURE_SEND,
-    `${MAKE_SEND} ${planFolder}\n\n[written by app:workflow]`,
+    BUILD_SEND,
+    reportSend('answered'),
+    ...planReadySends,
+    `${BUILD_SEND} ${planFolder}\n\n[written by app:workflow]`,
     FAKE_WORKFLOW_STEP_TEXT,
     FAKE_WORKFLOW_STEP_TEXT,
-    REPORT_FIX_SEND,
+    reportSend('fix'),
+    reportSend('review'),
+    reportSend('fix'),
     FAKE_WORKFLOW_STEP_TEXT,
-    FEATURE_SEND,
+    reportSend('make'),
+    reportSend('close'),
+    reportSend('done'),
+    ...planReadySends,
     REPORT_PLAN_SEND,
   ];
 }
 
 function runProblems(
-  result: SampleLargeSelfTestResult,
+  result: SampleBuildSelfTestResult,
   marks: readonly RunMark[],
 ): string[] {
   if (result.sessionId === null) {
@@ -228,7 +286,9 @@ function runProblems(
     problems.push(`sends were ${JSON.stringify(sends)}`);
   }
   const makeAt = records.findIndex((record) =>
-    sendTexts(record).some((text) => text.startsWith(`${MAKE_SEND} `)),
+    sendTexts(record).some((text) =>
+      text.startsWith(`${BUILD_SEND} ${result.project}/`),
+    ),
   );
   const earlierRecordRuns = records
     .slice(0, Math.max(makeAt, 0))
@@ -248,20 +308,21 @@ function runProblems(
   return problems;
 }
 
-// The sample Large workflow's script. Its first open adds the sample
+// The sample Build workflow's script. Its first open adds the sample
 // declaration through the self-test hooks for the rest of the app's run, since
-// the self-test home has no installed agent plugin. Each run first undoes what an earlier run left: the fake's plan under the
-// project's `docs`, an auto-start `settings.json`, every session still open in
-// the project, waiting for their rows to go so the new row takes the first
-// label, and the flows of the project's sessions. It then launches one session
-// in the project, counting the main turn ends main hears until the next run
-// opens, and makes the step call a report send asks for at that send's turn end,
-// or writes the session's plan report file after a plan report send, a failed
-// write counted among the run's problems.
+// the self-test home has no installed agent plugin. Each run first undoes what
+// an earlier run left: the fake's plan under the project's `docs`, an
+// auto-start `settings.json`, every session still open in the project, waiting
+// for their rows to go so the new row takes the first label, and the flows of
+// the project's sessions. It then launches one session in the project, counting
+// the main turn ends main hears until the next run opens, and at the launched
+// session's turn ends makes the step call a report send asks for, or writes the
+// session's plan report file after a plan report send, a failed write counted
+// among the run's problems.
 // The fake writes, ticks and deletes the plan itself; problems reads its records,
 // which the steps keep changing in place, when it runs.
-export function sampleLargeSelfTestScript(
-  deps: SampleLargeSelfTestDeps,
+export function sampleBuildSelfTestScript(
+  deps: SampleBuildSelfTestDeps,
 ): SelfTestScript {
   const { homeDir, files, chat, sessions, harnesses, hooks, planRunsFolder } =
     deps;
@@ -306,7 +367,7 @@ export function sampleLargeSelfTestScript(
     hooks.forgetFlows(project);
   }
 
-  async function openSession(): Promise<SampleLargeSelfTestResult> {
+  async function openSession(): Promise<SampleBuildSelfTestResult> {
     made ??= makeProject().catch((error: unknown) => {
       made = null;
       throw error;
@@ -315,8 +376,12 @@ export function sampleLargeSelfTestScript(
     await undoEarlierRun(project);
     const turnEnds: string[] = [];
     const planReportErrors: string[] = [];
+    let launched: string | null = null;
     turnEndListener = hooks.onMainTurnEnded((sessionId) => {
       turnEnds.push(sessionId);
+      if (sessionId !== launched) {
+        return;
+      }
       const lastSend = projectRecords(marks, project).flatMap(sendTexts).at(-1);
       if (lastSend?.startsWith(REPORT_SEND_PREFIX) === true) {
         hooks.callStepTool(
@@ -336,6 +401,7 @@ export function sampleLargeSelfTestScript(
         profile: 'work',
         message: { text: 'hello', images: [] },
       });
+      launched = sessionId;
       sessions.activate(sessionId);
       return {
         project,
@@ -361,7 +427,7 @@ export function sampleLargeSelfTestScript(
     // The strip wraps, and the chip's one tag keeps its width.
     scrollsItself: [],
     open() {
-      added ??= hooks.addDeclared(sampleDeclared('large'));
+      added ??= hooks.addDeclared(sampleDeclared('build'));
       marks = markRun(harnesses.list());
       turnEndListener?.dispose();
       turnEndListener = null;
@@ -373,6 +439,6 @@ export function sampleLargeSelfTestScript(
     },
     groups: GROUPS,
     problems: (result) =>
-      runProblems(result as SampleLargeSelfTestResult, marks),
+      runProblems(result as SampleBuildSelfTestResult, marks),
   };
 }

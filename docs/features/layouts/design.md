@@ -180,7 +180,7 @@ can be iterated in place. The sample sends nothing and raises no notification or
 | `Space z l c` | chat: a session of every entry kind, idle after a finished turn, so the activity dock shows that turn's finished line (the preview holds a `result` entry); its result entry as a turn divider; its steps, grouped into finished activity lines, show in the transcript only under a layout that sets `activityInTranscript`; the agent strip above the composer; the session hub's Live section, streaming a sample test card; the session hub's Skills section, one skill by `main` and one by a subagent; permission-review's verdict on its four permission entries, one sample review in each state (approve · low, deny · high, reviewing, unavailable), asking no reviewer; and a paused run time on its row |
 | `Space z l s` | sessions: rows in every state |
 | `Space z l a` | agents: a sample session with two running subagents and two tasks; with the default `plugins.disabled` the row opens with no working line, and `agent-lines` on draws it |
-| `Space z l w` | workflow: Large's sample session in every stage, the plan-ready countdown included |
+| `Space z l w` | workflow: Build's sample session in every stage, the plan-ready countdown included |
 | `Space z l m` | audio picker: a sample picker of three moments, every play format, and a file that will not decode |
 | `Space z l e` | explain: one sample of each format — a lens with every option kind, a compare, a two-scenario walkthrough and a change tour of the app's own clone (unreachable when the app has no clone) — over the window; Esc closes it |
 

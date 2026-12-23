@@ -1,4 +1,4 @@
-// The sample Large workflow's stage rules and page stages, through the
+// The sample Build workflow's stage rules and page stages, through the
 // engine's declared halves and the plan fold.
 
 import { describe, expect, it } from 'vitest';
@@ -21,12 +21,12 @@ import { buildMainWorkflow } from './build-main';
 import { buildPageWorkflow } from './build-page';
 import { sampleDeclared } from './sample-workflows';
 
-const LARGE = sampleDeclared('large');
-const MAIN = buildMainWorkflow(LARGE, {
+const BUILD = sampleDeclared('build');
+const MAIN = buildMainWorkflow(BUILD, {
   planFold: createPlanFold(),
   paths: posixPaths,
 });
-const PAGE = buildPageWorkflow(LARGE, {
+const PAGE = buildPageWorkflow(BUILD, {
   draw: {} as WorkflowDraw,
   planPane: { checklist: () => null },
   runAction: async () => undefined,
@@ -82,9 +82,9 @@ function planOf(
   };
 }
 
-// A Large flow in `stage`.
+// A Build flow in `stage`.
 function flowIn(stage: string, fields: Partial<SessionFlow> = {}): SessionFlow {
-  return { ...newFlow('s1', '/r'), workflow: LARGE.id, stage, ...fields };
+  return { ...newFlow('s1', '/r'), workflow: BUILD.id, stage, ...fields };
 }
 
 function skillStarted(
@@ -135,38 +135,39 @@ function stagesAfter(
   return stages;
 }
 
-describe('sample Large › claims', () => {
+describe('sample Build › claims', () => {
   it.each<{ name: string; signal: SkillStartedSignal; claims: boolean }>([
+    ...['wigley:build', 'build', 'wigley:feature-primer', 'feature-primer'].map(
+      (skill) => ({
+        name: skill,
+        signal: skillStarted(skill),
+        claims: true,
+      }),
+    ),
     ...[
+      'wigley:review',
+      'wigley:buildx',
+      'wigley:spike',
       'wigley:feature',
-      'feature',
-      'wigley:feature-primer',
-      'feature-primer',
       'wigley:make',
-      'make',
     ].map((skill) => ({
-      name: skill,
-      signal: skillStarted(skill),
-      claims: true,
-    })),
-    ...['wigley:review', 'wigley:featurex', 'wigley:small'].map((skill) => ({
       name: skill,
       signal: skillStarted(skill),
       claims: false,
     })),
-  ])('claims_NamesOnlyLargeSkills ($name)', ({ signal, claims }) => {
+  ])('claims_NamesOnlyBuildSkills ($name)', ({ signal, claims }) => {
     expect(MAIN.claims(signal)).toBe(claims);
   });
 
   // Breaks: a claim that lands in the transient first stage and stays there.
   it.each([
-    { skill: 'wigley:make', argsPath: null, stage: 'make', planDir: null },
     {
-      skill: 'wigley:feature',
+      skill: 'wigley:build',
       argsPath: null,
       stage: 'explore',
       planDir: null,
     },
+    { skill: 'build', argsPath: null, stage: 'explore', planDir: null },
     {
       skill: 'wigley:feature-primer',
       argsPath: null,
@@ -174,9 +175,9 @@ describe('sample Large › claims', () => {
       planDir: null,
     },
     {
-      skill: 'wigley:make',
+      skill: 'wigley:build',
       argsPath: PLAN_DIR,
-      stage: 'make',
+      stage: 'explore',
       planDir: PLAN_DIR,
     },
   ])(
@@ -189,9 +190,43 @@ describe('sample Large › claims', () => {
         stage: folded.stage,
         movedUpFrom: folded.movedUpFrom,
         planDir: folded.plan?.dir ?? null,
-      }).toEqual({ workflow: LARGE.id, stage, movedUpFrom: null, planDir });
+      }).toEqual({ workflow: BUILD.id, stage, movedUpFrom: null, planDir });
     },
   );
+
+  // Breaks: a plan named in the argument that never gets to Make.
+  it.each<{
+    name: string;
+    signals: WorkflowSignal[];
+    stages: string[];
+  }>([
+    {
+      name: 'a reported make',
+      signals: [skillStarted('wigley:build', PLAN_DIR), step('make')],
+      stages: ['explore', 'make'],
+    },
+    {
+      name: "the plan's first ticked box",
+      signals: [
+        skillStarted('wigley:build', PLAN_DIR),
+        planChanged(progressOf({ checked: 1 })),
+      ],
+      stages: ['explore', 'make'],
+    },
+    {
+      name: 'an unticked plan, which waits at planReady once planned',
+      signals: [
+        { type: 'turnStarted', at: 1 },
+        skillStarted('wigley:build', PLAN_DIR),
+        step('plan'),
+        planChanged(progressOf({})),
+        TURN_ENDED,
+      ],
+      stages: ['idle', 'explore', 'plan', 'plan', 'planReady'],
+    },
+  ])('a plan in the argument: $name', ({ signals, stages }) => {
+    expect(stagesAfter(flowIn('idle'), signals)).toEqual(stages);
+  });
 
   it('wigley:review claims nothing', () => {
     const folded = fold(newFlow('s1', '/r'), skillStarted('wigley:review'));
@@ -200,7 +235,7 @@ describe('sample Large › claims', () => {
   });
 });
 
-describe('sample Large › stage rules', () => {
+describe('sample Build › stage rules', () => {
   // idle
   it.each([
     {
@@ -241,48 +276,64 @@ describe('sample Large › stage rules', () => {
       stage: 'primer',
     },
     // explore
-    {
-      name: 'wigley:feature from idle',
-      from: 'idle',
-      signal: skillStarted('wigley:feature'),
+    ...[
+      'idle',
+      'primer',
+      'explore',
+      'interview',
+      'plan',
+      'coldRead',
+      'planReady',
+      'closed',
+      'done',
+      'answered',
+    ].map((from) => ({
+      name: `wigley:build from ${from}`,
+      from,
+      signal: skillStarted('wigley:build'),
       stage: 'explore',
+    })),
+    {
+      name: 'wigley:build in land keeps the stage',
+      from: 'land',
+      signal: skillStarted('wigley:build'),
+      stage: 'land',
     },
     {
-      name: 'wigley:feature from primer',
+      name: 'wigley:buildx keeps the stage',
       from: 'primer',
-      signal: skillStarted('wigley:feature'),
-      stage: 'explore',
-    },
-    {
-      name: 'wigley:feature from closed',
-      from: 'closed',
-      signal: skillStarted('wigley:feature'),
-      stage: 'explore',
-    },
-    {
-      name: 'wigley:featurex keeps the stage',
-      from: 'primer',
-      signal: skillStarted('wigley:featurex'),
+      signal: skillStarted('wigley:buildx'),
       stage: 'primer',
     },
-    // make
-    ...['planReady', 'idle', 'closed'].map((from) => ({
-      name: `wigley:make from ${from}`,
-      from,
-      signal: skillStarted('wigley:make'),
-      stage: 'make',
-    })),
-    ...['review', 'fix'].map((from) => ({
-      name: `wigley:make reloaded in ${from} keeps the stage`,
-      from,
-      signal: skillStarted('wigley:make'),
-      stage: from,
-    })),
   ])('$name', ({ from, signal, stage }) => {
     expect(fold(flowIn(from), signal).stage).toBe(stage);
   });
 
-  // planReady: an explore flow with a plan written, read with three boxes, and
+  // Breaks: a reload after a compaction that restarts the run or drops the
+  // plan it follows.
+  it.each(
+    ['make', 'review', 'fix'].flatMap((from) => [
+      { from, argsPath: null },
+      { from, argsPath: PLAN_DIR },
+    ]),
+  )(
+    'wigley:build reloaded in $from keeps the stage and the plan $argsPath',
+    ({ from, argsPath }) => {
+      const plan = planOf(progressOf({ checked: 1 }));
+
+      const after = fold(
+        flowIn(from, { plan }),
+        skillStarted('wigley:build', argsPath),
+      );
+
+      expect({ stage: after.stage, plan: after.plan }).toEqual({
+        stage: from,
+        plan,
+      });
+    },
+  );
+
+  // planReady: a plan flow with a plan written, read with three boxes, and
   // nothing busy, unless the row says otherwise.
   const READ = planOf(progressOf({ total: 3 }));
   it.each<{
@@ -298,11 +349,17 @@ describe('sample Large › stage rules', () => {
       signals: [TURN_ENDED],
       stage: 'planReady',
     },
-    ...(['interview', 'plan', 'coldRead'] as const).map((stage) => ({
-      name: `turnEnded in ${stage}`,
-      flow: { stage },
+    {
+      name: 'turnEnded in coldRead',
+      flow: { stage: 'coldRead' },
       signals: [TURN_ENDED],
       stage: 'planReady',
+    },
+    ...(['explore', 'interview'] as const).map((stage) => ({
+      name: `turnEnded in ${stage} keeps the stage`,
+      flow: { stage },
+      signals: [TURN_ENDED],
+      stage,
     })),
     {
       name: 'planChanged with boxes',
@@ -332,37 +389,37 @@ describe('sample Large › stage rules', () => {
       name: 'turnEnded with no plan folder',
       flow: { plan: null },
       signals: [TURN_ENDED],
-      stage: 'explore',
+      stage: 'plan',
     },
     {
       name: 'turnEnded with the plan unread',
       flow: { plan: planOf(null) },
       signals: [TURN_ENDED],
-      stage: 'explore',
+      stage: 'plan',
     },
     {
       name: 'turnEnded with a Tasks section holding no box',
       flow: { plan: planOf(progressOf({ total: 0 })) },
       signals: [TURN_ENDED],
-      stage: 'explore',
+      stage: 'plan',
     },
     {
       name: 'planChanged while a turn runs',
       flow: { turnRunning: true, plan: planOf(null) },
       signals: [planChanged(progressOf({ total: 3 }))],
-      stage: 'explore',
+      stage: 'plan',
     },
     {
       name: 'turnEnded while a drafter runs',
       flow: { turnRunning: true, runningSubagents: ['a1'] },
       signals: [TURN_ENDED],
-      stage: 'explore',
+      stage: 'plan',
     },
     {
       name: 'subagentFinished of the last subagent waits for the next turn end',
       flow: { runningSubagents: ['a1'] },
       signals: [{ type: 'subagentFinished', agentId: 'a1' }],
-      stage: 'explore',
+      stage: 'plan',
     },
     {
       name: 'fileWritten of a plan.md waits for the turn end',
@@ -375,7 +432,7 @@ describe('sample Large › stage rules', () => {
           inWorkFolder: true,
         },
       ],
-      stage: 'explore',
+      stage: 'plan',
     },
     {
       name: 'turnEnded in make',
@@ -384,11 +441,10 @@ describe('sample Large › stage rules', () => {
       stage: 'make',
     },
     {
-      name: 'wigley:feature from closed clears the plan',
+      name: 'wigley:build from closed keeps the plan, so a turn end in plan finds it ready',
       flow: { stage: 'closed' },
-      signals: [skillStarted('wigley:feature')],
-      stage: 'explore',
-      clearsPlan: true,
+      signals: [skillStarted('wigley:build'), step('plan'), TURN_ENDED],
+      stage: 'planReady',
     },
     {
       name: 'wigley:feature-primer from closed clears the plan',
@@ -398,13 +454,18 @@ describe('sample Large › stage rules', () => {
       clearsPlan: true,
     },
     {
-      name: "a closed run's plan never makes the interview plan ready",
+      name: "a closed run's plan is never ready after a primer",
       flow: { stage: 'closed' },
-      signals: [skillStarted('wigley:feature'), TURN_ENDED],
-      stage: 'explore',
+      signals: [
+        skillStarted('wigley:feature-primer'),
+        skillStarted('wigley:build'),
+        step('plan'),
+        TURN_ENDED,
+      ],
+      stage: 'plan',
     },
   ])('planReady: $name', ({ flow, signals, stage, clearsPlan }) => {
-    const folded = foldAll(flowIn('explore', { plan: READ, ...flow }), signals);
+    const folded = foldAll(flowIn('plan', { plan: READ, ...flow }), signals);
 
     expect(folded.stage).toBe(stage);
     if (clearsPlan === true) {
@@ -440,6 +501,18 @@ describe('sample Large › stage rules', () => {
       signals: [skillStarted('wigley:review')],
       stages: ['explore'],
     },
+    ...['make', 'review', 'fix'].map((from) => ({
+      name: `wigley:wrap-up in ${from}`,
+      from,
+      signals: [skillStarted('wigley:wrap-up')],
+      stages: ['land'],
+    })),
+    {
+      name: 'wigley:wrap-up in explore',
+      from: 'explore',
+      signals: [skillStarted('wigley:wrap-up')],
+      stages: ['explore'],
+    },
     {
       name: 'a round logged in fix stays in fix',
       from: 'fix',
@@ -457,7 +530,7 @@ describe('sample Large › stage rules', () => {
       from: 'planReady',
       signals: [
         roundsRead(0, 0),
-        skillStarted('wigley:make'),
+        step('make'),
         roundsRead(1),
         step('make'),
         roundsRead(1, 6),
@@ -469,12 +542,24 @@ describe('sample Large › stage rules', () => {
       name: 'make of an unread plan counts its rounds from the first read',
       from: 'idle',
       signals: [
-        skillStarted('wigley:make', '/r/plan-g'),
+        skillStarted('wigley:build', '/r/plan-g'),
+        step('make'),
         roundsRead(2),
         roundsRead(2, 6),
         roundsRead(3, 6),
       ],
-      stages: ['make', 'make', 'make', 'review'],
+      stages: ['explore', 'make', 'make', 'make', 'review'],
+    },
+    {
+      name: 'a ticked plan in the argument counts its rounds from the read',
+      from: 'idle',
+      signals: [
+        skillStarted('wigley:build', '/r/plan-g'),
+        roundsRead(2),
+        roundsRead(2, 6),
+        roundsRead(3, 6),
+      ],
+      stages: ['explore', 'make', 'make', 'review'],
     },
   ])('review: $name', ({ from, signals, stages }) => {
     expect(stagesAfter(flowIn(from, { plan: planOf(null) }), signals)).toEqual(
@@ -485,7 +570,7 @@ describe('sample Large › stage rules', () => {
   // closed: a flow whose plan was read, closed from review, with `running`
   // subagents.
   const CLOSED_READ = progressOf({ checked: 2, total: 5 });
-  const MAKE_OF_A_NEW_FOLDER = skillStarted('wigley:make', '/r/plan-g');
+  const BUILD_OF_A_NEW_FOLDER = skillStarted('wigley:build', '/r/plan-g');
   it.each<{
     name: string;
     from: string;
@@ -512,7 +597,7 @@ describe('sample Large › stage rules', () => {
       signals: [{ type: 'turnStarted', at: 1 }, planChanged(CLOSED_READ)],
       stage: 'review',
     },
-    ...['make', 'review', 'fix'].map((from) => ({
+    ...['make', 'review', 'fix', 'land'].map((from) => ({
       name: `planGone in ${from}`,
       from,
       signals: [PLAN_GONE],
@@ -527,14 +612,15 @@ describe('sample Large › stage rules', () => {
     {
       name: 'make of a folder not written yet waits for it',
       from: 'idle',
-      signals: [MAKE_OF_A_NEW_FOLDER, PLAN_GONE],
+      signals: [BUILD_OF_A_NEW_FOLDER, step('make'), PLAN_GONE],
       stage: 'make',
     },
     {
       name: 'make of a folder written after it starts closes once it goes',
       from: 'idle',
       signals: [
-        MAKE_OF_A_NEW_FOLDER,
+        BUILD_OF_A_NEW_FOLDER,
+        step('make'),
         PLAN_GONE,
         planChanged(CLOSED_READ),
         PLAN_GONE,
@@ -551,14 +637,12 @@ describe('sample Large › stage rules', () => {
     expect(foldAll(flow, signals).stage).toBe(stage);
   });
 
-  it('closed finishes the run', () => {
-    expect(MAIN.stages.find((stage) => stage.id === 'closed')?.finishes).toBe(
-      true,
-    );
+  it.each(['closed', 'done', 'answered'])('%s finishes the run', (id) => {
+    expect(MAIN.stages.find((stage) => stage.id === id)?.finishes).toBe(true);
   });
 });
 
-describe('sample Large › a reported step', () => {
+describe('sample Build › a reported step', () => {
   const READ = planOf(progressOf({ checked: 2, total: 5, reviewRounds: 1 }));
 
   it.each([
@@ -575,7 +659,46 @@ describe('sample Large › a reported step', () => {
     { from: 'idle', step: 'explore', stage: 'idle' },
     { from: 'idle', step: 'fix', stage: 'idle' },
     { from: 'primer', step: 'plan', stage: 'primer' },
-    { from: 'make', step: 'plan', stage: 'make' },
+    { from: 'make', step: 'plan', stage: 'plan' },
+    ...[
+      'idle',
+      'primer',
+      'explore',
+      'interview',
+      'plan',
+      'coldRead',
+      'planReady',
+      'review',
+      'fix',
+    ].map((from) => ({ from, step: 'make', stage: 'make' })),
+    { from: 'closed', step: 'make', stage: 'closed' },
+    { from: 'make', step: 'review', stage: 'review' },
+    { from: 'fix', step: 'review', stage: 'review' },
+    ...['make', 'review', 'fix'].map((from) => ({
+      from,
+      step: 'land',
+      stage: 'land',
+    })),
+    { from: 'explore', step: 'land', stage: 'explore' },
+    ...[
+      'idle',
+      'primer',
+      'explore',
+      'interview',
+      'make',
+      'review',
+      'fix',
+      'land',
+    ].map((from) => ({ from, step: 'done', stage: 'done' })),
+    ...['plan', 'coldRead', 'planReady', 'closed'].map((from) => ({
+      from,
+      step: 'done',
+      stage: from,
+    })),
+    { from: 'idle', step: 'answered', stage: 'answered' },
+    { from: 'explore', step: 'answered', stage: 'answered' },
+    { from: 'interview', step: 'answered', stage: 'interview' },
+    { from: 'make', step: 'answered', stage: 'make' },
     { from: 'review', step: 'coldRead', stage: 'review' },
     { from: 'fix', step: 'interview', stage: 'fix' },
     { from: 'closed', step: 'explore', stage: 'closed' },
@@ -605,10 +728,9 @@ describe('sample Large › a reported step', () => {
     const signals: WorkflowSignal[] = [
       ...[
         'wigley:feature-primer',
-        'wigley:feature',
-        'wigley:make',
+        'wigley:build',
         'wigley:review',
-        'other:make',
+        'other:build',
       ].map((skill) => skillStarted(skill)),
       {
         type: 'fileWritten',
@@ -653,7 +775,7 @@ describe('sample Large › a reported step', () => {
   });
 });
 
-describe('sample Large › foldFlow over Large', () => {
+describe('sample Build › foldFlow over Build', () => {
   const PLAN_X = '/r/docs/features/x/plan-a';
   const READ = progressOf({ checked: 1, total: 3, wave: 2, reviewRounds: 1 });
   const UNSTARTED = progressOf({ total: 3, reviewRounds: 1 });
@@ -662,7 +784,7 @@ describe('sample Large › foldFlow over Large', () => {
     progress: PlanProgress | null,
     snapshots: Record<string, number> = {},
   ): PlanState => planOf(progress, { dir: PLAN_X, snapshots });
-  // A stage no Large rule names, so only the bookkeeping moves.
+  // A stage no Build rule names, so only the bookkeeping moves.
   const IN_C = 'c';
 
   it.each<{
@@ -673,7 +795,7 @@ describe('sample Large › foldFlow over Large', () => {
   }>([
     {
       name: 'the rules see the flow after the bookkeeping',
-      flow: flowIn('explore', { plan: planX(null) }),
+      flow: flowIn('plan', { plan: planX(null) }),
       signal: planChanged(UNSTARTED),
       expected: { stage: 'planReady', plan: planX(UNSTARTED) },
     },
@@ -709,7 +831,7 @@ describe('sample Large › foldFlow over Large', () => {
     },
     {
       name: 'a stage change stops the countdown',
-      flow: flowIn('explore', {
+      flow: flowIn('plan', {
         plan: planX(UNSTARTED),
         countdownEndsAt: 5000,
       }),
@@ -721,10 +843,19 @@ describe('sample Large › foldFlow over Large', () => {
       },
     },
     {
-      name: 'wigley:feature drops the plan',
-      flow: flowIn('idle', { plan: planX(READ) }),
-      signal: skillStarted('wigley:feature'),
-      expected: { stage: 'explore', plan: null },
+      name: 'wigley:build with no plan in its argument keeps the plan',
+      flow: flowIn('done', { plan: planX(READ) }),
+      signal: skillStarted('wigley:build'),
+      expected: { stage: 'explore', plan: planX(READ) },
+    },
+    {
+      name: 'wigley:build of a new folder follows it',
+      flow: flowIn('closed', { plan: planX(READ) }),
+      signal: skillStarted('wigley:build', '/r/docs/features/y/plan-b'),
+      expected: {
+        stage: 'explore',
+        plan: planOf(null, { dir: '/r/docs/features/y/plan-b' }),
+      },
     },
     {
       name: 'wigley:feature-primer drops the plan',
@@ -733,33 +864,33 @@ describe('sample Large › foldFlow over Large', () => {
       expected: { stage: 'primer', plan: null },
     },
     {
-      name: 'a report entering a clearsPlan stage keeps the plan',
-      flow: flowIn('plan', { plan: planX(READ) }),
-      signal: step('explore'),
-      expected: { stage: 'explore', plan: planX(READ) },
-    },
-    {
-      name: 'wigley:feature reloaded in explore keeps the stage and the plan',
+      name: 'wigley:build reloaded in explore keeps the stage and the plan',
       flow: flowIn('explore', { plan: planX(READ) }),
-      signal: skillStarted('wigley:feature'),
+      signal: skillStarted('wigley:build'),
       expected: { stage: 'explore', plan: planX(READ) },
     },
     {
       name: "entering make records the plan's review rounds",
       flow: flowIn('idle', { plan: planX(READ) }),
-      signal: skillStarted('wigley:make'),
+      signal: step('make'),
       expected: { stage: 'make', plan: planX(READ, { reviewRounds: 1 }) },
     },
     {
       name: 're-entering make records the rounds again',
-      flow: flowIn('make', { plan: planX(READ, { reviewRounds: 0 }) }),
-      signal: skillStarted('wigley:make'),
+      flow: flowIn('review', { plan: planX(READ, { reviewRounds: 0 }) }),
+      signal: step('make'),
       expected: { stage: 'make', plan: planX(READ, { reviewRounds: 1 }) },
+    },
+    {
+      name: 'wigley:build reloaded in make keeps the recorded rounds',
+      flow: flowIn('make', { plan: planX(READ, { reviewRounds: 0 }) }),
+      signal: skillStarted('wigley:build', PLAN_X),
+      expected: { stage: 'make', plan: planX(READ, { reviewRounds: 0 }) },
     },
     {
       name: 'entering make with the plan unread records none',
       flow: flowIn('idle', { plan: planX(null, { reviewRounds: 2 }) }),
-      signal: skillStarted('wigley:make'),
+      signal: step('make'),
       expected: { stage: 'make', plan: planX(null) },
     },
     {
@@ -812,16 +943,16 @@ describe('sample Large › foldFlow over Large', () => {
       expected: { stage: 'closed', plan: planX(ROUNDS_2, { reviewRounds: 0 }) },
     },
     {
-      name: 'wigley:make of the same folder from closed records the review rounds again',
+      name: 'wigley:build of the same folder from closed keeps its read and rounds',
       flow: flowIn('closed', {
         turnRunning: true,
         plan: planX(ROUNDS_2, { reviewRounds: 0 }),
         enteredFrom: 'review',
       }),
-      signal: skillStarted('wigley:make', PLAN_X),
+      signal: skillStarted('wigley:build', PLAN_X),
       expected: {
-        stage: 'make',
-        plan: planX(ROUNDS_2, { reviewRounds: 2 }),
+        stage: 'explore',
+        plan: planX(ROUNDS_2, { reviewRounds: 0 }),
         enteredFrom: 'review',
       },
     },
@@ -859,6 +990,31 @@ describe('sample Large › foldFlow over Large', () => {
     expect(flow).toEqual(before);
   });
 
+  // Breaks: a report into a stage whose other trigger clears the plan, taking
+  // the plan with it.
+  it('a report entering a clearsPlan stage keeps the plan', () => {
+    const declared = structuredClone(BUILD);
+    const explore = declared.decl.stages.find(
+      (stage) => stage.id === 'explore',
+    );
+    Object.assign(explore?.enter[0] ?? {}, { clearsPlan: true });
+    const main = buildMainWorkflow(declared, {
+      planFold: createPlanFold(),
+      paths: posixPaths,
+    });
+
+    const after = foldFlow(
+      flowIn('plan', { plan: planX(READ) }),
+      step('explore'),
+      [main],
+    );
+
+    expect({ stage: after.stage, plan: after.plan }).toEqual({
+      stage: 'explore',
+      plan: planX(READ),
+    });
+  });
+
   it.each([
     { name: 'no progress', plan: planX(null), cycles: 0 },
     { name: 'two rounds', plan: planX(ROUNDS_2), cycles: 2 },
@@ -873,7 +1029,7 @@ describe('sample Large › foldFlow over Large', () => {
   });
 });
 
-describe('sample Large › page stages', () => {
+describe('sample Build › page stages', () => {
   function pageStage(id: string): PageStage {
     const stage = PAGE.stages.find((candidate) => candidate.id === id);
     if (stage === undefined) {
@@ -902,7 +1058,7 @@ describe('sample Large › page stages', () => {
       ...fields,
     });
 
-  // A Large flow with a plan at `/r/plan-f` read as Claim grants, unless the
+  // A Build flow with a plan at `/r/plan-f` read as Claim grants, unless the
   // fields say otherwise; `plan: null` has no plan folder.
   const flowWith = (
     fields: Partial<SessionFlow> & { progress?: PlanProgress | null } = {},
@@ -911,12 +1067,18 @@ describe('sample Large › page stages', () => {
     return flowIn('idle', { plan: planOf(progress), ...flow });
   };
 
-  const FEATURE_GROUP = ['explore', 'interview', 'plan', 'coldRead'] as const;
+  const PLANNING = ['explore', 'interview', 'plan', 'coldRead'] as const;
 
   it.each<{ name: string; stage: string; flow: SessionFlow; detail: string }>([
     { name: 'idle', stage: 'idle', flow: flowWith(), detail: '' },
     { name: 'primer', stage: 'primer', flow: flowWith(), detail: '' },
-    ...FEATURE_GROUP.flatMap((stage) => [
+    ...(['land', 'done', 'answered'] as const).map((stage) => ({
+      name: stage,
+      stage,
+      flow: flowWith(),
+      detail: '',
+    })),
+    ...PLANNING.flatMap((stage) => [
       { name: stage, stage, flow: flowWith(), detail: 'Claim grants' },
       {
         name: `${stage} unread`,
@@ -1039,7 +1201,7 @@ describe('sample Large › page stages', () => {
   const allChecked = flowWith({ progress: claimGrants({ checked: 7 }) });
   const unread = flowWith({ progress: null });
   const noPlan = flowWith({ plan: null });
-  const short = (action: string) => `wigley-large-${action}`;
+  const short = (action: string) => `wigley-build-${action}`;
 
   it.each<{
     name: string;
@@ -1047,7 +1209,7 @@ describe('sample Large › page stages', () => {
     flow: SessionFlow;
     actions: [string, boolean][];
   }>([
-    ...(['idle', 'primer'] as const).map((stage) => ({
+    ...(['idle', 'primer', 'done', 'answered'] as const).map((stage) => ({
       name: stage,
       stage,
       flow: flowWith(),
@@ -1132,7 +1294,7 @@ describe('sample Large › page stages', () => {
         actions: [] as [string, boolean][],
       },
     ]),
-    ...FEATURE_GROUP.flatMap((stage) => [
+    ...[...PLANNING, 'land'].flatMap((stage) => [
       {
         name: `${stage} with a plan folder`,
         stage,
@@ -1331,10 +1493,55 @@ describe('sample Large › page stages', () => {
     expect(actions.filter((action) => 'side' in action)).toEqual([]);
   });
 
-  it('badge_ReadsL', () => {
+  it('badge_ReadsB', () => {
     expect({ label: PAGE.label, badge: PAGE.badge }).toEqual({
-      label: 'Large',
-      badge: 'L',
+      label: 'Build',
+      badge: 'B',
     });
+  });
+
+  it('stages_DrawTheirLabelsSlotsAndTags', () => {
+    expect(
+      PAGE.stages.map((stage) => [
+        stage.id,
+        stage.label,
+        stage.inStepper,
+        stage.stepSlot ?? null,
+        (stage.rowActivity ?? stage.unseenActivity)?.word ?? null,
+      ]),
+    ).toEqual([
+      ['idle', 'Idle', false, null, null],
+      ['primer', 'Primer', true, 'start', null],
+      ['explore', 'Explore', true, 'start', null],
+      ['interview', 'Interview', true, null, null],
+      ['plan', 'Plan', true, 'plan', null],
+      ['coldRead', 'Cold read', true, 'plan', null],
+      ['planReady', 'Make', true, 'make', 'ready to make'],
+      ['make', 'Make', true, 'make', null],
+      ['review', 'Review', true, null, null],
+      ['fix', 'Fix', true, null, null],
+      ['land', 'Close', true, 'land', null],
+      ['closed', 'Close', true, 'land', 'closed'],
+      ['done', 'Close', true, 'land', null],
+      ['answered', 'Answered', false, null, 'answered'],
+    ]);
+  });
+
+  // Breaks: an action under an old name, or one that starts an old skill.
+  it('actions_NameTheBuildSkill', () => {
+    expect(
+      Object.entries(BUILD.decl.actions ?? {}).map(([id, action]) => [
+        id,
+        action.label,
+        action.text ?? null,
+      ]),
+    ).toEqual([
+      ['clearAndMake', 'Clear & build', '/wigley:build {plan}'],
+      ['makeInNewSession', 'Build in new session', '/wigley:build {plan}'],
+      ['resumeMake', 'Resume build', '/wigley:build {plan}'],
+      ['openPlan', 'Open plan', null],
+      ['retro', 'Retro', '/wigley:retro'],
+      ['dismiss', 'Dismiss', null],
+    ]);
   });
 });

@@ -2,184 +2,42 @@
   "version": 1,
   "workflows": [
     {
-      "id": "small",
-      "label": "Small",
-      "badge": "S",
-      "badgeColor": "var(--wg-status-info)",
-      "order": 10,
-      "claims": ["wigley:small"],
-      "flagsUnclaimedWork": true,
-      "sidePane": { "kind": "checklist", "title": "Checklist" },
-      "stages": [
-        {
-          "id": "scope",
-          "label": "Explore",
-          "status": "busy",
-          "enter": [
-            { "skill": "wigley:small", "from": ["scope", "done", "answered"] }
-          ]
-        },
-        {
-          "id": "build",
-          "label": "Make",
-          "step": "make",
-          "status": "busy",
-          "progress": " {checklist}",
-          "enter": [
-            { "step": "make" },
-            { "event": "fileWritten", "from": ["scope"] }
-          ]
-        },
-        {
-          "id": "check",
-          "label": "Review",
-          "step": "review",
-          "status": "busy",
-          "enter": [
-            { "step": "review" },
-            { "skill": "wigley:review", "from": ["scope", "build"] }
-          ]
-        },
-        {
-          "id": "land",
-          "label": "Close",
-          "step": "close",
-          "slot": "land",
-          "status": "busy",
-          "enter": [
-            { "step": "close" },
-            { "skill": "wigley:wrap-up", "from": ["scope", "build", "check"] }
-          ]
-        },
-        {
-          "id": "done",
-          "label": "Close",
-          "step": "done",
-          "slot": "land",
-          "status": "finishing",
-          "finishes": true,
-          "enter": [{ "step": "done" }]
-        },
-        {
-          "id": "answered",
-          "label": "Answered",
-          "step": "answered",
-          "inStepper": false,
-          "status": "none",
-          "finishes": true,
-          "unseenActivity": { "word": "answered", "tone": "success" },
-          "enter": [{ "step": "answered" }]
-        }
-      ]
-    },
-    {
-      "id": "medium",
-      "label": "Medium",
-      "badge": "M",
+      "id": "build",
+      "label": "Build",
+      "badge": "B",
       "badgeColor": "var(--wg-accent)",
       "order": 20,
-      "claims": ["wigley:medium"],
-      "counters": { "fix": { "counts": "fix", "resetOn": "claim" } },
-      "fixCycles": { "counter": "fix" },
-      "flagsUnclaimedWork": true,
-      "sidePane": { "kind": "checklist", "title": "Checklist" },
-      "stages": [
-        {
-          "id": "interview",
-          "label": "Interview",
-          "step": "interview",
-          "status": "busy",
-          "enter": [
-            { "skill": "wigley:medium", "from": ["interview", "done"] },
-            { "step": "interview" }
-          ]
-        },
-        {
-          "id": "build",
-          "label": "Make",
-          "step": "make",
-          "status": "busy",
-          "progress": " {checklist}",
-          "enter": [
-            { "step": "make" },
-            { "event": "fileWritten", "from": ["interview"] }
-          ]
-        },
-        {
-          "id": "review",
-          "label": "Review",
-          "step": "review",
-          "status": "busy",
-          "enter": [
-            { "step": "review" },
-            { "skill": "wigley:review", "from": ["interview", "build", "fix"] }
-          ]
-        },
-        {
-          "id": "fix",
-          "label": "Fix",
-          "step": "fix",
-          "status": "busy",
-          "progress": " · cycle {counter.fix}",
-          "enter": [{ "step": "fix" }]
-        },
-        {
-          "id": "land",
-          "label": "Close",
-          "step": "close",
-          "slot": "land",
-          "status": "busy",
-          "enter": [
-            { "step": "close" },
-            {
-              "skill": "wigley:wrap-up",
-              "from": ["interview", "build", "review", "fix"]
-            }
-          ]
-        },
-        {
-          "id": "done",
-          "label": "Close",
-          "step": "done",
-          "slot": "land",
-          "status": "finishing",
-          "finishes": true,
-          "enter": [{ "step": "done" }]
-        }
-      ]
-    },
-    {
-      "id": "large",
-      "label": "Large",
-      "badge": "L",
-      "badgeColor": "var(--wg-status-warning)",
-      "order": 30,
-      "claims": ["wigley:feature", "wigley:feature-primer", "wigley:make"],
+      "claims": ["wigley:build", "wigley:feature-primer"],
       "groups": {
-        "featureRun": ["explore", "interview", "plan", "coldRead", "planReady"]
+        "planning": ["explore", "interview", "plan", "coldRead", "planReady"]
       },
-      "fixCycles": { "planCounter": "reviewRounds" },
+      "fixCycles": {
+        "planCounter": "reviewRounds"
+      },
       "flagsUnclaimedWork": true,
-      "sidePane": { "kind": "plan", "title": "Plan" },
+      "sidePane": {
+        "kind": "plan",
+        "title": "Plan"
+      },
       "actions": {
         "clearAndMake": {
           "kind": "clearAndSend",
-          "label": "Clear & make",
-          "text": "/wigley:make {plan}",
+          "label": "Clear & build",
+          "text": "/wigley:build {plan}",
           "risky": true,
           "enabled": ["idle"]
         },
         "makeInNewSession": {
           "kind": "launch",
-          "label": "Make in new session",
-          "text": "/wigley:make {plan}",
+          "label": "Build in new session",
+          "text": "/wigley:build {plan}",
           "then": "handedOff",
           "key": "<Leader>wn"
         },
         "resumeMake": {
           "kind": "clearAndSend",
-          "label": "Resume make",
-          "text": "/wigley:make {plan}",
+          "label": "Resume build",
+          "text": "/wigley:build {plan}",
           "risky": true,
           "keyOnly": true,
           "available": ["idle", "planOpen"],
@@ -214,8 +72,15 @@
           "inStepper": false,
           "status": "none",
           "enter": [
-            { "event": "handedOff", "clearsPlan": true },
-            { "event": "dismissed", "from": ["closed"], "clearsPlan": true }
+            {
+              "event": "handedOff",
+              "clearsPlan": true
+            },
+            {
+              "event": "dismissed",
+              "from": ["closed"],
+              "clearsPlan": true
+            }
           ]
         },
         {
@@ -223,7 +88,12 @@
           "label": "Primer",
           "slot": "start",
           "status": "busy",
-          "enter": [{ "skill": "wigley:feature-primer", "clearsPlan": true }]
+          "enter": [
+            {
+              "skill": "wigley:feature-primer",
+              "clearsPlan": true
+            }
+          ]
         },
         {
           "id": "explore",
@@ -235,11 +105,21 @@
           "actions": ["openPlan"],
           "enter": [
             {
-              "skill": "wigley:feature",
-              "clearsPlan": true,
-              "from": ["primer", "idle", "closed"]
+              "skill": "wigley:build",
+              "planFromArgs": true,
+              "from": [
+                "idle",
+                "primer",
+                "planning",
+                "closed",
+                "done",
+                "answered"
+              ]
             },
-            { "step": "explore", "from": ["featureRun"] }
+            {
+              "step": "explore",
+              "from": ["planning"]
+            }
           ]
         },
         {
@@ -250,27 +130,45 @@
           "detail": ["{plan.title}"],
           "actions": ["openPlan"],
           "enter": [
-            { "step": "interview", "from": ["featureRun"] },
-            { "tool": "ask_round", "from": ["explore"] }
+            {
+              "step": "interview",
+              "from": ["planning"]
+            },
+            {
+              "tool": "ask_round",
+              "from": ["explore"]
+            }
           ]
         },
         {
           "id": "plan",
           "label": "Plan",
           "step": "plan",
+          "slot": "plan",
           "status": "busy",
           "detail": ["{plan.title}"],
           "actions": ["openPlan"],
-          "enter": [{ "step": "plan", "from": ["featureRun"] }]
+          "enter": [
+            {
+              "step": "plan",
+              "from": ["planning", "make"]
+            }
+          ]
         },
         {
           "id": "coldRead",
           "label": "Cold read",
           "step": "cold_read",
+          "slot": "plan",
           "status": "busy",
           "detail": ["{plan.title}"],
           "actions": ["openPlan"],
-          "enter": [{ "step": "cold_read", "from": ["featureRun"] }]
+          "enter": [
+            {
+              "step": "cold_read",
+              "from": ["planning"]
+            }
+          ]
         },
         {
           "id": "planReady",
@@ -286,7 +184,10 @@
           "actions": ["clearAndMake", "makeInNewSession", "openPlan"],
           "auto": "clearAndMake",
           "review": {
-            "heldActivity": { "word": "plan approval", "tone": "idle" },
+            "heldActivity": {
+              "word": "plan approval",
+              "tone": "idle"
+            },
             "revisingWord": "revising",
             "subject": "{plan.file}",
             "approve": ["clearAndMake", "makeInNewSession"],
@@ -295,13 +196,25 @@
           "enter": [
             {
               "event": "turnEnded",
-              "from": ["featureRun"],
-              "when": ["idle", "planHasTasks", { "not": "planStarted" }]
+              "from": ["plan", "coldRead", "planReady"],
+              "when": [
+                "idle",
+                "planHasTasks",
+                {
+                  "not": "planStarted"
+                }
+              ]
             },
             {
               "event": "planChanged",
-              "from": ["featureRun"],
-              "when": ["idle", "planHasTasks", { "not": "planStarted" }]
+              "from": ["plan", "coldRead", "planReady"],
+              "when": [
+                "idle",
+                "planHasTasks",
+                {
+                  "not": "planStarted"
+                }
+              ]
             }
           ]
         },
@@ -317,19 +230,17 @@
           "actions": ["resumeMake", "openPlan"],
           "enter": [
             {
-              "skill": "wigley:make",
-              "planFromArgs": true,
-              "from": ["primer", "idle", "featureRun", "make", "closed"]
+              "step": "make",
+              "from": ["idle", "primer", "planning", "review", "fix"]
             },
-            { "step": "make", "from": ["review", "fix"] },
             {
               "event": "turnEnded",
-              "from": ["featureRun"],
+              "from": ["planning"],
               "when": ["planStarted"]
             },
             {
               "event": "planChanged",
-              "from": ["featureRun"],
+              "from": ["planning"],
               "when": ["planStarted"]
             }
           ]
@@ -347,13 +258,23 @@
           ],
           "actions": ["resumeMake", "openPlan"],
           "enter": [
-            { "skill": "wigley:review", "from": ["make", "fix"] },
+            {
+              "skill": "wigley:review",
+              "from": ["make", "fix"]
+            },
             {
               "event": "planChanged",
               "from": ["make"],
-              "when": [{ "counterRose": "reviewRounds" }]
+              "when": [
+                {
+                  "counterRose": "reviewRounds"
+                }
+              ]
             },
-            { "step": "review", "from": ["make", "fix"] }
+            {
+              "step": "review",
+              "from": ["make", "fix"]
+            }
           ]
         },
         {
@@ -368,7 +289,12 @@
             "{plan.title}"
           ],
           "actions": ["resumeMake", "openPlan"],
-          "enter": [{ "step": "fix", "from": ["make", "review"] }]
+          "enter": [
+            {
+              "step": "fix",
+              "from": ["make", "review"]
+            }
+          ]
         },
         {
           "id": "land",
@@ -378,8 +304,14 @@
           "status": "busy",
           "actions": ["openPlan"],
           "enter": [
-            { "skill": "wigley:wrap-up", "from": ["make", "review", "fix"] },
-            { "step": "close", "from": ["make", "review", "fix"] }
+            {
+              "skill": "wigley:wrap-up",
+              "from": ["make", "review", "fix"]
+            },
+            {
+              "step": "close",
+              "from": ["make", "review", "fix"]
+            }
           ]
         },
         {
@@ -404,6 +336,47 @@
               "when": ["planRead"]
             }
           ]
+        },
+        {
+          "id": "done",
+          "label": "Close",
+          "step": "done",
+          "slot": "land",
+          "status": "finishing",
+          "finishes": true,
+          "enter": [
+            {
+              "step": "done",
+              "from": [
+                "idle",
+                "primer",
+                "explore",
+                "interview",
+                "make",
+                "review",
+                "fix",
+                "land"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "answered",
+          "label": "Answered",
+          "step": "answered",
+          "inStepper": false,
+          "status": "none",
+          "finishes": true,
+          "unseenActivity": {
+            "word": "answered",
+            "tone": "success"
+          },
+          "enter": [
+            {
+              "step": "answered",
+              "from": ["idle", "explore"]
+            }
+          ]
         }
       ]
     },
@@ -415,7 +388,10 @@
       "order": 40,
       "claims": ["wigley:spike"],
       "flagsUnclaimedWork": true,
-      "sidePane": { "kind": "checklist", "title": "Checklist" },
+      "sidePane": {
+        "kind": "checklist",
+        "title": "Checklist"
+      },
       "stages": [
         {
           "id": "interview",
@@ -423,9 +399,17 @@
           "step": "interview",
           "status": "busy",
           "enter": [
-            { "skill": "wigley:spike", "from": ["interview", "done"] },
-            { "step": "interview" },
-            { "tool": "ask_round", "from": ["build", "check"] }
+            {
+              "skill": "wigley:spike",
+              "from": ["interview", "done"]
+            },
+            {
+              "step": "interview"
+            },
+            {
+              "tool": "ask_round",
+              "from": ["build", "check"]
+            }
           ]
         },
         {
@@ -435,8 +419,13 @@
           "status": "busy",
           "progress": " {checklist}",
           "enter": [
-            { "step": "make" },
-            { "event": "fileWritten", "from": ["interview"] }
+            {
+              "step": "make"
+            },
+            {
+              "event": "fileWritten",
+              "from": ["interview"]
+            }
           ]
         },
         {
@@ -445,8 +434,13 @@
           "step": "review",
           "status": "busy",
           "enter": [
-            { "step": "review" },
-            { "skill": "wigley:review", "from": ["interview", "build"] }
+            {
+              "step": "review"
+            },
+            {
+              "skill": "wigley:review",
+              "from": ["interview", "build"]
+            }
           ]
         },
         {
@@ -456,7 +450,9 @@
           "slot": "land",
           "status": "busy",
           "enter": [
-            { "step": "close" },
+            {
+              "step": "close"
+            },
             {
               "skill": "wigley:wrap-up",
               "from": ["interview", "build", "check"]
@@ -470,7 +466,11 @@
           "slot": "land",
           "status": "finishing",
           "finishes": true,
-          "enter": [{ "step": "done" }]
+          "enter": [
+            {
+              "step": "done"
+            }
+          ]
         }
       ]
     }
@@ -479,7 +479,10 @@
     "folder": "plan-*",
     "file": "plan.md",
     "tasksSection": "## Tasks",
-    "groupHeading": { "pattern": "^### Wave (\\d+)", "title": "Wave {1}" },
+    "groupHeading": {
+      "pattern": "^### Wave (\\d+)",
+      "title": "Wave {1}"
+    },
     "titleSuffix": " — plan",
     "counters": {
       "reviewRounds": {
@@ -495,6 +498,8 @@
       "statuses": ["not started", "in progress", "done"],
       "running": "in progress"
     },
-    "verificationTask": { "lastTaskDocLacking": "Rung" }
+    "verificationTask": {
+      "lastTaskDocLacking": "Rung"
+    }
   }
 }

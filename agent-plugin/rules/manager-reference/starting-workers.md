@@ -28,7 +28,7 @@ already holds the worker rules, the domain's `worker-brief.md`, its research ind
 decisions, and the worker reads the decisions linked to its cards itself: repeat none of it, and tell the worker to
 read or run nothing at start, apart from what the manager role's rules, § Starting a worker, have you name.
 
-- A new worker's start message states the ask and tells the worker to start with its size skill's interview. It may
+- A new worker's start message states the ask and tells the worker to start with its workflow's interview. It may
   add checks, never narrow which designs get a form: those forms are the user's spec, and a message that allowed forms
   only for core design let a worker settle a schema change and a new saved field alone.
 - A start message or ruling for work with a look — a screen, a popup, a card — names the **reference** the render is
