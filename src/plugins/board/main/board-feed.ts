@@ -13,6 +13,7 @@ import {
   type BoardSession,
   buildBoardRows,
   createTouchTracker,
+  ENDED_SESSION_TITLE,
   type GitFolderState,
   leasedClonePath,
   type Touch,
@@ -26,7 +27,6 @@ import { folderHolding, type RealPathDeps, realPathOf } from './real-paths';
 export const GIT_READ_WINDOW_MS = 2_000;
 
 const LEDGER_WRITER_LOCK = 'ledger writer lock';
-const ENDED_HOLDER = 'an ended session';
 const OUTSIDE_HOLDER = 'a session outside the app';
 
 // What the board shows of a live session beside its folder, read at each
@@ -117,8 +117,6 @@ export interface BoardFeed {
   ): Promise<string | null>;
   // Resolves once every read started so far has settled.
   settled(): Promise<void>;
-  // Clears the window timers, stops hearing events and resolves every
-  // pending `refresh`.
   stop(): void;
 }
 
@@ -364,7 +362,8 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
 
   const boardLock = (record: LockRecord): BoardLock => {
     const holderRowId = lockHolderRow(record);
-    const missingHolder = record.row === null ? OUTSIDE_HOLDER : ENDED_HOLDER;
+    const missingHolder =
+      record.row === null ? OUTSIDE_HOLDER : ENDED_SESSION_TITLE;
     return {
       resource: LEDGER_WRITER_LOCK,
       holderRowId,
