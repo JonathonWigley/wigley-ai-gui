@@ -108,11 +108,12 @@ may have committed in holds it from while the call ran, and the call shows it is
 subject in the command; a printed sha no reflog holds, as of a worktree the call removed, is looked up in the session's
 clones. The rest of the rules fail closed, since a commit missed reads as pushed:
 
-- A commit command that shows none of its commits (`git commit -qF msg.txt`) records every commit made while it ran in
-  the folder it ran in, or in the session's clones when that folder cannot be read, but for those a session already has
-  on record. A peer's commit caught this way clears once it is pushed.
-- A printed sha no known clone holds is kept as unresolved when the call runs a commit command, and judged as if the
-  caller named it. A call that also runs `git init` made a scratch repo, and its sha is dropped.
+- A call that shows none of its commits (`git commit -qF msg.txt`), or fewer than it runs commit commands
+  (`git commit -m a && git commit -qF msg.txt`), records every commit made while it ran in the folders those commands
+  ran in, or in the session's clones when one cannot be read, but for those a session already has on record. A peer's
+  commit caught this way clears once it is pushed.
+- A printed sha no known clone holds is kept as unresolved when the call runs a commit command, and judged as one the
+  caller named, but `unknown` when no clone holds it, all digits or not. A call that also runs `git init` made a scratch repo, and its sha is dropped.
 - A commit in a clone with no remote is not recorded: it could never be pushed.
 - A call made while the app was closed is heard from chat's replay when the app re-attaches, with its original start and
   end times. The file keeps each call dealt with, so a later replay skips it. Check runs still drop a replayed call,

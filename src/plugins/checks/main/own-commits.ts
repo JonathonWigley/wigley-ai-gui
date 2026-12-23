@@ -66,10 +66,11 @@ const MOVES_LIMIT = 200;
 // subject in the command. A printed sha no reflog held, as of a worktree the
 // call removed, is looked up in the session's clones; one a commit command
 // printed that none holds is kept as unresolved, unless the command also runs
-// `git init`. When a commit command shows none of these, every commit its
-// folder's reflog holds from while it ran is recorded, a peer's too, except one
-// a session has already recorded: a commit too many clears once pushed, and a
-// missed one reads as pushed. A commit in a clone with no remote is left out.
+// `git init`. When a call shows fewer of these than it runs commit commands,
+// none included, every commit its commands' folders' reflogs hold from while
+// it ran is recorded, a peer's too, except one a session has already recorded:
+// a commit too many clears once pushed, and a missed one reads as pushed. A
+// commit in a clone with no remote is left out.
 //
 // A call dealt with is never read again, so a re-attach may replay it. A replayed
 // call that ran a commit command and tells nothing, unless it failed, and any
@@ -274,14 +275,15 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
       lines,
       clones,
     );
-    let isTold = found.length > 0;
+    // The commits the call showed are its own, each once.
+    const told = new Set(found);
     const unfound = lines.filter(
       (line) => !found.some((sha) => sha.startsWith(line.sha)),
     );
     for (const line of unfound) {
       const held = await lookUp(line, roots, clones);
       if (held === null) {
-        isTold = true;
+        told.add(line.sha);
         if (runsCommit && !runsInit) {
           store.keepUnresolved(sessionId, line.sha);
         } else {
@@ -290,7 +292,7 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
           );
         }
       } else if (held.commit.committedAt >= secondOf(call.startedAt)) {
-        isTold = true;
+        told.add(held.commit.sha);
         await keep(sessionId, held.commit, held.place);
       } else {
         log(
@@ -298,19 +300,19 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
         );
       }
     }
-    if (isTold || !runsCommit) {
+    if (told.size >= commands.commitFolders.length) {
       return true;
     }
     if (await recordUnmatched(sessionId, call, commands)) {
       return true;
     }
     if (!isAllRead) {
-      throw new Error('no commit found, and a clone was not read');
+      throw new Error('a commit not found, and a clone was not read');
     }
     log(
-      `${sessionId}: a commit command recorded nothing: no unrecorded commit was made where it ran`,
+      `${sessionId}: a commit command showing no commit recorded nothing: no unrecorded commit was made where it ran`,
     );
-    return runsInit;
+    return !runsCommit || runsInit || told.size > 0;
   };
 
   const take = async (

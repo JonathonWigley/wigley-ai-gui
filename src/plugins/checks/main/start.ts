@@ -128,15 +128,15 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
           const unread = await ownCommits.unreadOf(sessionId);
           const { roots } = await runs.recorded(sessionId);
           const oncePushed = commits.filter(({ pushed }) => pushed === true);
+          const isNotOncePushed = (sha: string): boolean =>
+            !oncePushed.some((commit) =>
+              commit.sha.startsWith(sha.toLowerCase()),
+            );
           const { unpushed, pushed } = await unpushedCommits(
             { git: services.git, files: services.files },
             commits.filter((commit) => commit.pushed !== true),
-            [...named, ...unresolved].filter(
-              (sha) =>
-                !oncePushed.some((commit) =>
-                  commit.sha.startsWith(sha.toLowerCase()),
-                ),
-            ),
+            named.filter(isNotOncePushed),
+            unresolved.filter(isNotOncePushed),
             [...roots, ...oncePushed],
           );
           ownCommits.markPushed(sessionId, pushed);

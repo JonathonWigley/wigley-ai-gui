@@ -28,9 +28,10 @@ function session(clone: string) {
       const command = subjects.map((s) => `git commit -m '${s}'`).join(' && ');
       own.bashCall(SESSION, call(folder, command));
     },
-    async judge(named: string[] = []) {
+    async judge(named: string[] = [], unresolved: string[] = []) {
       const recorded = await own.commitsOf(SESSION);
-      return unpushedCommits({ git, files }, recorded, named, [root]);
+      const deps = { git, files };
+      return unpushedCommits(deps, recorded, named, unresolved, [root]);
     },
     recorded: () => own.commitsOf(SESSION),
   };
@@ -260,18 +261,20 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
     expect(found).toMatchObject(wanted);
   });
 
-  it('judges named shas it never recorded, short or full', async () => {
+  // A named run of digits may be a count; one git printed is a sha.
+  it('judges named and unresolved shas it never recorded, short or full', async () => {
     const clone = newClone();
     const test = session(clone);
     const pushed = head(clone);
     const sha = commit(clone, 'by script');
 
-    expect(
-      await test.judge([pushed, sha.slice(0, 8), 'feedface', '12345']),
-    ).toEqual({
+    const named = [pushed, sha.slice(0, 8), 'feedface', '12345'];
+
+    expect(await test.judge(named, ['feedface', '1234567'])).toEqual({
       unpushed: [
         { sha, subject: 'by script', branch: null, reason: 'unpushed' },
         { sha: 'feedface', subject: null, branch: null, reason: 'unknown' },
+        { sha: '1234567', subject: null, branch: null, reason: 'unknown' },
       ],
       pushed: [],
     });

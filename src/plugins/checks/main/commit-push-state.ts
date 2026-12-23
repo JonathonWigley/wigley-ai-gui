@@ -25,21 +25,24 @@ const DAY_SECONDS = 24 * 60 * 60;
 const FOLD_PREFIXES = /^(?:(?:fixup|squash)! )+/;
 
 // `unpushed`: the commits no remote holds, of the session's `recorded` commits
-// and the `named` shas, each once, recorded first. `pushed`: the full shas of
-// the `recorded` commits judged to have reached a remote. A commit is pushed
-// when a remote holds it, or holds a copy of it (same author, author date and
-// subject, as a rebase or cherry-pick keeps). While a ref holds the commit
-// itself, only a copy committed no earlier counts: an older one is what it was
-// amended or picked from. Once no ref holds it, any pushed copy counts, as do
-// pushed rewordings (same author and author date) when all of them are, and a
-// later commit with its author and subject, a fixup's or squash's prefixes
-// aside. A named sha is looked up in the clones of `roots` and of `recorded`.
-// Each clone's refs are read once. Rejects when git does, but for a clone no
-// longer on disk, whose commits are `lost`.
+// and the `named` and `unresolved` shas, each once, recorded first. `pushed`:
+// the full shas of the `recorded` commits judged to have reached a remote. A
+// commit is pushed when a remote holds it, or holds a copy of it (same author,
+// author date and subject, as a rebase or cherry-pick keeps). While a ref holds
+// the commit itself, only a copy committed no earlier counts: an older one is
+// what it was amended or picked from. Once no ref holds it, any pushed copy
+// counts, as do pushed rewordings (same author and author date) when all of
+// them are, and a later commit with its author and subject, a fixup's or
+// squash's prefixes aside. A named or unresolved sha is looked up in the clones
+// of `roots` and of `recorded`. One no clone holds is `unknown`, but for a
+// named run of digits, which may be a count; an unresolved one is a sha git
+// printed. Each clone's refs are read once. Rejects when git does, but for a
+// clone no longer on disk, whose commits are `lost`.
 export async function unpushedCommits(
   { git, files }: PushStateDeps,
   recorded: readonly OwnCommit[],
   named: readonly string[],
+  unresolved: readonly string[],
   roots: readonly Place[],
 ): Promise<{ unpushed: UnpushedCommit[]; pushed: string[] }> {
   const folderOf = async ({
@@ -72,7 +75,7 @@ export async function unpushedCommits(
   };
 
   const judged: (JudgedCommit | UnpushedCommit)[] = [...recorded];
-  for (const sha of named) {
+  for (const sha of [...named, ...unresolved]) {
     const prefix = sha.toLowerCase();
     if (recorded.some((commit) => commit.sha.startsWith(prefix))) {
       continue;
@@ -80,7 +83,7 @@ export async function unpushedCommits(
     const commit = await resolve(sha);
     if (commit !== null) {
       judged.push(commit);
-    } else if (!/^\d+$/.test(sha)) {
+    } else if (unresolved.includes(sha) || !/^\d+$/.test(sha)) {
       judged.push({ sha, subject: null, branch: null, reason: 'unknown' });
     }
   }

@@ -136,6 +136,67 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     });
   });
 
+  // The clone's own first commit is made while the call runs, as a peer's not
+  // yet recorded would be.
+  it.each<{
+    name: string;
+    command: string;
+    printed: string[];
+    expected: string[];
+  }>([
+    {
+      name: 'every commit of its folder when one of two commands shows none',
+      command: 'git commit -qm mine && git commit -qF msg.txt',
+      printed: [],
+      expected: ['first', 'mine', 'other'],
+    },
+    {
+      name: 'no peer’s commit when each command’s commit is told',
+      command: 'git commit -F a.txt && git commit -qm other',
+      printed: ['mine'],
+      expected: ['mine', 'other'],
+    },
+  ])('records $name', async ({ command, printed, expected }) => {
+    const startedAt = Date.now();
+    const clone = newClone();
+    const shas = new Map(
+      ['mine', 'other'].map((subject) => [subject, commit(clone, subject)]),
+    );
+    const output = printed
+      .map((subject) => lineOf(shas.get(subject) ?? '', subject))
+      .join('');
+    const { own } = ownCommits();
+
+    own.bashCall(SESSION, { ...call(clone, command, output), startedAt });
+
+    const recorded = await own.commitsOf(SESSION);
+    expect(recorded.map(({ subject }) => subject).toSorted()).toEqual(expected);
+  });
+
+  it('keeps a told commit, unread, when a second is missing and a clone is not read', async () => {
+    const clone = newClone();
+    commit(clone, 'mine');
+    const unreadable = newClone();
+    const { own } = ownCommits({
+      git: {
+        ...git,
+        headMoves: async (folder, limit) => {
+          if (folder === unreadable) {
+            throw new Error('git exited 128');
+          }
+          const moves = await git.headMoves(folder, limit);
+          return moves.filter((move) => move.commit.subject === 'mine');
+        },
+      },
+    });
+    const command = `git -C ${unreadable} log; git commit -qm mine && git commit -qF msg.txt`;
+
+    own.bashCall(SESSION, call(clone, command));
+
+    expect(await own.unreadOf(SESSION)).toHaveLength(1);
+    expect(await own.commitsOf(SESSION)).toMatchObject([{ subject: 'mine' }]);
+  });
+
   it('records no commit in a clone with no remote, and says so once', async () => {
     const clone = newClone();
     commit(clone, 'mine');
