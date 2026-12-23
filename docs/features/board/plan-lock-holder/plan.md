@@ -113,7 +113,11 @@ Review base: caa4667756c9952f434c81a6dab6975e5a7f77a1
 - The domains README line on bad charters is in scope — the new command made it untrue — nothing · main agent · group 03
 ### Fixes in place
 ### Review depth
+- 01 · depth Full · shared contract: a JSON output other programs read · cites: +        print(json.dumps(holder, ensure_ascii=False))
+- 02 · depth Full · an attempt failed (compile) and a shared contract · cites: +  locks(): readonly BoardLock[];
+- 03 · depth Full · design signal: docs written ahead · cites: +`managers.state`, git through the app's git service and the ledger writer lock through `decision lock-holder` (Locks).
 ### Review rounds
+- check step · app and ai · clean, nothing fixed
 ### Test gate
 
 ## Hand-off
