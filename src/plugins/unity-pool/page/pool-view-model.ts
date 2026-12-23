@@ -320,7 +320,7 @@ function cloneInput(
     blocking:
       longWait &&
       (isClaimedOrHandedOff || isKeptStranded || resettingMs !== null),
-    action: cloneAction(pool, clone, unheld, pending),
+    action: cloneAction(pool, clone, unheld, resettingMs !== null, pending),
     open: {
       command: unityPoolOpenCommand.id,
       arg: { pool, clone: clone.number },
@@ -334,11 +334,12 @@ function cloneAction(
   pool: string,
   clone: PoolClone,
   unheld: boolean,
+  isResetting: boolean,
   pending: PendingAction | null,
 ): PanelCloneInput['action'] {
   const running = pending?.running ?? false;
   const arg = { pool, clone: clone.number };
-  if (unheld) {
+  if (unheld && !isResetting) {
     return { label: 'Hold', command: unityPoolHoldCommand.id, arg, running };
   }
   if (clone.claim?.kind === 'hold') {
