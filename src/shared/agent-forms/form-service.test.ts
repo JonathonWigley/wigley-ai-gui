@@ -17,6 +17,7 @@ import type {
 } from '../../contracts/agent-forms';
 import type { Timers } from '../../contracts/ambient';
 import type { PluginLog } from '../../contracts/log';
+import { appNoteBlock } from '../app-note';
 import { isJsonObject } from '../json';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
 import { posixPaths } from '../paths/posix-paths';
@@ -1564,7 +1565,10 @@ describe('the wake', () => {
     heading: string,
     id: string,
   ): string {
-    return `The user ${kind} the form "${heading}" (round_id ${id}) in the forms app. Call collect_last_form with round_id "${id}" for its answers.`;
+    return appNoteBlock(
+      TEST_FORM_TYPE.plugin,
+      `The user ${kind} the form "${heading}" (round_id ${id}) in the forms app. Call collect_last_form with round_id "${id}" for its answers.`,
+    );
   }
 
   it.each<{
@@ -2174,9 +2178,29 @@ describe('routing', () => {
     expect(wakes).toEqual([
       [
         'app-1',
-        `"Managers" cancelled your form "Naming decisions" (round_id ${id}): The plan changed. Call collect_last_form with round_id "${id}" for the answers saved so far.`,
+        appNoteBlock(
+          TEST_FORM_TYPE.plugin,
+          `"Managers" cancelled your form "Naming decisions" (round_id ${id}): The plan changed. Call collect_last_form with round_id "${id}" for the answers saved so far.`,
+        ),
       ],
     ]);
+    expect(collected).toMatchObject({ outcome: 'cancelled', cancelledBy });
+  });
+
+  // Breaks if a form read back from its file loses who cancelled it and why.
+  it('cancel by a command names its canceller and reason to a collect after a restart', async () => {
+    const service = newService();
+    const session = service.startSession({ id: 'app-1', info: SESSION });
+    const id = await sendAtOnce(session, NAMING_ARGS);
+    const cancelledBy = { by: 'Managers', reason: 'The plan changed.' };
+    service.cancel(id, cancelledBy);
+    await store.flushed();
+    service.detach();
+    store = newStore();
+    await store.load();
+
+    const collected = await startSession().collect(id, live());
+
     expect(collected).toMatchObject({ outcome: 'cancelled', cancelledBy });
   });
 
@@ -2395,7 +2419,10 @@ describe('routing', () => {
     expect(wakes).toEqual([
       [
         'app-1',
-        `Your form "Naming decisions" (round_id ${id}) was answered in the forms app. Call collect_last_form with round_id "${id}" for its answers.`,
+        appNoteBlock(
+          TEST_FORM_TYPE.plugin,
+          `Your form "Naming decisions" (round_id ${id}) was answered in the forms app. Call collect_last_form with round_id "${id}" for its answers.`,
+        ),
       ],
     ]);
     expect(await session.collect(null, live())).toEqual({
@@ -2976,7 +3003,10 @@ describe('routing', () => {
         expect(wakes).toEqual([
           [
             'app-1',
-            `Your form "Naming decisions" (round_id ${id}) was sent back unanswered by its reviewer. Call collect_last_form with round_id "${id}" for what to fix.`,
+            appNoteBlock(
+              TEST_FORM_TYPE.plugin,
+              `Your form "Naming decisions" (round_id ${id}) was sent back unanswered by its reviewer. Call collect_last_form with round_id "${id}" for what to fix.`,
+            ),
           ],
         ]);
       },

@@ -7,8 +7,8 @@
   grouped finding answers and settled answers, layouts, what the caller does on each outcome, the wake and the
   settle-audit line; also the server's eleven form tools, the review tools' `looks` and per-item `research`,
   `pass_round`'s `settle` and `send_back_round` with or without looks, the audio picker's two named there.
-- **Saved forms** — the folder, the file format readers of the saved files read with its `settle`, `settled_by`, `research`, `rework`, `probes`,
-  `repeat_probes`, `settle_audit_due` and `settle_audit_posted` fields, replay, hand-back, restart, and pruning.
+- **Saved forms** — the folder, the file format readers of the saved files read with its `settle`, `settled_by`, `research`, `rework`, `cancelled_by`,
+  `probes`, `repeat_probes`, `settle_audit_due` and `settle_audit_posted` fields, replay, hand-back, restart, and pruning.
 - **Probes** — how the app draws blind, format, settle-audit and repeat cards, which questions and sessions each
   may touch, and the probe settings.
 - **What the markdown fields render** — the markdown a caller may write in a form, and what shows as literal text.
@@ -516,7 +516,7 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, and
 `findings`, `memory_reviews` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
-`review`, `sent_back` and `rework`.
+`review`, `sent_back`, `rework` and `cancelled_by`.
 `answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
 `answer_round`, which answers every item or none; a file saved before the field existed
 reads `user`. `reviewed_by` and
@@ -552,6 +552,9 @@ entry's called-out items. `rework` records a form a reviewing session sent back 
 agent with `send_back_round`, whose `outcome` reads `rework`: the same `items`, `note` and
 `send_backs` the asking call returned ([Outcomes](#outcomes)), each item's `kind` and `note` included. It is `null` on every other form,
 and absent on a file saved before the field existed.
+`cancelled_by` is `{ by, reason }` on a form a `cancelForm` command ended, `by` the title of the session that ran
+it (`null` when no session did), so a collect after an app restart still names them. It is `null` on every other
+form, and absent on a file saved before the field existed.
 `session_id` is the relay hello's ([The relay](#the-relay)): the Claude Code session id, or for a Codex
 session the app did not start, the relay's own per-process id, `codex-<32 hex>` (`null` on a Codex
 form saved before the relay made one). A new Codex process makes a new id, so its forms do not

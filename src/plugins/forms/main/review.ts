@@ -22,6 +22,7 @@ import type {
   KeyedSlotWriter,
 } from '../../../contracts/state';
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
+import { appNoteBlock } from '../../../shared/app-note';
 import { errorText } from '../../../shared/error-text';
 import { isJsonObject } from '../../../shared/json';
 import { hookLines } from '../../../shared/presenter-hooks';
@@ -1103,7 +1104,10 @@ export function createReviewHold(deps: {
         return;
       }
       const title = ownerTitle(sessions, form.ownerSessionId);
-      const text = answerCopyText(title, form.form, parts);
+      const text = appNoteBlock(
+        'forms',
+        answerCopyText(title, form.form, parts),
+      );
       chat
         .send(form.sessionId, { text, images: [], byUser: true })
         .catch((error: unknown) =>

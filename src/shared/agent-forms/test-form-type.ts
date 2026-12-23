@@ -89,6 +89,7 @@ export const TEST_FORM_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
   openTool: 'open_form',
   collectTool: 'collect_last_form',
   noun: 'form',
+  plugin: 'test-form',
   takesRoundIds: true,
   // The prefix shows a test that the shared code words an args error with
   // this text, not the error's message.

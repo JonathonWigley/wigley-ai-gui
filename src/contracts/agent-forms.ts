@@ -44,8 +44,7 @@ export interface AgentFormCanceller {
 // `formId` is the form's saved id, the forms `round_id`. `finishedWaiting` is
 // how many other finished forms of the session wait for a collect; above 0
 // only on a collect that names no form. `cancelledBy` is present only on a
-// form a `cancelForm` command ended, while the session that asked still holds
-// it in memory.
+// form a `cancelForm` command ended.
 export interface AgentFormPayloadContext {
   formId: string;
   finishedWaiting: number;
@@ -417,6 +416,9 @@ export interface AgentFormType<Form, Body, Payload> {
   collectTool: string;
   // The word for one form in texts and logs: 'form', 'primer'.
   noun: string;
+  // The id of the plugin that owns the type, named in the note that wakes a
+  // session.
+  plugin: string;
   // The collect tool takes `round_id`, and the wake names the form's
   // `round_id`.
   takesRoundIds?: true;

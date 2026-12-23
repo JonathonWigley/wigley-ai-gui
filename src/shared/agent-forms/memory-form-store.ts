@@ -77,11 +77,19 @@ export function createMemoryFormStore(
       }
       return Promise.resolve();
     },
-    finish: (record, outcome, body, answeredBy = 'user', rework = null) => {
+    finish: (
+      record,
+      outcome,
+      body,
+      answeredBy = 'user',
+      rework = null,
+      cancelledBy = null,
+    ) => {
       record.body = body;
       record.outcome = outcome;
       record.answered_by = answeredBy;
       record.rework = rework;
+      record.cancelled_by = cancelledBy;
       record.finished = clock.now() / 1000;
       stamp(record);
     },

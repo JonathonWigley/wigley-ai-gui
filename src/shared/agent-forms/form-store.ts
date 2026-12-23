@@ -1,5 +1,6 @@
 import {
   type AgentFormAnsweredBy,
+  type AgentFormCanceller,
   type AgentFormEndKind,
   type AgentFormOwnerInfo,
   type AgentFormReview,
@@ -77,6 +78,9 @@ export interface SavedAgentForm {
   // a form whose outcome is `rework`; null on every other form, and in a file
   // written before the field existed.
   rework: unknown;
+  // Who a `cancelForm` command ran as, and why; null on every other form, and
+  // in a file written before the field existed.
+  cancelled_by: AgentFormCanceller | null;
   session_id: string | null;
   project_dir: string | null;
   tool_use_id: string | null;
@@ -113,6 +117,7 @@ const SHARED_FIELDS = [
   'review',
   'sent_back',
   'rework',
+  'cancelled_by',
   'session_id',
   'project_dir',
   'tool_use_id',
@@ -167,14 +172,15 @@ export interface AgentFormStore {
   // and the promise resolves. Rejects with an Error naming the form and the
   // disk's reason when the write fails.
   saveBody(record: SavedAgentForm, body: unknown): Promise<void>;
-  // `answeredBy` defaults to `'user'` and `rework` to null; `finished` is
-  // stamped now.
+  // `answeredBy` defaults to `'user'`, `rework` and `cancelledBy` to null;
+  // `finished` is stamped now.
   finish(
     record: SavedAgentForm,
     outcome: AgentFormEndKind,
     body: unknown,
     answeredBy?: AgentFormAnsweredBy,
     rework?: unknown,
+    cancelledBy?: AgentFormCanceller | null,
   ): void;
   markReturned(record: SavedAgentForm): void;
   // Sets `message_posted`. A failed write is logged, never thrown.
@@ -260,6 +266,15 @@ function isOwnedBy(
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
+}
+
+// The canceller a file holds; null for a value of any other shape.
+function cancellerFrom(value: unknown): AgentFormCanceller | null {
+  if (!isJsonObject(value) || typeof value.reason !== 'string') {
+    return null;
+  }
+  const { by, reason } = value;
+  return by === null || typeof by === 'string' ? { by, reason } : null;
 }
 
 function numberOrZero(value: unknown): number {
@@ -446,6 +461,7 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     review: reviewFrom(data.review),
     sent_back: sentBackFrom(data.sent_back),
     rework: data.rework ?? null,
+    cancelled_by: cancellerFrom(data.cancelled_by),
     session_id: stringOrNull(data.session_id),
     project_dir: stringOrNull(data.project_dir),
     tool_use_id: stringOrNull(data.tool_use_id),
@@ -598,6 +614,7 @@ export function openRecord(
     review: null,
     sent_back: [],
     rework: null,
+    cancelled_by: null,
     session_id: owner.sessionId,
     project_dir: owner.projectDir,
     tool_use_id: toolUseId,
@@ -856,11 +873,19 @@ export function createFolderFormStore(deps: {
       record.body = body;
       return save(record);
     },
-    finish: (record, outcome, body, answeredBy = 'user', rework = null) => {
+    finish: (
+      record,
+      outcome,
+      body,
+      answeredBy = 'user',
+      rework = null,
+      cancelledBy = null,
+    ) => {
       record.body = body;
       record.outcome = outcome;
       record.answered_by = answeredBy;
       record.rework = rework;
+      record.cancelled_by = cancelledBy;
       record.finished = clock.now() / 1000;
       saveOrLog(record);
     },

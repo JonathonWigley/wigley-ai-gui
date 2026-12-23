@@ -35,6 +35,7 @@ export function createAudioPickerType(
     openTool: OPEN_AUDIO_PICKER_TOOL,
     collectTool: COLLECT_AUDIO_PICKER_TOOL,
     noun: 'audio picker',
+    plugin: 'audio-picker',
     argsErrorText: (error) =>
       error instanceof AudioPickerError ? error.message : null,
     parse: (args) => parseAudioPicker(args, paths),

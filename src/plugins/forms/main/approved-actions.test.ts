@@ -53,6 +53,7 @@ function savedForm(fields: Partial<SavedAgentForm>): SavedAgentForm {
     review: null,
     sent_back: [],
     rework: null,
+    cancelled_by: null,
     session_id: 'h1',
     project_dir: '/work',
     tool_use_id: null,

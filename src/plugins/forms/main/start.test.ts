@@ -8,6 +8,7 @@ import type { Disposable, Registrations } from '../../../contracts/disposable';
 import { readIfPresent } from '../../../contracts/files';
 import type { MainPart } from '../../../contracts/plugin';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
+import { appNoteBlock } from '../../../shared/app-note';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
@@ -1742,7 +1743,10 @@ function handOffData(roundId: string, stop: 'before-user' | 'after-user') {
 // What the user's submit of the worker's shown round copies to the presenter.
 const ANSWER_COPY = {
   sessionId: PRESENTER,
-  text: 'The user answered "row-w title"\'s form "Pick a name": question 1 → 2.',
+  text: appNoteBlock(
+    'forms',
+    'The user answered "row-w title"\'s form "Pick a name": question 1 → 2.',
+  ),
   into: false,
 };
 
@@ -2761,7 +2765,7 @@ describe('presenter route', () => {
       expect(
         routed.sent
           .slice(sentBefore)
-          .filter(({ text }) => text.startsWith('The user answered "')),
+          .filter(({ text }) => text.includes('The user answered "')),
       ).toEqual([]);
 
       if (releasesFirst) {
