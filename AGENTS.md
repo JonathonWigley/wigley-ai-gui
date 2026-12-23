@@ -824,7 +824,7 @@ its rows through its own restart or reload, its stop `keep`ing each one for the 
 (`OwnedSession.keep`), so the places of the session's tabs survive it, and across a relaunch, re-attaching each one whose process the session host still runs, and after a process
 exits, resting until the next message, and ends one only when the user closes it (`docs/features/agent-chat/design.md` § Saved sessions). A relay
 hello carrying a `hook` field is one request, routed to the handler a plugin registers with `sessions.addHookHandler`
-and answered with one line, opening no session (the board's edit and commit hooks `board.pre` and `board.post`, the workflow plugin's checklist gate, approval stop check `workflow.approvalStop` and stale-list gate `workflow.staleListGate`, managers' hold reminder `managers.holdReminder`, route gate `managers.routeGate`, worker stop gate `managers.stopGate` and agent guard `managers.agentGuard`). A plugin's close
+and answered with one line, opening no session (the board's edit and commit hooks `board.pre` and `board.post`, the checks Bash-call report `checks.bashCall`, the workflow plugin's checklist gate, approval stop check `workflow.approvalStop` and stale-list gate `workflow.staleListGate`, managers' hold reminder `managers.holdReminder`, route gate `managers.routeGate`, worker stop gate `managers.stopGate` and agent guard `managers.agentGuard`). A plugin's close
 guard (`addCloseGuard`) refuses a close while the plugin still has something open there (forms: an open round; primer:
 an open primer; audio-picker: an open picker), since main, not the page, decides. The user's close key ends the hold
 first: a tab or popup that `closesAtOnce` has the guard's `cancelHold` cancel the round, then the close goes through

@@ -119,6 +119,13 @@ describe('the agent plugin folder', () => {
     },
     {
       event: 'PreToolUse',
+      matcher: 'Bash',
+      script: 'scripts/checks/hook.py',
+      mode: '',
+      timeout: 5,
+    },
+    {
+      event: 'PreToolUse',
       matcher: 'Edit|Write|MultiEdit|NotebookEdit',
       script: 'scripts/checklist/hook.py',
       mode: 'edit',
