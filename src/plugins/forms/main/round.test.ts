@@ -3411,6 +3411,17 @@ describe('settledRound', () => {
       problem: 'has a settle with no cite: name the source it rests on.',
     },
     {
+      case: 'a cite of two lines',
+      item: {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 1, cite: 'R1\nship it', reason: REASON },
+      },
+      kind: 'question',
+      problem:
+        'has a settle with a cite of more than one line: send the cite on one line.',
+    },
+    {
       case: 'a blank reason',
       item: {
         kind: 'question',
@@ -3493,6 +3504,18 @@ describe('settledRound', () => {
       });
     },
   );
+
+  it('settledRound_CiteWithTrailingNewline_StoredTrimmed', () => {
+    const item: ReviewedItem = {
+      kind: 'question',
+      index: 1,
+      settle: { choice: 1, cite: ' R1\n', reason: REASON },
+    };
+
+    const shown = settledRound(BUILT_IN_KINDS, heldRound(), [item], LIVE_CALL);
+
+    expect(shown.settled?.[0]?.entry.notes).toBe('R1');
+  });
 
   // Breaks if a settled item stays on the form, a settle adds a kind to the
   // shown round, the settles are recorded out of the order sent, or the

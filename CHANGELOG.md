@@ -6,6 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A picture on its own in a form now uses the card's full width, up to most of the window's height.
+- Workers of a manager now start with a line naming the research search commands instead of the whole research index, about 5,000 fewer tokens per start.
+
+### Fixed
+
+- A manager can no longer settle a form item with a source of more than one line.
+
 ## 1.136.0 — 2026-12-23
 
 ### Changed

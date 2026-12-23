@@ -40,7 +40,7 @@ import {
 import type { RuleMemory } from './ask-round-rules';
 import { type CriticReport, readCriticReport } from './critic-report';
 import type { FormSendBackLine, FormSendBacks } from './form-send-backs';
-import { notesWithCite } from './kinds/answer-results';
+import { holdsLineBreak, notesWithCite } from './kinds/answer-results';
 import {
   type LookQuestion,
   lookOf,
@@ -314,7 +314,7 @@ function settleOf(raw: unknown): AgentFormSettle | null {
   return {
     choice,
     ...(hasAction ? { action: action as string } : {}),
-    cite: cite as string,
+    cite: (cite as string).trim(),
     reason: reason as string,
   };
 }
@@ -764,7 +764,7 @@ function checkedFill(
   if (cite === '') {
     throw new RoundError({ path: at, problem: 'has a blank cite.' });
   }
-  if (/[\r\n]/.test(cite)) {
+  if (holdsLineBreak(cite)) {
     throw new RoundError({
       path: at,
       problem: 'has a cite of more than one line.',

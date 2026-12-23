@@ -121,6 +121,12 @@
   margin-top: var(--wg-space-1);
 }
 
+/* A picture alone in its paragraph may take the card's full width, its height
+   capped by the window's so it stays whole on screen with the answers close. */
+:where(.form-tab) .md-picture:not(:has(~ .md-picture), .md-picture ~ *) {
+  max-height: 80vh;
+}
+
 :where(.form-tab) .answer {
   border-top: 1px solid var(--wg-border-default);
   margin-top: var(--wg-space-4);

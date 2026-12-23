@@ -291,10 +291,10 @@ function reviewItemsSchema(): Record<string, unknown> {
             cite: {
               type: 'string',
               description:
-                'The cite line of the source the settle rests on: a ' +
-                "current finding, a user decision or a line of the user's " +
-                'intent. It goes to the asking agent and the saved review, ' +
-                'never to the user.',
+                'The cite line of the source the settle rests on, on one ' +
+                'line: a current finding, a user decision or a line of the ' +
+                "user's intent. It goes to the asking agent and the saved " +
+                'review, never to the user.',
             },
             reason: {
               type: 'string',

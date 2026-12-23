@@ -27,7 +27,7 @@ import {
   type SettledItem,
 } from '../contract';
 import { BUILT_IN_KIND_SPECS } from '../item-kinds';
-import { userNotesOf } from './kinds/answer-results';
+import { holdsLineBreak, userNotesOf } from './kinds/answer-results';
 import {
   eitherList,
   fieldsOutside,
@@ -1322,12 +1322,12 @@ export function isRepeatQuestion(
 }
 
 // The entry the settle of `named` answers its item with, as the item's kind
-// reads it, the cite in `notes`. Throws a RoundError at the item for a settle
-// the item refuses: on a kind the user does not answer, beside a changed
-// recommendation, on the app's repeat question, a look sign-off, an item
-// with an approving choice or an item of a user-only kind, with a blank cite,
-// a blank reason when `requireReason` is set, an action the kind does not take
-// or lacks, or a pick that answers nothing.
+// reads it, the trimmed cite in `notes`. Throws a RoundError at the item for a
+// settle the item refuses: on a kind the user does not answer, beside a changed
+// recommendation, on the app's repeat question, a look sign-off, an item with an
+// approving choice or an item of a user-only kind, with a blank cite or one of
+// more than one line, a blank reason when `requireReason` is set, an action the
+// kind does not take or lacks, or a pick that answers nothing.
 function settleEntryOf(
   round: Round,
   named: NamedItem<SettleItem>,
@@ -1370,8 +1370,14 @@ function settleEntryOf(
         'as its recommend.',
     );
   }
-  if (settle.cite.trim() === '') {
+  const cite = settle.cite.trim();
+  if (cite === '') {
     throw refusal('has a settle with no cite: name the source it rests on.');
+  }
+  if (holdsLineBreak(cite)) {
+    throw refusal(
+      'has a settle with a cite of more than one line: send the cite on one line.',
+    );
   }
   if (requireReason && settle.reason.trim() === '') {
     throw refusal(
@@ -1391,7 +1397,7 @@ function settleEntryOf(
     index,
     choice: settle.choice,
     ...(settle.action !== undefined ? { action: settle.action } : {}),
-    notes: settle.cite,
+    notes: cite,
   };
   const read = kind.readEntry(index, built, item);
   if (status(kind.result(item, read)) !== 'answered') {
