@@ -11,6 +11,7 @@ changes for the user.
 - Changing a key binding or the leader key while text is selected in vim's visual mode keeps the selection, and `@:` still repeats your own last command.
 - A turn that ended while the app could not see its process is noticed by itself, without you opening the session, so a plan revision cut off that way goes back to its manager.
 - The notice that the app quit during a turn no longer shows for a turn that finished while the app was closed.
+- A session that died while writing its plan stays in planning when you open it, instead of showing ready to make.
 
 ## 1.129.1 — 2026-12-23
 

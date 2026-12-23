@@ -40,6 +40,7 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     turnRunning: false,
     turnStartedAt: null,
     runningSubagents: [],
+    turnCut: false,
     base: null,
     review: null,
     reviewSendBacks: {},
@@ -117,9 +118,11 @@ function applyRunningState(next: SessionFlow, signal: WorkflowSignal): void {
     case 'turnStarted':
       next.turnRunning = true;
       next.turnStartedAt = signal.at;
+      next.turnCut = false;
       break;
     case 'turnEnded':
       next.turnRunning = false;
+      next.turnCut = false;
       break;
     case 'subagentStarted':
       if (!next.runningSubagents.includes(signal.agentId)) {
@@ -153,6 +156,7 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
     next.turnRunning = false;
     next.turnStartedAt = null;
     next.runningSubagents = [];
+    next.turnCut = false;
     next.unclaimedWork = false;
   }
   if (signal.type === 'conversationCleared') {
@@ -413,6 +417,7 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.turnRunning === b.turnRunning &&
     a.turnStartedAt === b.turnStartedAt &&
     sameIds(a.runningSubagents, b.runningSubagents) &&
+    a.turnCut === b.turnCut &&
     JSON.stringify(a.base) === JSON.stringify(b.base) &&
     JSON.stringify(a.review) === JSON.stringify(b.review) &&
     JSON.stringify(a.reviewSendBacks) === JSON.stringify(b.reviewSendBacks) &&

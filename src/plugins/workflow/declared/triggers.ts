@@ -148,8 +148,10 @@ function triggerMatches(
     'skill' in trigger
       ? startsSkill(signal, trigger.skill)
       : !isInStage && nonSkillMatches(trigger, flow, signal, decl);
+  const isHeldByCutTurn = flow.turnCut && (trigger.when ?? []).includes('idle');
   return (
     signalMatches &&
+    !isHeldByCutTurn &&
     isFrom(trigger.from, flow, decl) &&
     allHold(trigger.when, flow)
   );

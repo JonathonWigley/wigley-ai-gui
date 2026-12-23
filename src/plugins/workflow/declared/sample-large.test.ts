@@ -311,6 +311,18 @@ describe('sample Large › stage rules', () => {
       stage: 'planReady',
     },
     {
+      name: 'planChanged on a flow whose turn was cut',
+      flow: { stage: 'plan', turnCut: true, plan: planOf(null) },
+      signals: [planChanged(progressOf({ total: 3 }))],
+      stage: 'plan',
+    },
+    {
+      name: 'a turn end heard after a cut turn',
+      flow: { stage: 'plan', turnCut: true, plan: planOf(null) },
+      signals: [planChanged(progressOf({ total: 3 })), TURN_ENDED],
+      stage: 'planReady',
+    },
+    {
       name: 'turnEnded with no plan folder',
       flow: { plan: null },
       signals: [TURN_ENDED],
@@ -1081,6 +1093,15 @@ describe('sample Large › page stages', () => {
         name: `${stage} with open boxes`,
         stage,
         flow: flowWith(),
+        actions: [
+          [short('resumeMake'), true],
+          [short('openPlan'), true],
+        ] as [string, boolean][],
+      },
+      {
+        name: `${stage} with a cut turn`,
+        stage,
+        flow: flowWith({ turnCut: true }),
         actions: [
           [short('resumeMake'), true],
           [short('openPlan'), true],

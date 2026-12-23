@@ -92,6 +92,7 @@ function flow(
     turnRunning: false,
     turnStartedAt: null,
     runningSubagents: [],
+    turnCut: false,
     base: null,
     review: null,
     reviewSendBacks: {},

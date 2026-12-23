@@ -3958,10 +3958,56 @@ describe('workflowMainPart › stage review', () => {
     saved: Partial<SessionFlow>;
     before?: AgentEvent[];
     hostSessionId?: string;
+    finished?: boolean;
     stage: string;
     state: StageReview['state'] | null;
     mail: unknown[];
   }>([
+    {
+      name: 'a cut planning turn stays in plan',
+      saved: { stage: 'plan', turnRunning: true },
+      stage: 'plan',
+      state: null,
+      mail: [],
+    },
+    {
+      name: 'a planning turn that finished unseen is held at plan ready',
+      saved: { stage: 'plan', turnRunning: true },
+      finished: true,
+      stage: 'planReady',
+      state: 'held',
+      mail: [['stage-held', ['m1']]],
+    },
+    {
+      name: 'a finished turn ends its replayed subagent',
+      saved: { stage: 'plan', turnRunning: true },
+      before: [
+        {
+          type: 'agentSpawned',
+          at: SAVED_AT,
+          agentId: 'a1',
+          parentAgentId: 'main',
+          agentType: 'x',
+          description: 'x',
+          name: 'x',
+          model: null,
+          effort: null,
+        },
+      ],
+      finished: true,
+      stage: 'planReady',
+      state: 'held',
+      mail: [['stage-held', ['m1']]],
+    },
+    {
+      name: 'a finished turn of another host id',
+      saved: { stage: 'plan', turnRunning: true },
+      hostSessionId: 'h9',
+      finished: true,
+      stage: 'plan',
+      state: null,
+      mail: [],
+    },
     {
       name: 'a revising record holds',
       saved: { stage: 'planReady', review: SAVED_REVISING },
@@ -4026,6 +4072,7 @@ describe('workflowMainPart › stage review', () => {
       saved,
       before = [],
       hostSessionId = 'h1',
+      finished = false,
       stage,
       state,
       mail,
@@ -4045,6 +4092,7 @@ describe('workflowMainPart › stage review', () => {
       await workflow.emit('chat.turnLost', {
         sessionId: 's1',
         hostSessionId,
+        finished,
       });
       await settled();
 
@@ -4151,11 +4199,39 @@ describe('workflowMainPart › stage review', () => {
     await workflow.emit('chat.turnLost', {
       sessionId: 's1',
       hostSessionId: 'h1',
+      finished: false,
     });
     await settled();
 
     expect(workflow.lastFlow()).toEqual(flow);
     expect(mailOf(workflow)).toEqual(mail);
+  });
+
+  it('Restart_CutPlanningTurn_WaitsForALaterTurnToMove', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      plan: SAVED_PLAN,
+      stage: 'plan',
+      turnRunning: true,
+    });
+    const workflow = startWithLarge({ data, autoStart: AUTO_START });
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.replayBurst([]);
+    await settled();
+
+    expect(workflow.lastFlow()).toMatchObject({
+      stage: 'plan',
+      countdownEndsAt: null,
+    });
+    await workflow.agentEvent({ type: 'turnStarted', at: AFTER_SAVE });
+    await workflow.agentEvent({ type: 'turnEnded', at: AFTER_SAVE });
+    await settled();
+
+    expect(workflow.lastFlow()).toMatchObject({
+      stage: 'planReady',
+      countdownEndsAt: START + 10_000,
+    });
   });
 
   it('PresenterAppears_IdleOnTheReviewedStage_Holds', async () => {

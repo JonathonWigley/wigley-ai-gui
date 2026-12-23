@@ -462,6 +462,24 @@ describe('foldFlow', () => {
       },
     },
     {
+      name: 'turnStarted ends the cut',
+      flow: flowWith({ turnCut: true }),
+      signal: { type: 'turnStarted', at: 7_000 },
+      expected: { turnCut: false },
+    },
+    {
+      name: 'turnEnded ends the cut',
+      flow: flowWith({ turnCut: true }),
+      signal: { type: 'turnEnded' },
+      expected: { turnCut: false },
+    },
+    {
+      name: 'cleared ends the cut',
+      flow: flowWith({ turnCut: true }),
+      signal: { type: 'cleared' },
+      expected: { turnCut: false },
+    },
+    {
       name: 'a new turn fact is a change',
       flow: flowWith({}),
       signal: { type: 'appToolCalled', tool: 'ask_round' },

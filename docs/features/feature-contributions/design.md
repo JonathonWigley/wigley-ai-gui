@@ -309,7 +309,7 @@ Predicates:
 
 | Predicate | Holds when |
 |---|---|
-| `idle` | no turn and no subagent runs |
+| `idle` | no turn and no subagent runs; a stage trigger that lists it also waits while the flow's turn is cut (`docs/features/workflow/design.md` § Signals) |
 | `busy` | a turn or a subagent runs |
 | `planRead` | the plan was read at least once |
 | `planHasTasks` | the read plan has at least one box |
