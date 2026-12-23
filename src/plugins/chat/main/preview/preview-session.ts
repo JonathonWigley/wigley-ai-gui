@@ -222,6 +222,15 @@ export function previewEntries(): ChatEntry[] {
       raw: [{ preview: 'compaction' }],
     },
     {
+      kind: 'assistant',
+      id: 'preview-before-restart',
+      at: previewAt(13) + PREVIEW_ENTRY_STEP_MS / 8,
+      agentId: MAIN_AGENT_ID,
+      text: 'The save tests pass. Next is the settings screen.',
+      streaming: false,
+      raw: [{ preview: 'before restart' }],
+    },
+    {
       kind: 'restart',
       id: 'preview-restart',
       at: previewAt(13) + PREVIEW_ENTRY_STEP_MS / 4,
@@ -231,6 +240,15 @@ export function previewEntries(): ChatEntry[] {
       durationMs: 9000,
       path: '/chat-preview/carried-text.md',
       raw: [{ preview: 'restart' }],
+    },
+    {
+      kind: 'assistant',
+      id: 'preview-after-restart',
+      at: previewAt(13) + (PREVIEW_ENTRY_STEP_MS * 3) / 8,
+      agentId: MAIN_AGENT_ID,
+      text: 'The settings screen is in, with the old layout kept for tablets.',
+      streaming: false,
+      raw: [{ preview: 'after restart' }],
     },
     {
       kind: 'preview:sample',

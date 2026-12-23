@@ -116,8 +116,23 @@
   flex: 1;
 }
 
+.chat-restart > .ui-collapsible--plain > .ui-collapsible-head > .codicon {
+  display: none;
+}
+
 .chat-restart .ui-collapsible-summary {
   font-size: var(--wg-text-12);
+}
+
+.chat-restart .ui-collapsible-summary::before {
+  content: '▸ ';
+}
+
+.chat-restart
+  > .ui-collapsible.is-open
+  > .ui-collapsible-head
+  .ui-collapsible-summary::before {
+  content: '▾ ';
 }
 
 .chat-restart > .ui-collapsible--plain > .ui-collapsible-body {
