@@ -751,7 +751,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // its own meanwhile, and the note grants nothing. A row that starts with the manager role is never a worker, so a
     // manager's launch of one carries no note. The note carries the worker's packet, the research index and the worker
     // rules as last read, and at a start `linkNotes` records the rules and packet a real manager's worker was given. A
-    // launch's cards link to its row only once the row opens, after its first start, so that start reads the cards the
+    // launch's cards may link to its row only after its first start, so that start reads the cards the
     // launch named; a card node's decisions not read yet are read for the next start or link note. A changed-pins read
     // waits until every block is read.
     const rowInstructions = chat.addRowInstructions(

@@ -343,8 +343,8 @@ domain's aliases, so the sync knows where every card it holds stands:
   links every non-manager row a manager starts), so it may start tied to no card.
 - **The worker's note names its cards**: the note's `Your cards:` line lists each card of the worker as `<id> —
   <label>`, the label being the card's title from the last good initiatives list, else its request cut to 80 code
-  points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards link to its row only once the row
-  opens, after its first start, so chat hands the launch's named cards to the row readers (`cards` on the row) and that
+  points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards may link to its row only
+  after its first start, so chat hands the launch's named cards to the row readers (`cards` on the row) and that
   first start names them.
 - **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
   read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
