@@ -8,6 +8,7 @@
 - **Flow** — adapter to bus to the usage plugin to the screen.
 - **Records** — the harness-neutral shapes that cross the seam.
 - **The usage plugin** — the poller, the status-bar plan line, each session's line and the details bar.
+- **Extra spend lines** — money spent outside the profiles, read from a command the user names.
 - **The right bar** — the new shell area.
 - **Decisions** — what the user settled, with the reason for each.
 - **Rejected** — the alternatives weighed and why each lost.
@@ -194,8 +195,28 @@ In `src/contracts/agent.ts`, beside `AgentHarness`:
     extra usage as `spent / limit` in its currency (only while on and spent), the poll's staleness beside the name
     and its error. A fresh profile reads `updated <ago>`, measured from the poll's `at`; with no profiles the bar says
     `No profiles`. The input also carries the shown session's context, both autocompact limits and the marker when
-    they differ, cache expiry and spend, for a layout that draws them.
+    they differ, cache expiry and spend, for a layout that draws them. A card per extra spend line follows the profiles.
 - Countdowns redraw once a minute through the page `timers` and `clock`.
+
+## Extra spend lines
+
+A spend line shows money spent on an agent the app does not run, such as a team's Slack agent, after the profiles in
+the details bar, so the user sees when they overuse it. The app names no such agent: each entry of the
+`usage.spendLines` setting is `{ label, command, args, enabled, minIntervalMinutes }`, and a malformed entry shows its
+problem on its own card.
+
+- **When it is read** — on each plan poll round, on a settings change, and on opening the details (`usage.refreshSpendLines`),
+  each time only when `minIntervalMinutes` (default 15, at least 1) has passed since the entry's last read started. The
+  command is killed and failed after 60 s, but not a program it started itself, so a command that waits on another
+  program sets its own shorter limit.
+- **What the command prints** — exit 0 and one JSON object on stdout, or a non-zero exit with the reason as the last
+  line of stderr. The object holds `schema` (1; any other is refused), `at` (epoch ms), `total` (the user's own spend,
+  `{ today, 7d }` in USD), and what the money leaves out: `unpricedTokens` (`{ model, tokens }`, over 30 days) and
+  `skippedProfiles` (`{ profile, error }`). Other fields are ignored.
+- **What the card shows** — two rows, Today and Last 7 days. When the report leaves something out, hovering a row says
+  what, since the totals may be short.
+- **A changed entry** starts empty: a report belongs to the entry's label, command and arguments together.
+- **A failed read** keeps the last good report and marks it stale with its reason, as a failed plan poll does.
 
 ## The right bar
 

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- The usage details can show extra spend after the profiles, such as a team agent's: each entry of the new `usage.spendLines` setting names a command that prints a spend report, and its card shows what you spent today and in the last 7 days.
+
 ## 1.126.0 — 2026-12-23
 
 ### Changed

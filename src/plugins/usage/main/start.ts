@@ -27,6 +27,9 @@ import { registerDemoSteps } from './demo-steps';
 import { addDriveActions } from './drive-actions';
 import { createPlanPoller, type PlanPoller } from './plan-poller';
 import { usageSelfTestScript } from './selftest-script';
+import { readSpendCommand } from './spend-command';
+import { readSpendLineEntries } from './spend-line-entries';
+import { createSpendPoller, type SpendPoller } from './spend-poller';
 import {
   EMPTY_USAGE_STATE,
   type UsageState,
@@ -36,6 +39,8 @@ import {
   withProfiles,
   withSessionCompaction,
   withSessionUsage,
+  withSpendLines,
+  withSpendResult,
 } from './usage-store';
 
 type UsageApi = MainApi<
@@ -52,9 +57,10 @@ type UsageApi = MainApi<
 // `core.agentHarnesses` changes the profiles the last round read, and
 // hears `chat.planUsage` (live rows), `chat.sessionOpened` (a session's
 // profile), `chat.agentEvent` (the main agent's `usage`, and each compaction's
-// start and end) and `sessions.ended`. It hands the self-test its script, and
+// start and end) and `sessions.ended`. Reads each due `spendLines` entry on every poll round, settings change and
+// `refreshSpendLines`. It hands the self-test its script, and
 // in a drive run it adds the drive actions; a seed from either replaces the
-// snapshot and stops the poller for the run, while live rows, usage events and
+// snapshot and stops both pollers for the run, while live rows, usage events and
 // compaction events still fold. The script's `sessionUsage` waits for a
 // session's first `usage` event in the store, and its `compactions` hold and
 // release every fake harness's compactions. The Usage demo step shows a sample
@@ -151,6 +157,24 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
     events.on('sessions.ended', ({ sessionId }) =>
       apply(withoutSession(currentState(), sessionId)),
     );
+    const spendEntries = () => readSpendLineEntries(api.settings().spendLines);
+    let spendPoller: SpendPoller | null = createSpendPoller({
+      clock: services.clock,
+      entries: spendEntries,
+      read: (entry) => readSpendCommand(services, entry.command, entry.args),
+      polled: (entry, result) => {
+        if (!result.ok) {
+          services.log(`spend line ${entry.label} failed: ${result.error}`);
+        }
+        apply(withSpendResult(currentState(), entry.key, result));
+      },
+    });
+    const refreshSpendLines = () => {
+      if (spendPoller !== null) {
+        apply(withSpendLines(currentState(), spendEntries()));
+        void spendPoller.pollDue();
+      }
+    };
     // The profiles the last round read, from its `roundStarted`.
     let lastRoundProfiles: readonly RegisteredProfile[] = [];
     let poller: PlanPoller | null = createPlanPoller({
@@ -167,6 +191,7 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
       roundStarted: (roundProfiles) => {
         lastRoundProfiles = roundProfiles;
         apply(withProfiles(currentState(), roundProfiles));
+        refreshSpendLines();
       },
       polled: (profile, result) => {
         if (!result.ok) {
@@ -178,6 +203,8 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
     const seed = (fixture: UsageSnapshot) => {
       poller?.dispose();
       poller = null;
+      spendPoller?.dispose();
+      spendPoller = null;
       apply({ snapshot: fixture, held: [] });
     };
     const pollNow = () =>
@@ -186,7 +213,10 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
             new Error('usage.seed stopped the poller for this run'),
           )
         : poller.pollNow();
-    api.onSettingsChanged(() => poller?.reschedule());
+    api.onSettingsChanged(() => {
+      poller?.reschedule();
+      refreshSpendLines();
+    });
     harnessSlot.on(() => {
       if (poller !== null && !isSameJson(profiles(), lastRoundProfiles)) {
         void poller.pollNow();
@@ -234,9 +264,10 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
       });
     }
     return {
-      commands: {},
+      commands: { refreshSpendLines },
       dispose() {
         poller?.dispose();
+        spendPoller?.dispose();
         if (sample !== null) {
           sample = null;
           writer.set(real);

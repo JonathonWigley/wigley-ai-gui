@@ -17,6 +17,7 @@ import {
 import {
   type UsagePageExports,
   type UsageSnapshot,
+  usageRefreshSpendLinesCommand,
   usageSnapshotSlot,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
@@ -67,7 +68,8 @@ const CONTEXT_LINE_ORDER = 30;
 // log and to forget a removed session's lines. Draws nothing while the slot holds
 // no snapshot. Logs the status line's
 // and each session's lines' text when it changes, and the details' states when
-// they show, hide or change. Registers the Usage demo step, which opens and
+// they show, hide or change. `toggleDetails` runs `usage.refreshSpendLines`
+// as it opens them. Registers the Usage demo step, which opens and
 // closes the details without writing `uiState`.
 export const usagePagePart: PagePart<typeof usageManifest> = {
   manifest: usageManifest,
@@ -272,6 +274,7 @@ export const usagePagePart: PagePart<typeof usageManifest> = {
           );
           if (detailsOpen) {
             redraw();
+            void api.commands.run(usageRefreshSpendLinesCommand, undefined);
           } else {
             closeDetails();
           }

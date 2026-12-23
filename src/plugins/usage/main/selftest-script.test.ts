@@ -98,7 +98,11 @@ const settled = () => new Promise((settle) => setImmediate(settle));
 
 describe('usageSelfTestScript', () => {
   it('open_LaunchesActivatesAndSeedsAfterTheTurnsUsage', async () => {
-    const before = { plans: [plan('work', true)], sessions: [] };
+    const before = {
+      plans: [plan('work', true)],
+      spendLines: [],
+      sessions: [],
+    };
     const { script, calls, launches, seeded, releaseUsage } = setUp(before, {
       usageHeld: false,
     });
@@ -154,7 +158,7 @@ describe('usageSelfTestScript', () => {
     },
   ])('problems_$name', async ({ plans, dropSessions, expected }) => {
     const { script } = setUp(
-      { plans, sessions: [] },
+      { plans, spendLines: [], sessions: [] },
       dropSessions
         ? { seedOverride: (snapshot) => ({ ...snapshot, sessions: [] }) }
         : {},
@@ -166,7 +170,11 @@ describe('usageSelfTestScript', () => {
   });
 
   it('problems_ReleasesTheCompactionHold', async () => {
-    const before = { plans: [plan('work', true)], sessions: [] };
+    const before = {
+      plans: [plan('work', true)],
+      spendLines: [],
+      sessions: [],
+    };
     const { script, calls } = setUp(before);
     const { result } = script.open(1);
     const opened = await result;
@@ -178,7 +186,11 @@ describe('usageSelfTestScript', () => {
   });
 
   it('open_LaunchFails_ReleasesTheCompactionHold', async () => {
-    const before = { plans: [plan('work', true)], sessions: [] };
+    const before = {
+      plans: [plan('work', true)],
+      spendLines: [],
+      sessions: [],
+    };
     const launchError = new Error('no such profile');
     const { script, calls } = setUp(before, { launchError });
 

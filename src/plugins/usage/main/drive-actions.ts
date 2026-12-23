@@ -28,7 +28,7 @@ const DEFAULT_POLL_FAILURE = 'fake poll failed';
 export function addDriveActions(drive: DriveHost, deps: UsageDriveDeps): void {
   drive.add('seed', {
     description:
-      "Replaces plan and session usage with a fixed snapshot and stops the poller for the run: fresh, stale (work's poll failed after a good one) or error (work's first poll failed). The session's usage goes on sessionId, else the selected session, on work.",
+      "Replaces plan and session usage with a fixed snapshot and stops the pollers for the run: fresh, stale (work's poll and the spend line's read failed after a good one) or error (their first ones failed). The session's usage goes on sessionId, else the selected session, on work.",
     args: '{ "variant"?: "fresh" | "stale" | "error", "sessionId"?: string }',
     async run(rawArgs) {
       const args = argsObject(rawArgs);

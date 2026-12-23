@@ -4,9 +4,10 @@ import {
   type PlanUsage,
 } from '../../../contracts/agent';
 import type { ProfilePlan, SessionUsage, UsageSnapshot } from '../contract';
+import { spendLineFixture } from './spend-line-fixture';
 
-// `fresh` holds two read plans; `stale` is work's poll failing after a good
-// one, `error` work's first poll failing.
+// `fresh` holds two read plans and a read spend line; in `stale` work's poll and
+// the spend line's read failed after a good one, in `error` their first ones.
 export type UsageFixtureVariant = 'fresh' | 'stale' | 'error';
 
 export const USAGE_FIXTURE_VARIANTS: readonly UsageFixtureVariant[] = [
@@ -112,7 +113,7 @@ function sessionUsage(sessionId: string, now: number): SessionUsage {
 }
 
 // A fixed snapshot for the self-test and drive runs: plans `work` and
-// `personal`, with one session on work when `sessionId` is not null. Every
+// `personal` and a spend line, with one session on work when `sessionId` is not null. Every
 // time is relative to `now`, so countdowns read the same on any run; the
 // values differ from `fakePlanUsage`'s, so a line drawn from a fake poll never
 // reads as the fixture's.
@@ -123,6 +124,7 @@ export function usageFixture(
 ): UsageSnapshot {
   return {
     plans: [workPlan(variant, now), personalPlan(now)],
+    spendLines: [spendLineFixture(variant, now)],
     sessions: sessionId === null ? [] : [sessionUsage(sessionId, now)],
   };
 }

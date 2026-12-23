@@ -41,12 +41,17 @@ const USAGE: UsageAgentEvent = {
 
 const SNAPSHOT: UsageSnapshot = {
   plans: [],
+  spendLines: [],
   sessions: [
     { sessionId: 's1', profileDir: null, usage: USAGE, compaction: null },
   ],
 };
 
-const EMPTY_SNAPSHOT: UsageSnapshot = { plans: [], sessions: [] };
+const EMPTY_SNAPSHOT: UsageSnapshot = {
+  plans: [],
+  spendLines: [],
+  sessions: [],
+};
 
 const PLAN_SNAPSHOT: UsageSnapshot = {
   plans: [
@@ -60,6 +65,7 @@ const PLAN_SNAPSHOT: UsageSnapshot = {
       stale: false,
     },
   ],
+  spendLines: [],
   sessions: [],
 };
 
@@ -146,6 +152,19 @@ describe('usagePagePart', () => {
     expect(removed.map((node) => node.className)).toEqual([
       'usage-status-line',
       'usage-details',
+    ]);
+  });
+
+  it('toggleDetails_Opening_AsksForDueSpendReads', () => {
+    const harness = startOnHarness();
+    const toggle = () =>
+      harness.started().commands.toggleDetails({ arg: undefined });
+
+    toggle();
+    toggle();
+
+    expect(harness.commandRuns.map(({ id }) => id)).toEqual([
+      'usage.refreshSpendLines',
     ]);
   });
 

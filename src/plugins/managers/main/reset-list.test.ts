@@ -100,7 +100,7 @@ function startList(setup: Setup) {
   const managers: Record<string, Manager> = setup.managers ?? {
     m: { profile: 'main', cards: [I3, I5, I7] },
   };
-  usage.set({ plans: setup.plans, sessions: [] });
+  usage.set({ plans: setup.plans, spendLines: [], sessions: [] });
   let held = setup.stored ?? {};
   const saves: ResetsRecord[] = [];
   const sends: { to: readonly string[]; body: string; data: EventData }[] = [];
@@ -167,7 +167,7 @@ function startList(setup: Setup) {
       await flush();
     },
     show: async (plans: readonly ProfilePlan[]) => {
-      usage.set({ plans, sessions: [] });
+      usage.set({ plans, spendLines: [], sessions: [] });
       await flush();
     },
   };

@@ -5,6 +5,7 @@ import type {
   PlanUsage,
   UsageAgentEvent,
 } from '../../contracts/agent';
+import type { CommandKey } from '../../contracts/commands';
 import type { DependencyKey } from '../../contracts/plugin';
 import type { SlotKey } from '../../contracts/state';
 
@@ -34,13 +35,35 @@ export interface SessionUsage {
   compaction: { trigger: CompactionTrigger; startedAt: number } | null;
 }
 
+export interface SpendReport {
+  at: number;
+  total: Readonly<Record<'today' | '7d', number>>;
+  unpricedTokens: readonly { model: string; tokens: number }[];
+  skippedProfiles: readonly { profile: string; error: string }[];
+}
+
+export interface SpendLine {
+  key: string;
+  label: string;
+  report: SpendReport | null;
+  lastGoodAt: number | null;
+  error: string | null;
+  stale: boolean;
+}
+
 // `plans` in harness registration order then each harness's profile order;
-// `sessions` in the order each was first
-// reported.
+// `spendLines` in the `spendLines` setting's order; `sessions` in the order
+// each was first reported.
 export interface UsageSnapshot {
   plans: readonly ProfilePlan[];
+  spendLines: readonly SpendLine[];
   sessions: readonly SessionUsage[];
 }
+
+export const usageRefreshSpendLinesCommand: CommandKey<
+  void,
+  'usage.refreshSpendLines'
+> = { id: 'usage.refreshSpendLines' };
 
 // The whole snapshot, written on every change.
 export const usageSnapshotSlot: SlotKey<UsageSnapshot, 'main', 'usage'> = {

@@ -663,7 +663,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  popup over any mode, whose `showSample` shows `sample-note.ts`'s sample note in place of the draft for the demo step: fields, images, markup, target, session and follow-up pickers,
                  `docs/features/notes/design.md`), layouts/ (the notes Layout contract and the built-in `default`
                  layout)
-  usage/         manifest.ts, contract.ts, main/ (polls each registered harness's profiles' plan usage, folds
+  usage/         manifest.ts, contract.ts, main/ (polls each registered harness's profiles' plan usage, reads the
+                 extra spend lines' commands, folds both with
                  `chat.planUsage` and `chat.agentEvent` into the `usage.snapshot` slot), page/ (the status-bar plan line, each session's context line
                  above the Chat box through chat's `addComposerPart` and its spend in the Chat status line through `addStatusPart`, its context meter and cache mark under each session row, and the right-bar details),
                  layouts/ (the usage Layout contract and the built-in `default` layout),

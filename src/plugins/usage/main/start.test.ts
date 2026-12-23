@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-harness-registry.test-support';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
+import { FakeProcesses } from '../../../shared/fake-processes';
 import {
   createSlotStore,
   type SlotStore,
@@ -30,6 +31,7 @@ import {
 } from '../../sessions/contract';
 import { type UsageSnapshot, usageSnapshotSlot } from '../contract';
 import type { UsageSelfTestDeps } from './selftest-script';
+import { spendReportFixture } from './spend-line-fixture';
 import { usageMainPart } from './start';
 import { usageFixture } from './usage-fixture';
 
@@ -131,7 +133,11 @@ function startUsagePart(harnesses: Partial<AgentHarness>[]) {
           ? store.read(coreAgentHarnessesSlot, 'usage')
           : { get: () => SELECTED },
     },
-    settings: () => ({ pollIntervalSeconds: 300, layout: 'default' }),
+    settings: () => ({
+      pollIntervalSeconds: 300,
+      spendLines: [],
+      layout: 'default',
+    }),
     onSettingsChanged: () => ({ dispose: () => undefined }),
     services: {
       log: (line: string) => logs.push(line),
@@ -235,9 +241,10 @@ describe('usageMainPart', () => {
     };
     const polledPlan = { ...seededPlan, usage: POLLED, lastGoodAt: 1_000 };
     expect(usage.sent).toEqual([
-      { plans: [polledPlan], sessions: [] },
+      { plans: [polledPlan], spendLines: [], sessions: [] },
       {
         plans: [polledPlan],
+        spendLines: [],
         sessions: [
           {
             sessionId: 's1',
@@ -247,7 +254,7 @@ describe('usageMainPart', () => {
           },
         ],
       },
-      { plans: [polledPlan], sessions: [] },
+      { plans: [polledPlan], spendLines: [], sessions: [] },
     ]);
     expect(usage.snapshot()).toBe(usage.sent.at(-1));
   });
@@ -515,7 +522,11 @@ describe('usageMainPart', () => {
     expect(usage.snapshot()).toEqual(usageFixture('fresh', NOW, 'demo-2'));
 
     second.dispose();
-    expect(usage.snapshot()).toEqual({ plans: [], sessions: [] });
+    expect(usage.snapshot()).toEqual({
+      plans: [],
+      spendLines: [],
+      sessions: [],
+    });
   });
 
   it("the part's dispose publishes the real snapshot over a sample", async () => {
@@ -524,7 +535,11 @@ describe('usageMainPart', () => {
 
     await usage.started.dispose?.('restart');
 
-    expect(usage.snapshot()).toEqual({ plans: [], sessions: [] });
+    expect(usage.snapshot()).toEqual({
+      plans: [],
+      spendLines: [],
+      sessions: [],
+    });
   });
 
   it('start_WritesTheEmptySnapshot', () => {
@@ -534,6 +549,7 @@ describe('usageMainPart', () => {
 
     expect(harness.state.read(usageSnapshotSlot, 'test').get()).toEqual({
       plans: [],
+      spendLines: [],
       sessions: [],
     });
   });
@@ -638,7 +654,10 @@ describe('sessionUsage', () => {
 
 // Usage's main part on the harness in a drive run, its one harness's `planUsage`
 // answering with `read`.
-function startOnHarness(read: () => Promise<PlanUsage>) {
+function startOnHarness(
+  read: () => Promise<PlanUsage>,
+  processes = new FakeProcesses(),
+) {
   const state = createSlotStore(() => undefined);
   state
     .publish(coreAgentHarnessesSlot)
@@ -648,6 +667,7 @@ function startOnHarness(read: () => Promise<PlanUsage>) {
     state,
     dependencies: [fakeDependency(chatMainKey, () => ({}))],
     services: {
+      processes,
       agentHarnesses: harnessRegistryOf([
         { id: 'claude', planUsage: read } as unknown as AgentHarness,
       ]),
@@ -694,5 +714,37 @@ describe('usageMainPart lifecycle', () => {
     await harness.restart();
 
     expect(harness.counts()).toEqual(before);
+  });
+});
+
+describe('usageMainPart spend lines', () => {
+  it('spendLines_EntryAdded_IsReadAndShownThenLeavesWithItsEntry', async () => {
+    const report = spendReportFixture(1_000);
+    const processes = new FakeProcesses();
+    processes.script('bot-cost', ['--json'], {
+      code: 0,
+      stdout: JSON.stringify({ schema: 1, ...report }),
+      stderr: '',
+      timedOut: false,
+    });
+    const harness = startOnHarness(() => Promise.resolve(POLLED), processes);
+    const shown = () =>
+      harness.state
+        .read(usageSnapshotSlot, 'test')
+        .get()
+        ?.spendLines.map((line) => [line.label, line.report]);
+    await settled();
+    expect(shown()).toEqual([]);
+    const settings = usageMainPart.manifest.settings;
+
+    harness.pushSettings({
+      ...settings,
+      spendLines: [{ label: 'Bot', command: 'bot-cost', args: ['--json'] }],
+    });
+    await settled();
+    expect(shown()).toEqual([['Bot', report]]);
+
+    harness.pushSettings({ ...settings, spendLines: [] });
+    expect(shown()).toEqual([]);
   });
 });

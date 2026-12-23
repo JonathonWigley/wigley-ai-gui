@@ -584,6 +584,7 @@ describe('managersPagePart', () => {
     }
     test.usage.set({
       plans: [],
+      spendLines: [],
       sessions: ['m1', 'w1', 'p1'].map((sessionId) => ({
         sessionId,
         profileDir: null,

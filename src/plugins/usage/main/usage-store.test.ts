@@ -18,7 +18,11 @@ import {
   withProfiles,
   withSessionCompaction,
   withSessionUsage,
+  withSpendLines,
+  withSpendResult,
 } from './usage-store';
+import { readSpendLineEntries } from './spend-line-entries';
+import { spendReportFixture } from './spend-line-fixture';
 
 const PERSONAL: HarnessProfile = {
   name: 'personal',
@@ -865,4 +869,96 @@ describe('session usage', () => {
       expect(change(state)).toBe(state);
     },
   );
+});
+
+describe('spend lines', () => {
+  const BOT = { label: 'Bot', command: 'bot-cost', args: [] };
+  const LAB_BOT = { ...BOT, label: 'Lab bot' };
+  const REPORT = spendReportFixture(1_000);
+  const listed = (...settings: object[]) =>
+    withSpendLines(EMPTY_USAGE_STATE, readSpendLineEntries(settings));
+  const [{ key: BOT_KEY }] = readSpendLineEntries([BOT]);
+  const read = (state: UsageState) =>
+    withSpendResult(state, BOT_KEY, { ok: true, report: REPORT });
+  const lines = (state: UsageState) => state.snapshot.spendLines;
+  const unread = {
+    key: BOT_KEY,
+    label: 'Bot',
+    report: null,
+    lastGoodAt: null,
+    error: null,
+    stale: false,
+  };
+
+  it('withSpendResult_FailureAfterAGoodRead_KeepsTheReportAsStaleUntilTheNextGoodRead', () => {
+    const afterFailure = withSpendResult(read(listed(BOT)), BOT_KEY, {
+      ok: false,
+      error: 'no host',
+    });
+    const good = { ...unread, report: REPORT, lastGoodAt: 1_000 };
+
+    expect(lines(afterFailure)).toEqual([
+      { ...good, error: 'no host', stale: true },
+    ]);
+    expect(lines(read(afterFailure))).toEqual([good]);
+  });
+
+  it('withSpendResult_UnlistedEntry_ReturnsSameState', () => {
+    const state = listed(LAB_BOT);
+
+    expect(read(state)).toBe(state);
+  });
+
+  it('withSpendLines_EntriesReordered_KeepsEachReportAndDropsTheRest', () => {
+    const state = read(listed(BOT, LAB_BOT));
+
+    const next = withSpendLines(
+      state,
+      readSpendLineEntries([{ ...BOT, label: 'New bot' }, BOT]),
+    );
+
+    expect(lines(next).map((line) => [line.label, line.report])).toEqual([
+      ['New bot', null],
+      ['Bot', REPORT],
+    ]);
+  });
+
+  it('withSpendLines_SameLabelOtherCommand_DropsTheOldReport', () => {
+    const state = read(listed(BOT));
+
+    const next = withSpendLines(
+      state,
+      readSpendLineEntries([{ ...BOT, args: ['--other-host'] }]),
+    );
+
+    expect(lines(next)).toMatchObject([
+      { label: 'Bot', report: null, error: null, stale: false },
+    ]);
+  });
+
+  it('withSpendLines_SameEntries_ReturnsSameState', () => {
+    const state = read(listed(BOT, { ...LAB_BOT, command: '' }));
+
+    expect(
+      withSpendLines(
+        state,
+        readSpendLineEntries([BOT, { ...LAB_BOT, command: '' }]),
+      ),
+    ).toBe(state);
+  });
+
+  it('withSpendLines_ProblemThenFixed_ShowsTheProblemThenLoads', () => {
+    const broken = listed({ ...BOT, command: '' });
+    expect(lines(broken)).toEqual([
+      {
+        ...unread,
+        key: expect.any(String),
+        error: expect.stringContaining('command'),
+      },
+    ]);
+
+    const fixed = withSpendLines(broken, readSpendLineEntries([BOT]));
+
+    expect(lines(fixed)).toEqual([unread]);
+  });
 });

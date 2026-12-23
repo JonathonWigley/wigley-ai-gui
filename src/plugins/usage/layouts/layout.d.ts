@@ -92,9 +92,22 @@ export interface DetailsSessionInput {
   cache: string;
   spend: string;
 }
-// Every profile in plan order, and the shown session, null while no session with usage shows.
+// One extra spend line, from an entry of the `usage.spendLines` setting; its `state`, `freshness` and `error` read as a
+// profile's. `rows` are the last good read's amounts, empty before the first; `notCounted` says what they leave out,
+// null when nothing.
+export interface DetailsSpendLineInput {
+  label: string;
+  state: DetailsProfileInput['state'];
+  freshness: string;
+  error: string | null;
+  rows: readonly { label: string; amount: string }[];
+  notCounted: string | null;
+}
+// Every profile in plan order, the extra spend lines in their setting's order, and the shown session, null while no
+// session with usage shows.
 export interface DetailsInput {
   profiles: readonly DetailsProfileInput[];
+  spendLines: readonly DetailsSpendLineInput[];
   session: DetailsSessionInput | null;
 }
 
