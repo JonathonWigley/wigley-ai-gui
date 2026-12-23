@@ -498,6 +498,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 ### Review rounds
 - implementation review, 8 lanes · f34e1ac93 · NEEDS FIXES: 0 critical, 8 important, 21 minor, 1 pre-existing; no group escalated; 26 fixed, 2 left (a run saved before the change owes no reload; a reminder in flight named twice), 2 to the user (a final none with background work; where the swap code sits)
 - fix cycle 1, in progress · findings from f34e1ac93 · fixed: 1, 2 (2ec74f58b); 6, 18 for started rows, 20, 21, 22 (116c16f7e); 13, 14, 16, 23 (31409b2c6); 24-29 and the line of 17 (eb70a1b42) · running: 3, 9, 11, 12, then 7 with its doc lines · next in chat-sessions.ts: 4, 5, 10, 19, 30 and an attach event for 18 · left: 15, 17 · 8 to the backend redesign
+- fix cycle 1, all committed · 9c5d33dfc..263f97713 · tier High: message delivery, conversation identity and saved state in chat and own restart, reached by every session · 26 of 30 findings fixed (4, 5, 10, 19, 30 and the rest of 18 in 263f97713), 15 and 17 left, 7 and 8 settled by the manager · gets a correctness re-review
 ### Test gate
 
 ## Hand-off
