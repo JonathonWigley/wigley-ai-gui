@@ -135,7 +135,7 @@ describe('scoped-agents main part', () => {
       toHostSessionId: 'host-2',
       projectDir: '/work/s',
       profile: 'default',
-      titles: {},
+      titles: { user: null, agent: null, firstMessage: null },
       sent: true,
       at: 1,
     });

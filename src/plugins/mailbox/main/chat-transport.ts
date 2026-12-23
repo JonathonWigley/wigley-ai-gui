@@ -16,7 +16,7 @@ import type {
 import { deliveredText } from './delivered-text';
 
 // `chatState` reads the row's `chat.session` value, undefined before it has
-// one; `onTurnFinished` hears chat's `turnFinished`, `onProcessStarted` its
+// one; `onTurnFinished` hears chat's `turnFinished` and `noteTurnFinished`, `onProcessStarted` its
 // `processStarted`, `onMailTakenInLate` its `mailTakenInLate`, `onMailKept`
 // its `mailKept`, `onContextReset` its `contextReset`, `onUnblocked` its
 // `unblocked`.

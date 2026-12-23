@@ -276,7 +276,7 @@ describe('autoCompactMainPart', () => {
       toHostSessionId: 'h2',
       projectDir: '/repo',
       profile: 'work',
-      titles: {},
+      titles: { user: null, agent: null, firstMessage: null },
       sent: true,
       at: 960_000,
     });

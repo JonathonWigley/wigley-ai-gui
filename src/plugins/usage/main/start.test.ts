@@ -408,7 +408,7 @@ describe('usageMainPart', () => {
       toHostSessionId: 'h2',
       projectDir: '/p',
       profile: 'personal',
-      titles: {},
+      titles: { user: null, agent: null, firstMessage: null },
       sent: true,
       at: 4_000,
     });
