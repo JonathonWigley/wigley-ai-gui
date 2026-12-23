@@ -217,7 +217,7 @@ function addRestartGate(chat: ChatMainExports) {
   const outcomes: App['outcomes'] = [];
   const armed = new Set<string>();
 
-  async function restart(rowId: string): Promise<WaitOutcome> {
+  async function swapRow(rowId: string): Promise<WaitOutcome> {
     const outcome = await chat.swapConversation(rowId, {
       build: () =>
         Promise.resolve({
@@ -237,7 +237,7 @@ function addRestartGate(chat: ChatMainExports) {
   chat.addSendGate(
     ({ sessionId }) =>
       armed.delete(sessionId)
-        ? { action: 'wait', run: () => restart(sessionId) }
+        ? { action: 'wait', run: () => swapRow(sessionId) }
         : null,
     { first: true },
   );
