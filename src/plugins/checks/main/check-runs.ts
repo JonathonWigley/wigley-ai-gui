@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../../../contracts/agent';
+import { type ChatEntry, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { CheckCommand } from '../../../contracts/contributions';
 import type { Files } from '../../../contracts/files';
 import type { Git } from '../../../contracts/git';
@@ -13,6 +13,8 @@ import {
 import { errorText } from '../../../shared/error-text';
 import { CHAT_PREVIEW_HOST_ID, type ChatAgentEvent } from '../../chat/contract';
 import type { UncountedReason, UncountedRun } from '../contract';
+import { commitLinesOf, runsCommitCommand } from './commit-commands';
+import { fullPathOf } from './full-path';
 
 type ToolEntry = Extract<ChatEntry, { kind: 'tool' }>;
 
@@ -78,16 +80,48 @@ export interface CheckRunsDeps {
   log: PluginLog;
   // The installed plugins' check commands, read on each settled call.
   commands(): readonly CheckCommand[];
+  // Hears each settled live Bash call that has a command and a result, each
+  // such replayed one that runs a commit command or prints a commit line, and
+  // each commit command's call that ends with no result.
+  onBashCall?(sessionId: string, call: SettledBashCall): void;
 }
 
-// Feeds chat's agent events and sessions' folders in; the runs hear
-// `chat.entries` themselves.
+// A Bash call that is over. `output` is the result's text, empty with
+// `isError` for a call that ended with no result, `startedAt`
+// the time of its `toolStarted`, and `folder` the one it started in: the one
+// its hook reported when `isFolderReported`, else the session's. `replayed`
+// when a re-attach replayed its start and this app run never saw it live.
+// `roots` are the session's as it settled.
+export interface SettledBashCall {
+  toolUseId: string;
+  command: string;
+  output: string;
+  isError: boolean;
+  startedAt: number;
+  // Null for a call whose result just came.
+  endedAt: number | null;
+  replayed: boolean;
+  folder: string | null;
+  isFolderReported: boolean;
+  roots: readonly Pick<SessionRoot, 'root' | 'mainClone'>[];
+}
+
+// Feeds chat's agent events, sessions' folders and Bash calls' folders in; the
+// runs hear `chat.entries` themselves.
 export interface CheckRuns {
   agentEvent(event: ChatAgentEvent): void;
   sessionOpened(sessionId: string, folder: string): void;
+  // The folder a Bash call starts in, told before the call's result.
+  bashCallCwd(sessionId: string, toolUseId: string, cwd: string): void;
   forget(sessionId: string): void;
   // Waits for every recording the session started before the call.
   recorded(sessionId: string): Promise<RecordedSession>;
+  // Waits until `onBashCall` has heard the session's commit-making Bash calls
+  // that are running now; one whose command was never known is waited for only
+  // until its turn or process ends.
+  commitCallsHeard(sessionId: string): Promise<void>;
+  // Whether the session was ever opened here, forgotten since or not.
+  wasOpened(sessionId: string): boolean;
   // Waits for every session's recordings.
   settled(): Promise<void>;
 }
@@ -111,9 +145,24 @@ interface RootRecord {
   liveRead: Promise<void>;
 }
 
-// `liveCalls` had a live `toolStarted` and wait for their result; `doneCalls`
-// acted or were dropped, and never act again. `pending` holds each recording
-// still reading git.
+// A Bash call that waits for its result. `replayed`: its `toolStarted` was, so
+// it records no check run. `replayedEntry`: a replayed call's entry that holds
+// its result already, waiting for the replayed `toolFinished` that times it.
+// `wait` is what `commitCallsHeard` waits on, held while the call may make a
+// commit and its turn and process run. `command` is kept here since chat's
+// entries may be gone when the call ends.
+interface OpenCall {
+  readonly agentId: string;
+  command: string | null;
+  readonly startedAt: number;
+  readonly replayed: boolean;
+  readonly replayedEntry: ToolEntry | null;
+  wait: PromiseWithResolvers<void> | null;
+}
+
+// `openCalls` wait for their result; `doneCalls` acted or were dropped, and
+// never act again. `callFolders` maps a call not yet done to the folder its
+// hook reported. `pending` holds each recording still reading git.
 interface SessionRecord {
   folder: string | null;
   readonly roots: Map<string, RootRecord>;
@@ -123,8 +172,9 @@ interface SessionRecord {
     readonly order: number;
   }[];
   readonly pending: Set<Promise<void>>;
-  readonly liveCalls: Set<string>;
+  readonly openCalls: Map<string, OpenCall>;
   readonly doneCalls: Set<string>;
+  readonly callFolders: Map<string, string>;
   nextOrder: number;
 }
 
@@ -153,23 +203,31 @@ interface LocatedMatch {
 // background call, with arguments past a `whole` command's words, with its
 // exit code hidden (`exit: hidden`), or piped under pipefail on a line that
 // failed; a counted run of its kind and root on the same line wins. The run's
-// root is the clone of the folder the line `cd`s into, else of the session's
-// folder; a segment after a `cd` whose folder cannot be read
-// records nothing. A command with a `repo` counts only in a clone whose
-// origin repo name it is. A subagent's call counts for its session; chat's
-// preview row is left out. A session's roots are its folder's clone, each
+// root is the clone of the folder the line `cd`s into, else of the folder the
+// call started in: the one `bashCallCwd` told, so a `cd` an earlier call left
+// is honoured, else the session's folder. A segment after a `cd` whose folder
+// cannot be read records nothing. A command with a `repo` counts only in a
+// clone whose origin repo name it is. A subagent's call counts for its session; chat's
+// preview row is left out. A replayed call records no run, since the content id
+// it ran on is gone, but `onBashCall` hears one that may have made a commit,
+// once the replay's roots have joined. A commit command's call that ends with
+// no result is heard the same way and is done. A session's roots are its folder's clone, each
 // written file's clone (a replayed write included) and each run's. Each root
 // keeps its last good live read: its main clone when it is a linked worktree,
 // and its HEAD and branch. The read runs when the root joins and again at
 // every settled Bash call of the session, whatever its command, until a read
 // finds the root a main tree, or a read after a good one fails with the root's
 // folder gone; a read that fails or finds no HEAD keeps the values before it,
-// and a failed read is logged unless the folder is gone. Only `sessionOpened` starts a session's record, which
-// lives in memory: an event for a session never opened, or forgotten, is
-// dropped, so a session chat opened before this plugin started has no record.
+// and a failed read is logged unless the folder is gone. Only `sessionOpened`
+// starts a session's record, which lives in memory: an event or a call's folder
+// for a session never opened, or forgotten, is dropped, so a session chat
+// opened before this plugin started has no record.
 export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
   const { git, entries, log } = deps;
   const sessions = new Map<string, SessionRecord>();
+  const opened = new Set<string>();
+  // Replayed calls waiting for their session's roots, a forgotten one's too.
+  const passing = new Set<{ sessionId: string; passed: Promise<void> }>();
 
   const recordOf = (sessionId: string): SessionRecord => {
     let record = sessions.get(sessionId);
@@ -180,8 +238,9 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
         runs: [],
         uncounted: [],
         pending: new Set(),
-        liveCalls: new Set(),
+        openCalls: new Map(),
         doneCalls: new Set(),
+        callFolders: new Map(),
         nextOrder: 0,
       };
       sessions.set(sessionId, record);
@@ -225,13 +284,168 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     });
   };
 
+  const entryOf = (
+    sessionId: string,
+    toolUseId: string,
+  ): ToolEntry | undefined =>
+    entries
+      .get(sessionId)
+      .findLast(
+        (item): item is ToolEntry =>
+          item.kind === 'tool' && item.toolUseId === toolUseId,
+      );
+
+  // Marks the call done and returns where it started.
+  const finishCall = (
+    record: SessionRecord,
+    toolUseId: string,
+  ): Pick<SettledBashCall, 'folder' | 'isFolderReported'> => {
+    record.openCalls.delete(toolUseId);
+    record.doneCalls.add(toolUseId);
+    const reported = record.callFolders.get(toolUseId);
+    record.callFolders.delete(toolUseId);
+    return {
+      folder: reported ?? record.folder,
+      isFolderReported: reported !== undefined,
+    };
+  };
+
+  // Hands a call to `onBashCall` with the session's roots, a replayed one once
+  // its replay's roots have joined, then ends the wait for it.
+  const passOn = (
+    sessionId: string,
+    record: SessionRecord,
+    call: Omit<SettledBashCall, 'roots'>,
+    wait: OpenCall['wait'],
+  ): void => {
+    const hear = (): void => {
+      deps.onBashCall?.(sessionId, { ...call, roots: placesOf(record) });
+      wait?.resolve();
+    };
+    if (!call.replayed) {
+      hear();
+      return;
+    }
+    const pass = async (): Promise<void> => {
+      // The replay's later events come in this same task and join more roots.
+      await Promise.resolve();
+      await Promise.all(record.pending);
+      hear();
+    };
+    const held = { sessionId, passed: pass() };
+    passing.add(held);
+    void held.passed.finally(() => passing.delete(held));
+  };
+
+  // Ends each open call `ends` picks, which got no result by `endedAt`. A
+  // commit command's call is passed on as failed and is done; a call whose
+  // command was never known is only no longer waited for.
+  const endCalls = (
+    sessionId: string,
+    record: SessionRecord,
+    endedAt: number,
+    ends: (call: OpenCall, toolUseId: string) => boolean,
+  ): void => {
+    for (const [toolUseId, call] of record.openCalls) {
+      const { command, startedAt, replayed, wait } = call;
+      if (wait === null || !ends(call, toolUseId)) {
+        continue;
+      }
+      if (command !== null && runsCommitCommand(command)) {
+        const ended = {
+          toolUseId,
+          command,
+          output: '',
+          isError: true,
+          startedAt,
+          endedAt,
+          replayed,
+          ...finishCall(record, toolUseId),
+        };
+        passOn(sessionId, record, ended, wait);
+      } else {
+        wait.resolve();
+        call.wait = null;
+        log(
+          `${sessionId}: commit call ${toolUseId} no longer waited for: its turn or process ended with no result`,
+        );
+      }
+    }
+  };
+
+  const passReplayed = (
+    sessionId: string,
+    record: SessionRecord,
+    { toolUseId, input, result }: ToolEntry,
+    { startedAt, wait }: OpenCall,
+    endedAt: number | null,
+  ): void => {
+    const start = finishCall(record, toolUseId);
+    const command = bashCommandOf(input);
+    const mayHaveCommitted =
+      command !== null &&
+      result !== null &&
+      (runsCommitCommand(command) || commitLinesOf(result.text).length > 0);
+    if (!mayHaveCommitted) {
+      wait?.resolve();
+      return;
+    }
+    const passed = {
+      toolUseId,
+      command,
+      output: result.text,
+      isError: result.isError,
+      startedAt,
+      endedAt,
+      replayed: true,
+      ...start,
+    };
+    passOn(sessionId, record, passed, wait);
+  };
+
+  const startCall = (
+    sessionId: string,
+    record: SessionRecord,
+    {
+      toolUseId,
+      agentId,
+      at,
+    }: { toolUseId: string; agentId: string; at: number },
+    replayed: boolean,
+  ): void => {
+    if (record.doneCalls.has(toolUseId)) {
+      return;
+    }
+    const entry = entryOf(sessionId, toolUseId);
+    const hasResult = entry !== undefined && entry.result !== null;
+    if (hasResult && !replayed) {
+      settle(sessionId, record, entry, at, null);
+      return;
+    }
+    const command = entry === undefined ? null : bashCommandOf(entry.input);
+    const mayCommit =
+      entry === undefined || (command !== null && runsCommitCommand(command));
+    const known = record.openCalls.get(toolUseId);
+    record.openCalls.set(toolUseId, {
+      agentId,
+      command: command ?? known?.command ?? null,
+      startedAt: at,
+      // A re-attach replays a live call that still runs.
+      replayed: replayed && (known === undefined || known.replayed),
+      replayedEntry: hasResult ? entry : null,
+      wait: mayCommit ? (known?.wait ?? Promise.withResolvers<void>()) : null,
+    });
+  };
+
   const settle = (
     sessionId: string,
     record: SessionRecord,
     { toolUseId, input, result }: ToolEntry,
+    startedAt: number,
+    wait: OpenCall['wait'],
   ): void => {
-    record.liveCalls.delete(toolUseId);
-    record.doneCalls.add(toolUseId);
+    const start = finishCall(record, toolUseId);
+    const { folder } = start;
     for (const known of record.roots.values()) {
       if (!known.isFinished) {
         hold(record, readLiveState(deps, sessionId, known));
@@ -239,8 +453,20 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     }
     const command = bashCommandOf(input);
     if (command === null || result === null) {
+      wait?.resolve();
       return;
     }
+    const settled = {
+      toolUseId,
+      command,
+      output: result.text,
+      isError: result.isError,
+      startedAt,
+      endedAt: null,
+      replayed: false,
+      ...start,
+    };
+    passOn(sessionId, record, settled, wait);
     const commands = deps.commands();
     const linePassed = !result.isError;
     const isBackgroundCall = isBackgrounded(input);
@@ -254,12 +480,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     const order = record.nextOrder;
     record.nextOrder += 1;
     track(sessionId, record, 'check run not recorded', async () => {
-      const located = await locatedMatchesOf(
-        deps,
-        record.folder,
-        command,
-        commands,
-      );
+      const located = await locatedMatchesOf(deps, folder, command, commands);
       const counted = new Map<string, LocatedMatch>();
       const uncounted = new Map<
         string,
@@ -317,12 +538,26 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       return;
     }
     const { item } = change;
-    if (item.kind !== 'tool' || item.name !== 'Bash' || item.result === null) {
+    if (item.kind !== 'tool' || item.name !== 'Bash') {
       return;
     }
     const record = sessions.get(sessionId);
-    if (record?.liveCalls.has(item.toolUseId) === true) {
-      settle(sessionId, record, item);
+    const call = record?.openCalls.get(item.toolUseId);
+    if (record === undefined || call === undefined) {
+      return;
+    }
+    if (item.result === null) {
+      // Its `toolStarted` came before this entry told its command.
+      const command = bashCommandOf(item.input);
+      call.command = command ?? call.command;
+      if (call.wait !== null && !runsCommitCommand(command ?? '')) {
+        call.wait.resolve();
+        call.wait = null;
+      }
+    } else if (!call.replayed) {
+      settle(sessionId, record, item, call.startedAt, call.wait);
+    } else if (call.replayedEntry === null) {
+      passReplayed(sessionId, record, item, call, null);
     }
   });
 
@@ -342,32 +577,65 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
         }
         return;
       }
-      if (replayed || event.type !== 'toolStarted' || event.tool !== 'Bash') {
+      if (event.type === 'toolStarted' && event.tool === 'Bash') {
+        startCall(sessionId, record, event, replayed);
+      } else if (event.type === 'toolFinished') {
+        const call = record.openCalls.get(event.toolUseId);
+        if (call !== undefined && call.replayedEntry !== null) {
+          passReplayed(sessionId, record, call.replayedEntry, call, event.at);
+        } else {
+          endCalls(
+            sessionId,
+            record,
+            event.at,
+            (_, id) => id === event.toolUseId,
+          );
+        }
         return;
       }
-      if (record.doneCalls.has(event.toolUseId)) {
-        return;
-      }
-      const entry = entries
-        .get(sessionId)
-        .find(
-          (item): item is ToolEntry =>
-            item.kind === 'tool' && item.toolUseId === event.toolUseId,
+      const isProcessEvent =
+        event.type === 'sessionStarted' || event.type === 'sessionEnded';
+      if (event.type === 'turnEnded' || isProcessEvent) {
+        // A re-attach replays earlier turns over a call that still runs.
+        endCalls(
+          sessionId,
+          record,
+          event.at,
+          ({ agentId, startedAt }) =>
+            (isProcessEvent || agentId === MAIN_AGENT_ID) &&
+            startedAt <= event.at,
         );
-      if (entry !== undefined && entry.result !== null) {
-        settle(sessionId, record, entry);
-        return;
       }
-      record.liveCalls.add(event.toolUseId);
     },
     sessionOpened(sessionId, folder) {
+      opened.add(sessionId);
       const record = recordOf(sessionId);
       record.folder = folder;
       joinFolder(sessionId, record, folder);
     },
-    forget(sessionId) {
-      sessions.delete(sessionId);
+    bashCallCwd(sessionId, toolUseId, cwd) {
+      const record = sessions.get(sessionId);
+      if (record !== undefined && !record.doneCalls.has(toolUseId)) {
+        record.callFolders.set(toolUseId, cwd);
+      }
     },
+    forget(sessionId) {
+      const record = sessions.get(sessionId);
+      if (record !== undefined) {
+        endCalls(sessionId, record, deps.now(), () => true);
+        sessions.delete(sessionId);
+      }
+    },
+    async commitCallsHeard(sessionId) {
+      const openCalls = sessions.get(sessionId)?.openCalls.values() ?? [];
+      await Promise.all([
+        ...[...openCalls].map(({ wait }) => wait?.promise),
+        ...[...passing]
+          .filter((held) => held.sessionId === sessionId)
+          .map(({ passed }) => passed),
+      ]);
+    },
+    wasOpened: (sessionId) => opened.has(sessionId),
     async recorded(sessionId) {
       const record = sessions.get(sessionId);
       if (record === undefined) {
@@ -405,8 +673,16 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       await Promise.all(
         [...sessions.values()].flatMap(({ pending }) => [...pending]),
       );
+      await Promise.all([...passing].map(({ passed }) => passed));
     },
   };
+}
+
+function placesOf(record: SessionRecord): SettledBashCall['roots'] {
+  return [...record.roots.values()].map(({ root, mainClone }) => ({
+    root,
+    mainClone,
+  }));
 }
 
 // Adds `root` to the session's roots with the HEAD it has now, then reads its
@@ -491,7 +767,7 @@ function readLiveState(
 
 // True only when nothing is at `root`; a stat that fails tells nothing. A git
 // exit code cannot tell: git exits 128 for a missing folder and other faults.
-async function isFolderGone(
+export async function isFolderGone(
   files: CheckRunsDeps['files'],
   root: string,
 ): Promise<boolean> {
@@ -509,7 +785,7 @@ async function isFolderGone(
 // to another repo never hides one scoped to this one.
 async function locatedMatchesOf(
   deps: CheckRunsDeps,
-  sessionFolder: string | null,
+  callFolder: string | null,
   command: string,
   commands: readonly CheckCommand[],
 ): Promise<LocatedMatch[]> {
@@ -520,9 +796,7 @@ async function locatedMatchesOf(
   )) {
     if (!cdUnreadable && !clones.has(cdFolder)) {
       const folder =
-        cdFolder === null
-          ? sessionFolder
-          : fullPathOf(cdFolder, sessionFolder, deps);
+        cdFolder === null ? callFolder : fullPathOf(cdFolder, callFolder, deps);
       clones.set(cdFolder, await cloneOf(deps.git, folder));
     }
   }
@@ -556,22 +830,6 @@ async function cloneOf(
 ): Promise<Clone | null> {
   const root = folder === null ? null : await git.topLevel(folder);
   return root === null ? null : { root, repo: await git.originRepoName(root) };
-}
-
-// `path` as a full path: `~` from the home folder, a relative path from the
-// session's folder; null for a relative path when that folder is unknown.
-function fullPathOf(
-  path: string,
-  sessionFolder: string | null,
-  deps: Pick<CheckRunsDeps, 'paths' | 'homeDir'>,
-): string | null {
-  if (path.startsWith('~')) {
-    return deps.paths.expandTilde(path, deps.homeDir);
-  }
-  if (deps.paths.isAbsolute(path)) {
-    return path;
-  }
-  return sessionFolder === null ? null : deps.paths.join(sessionFolder, path);
 }
 
 async function contentIdOf(

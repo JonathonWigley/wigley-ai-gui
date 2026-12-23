@@ -131,6 +131,8 @@ describe('deliveryOf', () => {
     { kind: 'ledger-unreadable', copy: false, expected: 'next-turn' },
     { kind: 'ledger-unreadable', copy: true, expected: 'next-turn' },
     { kind: 'cards-stopped', copy: false, expected: 'next-turn' },
+    { kind: 'cards-left-open', copy: false, expected: 'next-turn' },
+    { kind: 'background-command', copy: false, expected: 'interrupt' },
     { kind: 'question', copy: true, expected: 'interrupt' },
     { kind: 'blocker', copy: true, expected: 'interrupt' },
     { kind: 'decision', copy: true, expected: 'interrupt' },

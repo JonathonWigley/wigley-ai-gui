@@ -864,6 +864,9 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   - the board hook (`scripts/board/hook.py`, `board.pre` and `board.post`), which prints the reply's `text`, the
     edit warning. It reads the endpoint file before any git call, so an absent app costs it no git reads, and its 3 s cover
     its git reads too.
+  - the checks hook (`scripts/checks/hook.py`, hook `checks.bashCall`, request `{ "toolUseId": str, "cwd": str }`), a
+    PreToolUse hook on `Bash` that tells the app which folder the call starts in (`cwd` from the hook input). It asks
+    only when the input holds both as non-empty strings, ignores the reply, prints nothing and never blocks the call.
   - the checklist hook (`scripts/checklist/hook.py edit|stop|compact`, hook `workflow.checklist` for all three, request
     `{"mode": "<mode>"}`), which reads the reply `{ "reported": bool, "tracked": bool, "remind": bool, "plan": bool,
     "open": int, "items": [{ "text", "done", "running"?, "id"?, "note"? }], "running": [{ "number", "text", "id"? }],

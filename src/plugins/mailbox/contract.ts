@@ -39,6 +39,8 @@ export const EVENT_KINDS = [
   'card-refused',
   'ledger-unreadable',
   'verdict-refused',
+  'cards-left-open',
+  'background-command',
   'signed-in',
   'cards-stopped',
 ] as const;
@@ -243,6 +245,19 @@ export type EventData =
       kind: 'cards-stopped';
       workerTitle: string;
       cards: readonly { id: string; stopped: string }[];
+    }
+  | {
+      kind: 'cards-left-open';
+      // The ids of the cards left open, or the one the install card was not opened on.
+      cards: readonly string[];
+      // Why the worker's result counts as not pushed, a line each.
+      reasons: string[];
+    }
+  | {
+      kind: 'background-command';
+      what: 'stopped';
+      taskId: string;
+      agentId: string;
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send

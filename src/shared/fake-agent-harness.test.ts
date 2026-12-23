@@ -1042,6 +1042,30 @@ describe('createFakeAgentHarness', () => {
     expect(record.calls).toEqual([{ method: 'interrupt' }]);
   });
 
+  it('stopTask_RunningAndUnknownTask_FailsOnlyTheRunningOne', async () => {
+    const { agent, agentEvents, record } = await startedProcess();
+    agent.send({ text: FAKE_AGENTS_TEXT, images: [] });
+    await flush();
+    const eventsBefore = agentEvents.length;
+
+    agent.stopTask('fake-task-1-2');
+    agent.stopTask('fake-task-9-9');
+    await flush();
+
+    expect(agentEvents.slice(eventsBefore)).toEqual([
+      {
+        type: 'taskFinished',
+        at: 1000,
+        taskId: 'fake-task-1-2',
+        outcome: 'failed',
+      },
+    ]);
+    expect(record.calls.slice(1)).toEqual([
+      { method: 'stopTask', taskId: 'fake-task-1-2' },
+      { method: 'stopTask', taskId: 'fake-task-9-9' },
+    ]);
+  });
+
   it.each<{
     given: string;
     options: { keepsBackgroundTasks: true } | undefined;
@@ -1184,6 +1208,7 @@ describe('createFakeAgentHarness', () => {
         agentId: MAIN_AGENT_ID,
         description: 'Run the self-test',
         command: 'npm run selftest',
+        background: true,
       },
       {
         type: 'taskStarted',
@@ -1192,6 +1217,7 @@ describe('createFakeAgentHarness', () => {
         agentId: 'fake-agent-1-1',
         description: 'Watch the build',
         command: 'npm run build -- --watch',
+        background: true,
       },
     ]);
     // Each entry as `[kind, id, tool result text]`.

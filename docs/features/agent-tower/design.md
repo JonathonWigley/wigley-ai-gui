@@ -65,7 +65,8 @@ unchanged. Each event carries `at`, epoch milliseconds from the adapter's inject
 | `agentReplied` | agent id, model (the reply's, or the launch receipt's resolved model), the subagent's estimated spend so far in USD (cumulative; null before its first reply or when any reply used an unpriced model), context tokens of its latest reply (null before its first reply), its model's context window (null until the harness reports it), the configured autocompact limit for that window in tokens, the role's override else the profile's (null when neither sets one or the window is unknown) | — |
 | `agentLaunched` | agent id; the subagent runs in the background | — |
 | `agentFinished` | agent id, done or failed | the member steps back |
-| `taskStarted` | task id, agent id (the agent that started it), description, command (null when the harness names none) | — |
+| `taskStarted` | task id, agent id (the agent that started it), description, command (null when the harness names none), whether it starts in the background | — |
+| `taskBackgrounded` | task id, agent id; a foreground task moved to the background | — |
 | `taskFinished` | task id, done or failed | — |
 | `toolStarted` / `toolFinished` | agent id, tool call id, tool name, one-line summary (started only), success or failure (finished only) | attack / player hurt |
 | `usage` | agent id, context tokens used, context window size (null until the harness reports it), autocompact limit (configured and reported, each tokens or null), cache expiry (null when unknown), session spend in USD (null until the first result) | fatigue bar (context fill) |
@@ -102,9 +103,12 @@ would emit the same events into `chat.agentEvent`'s payload shape.
   `task-notification` is a turn Claude ran on its own after a background subagent ended, and the harness matches it to
   no message sent. A resumed session keeps its host session id, so it appends to the same log. Logs are never pruned.
 - **Tasks.** The Claude adapter starts a task on each `task_started` whose `task_type` is not `local_agent`, so a task
-  type Claude adds later shows without a change, and finishes it on its `task_notification` (`completed` is done,
-  any other status failed). A task's agent id is its owning subagent's (its `parent_task_id` paired with the
-  subagent's Agent call through the subagent's own `task_started`), or `main`. A task outlives the turn and the
+  type Claude adds later shows without a change, and finishes it on its `task_notification`, or on a `task_updated`
+  whose status is `completed`, `failed` or `killed`, whichever comes first (`completed` is done, any other status
+  failed). A task starts in the background when its `task_started` says so, its call set `run_in_background`, or it is a
+  Monitor; a later `task_updated` with `is_backgrounded` moves a foreground task there. A task's agent id is its owning
+  subagent's (its `parent_task_id` paired with the subagent's Agent call through the subagent's own `task_started`), or
+  `main`. A task outlives the turn and the
   subagent that started it: neither a `result` nor an agent's end finishes it, only its own end event or
   `sessionEnded`. Foreground Bash calls of a subagent get a task too (`is_backgrounded: false`) and show the same way.
 - **`agentReplied`** is sent on a subagent's reply, on its launch receipt's `resolvedModel`, and on a `result` whose

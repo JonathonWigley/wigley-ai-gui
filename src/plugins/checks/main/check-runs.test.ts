@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatEntry } from '../../../contracts/agent';
+import type { AgentEvent, ChatEntry } from '../../../contracts/agent';
 import type { CheckCommand } from '../../../contracts/contributions';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { createSlotStore } from '../../../shared/state/slot-store';
@@ -10,6 +10,7 @@ import {
   type CheckRunsDeps,
   createCheckRuns,
   type SessionRoot,
+  type SettledBashCall,
   type UncountedCheckRun,
 } from './check-runs';
 
@@ -79,9 +80,14 @@ interface SetUpOptions {
   git?: CheckRunsDeps['git'];
   files?: CheckRunsDeps['files'];
   folder?: string;
+  onBashCall?: CheckRunsDeps['onBashCall'];
 }
 
 interface CallOptions {
+  // The folder the Bash call hook reports, before `toolStarted` or, with
+  // `cwdAfterStart`, after it.
+  cwd?: string;
+  cwdAfterStart?: boolean;
   agentId?: string;
   hostSessionId?: string;
   replayed?: boolean;
@@ -111,6 +117,7 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
       logs.push(line);
     },
     commands: () => commands,
+    onBashCall: options.onBashCall,
   });
   runs.sessionOpened(SESSION, options.folder ?? APP);
   const runCall = (
@@ -119,6 +126,8 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
     callOptions: CallOptions = {},
   ) => {
     const {
+      cwd,
+      cwdAfterStart = false,
       agentId = 'main',
       hostSessionId = 'host-1',
       replayed = false,
@@ -140,6 +149,11 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
         result,
         raw: [],
       }) satisfies ChatEntry;
+    const reportCwd = () => {
+      if (cwd !== undefined) {
+        runs.bashCallCwd(SESSION, `use-${String(n)}`, cwd);
+      }
+    };
     const started = () =>
       runs.agentEvent({
         sessionId: SESSION,
@@ -155,12 +169,18 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
         },
         replayed,
       });
+    if (!cwdAfterStart) {
+      reportCwd();
+    }
     if (startedAfterResult) {
       entries.put(SESSION, entry({ text: '', isError }));
       started();
     } else {
       entries.put(SESSION, entry(null));
       started();
+      if (cwdAfterStart) {
+        reportCwd();
+      }
       entries.put(SESSION, entry({ text: '', isError }));
     }
     if (startedAgain) {
@@ -168,6 +188,70 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
     }
   };
   return { runs, runCall, logs };
+}
+
+const STARTED: AgentEvent = {
+  type: 'toolStarted',
+  at: AT,
+  agentId: 'main',
+  toolUseId: 'use-1',
+  tool: 'Bash',
+  summary: '',
+};
+const FINISHED: AgentEvent = {
+  type: 'toolFinished',
+  at: AT,
+  agentId: 'main',
+  toolUseId: 'use-1',
+  ok: true,
+};
+
+// A session opened in APP whose one Bash call the test reports step by step:
+// `put` writes its entry, `event` reports an agent event, and `heard` holds
+// each call `onBashCall` heard.
+function commitCallSetUp() {
+  const store = createSlotStore(() => undefined);
+  const entries = store.publish(chatEntriesSlot);
+  const heard: SettledBashCall[] = [];
+  const runs = createCheckRuns({
+    git: fakeGit,
+    files: foldersThere,
+    entries: store.read(chatEntriesSlot, 'checks'),
+    paths: posixPaths,
+    homeDir: '/home/u',
+    now: () => AT,
+    log: () => {},
+    commands: () => COMMANDS,
+    onBashCall: (_sessionId, call) => {
+      heard.push(call);
+    },
+  });
+  runs.sessionOpened(SESSION, APP);
+  const put = (
+    command: string,
+    result: { text: string; isError: boolean } | null,
+  ) =>
+    entries.put(SESSION, {
+      kind: 'tool',
+      id: 'tool-1',
+      at: 0,
+      agentId: 'main',
+      toolUseId: 'use-1',
+      name: 'Bash',
+      input: { command },
+      summary: command,
+      result,
+      raw: [],
+    });
+  const event = (agentEvent: AgentEvent, replayed: boolean) =>
+    runs.agentEvent({
+      sessionId: SESSION,
+      profileDir: null,
+      hostSessionId: 'host-1',
+      event: agentEvent,
+      replayed,
+    });
+  return { runs, heard, put, event };
 }
 
 // A run of `kind` recorded from `command`, with its root's fake content id.
@@ -403,6 +487,269 @@ describe('createCheckRuns', () => {
     expect((await runs.recorded(SESSION)).uncounted).toEqual(
       uncounted === null ? [] : [uncountedTestsOf('exitHidden', uncounted)],
     );
+  });
+
+  // The session's folder is APP throughout.
+  it.each<{ name: string; command: string; call: CallOptions }>([
+    {
+      name: 'reported before the call starts',
+      command: 'npm test',
+      call: { cwd: OTHER },
+    },
+    {
+      name: 'reported after the call starts',
+      command: 'npm test',
+      call: { cwd: OTHER, cwdAfterStart: true },
+    },
+    {
+      name: 'of a call whose result came before its start',
+      command: 'npm test',
+      call: { cwd: OTHER, startedAfterResult: true },
+    },
+    {
+      name: 'a relative cd resolves from',
+      command: 'cd other && npm test',
+      call: { cwd: '/r' },
+    },
+  ])('books a run to the clone of the folder $name', async (row) => {
+    const { runs, runCall } = setUp(COMMANDS);
+
+    runCall(1, row.command, row.call);
+
+    expect((await runs.recorded(SESSION)).runs).toEqual([
+      runOf('tests', true, OTHER, row.command),
+    ]);
+  });
+
+  it('passes on a commit with the folder its call started in', () => {
+    const folders: (string | null)[] = [];
+    const { runCall } = setUp(COMMANDS, {
+      onBashCall: (_sessionId, { folder }) => {
+        folders.push(folder);
+      },
+    });
+
+    runCall(1, 'git commit -qm mine', { cwd: OTHER });
+    runCall(2, 'git commit -qm mine');
+
+    expect(folders).toEqual([OTHER, APP]);
+  });
+
+  it('passes on a replayed commit call with its own times and the roots of its replay', async () => {
+    const { heard, runs, event, put } = commitCallSetUp();
+
+    put('git commit -qm mine', { text: '', isError: false });
+    event({ ...STARTED, at: AT - 9000 }, true);
+    event({ ...FINISHED, at: AT - 5000 }, true);
+    event(
+      {
+        type: 'fileWritten',
+        at: AT - 4000,
+        agentId: 'main',
+        path: `${OTHER}/a.ts`,
+      },
+      true,
+    );
+    await runs.commitCallsHeard(SESSION);
+
+    expect(heard).toEqual([
+      expect.objectContaining({
+        toolUseId: 'use-1',
+        startedAt: AT - 9000,
+        endedAt: AT - 5000,
+        replayed: true,
+        isFolderReported: false,
+        roots: [
+          { root: APP, mainClone: null },
+          { root: OTHER, mainClone: null },
+        ],
+      }),
+    ]);
+    expect((await runs.recorded(SESSION)).runs).toEqual([]);
+  });
+
+  it.each<{ name: string; command: string; output: string }>([
+    { name: 'commit call', command: 'git commit -qm mine', output: '' },
+    {
+      name: 'call that prints a commit line',
+      command: './release.sh',
+      output: '[main abc1234] mine\n',
+    },
+  ])('passes on a replayed $name whose result comes live', async (row) => {
+    const { heard, runs, event, put } = commitCallSetUp();
+    put(row.command, null);
+    event(STARTED, true);
+
+    put(row.command, { text: row.output, isError: false });
+    await runs.commitCallsHeard(SESSION);
+
+    expect(heard).toMatchObject([{ endedAt: null, replayed: true }]);
+  });
+
+  // Each row starts one live call, with no result, and asks.
+  it.each<{
+    name: string;
+    command: string | null;
+    after?: (session: ReturnType<typeof commitCallSetUp>) => void;
+    agentId?: string;
+    isWaiting: boolean;
+  }>([
+    {
+      name: 'waits for a running commit call',
+      command: 'git commit -qm mine',
+      isWaiting: true,
+    },
+    {
+      name: 'waits for a call whose command is not known yet',
+      command: null,
+      isWaiting: true,
+    },
+    {
+      name: 'waits for no other call',
+      command: 'npm test',
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the command shows no commit',
+      command: null,
+      after: ({ put }) => put('npm test', null),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the call has its result',
+      command: 'git commit -qm mine',
+      after: ({ put }) =>
+        put('git commit -qm mine', { text: '', isError: false }),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the turn ends',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event({ type: 'turnEnded', at: AT }, false),
+      isWaiting: false,
+    },
+    {
+      name: 'waits on for a subagent’s commit call once the main turn ends',
+      command: 'git commit -qm mine',
+      agentId: 'agent-7',
+      after: ({ event }) => event({ type: 'turnEnded', at: AT }, false),
+      isWaiting: true,
+    },
+    {
+      name: 'stops waiting once the call ends with no result',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event(FINISHED, false),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once another process starts',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event({ type: 'sessionStarted', at: AT }, false),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the process ends',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event({ type: 'sessionEnded', at: AT }, false),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the session is forgotten',
+      command: 'git commit -qm mine',
+      after: ({ runs }) => runs.forget(SESSION),
+      isWaiting: false,
+    },
+  ])('$name', async ({ command, after, agentId = 'main', isWaiting }) => {
+    const session = commitCallSetUp();
+    if (command !== null) {
+      session.put(command, null);
+    }
+    session.event({ ...STARTED, agentId }, false);
+
+    let isHeard = false;
+    void session.runs.commitCallsHeard(SESSION).then(() => {
+      isHeard = true;
+    });
+    after?.(session);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(isHeard).toBe(!isWaiting);
+  });
+
+  // Each row starts one live call with no result, ends it, then writes a
+  // result late.
+  it.each<{
+    name: string;
+    command?: string;
+    end: (session: ReturnType<typeof commitCallSetUp>) => void;
+    passedOn?: Partial<SettledBashCall>[];
+  }>([
+    {
+      name: 'the call finishes',
+      end: ({ event }) => event(FINISHED, false),
+    },
+    {
+      name: 'the turn ends',
+      end: ({ event }) => event({ type: 'turnEnded', at: AT }, false),
+    },
+    {
+      name: 'another process starts',
+      end: ({ event }) => event({ type: 'sessionStarted', at: AT }, false),
+    },
+    {
+      name: 'the session is forgotten',
+      end: ({ runs }) => runs.forget(SESSION),
+    },
+    {
+      name: 'it makes no commit',
+      command: 'npm test',
+      end: ({ event }) => event(FINISHED, false),
+      passedOn: [{ isError: false, endedAt: null }],
+    },
+    {
+      name: 'a re-attach replays the end of an earlier turn',
+      end: ({ event }) => event({ type: 'turnEnded', at: AT - 1 }, true),
+      passedOn: [{ isError: false, endedAt: null }],
+    },
+  ])(
+    'passes a call on once when $name',
+    async ({
+      command = 'git commit -qm mine',
+      end,
+      passedOn = [{ output: '', isError: true, endedAt: AT, replayed: false }],
+    }) => {
+      const session = commitCallSetUp();
+      session.put(command, null);
+      session.event(STARTED, false);
+
+      end(session);
+      session.put(command, { text: '', isError: false });
+      await session.runs.commitCallsHeard(SESSION);
+
+      expect(session.heard).toMatchObject(passedOn);
+    },
+  );
+
+  it('passes on a replayed commit call with no result, its session forgotten at once', async () => {
+    const { heard, runs, event, put } = commitCallSetUp();
+    put('git commit -qm mine', null);
+    event({ ...STARTED, at: AT - 9000 }, true);
+    const asked = runs.commitCallsHeard(SESSION);
+
+    event({ ...FINISHED, ok: false, at: AT - 5000 }, true);
+    runs.forget(SESSION);
+    await asked;
+
+    expect(heard).toMatchObject([
+      {
+        output: '',
+        isError: true,
+        startedAt: AT - 9000,
+        endedAt: AT - 5000,
+        replayed: true,
+        roots: [{ root: APP, mainClone: null }],
+      },
+    ]);
   });
 
   it('names a script check as Python runs it', async () => {

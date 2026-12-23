@@ -17,6 +17,31 @@ changes for the user.
 - An install card now closes itself once the app you are running is at or above the version it asks for.
 - A worker's note now holds each of its cards' goal and what makes that card done.
 
+## 1.131.2 — 2026-12-23
+
+### Fixed
+
+- `/status` on a signed-out Claude profile says it is not signed in, instead of showing an error, and a sign-in you cancel or that fails no longer ends with that error.
+- A session committing in its own worktree no longer raises a file-overlap alert for files another session has open in the shared clone.
+- The Unity pool panel hides Hold on a clone while a reset runs on it, since a hold made then fails the reset.
+- Space, Enter and Backspace in vim's normal and visual modes no longer change the text when no command uses them, for example Space after you move the leader key off it.
+- A vim remap or key bind written with a space, such as `g x`, now uses all of it, not only the part before the space.
+
+## 1.131.1 — 2026-12-23
+
+### Fixed
+
+- A worker's finished result closes its cards once the worker's own commits, and any the result names, are on a remote, so another session's unpushed commits in the same clone no longer keep them open, and a manager whose cards stay open is told why.
+- A check run after a `cd` in an earlier command now counts for the folder it ran in, not the session's folder.
+- An edit inside a submodule now makes a passing check run out of date, for a check with no `paths` or with `paths` that match the submodule's folder.
+- A worker that ran without a manager and is linked to one again starts fresh at the stop gate, and a slow read can no longer make the gate judge a worker against old commits.
+
+## 1.131.0 — 2026-12-23
+
+### Added
+
+- On macOS, the app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
+
 ## 1.130.0 — 2026-12-23
 
 ### Changed

@@ -262,6 +262,10 @@ function fakeGit() {
     changes: vi.fn<Git['changes']>(async () => []),
     addedLines: vi.fn<Git['addedLines']>(async () => []),
     commitsBetween: vi.fn<Git['commitsBetween']>(async () => []),
+    headMoves: vi.fn<Git['headMoves']>(async () => []),
+    hasRemote: vi.fn<Git['hasRemote']>(async () => false),
+    commitsOnRefs: vi.fn<Git['commitsOnRefs']>(async () => []),
+    authoredCommit: vi.fn<Git['authoredCommit']>(async () => null),
   } satisfies Git;
 }
 

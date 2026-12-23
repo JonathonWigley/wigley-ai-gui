@@ -116,7 +116,8 @@ The panel redraws on each state change, each change of the shown session, and on
 
 ## Hold, Release and Open
 
-- **Hold** shows on a clone with no claim, handoff or stranded mark. It runs `unity-pool hold <pool> <n> --json`.
+- **Hold** shows on a clone with no claim, handoff or stranded mark, except while a reset runs on it, since a hold
+  made then fails the reset. It runs `unity-pool hold <pool> <n> --json`.
 - **Release** shows on a clone the user holds. It runs `unity-pool release <pool> <n> --json`.
 - **Open** shows on every clone. It runs `unity-pool open <pool> <n> --json`, which holds a clone with no claim,
   handoff or stranded mark for the user first, so the pool's idle close and an agent's claim leave the editor alone,

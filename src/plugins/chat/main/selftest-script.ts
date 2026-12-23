@@ -554,8 +554,19 @@ const BLOCK_EXPANDER_STEPS: SelfTestStep[] = [
 
 const SENDING_STEPS: SelfTestStep[] = [
   {
-    keys: sendKeys('hello'),
+    keys: [
+      'i',
+      ...'hello',
+      'Escape',
+      'g',
+      ' ',
+      'g',
+      'Enter',
+      'Backspace',
+      'Enter',
+    ],
     expect: '[chat] assistant entry added in chat-selftest',
+    why: 'Space, Enter and Backspace type nothing in normal mode, so hello goes as typed.',
   },
   {
     keys: ['i', ...'one', '<S-Enter>', ...'two', 'Enter'],

@@ -56,6 +56,7 @@ import type { ScreenCapture } from '../contracts/screen-capture';
 import type { SessionHost } from '../contracts/session-host';
 import type { AppConfig, ConfigProblem, Settings } from '../contracts/settings';
 import type { SlotChange } from '../contracts/state';
+import type { ProcessInspector } from '../contracts/process-inspector';
 import type { SystemStats } from '../contracts/system-stats';
 import type { TerminalHost } from '../contracts/terminals';
 import type { UserConfig } from '../contracts/user-config';
@@ -192,6 +193,7 @@ import { createMacWindowList } from './screen-capture/mac-window-list';
 import { createScreenCapture } from './screen-capture/screen-capture';
 import { createUnavailableScreenCapture } from './screen-capture/unavailable-screen-capture';
 import { createWindowsWindowList } from './screen-capture/windows-window-list';
+import { createMacProcessInspector } from './process-inspector/mac-process-inspector';
 import { createMacSystemStats } from './system-stats/mac-system-stats';
 import { createUnavailableSystemStats } from './system-stats/unavailable-system-stats';
 import { createWindowsSystemStats } from './system-stats/windows-system-stats';
@@ -287,6 +289,7 @@ interface ModeServices {
     | 'downloadsDir'
     | 'revealPath'
     | 'systemStats'
+    | 'processInspector'
     | 'screenCapture'
     | 'agentHomeDir'
     | 'terminals'
@@ -327,6 +330,13 @@ function systemStatsFor(osName: OsName, runner: ProcessRunner): SystemStats {
     default:
       return createUnavailableSystemStats(osName);
   }
+}
+
+function processInspectorFor(
+  osName: OsName,
+  runner: ProcessRunner,
+): ProcessInspector | null {
+  return osName === 'macos' ? createMacProcessInspector(runner) : null;
 }
 
 // The windows the OS `osName` can stream, its commands run through `runner`.
@@ -374,6 +384,7 @@ function liveServices(): ModeServices {
       downloadsDir: app.getPath('downloads'),
       revealPath: (file) => shell.showItemInFolder(file),
       systemStats: systemStatsFor(platform.os, processes),
+      processInspector: processInspectorFor(platform.os, processes),
       screenCapture: screenCaptureFor(platform.os, processes),
       terminals: liveTerminals,
     }),
@@ -386,12 +397,14 @@ function liveServices(): ModeServices {
 // dialog, and no link or reveal takes the user's foreground. `runName` names the run in
 // the line a window not shown, a link not opened or a path not revealed logs; sessions run over the
 // harnesses `agents` builds for the run's home, as the home it names, and
-// plugins read the machine `systemStats` builds and the windows `screenCapture`
-// builds, and shells run on the host `terminals` picks.
+// plugins read the machine `systemStats` builds, inspect processes through what
+// `processInspector` builds and list the windows `screenCapture` builds, and
+// shells run on the host `terminals` picks.
 function offscreenRunServices(
   runName: string,
   agents: (homeDir: string) => RunAgents,
   systemStats: () => SystemStats,
+  processInspector: () => ProcessInspector | null,
   screenCapture: () => ScreenCapture,
   terminals: (live: TerminalHost) => TerminalHost,
 ): ModeServices {
@@ -408,6 +421,7 @@ function offscreenRunServices(
       revealPath: (file) =>
         context.log('main', `path not revealed in ${runName}: ${file}`),
       systemStats: systemStats(),
+      processInspector: processInspector(),
       screenCapture: screenCapture(),
       terminals: terminals(context.liveTerminals),
     }),
@@ -444,6 +458,12 @@ function driveSystemStats(name: DriveSystemStatsName): SystemStats {
     : systemStatsFor(platform.os, processes);
 }
 
+function driveProcessInspector(
+  name: DriveSystemStatsName,
+): ProcessInspector | null {
+  return name === 'fake' ? null : processInspectorFor(platform.os, processes);
+}
+
 // A drive run's shells, as WIGLEY_DRIVE_TERMINALS named them: the fake shell, or real shells in the session host.
 function driveTerminals(
   name: DriveTerminalsName,
@@ -461,6 +481,7 @@ function modeServicesOf(environment: RunEnvironment): ModeServices {
         'the self-test',
         fakeAgents,
         () => createFakeSystemStats(clock),
+        () => null,
         () => createFakeScreenCapture(),
         () => createFakeTerminalHost(clock),
       );
@@ -469,6 +490,7 @@ function modeServicesOf(environment: RunEnvironment): ModeServices {
         'a drive run',
         (homeDir) => driveAgents(environment.harness, homeDir),
         () => driveSystemStats(environment.systemStats),
+        () => driveProcessInspector(environment.systemStats),
         () => createFakeScreenCapture(),
         (live) => driveTerminals(environment.terminals, live),
       );

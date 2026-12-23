@@ -108,14 +108,19 @@ describe('requireUnambiguousEditorBinds', () => {
     expect(() => requireUnambiguousEditorBinds(binds, '<Space>')).not.toThrow();
   });
 
-  it('requireUnambiguousEditorBinds compares keys with the leader spelled', () => {
-    const binds = [
-      bind('<Leader>x', 'a.one', 'a.x'),
-      bind('<Space>x', 'a.one', 'a.y'),
-    ];
+  it.each([
+    { name: 'the leader', first: '<Leader>x', second: '<Space>x' },
+    { name: 'a space', first: 'g x', second: 'g<Space>x' },
+  ])(
+    'requireUnambiguousEditorBinds rejects two spellings of $name, naming both',
+    ({ first, second }) => {
+      const binds = [bind(first, 'a.one', 'a.x'), bind(second, 'a.one', 'a.y')];
 
-    expect(() => requireUnambiguousEditorBinds(binds, '<Space>')).toThrow();
-  });
+      expect(() => requireUnambiguousEditorBinds(binds, '<Space>')).toThrow(
+        /a\.x.*a\.y/,
+      );
+    },
+  );
 
   it('requireUnambiguousEditorBinds accepts an insert and a normal bind on the same keys in one scope', () => {
     const binds = [

@@ -31,7 +31,7 @@ import { canonicalAccelerator, interceptChordText } from './accelerator';
 import { checkCommandArg } from './command-args';
 import { errorText } from './error-text';
 import { isJsonObject } from './json';
-import { editorBindMode, normalLeaderKeys, withLeader } from './key-hints';
+import { editorBindMode, normalLeaderKeys, spellVimKeys } from './key-hints';
 import { isChordKeys, pageKeysFor } from './key-notation';
 import {
   requireUnambiguousBinds,
@@ -291,7 +291,7 @@ export function isSameAccelerator(a: string, b: string): boolean {
 
 export function bindIdentities(leader: string): BindIdentities {
   const sameKeys = (a: string, b: string) =>
-    withLeader(a, leader) === withLeader(b, leader);
+    spellVimKeys(a, leader) === spellVimKeys(b, leader);
   return {
     page: (a, b) =>
       a.scope === b.scope &&

@@ -75,6 +75,7 @@ export function previewAgentEvents(at: number): AgentEvent[] {
       agentId: MAIN_AGENT_ID,
       description: 'Run the self-test',
       command: 'npm run selftest -- --plugin agent-strip',
+      background: true,
     },
     {
       type: 'agentFinished',

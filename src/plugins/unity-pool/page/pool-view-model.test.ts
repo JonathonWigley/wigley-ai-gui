@@ -738,10 +738,12 @@ describe('panelInput', () => {
   it.each<{
     name: string;
     startedAt: number;
+    heldByUser?: boolean;
     longWait: boolean;
     resettingMs: number | null;
     blocking: boolean;
     free: number;
+    action: string | null;
   }>([
     {
       name: 'running, long wait',
@@ -750,6 +752,7 @@ describe('panelInput', () => {
       resettingMs: 5_000,
       blocking: true,
       free: 0,
+      action: null,
     },
     {
       name: 'running, no long wait',
@@ -758,6 +761,7 @@ describe('panelInput', () => {
       resettingMs: 5_000,
       blocking: false,
       free: 0,
+      action: null,
     },
     {
       name: 'stale',
@@ -766,14 +770,38 @@ describe('panelInput', () => {
       resettingMs: null,
       blocking: false,
       free: 1,
+      action: 'Hold',
+    },
+    {
+      name: 'running, held by the user',
+      startedAt: NOW - 5_000,
+      heldByUser: true,
+      longWait: false,
+      resettingMs: 5_000,
+      blocking: false,
+      free: 0,
+      action: 'Release',
     },
   ])(
     'panelInput_Reset ($name)',
-    ({ startedAt, longWait, resettingMs, blocking, free }) => {
+    ({
+      startedAt,
+      heldByUser,
+      longWait,
+      resettingMs,
+      blocking,
+      free,
+      action,
+    }) => {
       const input = panelInput(
         pool(
           'p',
-          [clone(1, { resetting: { startedAt } })],
+          [
+            clone(1, {
+              resetting: { startedAt },
+              claim: heldByUser ? claim('hold', null, null) : null,
+            }),
+          ],
           [ticket({ longWait })],
         ),
         rows,
@@ -783,6 +811,7 @@ describe('panelInput', () => {
       );
       expect(input.clones[0]).toMatchObject({ resettingMs, blocking });
       expect(input.counts.free).toBe(free);
+      expect(input.clones[0].action?.label ?? null).toBe(action);
     },
   );
 

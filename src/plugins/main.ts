@@ -45,6 +45,7 @@ import { unityPoolMainPart } from './unity-pool/main/start';
 import { usageMainPart } from './usage/main/start';
 import { usageTabLineMainPart } from './usage-tab-line/main/start';
 import { visualMainPart } from './visual/main/start';
+import { waitsMainPart } from './waits/main/start';
 import { windowMainPart } from './window/main/start';
 import { workMainPart } from './work/main/start';
 import { workBoardMainPart } from './work-board/main/start';
@@ -78,6 +79,7 @@ export const mainParts: readonly MainPart[] = [
   liveViewMainPart,
   checksMainPart,
   mailboxMainPart,
+  waitsMainPart,
   boardMainPart,
   docsMainPart,
   settingsMainPart,

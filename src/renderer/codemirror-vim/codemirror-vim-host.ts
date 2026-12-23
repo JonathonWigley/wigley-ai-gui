@@ -53,6 +53,7 @@ import {
   exDefinitionProblem,
 } from './ex-definitions';
 import { isScrolledToEnd, scrollStepPx } from '../../shared/content-scroll';
+import { spellSpaces } from '../../shared/key-hints';
 import { createListeners } from '../../shared/listeners';
 import { findLanguageByFile, loadLanguage } from './languages';
 import { popupTakesKey, prefixCompletion } from './prefix-completion';
@@ -764,6 +765,37 @@ function escapeCancelsUnfinishedInput() {
   );
 }
 
+export function editsTextOutsideInsert(
+  event: Pick<
+    KeyboardEvent,
+    'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'
+  >,
+  isInsertMode: boolean,
+): boolean {
+  const { key } = event;
+  const holdsChordModifier = event.ctrlKey || event.metaKey || event.altKey;
+  if (isInsertMode || holdsChordModifier) {
+    return false;
+  }
+  const isCharacter = key.length === 1;
+  const isEditingKey =
+    key === 'Enter' || key === 'Backspace' || key === 'Delete';
+  return isCharacter || (isEditingKey && !event.shiftKey);
+}
+
+function swallowsTextKeysOutsideInsert() {
+  return EditorView.domEventHandlers({
+    keydown: (event, view) => {
+      const { insertMode } = vimEditorOf(view).state.vim;
+      if (!editsTextOutsideInsert(event, Boolean(insertMode))) {
+        return false;
+      }
+      event.preventDefault();
+      return true;
+    },
+  });
+}
+
 // Which editor holds the reported pending keys, and the listeners that hear
 // them; a report from any editor replaces the last. Keys never outlive their
 // editor's focus, so the holder is always the editor that last reported.
@@ -870,6 +902,7 @@ function boxExtensions(
   return [
     escapeCancelsUnfinishedInput(),
     vim({ status: options?.hidesModeLine !== true }),
+    swallowsTextKeysOutsideInsert(),
     completion,
     minimalSetup,
     EditorView.lineWrapping,
@@ -901,6 +934,7 @@ function documentExtensions(
   return [
     escapeCancelsUnfinishedInput(),
     vim({ status: true }),
+    swallowsTextKeysOutsideInsert(),
     minimalSetup,
     lineNumbers(),
     highlightActiveLine(),
@@ -961,9 +995,10 @@ export const createCodeMirrorVimHost: CreateEditorHost = (
     // Vim runs a complete bind at once instead of waiting for a longer one, so
     // the leader's own default bind goes before the binds that use it. Vim
     // files a default under no mode, which its typings leave out.
-    if (!unmappedLeaders.has(keymap.leader)) {
-      Vim.unmap(keymap.leader, undefined as unknown as string);
-      unmappedLeaders.add(keymap.leader);
+    const leader = spellSpaces(keymap.leader);
+    if (!unmappedLeaders.has(leader)) {
+      Vim.unmap(leader, undefined as unknown as string);
+      unmappedLeaders.add(leader);
     }
     for (const { keys, to, mode } of noremaps(keymap, groups)) {
       if (namesExCommand(keys)) {

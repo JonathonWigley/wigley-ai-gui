@@ -18,7 +18,7 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { checksMainKey, type SessionFacts } from '../../checks/contract';
+import { checksMainKey, type SessionCommits } from '../../checks/contract';
 import {
   formsCardsSlot,
   formsHeldSlot,
@@ -159,8 +159,10 @@ import { createResearchLedgerWatch } from './research-watch';
 import { createResetList } from './reset-list';
 import {
   closesCards,
+  commitsClaimOf,
   createResultCards,
   installNeededOf,
+  unpushedReasonOf,
 } from './result-cards';
 import { type CardsRead, createResultHold } from './result-hold';
 import { createReviewReminder } from './review-reminder';
@@ -206,8 +208,8 @@ type ManagersMethod = keyof ManagersChannel['invoke'] & string;
 // How long `managers.seed` waits for a row's host session id.
 const HOST_SESSION_ID_WAIT_MS = 10_000;
 
-// How long a worker's result waits for its git facts before it counts as not pushed.
-const RESULT_FACTS_DEADLINE_MS = 5_000;
+// How long a worker's result waits for its commits' push state before it counts as not pushed.
+const RESULT_PUSH_DEADLINE_MS = 5_000;
 
 // How long a worker's result waits for its manager's fresh ledger read before it closes only the cards already linked.
 const RESULT_LINKS_DEADLINE_MS = 5_000;
@@ -225,17 +227,6 @@ type ChangedOutcome = Extract<ManagersOutcome, { kind: 'changed' }>;
 
 function rowTitle(row: SessionRow): string {
   return editableTitle(row.titles) || row.label;
-}
-
-// Whether the facts hold a root, no root is unknown and no root holds a commit not pushed since its merge base.
-function isAllPushed(facts: SessionFacts): boolean {
-  return (
-    facts.roots.length > 0 &&
-    facts.roots.every(
-      (root) =>
-        root.unknown === null && root.commits.every((commit) => commit.pushed),
-    )
-  );
 }
 
 // The board event a stage review's change makes; null for a change that moves no card.
@@ -2185,27 +2176,46 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       formCardWaits.changed(rowId, rounds ?? []);
     });
 
-    // Whether every commit of the worker's result is pushed, from its facts read within the deadline; a deadline or a
-    // failed read counts as not pushed.
-    const resultPushed = async (workerRow: string): Promise<boolean> => {
-      let facts: SessionFacts | typeof TIMED_OUT;
+    // Why the worker's result is not pushed, a line each, none when it is: its `Commits:` line says commits wait, one
+    // of its commits reached no remote, not all of them could be known, or their push state was not read within the
+    // deadline.
+    const unpushedReasonsOf = async (
+      workerRow: string,
+      body: string,
+    ): Promise<readonly string[]> => {
+      const { named, waiting } = commitsClaimOf(body);
+      const claimed =
+        waiting === null
+          ? []
+          : [`its Commits: line says commits wait: "${waiting}"`];
+      const unread = (reason: string) => {
+        log(`result of ${titleOf(workerRow)}: commits not read: ${reason}`);
+        return [...claimed, `its commits could not be read: ${reason}`];
+      };
+      let read: SessionCommits | typeof TIMED_OUT;
       try {
-        facts = await withinDeadline(
-          checks.factsOf(workerRow, new Map()),
+        read = await withinDeadline(
+          checks.commitsOf(workerRow, named),
           services.timers,
-          RESULT_FACTS_DEADLINE_MS,
+          RESULT_PUSH_DEADLINE_MS,
         );
       } catch (error) {
-        log(
-          `result of ${titleOf(workerRow)}: facts not read: ${errorText(error)}`,
-        );
-        return false;
+        return unread(errorText(error));
       }
-      if (facts === TIMED_OUT) {
-        log(`result of ${titleOf(workerRow)}: facts not read: timed out`);
-        return false;
+      if (read === TIMED_OUT) {
+        return unread('timed out');
       }
-      return isAllPushed(facts);
+      const unpushed = Map.groupBy(
+        read.commits.filter(({ state }) => state !== 'pushed'),
+        ({ latestSha }) => latestSha,
+      );
+      return [
+        ...claimed,
+        ...[...unpushed.values()].flatMap((each) =>
+          each.slice(0, 1).map(unpushedReasonOf),
+        ),
+        ...read.unread,
+      ];
     };
 
     // A fresh read of the manager's ledgers within the deadline, so the worker's ledger links reach the card wants; a
@@ -2270,7 +2280,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return;
       }
       void resultCards.judge(managerRow, message.body);
-      // Read before the ledger read and the facts, so a worker that closes meanwhile still has these cards closed.
+      // Read before the ledger read and the push state, so a worker that closes meanwhile still has these cards closed.
       const heldCards = cardSync.cardsOf(workerRow);
       const close = closesCards(message.body);
       const install = installNeededOf(message.body);
@@ -2284,9 +2294,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       const moveCards = async (
         willClose: (cards: readonly CardId[]) => void,
       ): Promise<void> => {
-        const [, pushed] = await Promise.all([
+        const [, unpushed] = await Promise.all([
           takeResultLedgerLinks(workerRow, managerRow),
-          resultPushed(workerRow),
+          unpushedReasonsOf(workerRow, message.body),
         ]);
         const cards = [
           ...new Set([...heldCards, ...cardSync.cardsOf(workerRow)]),
@@ -2300,21 +2310,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (isStopped) {
           return;
         }
-        if (!pushed) {
+        // A card another open row still works on stays open; the wants hold the fresh ledger read's links too.
+        const isOtherOpenRow = (row: string) =>
+          row !== workerRow && rows.get(row) !== undefined;
+        const closing = close
+          ? cards.filter((card) => !cardSync.rowsOf(card).some(isOtherOpenRow))
+          : [];
+        if (unpushed.length > 0) {
           const kept = close ? 'cards left open' : 'install card not opened';
           log(`result of ${titleOf(workerRow)}: ${kept}: not pushed`);
+          const holdsCloses = closing.length > 0;
+          if (holdsCloses || install !== null) {
+            resultCards.reportLeftOpen(managerRow, {
+              workerTitle: titleOf(workerRow),
+              holdsCloses,
+              holdsInstall: install !== null,
+              cards: holdsCloses ? closing : [cards[0]],
+              reasons: unpushed,
+            });
+          }
           return;
         }
         if (!close) {
           resultCards.openInstall(cards[0], message.body);
           return;
         }
-        // A card another open row still works on stays open; the wants hold the fresh ledger read's links too.
-        const isOtherOpenRow = (row: string) =>
-          row !== workerRow && rows.get(row) !== undefined;
-        const closing = cards.filter(
-          (card) => !cardSync.rowsOf(card).some(isOtherOpenRow),
-        );
         willClose(closing);
         const closes = resultCards.close(closing, message.body);
         if (install !== null) {
