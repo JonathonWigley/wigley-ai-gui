@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.123.0 — 2026-12-23
+
 ### Added
 
 - `read_board` shows which session holds the ledger writer lock, for how long, and the command it runs.
