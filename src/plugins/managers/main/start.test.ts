@@ -41,13 +41,11 @@ import {
 import { appNoteBlock } from '../../../shared/app-note';
 import { HOLD_REMINDER_HOOK, heldNote, holdReminderText } from './hold-note';
 import {
-  type FormsMainExports,
   formsCardsSlot,
   formsHeldSlot,
   formsMainKey,
 } from '../../forms/contract';
 import {
-  type MailboxMainExports,
   type MailKind,
   type MailMessage,
   type MessageSuffix,
@@ -66,7 +64,6 @@ import {
   type RowActivitySource,
   type SessionInfo,
   type SessionRow,
-  type SessionsMainExports,
   sessionsActivitySlot,
   sessionsMainKey,
   sessionsRowsSlot,
@@ -79,7 +76,6 @@ import {
   type SessionFlow,
   type StageReview,
   sampleFlow,
-  type WorkflowMainExports,
   workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
@@ -579,63 +575,59 @@ async function startPart(options: PartOptions = {}) {
       selfTest: options.selfTest === true ? { run: () => undefined } : null,
     },
     dependencies: [
-      fakeDependency(
-        sessionsMainKey,
-        (consumer) =>
-          ({
-            addPresenterRoute(
-              route: (ownerSessionId: string) => PresenterRoute | null,
-            ) {
-              routes.push(route);
-              return consumer.track({
-                changed: () => {
-                  changes++;
-                },
-                dispose: () => undefined,
-              });
+      fakeDependency(sessionsMainKey, (consumer) => ({
+        addPresenterRoute(
+          route: (ownerSessionId: string) => PresenterRoute | null,
+        ) {
+          routes.push(route);
+          return consumer.track({
+            changed: () => {
+              changes++;
             },
-            contributeTools(
-              tools: ToolDefinition[],
-              start: (session: AgentSession) => ToolSession,
-              toolOptions?: ContributeToolsOptions,
-            ) {
-              contributed.push({ tools, start, options: toolOptions });
-              return consumer.track({ dispose: () => undefined });
+            dispose: () => undefined,
+          });
+        },
+        contributeTools(
+          tools: ToolDefinition[],
+          start: (session: AgentSession) => ToolSession,
+          toolOptions?: ContributeToolsOptions,
+        ) {
+          contributed.push({ tools, start, options: toolOptions });
+          return consumer.track({ dispose: () => undefined });
+        },
+        reachesUser: (appTool: string) =>
+          OTHER_TOOLS_REACHING_USER.has(appTool) ||
+          contributed.some(
+            (contribution) =>
+              contribution.options?.reachesUser?.includes(appTool) === true,
+          ),
+        addHookHandler(name: string, handler: HookHandler) {
+          hookHandlers.set(name, handler);
+          return consumer.track({
+            dispose: () => {
+              hookHandlers.delete(name);
             },
-            reachesUser: (appTool: string) =>
-              OTHER_TOOLS_REACHING_USER.has(appTool) ||
-              contributed.some(
-                (contribution) =>
-                  contribution.options?.reachesUser?.includes(appTool) === true,
-              ),
-            addHookHandler(name: string, handler: HookHandler) {
-              hookHandlers.set(name, handler);
-              return consumer.track({
-                dispose: () => {
-                  hookHandlers.delete(name);
-                },
-              });
-            },
-            closeRefusal: () => null,
-            mark(sessionId: string, markOptions: MarkOptions) {
-              marks.push([sessionId, markOptions]);
-            },
-            label: (sessionId: string) => options.labels?.[sessionId] ?? null,
-            project: () => 'app',
-            presenterOf: (ownerSessionId: string) =>
-              routes.at(-1)?.(ownerSessionId) ?? null,
-            setTitle(sessionId: string, source: string, title: string | null) {
-              titlesSet.push([sessionId, source, title]);
-              const row = rows.get(sessionId);
-              if (row !== undefined) {
-                rows.set(sessionId, {
-                  ...row,
-                  titles: { ...row.titles, user: title },
-                });
-              }
-            },
-          }) as unknown as SessionsMainExports,
-      ),
+          });
+        },
+        closeRefusal: () => null,
+        mark(sessionId: string, markOptions: MarkOptions) {
+          marks.push([sessionId, markOptions]);
+        },
+        label: (sessionId: string) => options.labels?.[sessionId] ?? null,
+        project: () => 'app',
+        presenterOf: (ownerSessionId: string) =>
+          routes.at(-1)?.(ownerSessionId) ?? null,
+        setTitle(sessionId: string, source: string, title: string | null) {
+          titlesSet.push([sessionId, source, title]);
+          const row = rows.get(sessionId);
+          if (row !== undefined) {
+            rows.set(sessionId, {
+              ...row,
+              titles: { ...row.titles, user: title },
+            });
+          }
+        },
+      })),
       fakeDependency(chatMainKey, (consumer) => ({
         restored: () => restored.promise,
         launch: async () => 'launched',
@@ -734,71 +726,57 @@ async function startPart(options: PartOptions = {}) {
           },
         }),
       ),
-      fakeDependency(
-        workflowMainKey,
-        () =>
-          ({
-            setBase(sessionId: string, base: FlowBase | null) {
-              baseCalls.push([sessionId, base]);
-            },
-            holdFoldsUntil(until: Promise<unknown>) {
-              foldHolds.push(until);
-            },
-            reviewerAtTurnEnd: () => null,
-          }) as unknown as WorkflowMainExports,
-      ),
+      fakeDependency(workflowMainKey, () => ({
+        setBase(sessionId: string, base: FlowBase | null) {
+          baseCalls.push([sessionId, base]);
+        },
+        holdFoldsUntil(until: Promise<unknown>) {
+          foldHolds.push(until);
+        },
+        reviewerAtTurnEnd: () => null,
+      })),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
         factsOf: options.factsOf ?? (async () => ({ roots: [], checks: [] })),
       })),
-      fakeDependency(
-        formsMainKey,
-        () =>
-          ({
-            approvedActions: async (hostSessionId: string, roundId: string) =>
-              hostSessionId === 'host-m' && roundId === 'r'
-                ? ['push main']
-                : null,
-            hasOpenForm: (sessionId: string) => openForms.has(sessionId),
-          }) as unknown as FormsMainExports,
-      ),
-      fakeDependency(
-        mailboxMainKey,
-        () =>
-          ({
-            send: async (request: SendRequest) => {
-              mailbox.push(['send', request.to[0], request.kind, request.body]);
-              sentData.push([request.to[0], request.data]);
-              if (request.important) {
-                importantSent.push([request.to[0], request.kind]);
-              }
-              return {
-                ok: true,
-                id: mailbox.length,
-                receipts: Promise.resolve([]),
-              };
+      fakeDependency(formsMainKey, () => ({
+        approvedActions: async (hostSessionId: string, roundId: string) =>
+          hostSessionId === 'host-m' && roundId === 'r' ? ['push main'] : null,
+        hasOpenForm: (sessionId: string) => openForms.has(sessionId),
+      })),
+      fakeDependency(mailboxMainKey, () => ({
+        send: async (request: SendRequest) => {
+          mailbox.push(['send', request.to[0], request.kind, request.body]);
+          sentData.push([request.to[0], request.data]);
+          if (request.important) {
+            importantSent.push([request.to[0], request.kind]);
+          }
+          return {
+            ok: true,
+            id: mailbox.length,
+            receipts: Promise.resolve([]),
+          };
+        },
+        hold: (rowId: string) => {
+          mailbox.push(['hold', rowId]);
+        },
+        release: async (rowId: string) => {
+          mailbox.push(['release', rowId]);
+          return 2;
+        },
+        heldCount: (rowId: string) => options.held?.[rowId] ?? null,
+        messagesOf: async (): Promise<readonly RowMail[]> => mail,
+        holdResults: (test: (message: MailMessage) => boolean) => {
+          holdTests.push(test);
+          return {
+            dispose: () => {
+              holdTests.splice(holdTests.indexOf(test), 1);
             },
-            hold: (rowId: string) => {
-              mailbox.push(['hold', rowId]);
-            },
-            release: async (rowId: string) => {
-              mailbox.push(['release', rowId]);
-              return 2;
-            },
-            heldCount: (rowId: string) => options.held?.[rowId] ?? null,
-            messagesOf: async (): Promise<readonly RowMail[]> => mail,
-            holdResults: (test: (message: MailMessage) => boolean) => {
-              holdTests.push(test);
-              return {
-                dispose: () => {
-                  holdTests.splice(holdTests.indexOf(test), 1);
-                },
-              };
-            },
-            releaseMessage: (id: number, suffix: MessageSuffix | null) => {
-              releasedMessages.push([id, suffix]);
-            },
-          }) as unknown as MailboxMainExports,
-      ),
+          };
+        },
+        releaseMessage: (id: number, suffix: MessageSuffix | null) => {
+          releasedMessages.push([id, suffix]);
+        },
+      })),
     ],
   });
   await flush();
@@ -2496,6 +2474,23 @@ describe('managersMainPart', () => {
       pendingAfterDispose: ['m'],
     });
     expect(savedState(await part.fileAfterStop())).toEqual(LINKED);
+  });
+
+  it('demo_RealManagerClosed_ReleasesByItsTitle', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    part.rows.set('m', sessionRow('m', 'Docs manager'));
+
+    await part.enterDemo();
+    part.rows.delete('m');
+    await part.emit('sessions.closed', { sessionId: 'm' });
+
+    expect(part.released().events).toEqual([
+      { managerId: 'm', managerTitle: 'Docs manager', workers: 1 },
+    ]);
   });
 
   // Breaks if `chat.turnFinished` is not wired to the stop report, or the report does not reach the mailbox.

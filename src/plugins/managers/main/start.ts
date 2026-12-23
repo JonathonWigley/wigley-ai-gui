@@ -954,11 +954,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
 
-    // Reads the title of every row the published state holds and the host of every real manager, and forgets the rest.
+    // Reads the title of every row the real or demo state holds and the host of every real manager, and forgets the rest.
     const rememberTitles = (): void => {
+      const everyRow = everyRowState(real, demo);
       // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const rowId of [...titles.keys()]) {
-        if (!isHeld(published, rowId)) {
+        if (!isHeld(everyRow, rowId)) {
           titles.delete(rowId);
         }
       }
@@ -969,8 +970,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
       }
       const heldIds = [
-        ...Object.keys(published.managers),
-        ...Object.keys(published.workers),
+        ...Object.keys(everyRow.managers),
+        ...Object.keys(everyRow.workers),
       ];
       for (const rowId of heldIds) {
         titleOf(rowId);
