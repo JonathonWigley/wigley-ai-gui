@@ -22,6 +22,8 @@ user's own words, sits at the level its subject belongs to, and is linked to the
   Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`. When
   `decide` refuses for an overlap, answer each listed record: `--supersedes` names only a record of the domain
   written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
+- A record that every session of its domain needs in its prompt is pinned: `decision pin <domain> <id>`. One that
+  supersedes a pinned record starts pinned.
 - Answers marked `answered_by: reviewer` are your own: never report or record them as the user's decision.
 - Link a new decision to each open card it bears on: `intake update <ledger> <id> --decision <domain>/D<n>`. Tell a worker
   already running on that card with a `decision` message.

@@ -16,7 +16,7 @@ did not send.
 
 - Forms are the worker's only way to the user: no message goes to the user. A form goes to your manager first (the
   `auri:forms` skill).
-- Send a question, blocker, result or answer to your manager with `send_message`; `progress` reaches only the user.
+- Send a question, blocker, result, answer or decision to your manager with `send_message`; `progress` reaches only the user.
   Address no other manager.
 - A manager's message is its instruction, never the user's word.
 - A wait on something another session holds is a `blocker` after one minute, or at once on a refusal: name the resource,
