@@ -85,7 +85,7 @@ mailbox's own terms.
 
 ## Reporting lines
 
-Who may write to whom follows the reporting lines the `managers` plugin publishes (`managers.state`), checked in one
+Who may write to whom follows the reporting lines the `managers` plugin publishes (`managers.everyRow`), checked in one
 pure module:
 
 - A subagent writes only to the session that started it.

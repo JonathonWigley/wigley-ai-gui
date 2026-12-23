@@ -50,7 +50,7 @@ import {
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersState,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import {
   type SessionRow,
@@ -303,7 +303,7 @@ const RETRO_HISTORY: readonly ChatEntry[] = [
 // resolves it, as chat does for a row it can never read (`unreadable`) or no longer holds (`gone`).
 // `holdRestore` keeps the next start's `chat.restored()` pending. Chat's `profileOf` reads `profiles`. The mailbox's
 // `messagesOf` records each call in `messageReads` and answers through `answerMessages` (by default none).
-// `managers` writes `managers.state`, set to `options.managers` before the start, and `agentHarnesses` writes
+// `managers` writes `managers.everyRow`, set to `options.managers` before the start, and `agentHarnesses` writes
 // `core.agentHarnesses`. `setTasks` writes `scheduling.state`'s tasks, `options.tasks` before the start; left out, no
 // `scheduling.state` is published.
 function startPart(
@@ -336,7 +336,7 @@ function startPart(
       profiles: [{ name: 'work', configDir: '~/.claude-work' }],
     }),
   );
-  const managers = state.publish(managersStateSlot);
+  const managers = state.publish(managersEveryRowSlot);
   managers.set(options.managers ?? EMPTY_MANAGERS_STATE);
   let schedulingWriter: SlotWriter<SchedulingState> | null = null;
   const setTasks = (tasks: ScheduledTaskView[]) => {

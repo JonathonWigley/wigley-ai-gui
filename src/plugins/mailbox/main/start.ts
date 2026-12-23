@@ -15,7 +15,7 @@ import {
 } from '../../chat/contract';
 import {
   EMPTY_MANAGERS_STATE,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import {
   editableTitle,
@@ -91,7 +91,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     const rowsSlot = api.state.read(sessionsRowsSlot);
     const chatSlot = api.state.read(chatSessionSlot);
     const entriesSlot = api.state.read(chatEntriesSlot);
-    const managersSlot = api.state.read(managersStateSlot);
+    const managersSlot = api.state.read(managersEveryRowSlot);
     api.layouts.register({ layoutTypes });
     const viewsSlot = api.state.publish(mailboxViewsSlot);
     const store = createJsonlMailStore({ files: api.data, log });

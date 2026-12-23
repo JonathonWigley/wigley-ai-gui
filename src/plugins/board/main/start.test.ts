@@ -18,7 +18,7 @@ import {
 } from '../../mailbox/contract';
 import {
   EMPTY_MANAGERS_STATE,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import {
   type AgentSession,
@@ -83,7 +83,7 @@ function startBoard(options: { demo: boolean }) {
   const rows = state.publish(sessionsRowsSlot);
   rows.set('rA', sessionRow('rA', { projectDir: '/r/rA' }));
   state
-    .publish(managersStateSlot)
+    .publish(managersEveryRowSlot)
     .set({ ...EMPTY_MANAGERS_STATE, workers: { rA: 'm', rB: 'm' } });
   const clone = {
     number: 2,

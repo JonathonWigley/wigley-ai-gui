@@ -43,7 +43,7 @@ export type EventKind = (typeof EVENT_KINDS)[number];
 
 export type MailKind = AgentKind | EventKind;
 
-// The part of `managers.state` the mailbox reads: `managers` keyed by manager
+// The part of `managers.everyRow` the mailbox reads: `managers` keyed by manager
 // row, `workers` each worker row's manager row.
 export interface LinesState {
   managers: Readonly<Record<string, unknown>>;

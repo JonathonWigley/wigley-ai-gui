@@ -17,7 +17,7 @@ import {
 } from '../../chat/contract';
 import {
   EMPTY_MANAGERS_STATE,
-  managersStateSlot,
+  managersEveryRowSlot,
 } from '../../managers/contract';
 import {
   type AgentSession,
@@ -80,7 +80,7 @@ function startMailbox(options: {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
   const chatSessions = state.publish(chatSessionSlot);
-  const managersState = state.publish(managersStateSlot);
+  const managersState = state.publish(managersEveryRowSlot);
   managersState.set(EMPTY_MANAGERS_STATE);
   for (const rowId of options.rowIds) {
     rows.set(rowId, sessionRow(rowId));
@@ -263,6 +263,30 @@ describe('mailboxMainPart', () => {
       manager: writesTo(MANAGER),
       third: writesTo(THIRD),
     }).toEqual({ whileHeld: 0, manager: 1, third: 0 });
+    await harness.stop();
+  });
+
+  // Breaks if a demo running beside real managers costs a real worker's message its manager's copy.
+  it('copies the manager of a real worker beside a demo', async () => {
+    const store = createMemoryMailStore();
+    const { harness, managersState, ask } = startMailbox({
+      store,
+      rowIds: [MANAGER, OTHER, 'row-worker'],
+    });
+    managersState.set({
+      ...EMPTY_MANAGERS_STATE,
+      managers: {
+        [MANAGER]: { answersForms: false },
+        d1: { answersForms: false },
+      },
+      workers: { 'row-worker': MANAGER, [OTHER]: MANAGER, d2: 'd1' },
+    });
+    await settle();
+
+    await ask('row-worker', OTHER);
+
+    const { messages } = await store.load();
+    expect(messages.map(({ copies }) => copies)).toEqual([[MANAGER]]);
     await harness.stop();
   });
 

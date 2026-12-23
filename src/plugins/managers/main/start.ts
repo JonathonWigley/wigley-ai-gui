@@ -63,6 +63,7 @@ import {
   managersDomainPendingSlot,
   managersDomainsSlot,
   managersInitiativesSlot,
+  managersEveryRowSlot,
   managersStateSlot,
   reviewsHeldRound,
   TELL_USER,
@@ -122,6 +123,8 @@ import { managerExemption } from './manager-exemption';
 import { managerBase } from './manager-flow';
 import {
   attach,
+  everyRowState,
+  isHeld,
   keepRows,
   launched,
   type ManagerEnding,
@@ -215,12 +218,6 @@ function rowTitle(row: SessionRow): string {
   return editableTitle(row.titles) || row.label;
 }
 
-function isHeld(state: ManagersState, rowId: string): boolean {
-  return (
-    Object.hasOwn(state.managers, rowId) || Object.hasOwn(state.workers, rowId)
-  );
-}
-
 // Whether the facts hold a root, no root is unknown and no root holds a commit not pushed since its merge base.
 function isAllPushed(facts: SessionFacts): boolean {
   return (
@@ -307,8 +304,8 @@ function ledgerStatesOf(
 // `managers.json` too the card wants, the last renumber applied per ledger and the token resets sent; the
 // manifest names what the part does. Its invariants: every change runs one at a time after the file's load, so none
 // lands on the empty state and is lost to the load, and a file it cannot read is never written in that run. The demo
-// step's managers and links replace the real ones in the slot and the presenter route until the step ends, never in
-// the file: a close, the prune, a stop event, the stop gate, a link note, the exemptions, the chat-only rows, the stop
+// step's managers and links replace the real ones in `managers.state` and the presenter route until the step ends, and
+// stand beside them in `managers.everyRow`, never in the file: a close, the prune, a stop event, the stop gate, a link note, the exemptions, the chat-only rows, the stop
 // hold, the review reminder, an approval's forward, a hand-off, a takeover and every board write act on the real
 // state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
 // flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
@@ -360,6 +357,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const held = api.state.read(formsHeldSlot);
     const activities = api.state.read(sessionsActivitySlot);
     const stateSlot = api.state.publish(managersStateSlot);
+    const everyRowSlot = api.state.publish(managersEveryRowSlot);
     const store = createManagersStore(api.data);
     // Every change, in arrival order; the load is its first step.
     const changes = createSerialQueue();
@@ -389,6 +387,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const bases = new Map<string, FlowBase>();
 
     stateSlot.set(EMPTY_MANAGERS_STATE);
+    everyRowSlot.set(EMPTY_MANAGERS_STATE);
 
     // A row in the real state's managers; demo managers are left out.
     const isRealManager = (rowId: string): boolean =>
@@ -1368,6 +1367,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const publish = (): void => {
       published = publishedState(real, demo);
+      everyRowSlot.set(everyRowState(real, demo));
       stateSlot.set(published);
       rememberTitles();
       followManagerTitles();
@@ -1790,7 +1790,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
     // The closed row hears no link, role or standing note, and what it was told is forgotten. A worker's close is told
-    // before its link is dropped, so a listener reading `managers.state` still finds the link, and its cards hear the
+    // before its link is dropped, so a listener reading `managers.everyRow` still finds the link, and its cards hear the
     // close before they are unlinked. A manager's close records it as ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {

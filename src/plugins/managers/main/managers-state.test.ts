@@ -7,6 +7,7 @@ import {
 import {
   attach,
   ENDED_KEPT_MS,
+  everyRowState,
   keepRows,
   launched,
   type ManagerEnding,
@@ -631,6 +632,36 @@ describe('managers state', () => {
     });
   });
 
+  // Breaks if a main part judging a row misses a real or a demo link, or reads a real role for a row the demo holds.
+  it('everyRowState_DemoBesideReal', () => {
+    const real: ManagersState = {
+      managers: { m: { answersForms: false }, x: { answersForms: false } },
+      workers: { w1: 'm', y: 'm' },
+      ended: { e: ENDED },
+    };
+    const demo: ManagersState = {
+      managers: { d: { answersForms: true }, y: { answersForms: true } },
+      workers: { x: 'd', dw: 'd' },
+      ended: { de: ENDED },
+    };
+
+    expect({
+      none: everyRowState(real, null),
+      demo: everyRowState(real, demo),
+    }).toEqual({
+      none: real,
+      demo: {
+        managers: {
+          m: { answersForms: false },
+          d: { answersForms: true },
+          y: { answersForms: true },
+        },
+        workers: { w1: 'm', x: 'd', dw: 'd' },
+        ended: { e: ENDED, de: ENDED },
+      },
+    });
+  });
+
   it('every function leaves its input unchanged', () => {
     const withEnded: ManagersState = { ...STATE, ended: { e: ENDED } };
     const before = structuredClone(withEnded);
@@ -648,6 +679,7 @@ describe('managers state', () => {
     keepRows(withEnded, () => false);
     withoutStaleEnded(withEnded, Number.MAX_SAFE_INTEGER);
     publishedState(withEnded, withEnded);
+    everyRowState(withEnded, withEnded);
 
     expect(withEnded).toEqual(before);
   });

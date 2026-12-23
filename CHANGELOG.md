@@ -14,7 +14,7 @@ changes for the user.
 
 - The app's own `/compact`, `/model` and `/effort` no longer show as your messages after a session reloads.
 - A form a manager cancelled still says who cancelled it and why after the app restarts.
-- Playing the demo no longer changes what real managers and workers are told: their pinned rules, and where a worker's forms go, stay their own while it runs.
+- Playing the demo no longer changes what real managers and workers are told: their pinned rules, and where a worker's forms go, stay their own while it runs, and a message between real workers still copies their manager.
 
 ## 1.122.0 — 2026-12-23
 

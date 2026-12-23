@@ -29,7 +29,7 @@ export interface ConflictSender {
   ): Promise<void>;
 }
 
-// `workers` is `managers.state`'s worker → manager map; `title` the board's
+// `workers` is `managers.everyRow`'s worker → manager map; `title` the board's
 // title rule.
 export interface ConflictSenderDeps {
   send(request: SendRequest): Promise<SendResult>;

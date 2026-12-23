@@ -45,7 +45,7 @@ clone holding its folder.
 - its manager, when it has one
 
 Inputs are read, never written: chat's session state, sessions' activity, workflow flows, the unity pool snapshot,
-`managers.state` and git through the app's git service. Git is read on change, at most once per two seconds per root.
+`managers.everyRow` and git through the app's git service. Git is read on change, at most once per two seconds per root.
 At most 200 paths are listed per row, with a count of the rest.
 
 ## Claims

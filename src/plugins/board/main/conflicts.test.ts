@@ -19,7 +19,7 @@ const TITLES: Record<string, string> = {
   rY: 'Drifter',
 };
 
-// managers.state's worker → manager map: rA and rB work for rM, rC for rN.
+// managers.everyRow's worker → manager map: rA and rB work for rM, rC for rN.
 const WORKERS: Record<string, string> = { rA: 'rM', rB: 'rM', rC: 'rN' };
 
 const CLAIM_B: ConflictSource = { claimId: 'cB' };

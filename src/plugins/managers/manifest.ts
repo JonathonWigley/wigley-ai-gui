@@ -3,7 +3,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 
 // Manager sessions: a row tagged as a manager holds worker rows, linked when the manager starts them with
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter route.
-// Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the close of
+// Its main part keeps the roles and links in `managers.json` and the `managers.state` and `managers.everyRow` slots, ends a link at the close of
 // either row or the end of a connected session, sends a manager a stop, stall or end event through the mailbox each
 // time one of its workers stops or ends, the mailbox holding a stop that needs no manager for the manager's next turn
 // instead of waking it, sends a manager back once through the `completion-check` Stop hook

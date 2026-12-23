@@ -90,6 +90,7 @@ import {
   managersDomainPendingSlot,
   managersDomainsSlot,
   managersInitiativesSlot,
+  managersEveryRowSlot,
   managersStateSlot,
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
@@ -840,6 +841,7 @@ async function startPart(options: PartOptions = {}) {
     chatOnlyChanges = 0;
   }
   const slot = harness.state.read(managersStateSlot, 'test');
+  const everyRow = harness.state.read(managersEveryRowSlot, 'test');
   return {
     harness,
     state,
@@ -915,6 +917,7 @@ async function startPart(options: PartOptions = {}) {
       contributed.find(({ tools }) => tools.some((tool) => tool.name === name))
         ?.options,
     slot: () => slot.get(),
+    everyRow: () => everyRow.get(),
     // Whether some live chat-only reader marks the row.
     isChatOnly: (rowId: string) =>
       chatOnlyReaders.some((read) => read({ rowId })),
@@ -2436,6 +2439,7 @@ describe('managersMainPart', () => {
 
     const stage = await part.enterDemo();
     const withDemo = part.slot();
+    const everyRowWithDemo = part.everyRow();
     const pendingWithDemo = pending.get();
     await expect(part.call('toggleManager', 'd1')).rejects.toThrow(
       'Auri Build Master is a demo session',
@@ -2447,6 +2451,7 @@ describe('managersMainPart', () => {
     const afterClose = { slot: part.slot(), released: part.released() };
     stage.dispose();
     const afterDispose = part.slot();
+    const everyRowAfterDispose = part.everyRow();
     const pendingAfterDispose = pending.get();
 
     const demoLinked: ManagersState = {
@@ -2460,19 +2465,27 @@ describe('managersMainPart', () => {
     expect({
       stage: stage.sessions,
       withDemo,
+      everyRowWithDemo,
       pendingWithDemo,
       afterClose,
       afterDispose,
+      everyRowAfterDispose,
       pendingAfterDispose,
     }).toEqual({
       stage: { boss: 'd1', audit: 'd5' },
       withDemo: demoLinked,
+      everyRowWithDemo: {
+        managers: { ...LINKED.managers, ...demoLinked.managers },
+        workers: { ...LINKED.workers, ...demoLinked.workers },
+        ended: {},
+      },
       pendingWithDemo: ['d5'],
       afterClose: {
         slot: demoLinked,
         released: { events: [], messages: [] },
       },
       afterDispose: LINKED,
+      everyRowAfterDispose: LINKED,
       pendingAfterDispose: ['m'],
     });
     expect(savedState(await part.fileAfterStop())).toEqual(LINKED);
