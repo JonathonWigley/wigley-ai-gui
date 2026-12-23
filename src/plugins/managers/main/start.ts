@@ -17,6 +17,7 @@ import {
   chatEntriesSlot,
   chatMainKey,
   chatSessionSlot,
+  type PinnedBlock,
 } from '../../chat/contract';
 import { checksMainKey, type SessionCommits } from '../../checks/contract';
 import {
@@ -90,8 +91,12 @@ import {
 } from './completion-check';
 import {
   areDecisionsSettled,
+  isReadWell,
+  type ListState,
   loudTexts,
   managerDecisionBlocks,
+  UNLISTED_STANDING,
+  unlistedDecisions,
 } from './decision-blocks';
 import { createDecisionSection } from './decision-section';
 import {
@@ -104,6 +109,7 @@ import {
   attachRefusal,
   CARDS_REFUSAL,
   type DomainStatus,
+  DOMAIN_PENDING_OPENING,
   domainPendingNote,
   LAUNCH_REFUSAL,
   NO_DOMAIN_STATUS,
@@ -225,6 +231,7 @@ const DOMAINS_ROOT_ENV = 'DECISION_DOMAINS_ROOT';
 const PINNED_RULES_FOLDER = 'rules';
 const MANAGER_RULES_FILE = 'manager.md';
 const WORKER_OF_MANAGER_RULES_FILE = 'worker-of-manager.md';
+const MANAGER_RULES_HEADING = '# Manager rules';
 
 type ChangedOutcome = Extract<ManagersOutcome, { kind: 'changed' }>;
 
@@ -525,8 +532,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (readNumber !== pinnedReads) {
         return;
       }
-      pinned.manager = managerWithFolder;
-      pinned.workerOfManager = workerOfManager;
+      pinned.manager = managerWithFolder ?? pinned.manager;
+      pinned.workerOfManager = workerOfManager ?? pinned.workerOfManager;
       isReadingPinnedRules = false;
       if (!isStopped) {
         pinMarks.check();
@@ -551,24 +558,28 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       source: STANDING_INSTRUCTIONS,
       changed: () => pinCheck.request(),
+      endedUnread: () => pinCheck.request(),
     });
     const beyondStanding = createDomainBlocks({
       processes,
       log,
       source: BEYOND_STANDING,
       changed: () => pinCheck.request(),
+      endedUnread: () => pinCheck.request(),
     });
     const passedDownBeyond = createDomainBlocks({
       processes,
       log,
       source: PASSED_DOWN_BEYOND_STANDING,
       changed: () => pinCheck.request(),
+      endedUnread: () => pinCheck.request(),
     });
     const passedDown = createDomainBlocks({
       processes,
       log,
       source: PASSED_DOWN_INSTRUCTIONS,
       changed: () => pinCheck.request(),
+      endedUnread: () => pinCheck.request(),
     });
     const researchIndex = createDomainBlocks({
       processes,
@@ -580,6 +591,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       source: WORKER_RULES,
       changed: () => pinCheck.request(),
+      endedUnread: () => pinCheck.request(),
     });
     const workerBriefs = createWorkerBriefs({
       files: services.files,
@@ -590,6 +602,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           : null,
       log,
       changed: () => pinCheck.request(),
+      endedUnread: () => pinCheck.request(),
     });
     // The watch's last snapshot, which the Initiatives view and each manager's base show as it is.
     let initiatives: InitiativesSnapshot = {
@@ -683,51 +696,79 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const managerNodesOf = (rowId: string): RowNode[] =>
       nodesOfDomains(listedInitiatives.parents, rowDomainsOf(rowId));
 
-    // The manager's worker rules: the rules block, then the brief block, of each node on its domains' chains, owned or
-    // not, root first; `settled` once the first good list landed and every node's rules and brief have been read, so a
-    // manager left with no node settles on no rules.
-    const composedRulesOf = (
-      managerId: string,
-    ): { blocks: string[]; settled: boolean } => {
-      const nodes = managerNodesOf(managerId);
-      const blocks = nodes
-        .flatMap(({ node }) => [
-          workerRulesBlocks.textOf(node),
-          workerBriefs.textOf(node),
-        ])
-        .filter((text) => text !== null);
-      return {
-        blocks,
-        settled:
-          listedInitiatives.listed &&
-          nodes.every(
-            ({ node }) =>
-              workerRulesBlocks.isRead(node) && workerBriefs.isRead(node),
-          ),
-      };
-    };
-
     const areListsAndRulesRead = (): boolean =>
       (listedInitiatives.listed || initiatives.scanned) &&
       !isReadingPinnedRules;
 
-    // `areListsAndRulesRead`, and every worker-rules node, worker brief and research index the manager's domains pin has
-    // ended a read.
-    const workerBlocksSettled = (managerId: string): boolean =>
-      areListsAndRulesRead() &&
-      managerNodesOf(managerId).every(
-        ({ node }) =>
-          workerRulesBlocks.isSettled(node) && workerBriefs.isSettled(node),
-      ) &&
+    const listState = (): ListState => {
+      if (listedInitiatives.listed) {
+        return 'listed';
+      }
+      return initiatives.scanned ? 'failed' : 'reading';
+    };
+
+    const readBlockOf = (
+      isWell: boolean,
+      text: string | null,
+      unread: string,
+    ): PinnedBlock[] => {
+      if (!isWell) {
+        return [{ unread, text: null }];
+      }
+      return text === null ? [] : [text];
+    };
+
+    const composedRulesOf = (
+      managerId: string,
+    ): { blocks: PinnedBlock[]; settled: boolean } => {
+      if (!listedInitiatives.listed) {
+        return {
+          blocks: [
+            { unread: 'Rules from ', text: null },
+            { unread: 'Brief from ', text: null },
+          ],
+          settled: areListsAndRulesRead(),
+        };
+      }
+      const nodes = managerNodesOf(managerId);
+      return {
+        blocks: nodes.flatMap(({ node }) => [
+          ...readBlockOf(
+            isReadWell(workerRulesBlocks, node),
+            workerRulesBlocks.textOf(node),
+            `Rules from ${node}:`,
+          ),
+          ...readBlockOf(
+            workerBriefs.isRead(node),
+            workerBriefs.textOf(node),
+            `Brief from ${node}:`,
+          ),
+        ]),
+        settled:
+          areListsAndRulesRead() &&
+          nodes.every(
+            ({ node }) =>
+              workerRulesBlocks.isSettled(node) && workerBriefs.isSettled(node),
+          ),
+      };
+    };
+
+    const areIndexesSettled = (managerId: string): boolean =>
+      !listedInitiatives.listed ||
       rowDomainsOf(managerId).every((domain) =>
         researchIndex.isSettled(domain),
       );
 
-    // The research index block of each of the manager's domains as last read, root first.
-    const researchIndexesOf = (managerId: string): string[] =>
-      rowDomainsOf(managerId)
-        .map((domain) => researchIndex.textOf(domain))
-        .filter((text) => text !== null);
+    const researchIndexesOf = (managerId: string): PinnedBlock[] =>
+      listedInitiatives.listed
+        ? rowDomainsOf(managerId).flatMap((domain) =>
+            readBlockOf(
+              isReadWell(researchIndex, domain),
+              researchIndex.textOf(domain),
+              `Research index (${domain})`,
+            ),
+          )
+        : [{ unread: 'Research index (', text: null }];
 
     // Each card's domain is its ledger's folder, and the card itself comes from the last good list.
     const workerPackets = createWorkerPackets({
@@ -738,6 +779,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         const ref = cardRefOf(card);
         return ref === null ? null : folderOfLedger(ref.ledger);
       },
+      listState,
       labelOf: (card) =>
         listedInitiatives.ledgers
           .flatMap((read) => read.initiatives)
@@ -762,7 +804,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         const workerCards = linkedCards.length > 0 ? linkedCards : cards;
         ensureDecisions(splitNodes(workerPackets.nodesOf(workerCards)));
         const packet = workerPackets.packetOf(workerCards);
-        const isSettled = workerBlocksSettled(managerId) && packet.settled;
+        const rules = composedRulesOf(managerId);
+        const isSettled =
+          rules.settled && areIndexesSettled(managerId) && packet.settled;
         if (!start && !isSettled) {
           return undefined;
         }
@@ -770,7 +814,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           {
             title: titleOf(managerId),
             rowId: managerId,
-            rules: composedRulesOf(managerId).blocks,
+            rules: rules.blocks,
           },
           pinned.workerOfManager,
           researchIndexesOf(managerId),
@@ -795,14 +839,27 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (!start && !isSettled) {
           return undefined;
         }
-        const texts = [
-          pinned.manager,
+        const rules = pinned.manager ?? {
+          unread: MANAGER_RULES_HEADING,
+          text: null,
+        };
+        if (!listedInitiatives.listed) {
+          return [
+            rules,
+            UNLISTED_STANDING,
+            unlistedDecisions(listState()).block,
+            { unread: DOMAIN_PENDING_OPENING, text: null },
+          ];
+        }
+        return [
+          rules,
           ...managerDecisionBlocks(nodes, blocksOf, beyondOf).map(
-            ({ text }) => text,
+            ({ block }) => block,
           ),
-          isDomainPending(rowId) ? domainPendingNote(titleOf(rowId)) : null,
-        ].filter((text) => text !== null);
-        return texts.length === 0 ? null : texts;
+          ...(isDomainPending(rowId)
+            ? [domainPendingNote(titleOf(rowId))]
+            : []),
+        ];
       },
     );
 
@@ -849,7 +906,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       domainsOf(real, rowId);
 
     const loudBlocksOf = (rowId: string): readonly string[] | null => {
-      if (!listedInitiatives.listed || isReadingPinnedRules) {
+      if (!areListsAndRulesRead()) {
         return null;
       }
       if (isRealManager(rowId)) {
@@ -869,7 +926,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             'worker',
             managerId,
             packet.cards ?? '',
-            ...rules.blocks,
+            ...rules.blocks.filter((block) => typeof block === 'string'),
             ...loudTexts(packet.decisions),
           ]
         : null;
@@ -1240,6 +1297,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         publishInitiatives();
         setBases();
         if (!snapshot.listed) {
+          pinCheck.request();
           return;
         }
         // Any change under a domain folder, its `decisions.jsonl`, `worker-rules.md` and `worker-brief.md` included,

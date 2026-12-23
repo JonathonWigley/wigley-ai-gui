@@ -76,12 +76,11 @@ reference file on the trigger the core's table names.
 - **The role note**: a row tagged or untagged mid-session while its process runs gets a `role-changed` event from
   `app:managers` through the mailbox. The kind is `next-turn`: it leads the row's next turn and never starts one
   (`docs/features/mailbox/design.md` § Delivery). The event is one line without rules: a tag's says the manager rules
-  lead the turn in chat's pinned instructions note, an untag's that they no longer apply. Each change sends its own
-  event, and waiting events lead the next turn in send order, so the last one states the role the row holds. A change
-  of the `role` setting sends an event to
-  each row it re-tags or untags. A resting row gets none, since its next process start carries its role; a launch,
-  the restore's reconcile, the end of the row's process (a clear's old process included) and a close send none
-  either; a change after a clear's fresh process starts sends one.
+  come in chat's pinned instructions note, in this turn or a later one; an untag's says they no longer apply. Each
+  change sends its own event, and waiting events lead the next turn in send order, so the last one states the role the
+  row holds. A change of the `role` setting sends an event to each row it re-tags or untags. A resting row gets none,
+  since its next process start carries its role; a launch, the restore's reconcile, the end of the row's process (a
+  clear's old process included) and a close send none either; a change after a clear's fresh process starts sends one.
 - **The manager rules are pinned**: a manager row carries `agent-plugin/rules/manager.md` at every process start, on
   every harness, after its role's own rules (chat's row instructions), so they hold through `/clear` and compaction.
   Main reads the file at start and again at each tag, quiet or not, and only the latest read is kept; an edit read
@@ -1210,14 +1209,15 @@ goes through. The close is the user's own close: it ends the link and queues the
   rules are the text of its `worker-rules.md`, set with `decision worker-rules <node> --set <file>` and read with
   `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules live in
   the domain's folder, so a successor and every manager of a domain read the same file.
-- **The cards block** (`cards-block.ts`): a worker's note carries, under `Your cards in full:`, each of its cards: its
-  id and title, the request (cut at 1,500 code points, with the `intake show` command for the rest), the goal, each
-  `Done when` line not dropped with whether it is met, and the plan. It is a block of its own after the pinned rules.
+- **The card blocks** (`cards-block.ts`): a worker's note carries a block for each of its cards, after the pinned
+  rules: the first line `Your card <id>`, then its `Title:`, its `Request:` (cut at 1,500 code points, with the
+  `intake show` command for the rest), its `Goal:`, each `Done when` line not dropped with whether it is met, and its
+  `Plan:`. A part the card does not have gives no line.
 - **The note's order**, each a row-instruction block of its own, since chat matches a changed block to the one it
   replaces by its first line:
   - the head line naming the manager, with the cards line;
   - the pinned worker rules;
-  - the cards block;
+  - each card's block;
   - each domain's research index;
   - each node's `Rules from <node>:` block, then its `Brief from <node>:` block, root first;
   - each node's decisions block.
@@ -1230,9 +1230,21 @@ goes through. The close is the user's own close: it ends the link and queues the
   gives no block. Main reads the decisions of the nodes on the chains of every real manager's owned domains and of its
   workers' card domains ahead of a start, and again at each change the initiatives watch hears; a launch the launch
   check lets through starts the read of each node on its cards' chains, so its first start rarely meets that read in
-  flight. A failed read keeps the last good one, and a domain never read, or last read with no `decision` program,
-  gives the line `Not read: run decision show <node> --own [--passed-down] --brief`. A node `decision` knows nothing of
-  gives no block.
+  flight. A failed read keeps the last good one. A node whose read has ended with no good one held, or that was last
+  read with no `decision` program, gives the block's heading and, under it, the line
+  `Not read: run decision show <node> --own [--passed-down] --brief`; one whose first read is still in flight gives
+  no line. A node `decision` knows nothing of gives no block.
+- **Unread blocks**: what the app could not read is never told as gone. A manager's and a worker's reader hand chat an
+  unread entry (chat's `UnreadPins`: how the block's first line opens, and the text to stand in for it, or none) for
+  each block with no good read held: a node's standing block, decisions block, worker rules and brief, a domain's
+  research index, a card the good list does not hold, and the app's own rule files. Chat keeps the blocks the
+  conversation already holds under that opening (`docs/features/agent-chat/design.md` § Changed pins). A pinned rule
+  file that fails a later read keeps its last good text, and a worker whose rule file was never read gets the note's
+  short form.
+  - Before the first good initiatives list the nodes are unknown, so there is one entry per kind of block, by the
+    opening its blocks share. Once a list has failed, the decisions entry alone carries a text:
+    `Pinned and open decisions (your nodes)`, then `Not read: the ledger list could not be read. Run decision show
+    <node> --own --brief.`
 - **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)` and
   the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker searches
   what is on file before a question goes out (managers/D18). Past a cap of 16,000 characters the block keeps the newest
@@ -1268,11 +1280,14 @@ goes through. The close is the user's own close: it ends the link and queues the
   - Loud for a manager: each node's standing block and decisions block.
   - Loud for a worker: its manager's row id, its cards line, the worker rules and briefs of its manager's nodes and its
     decisions blocks.
-  - Quiet, marking no row by itself: the cards block, the research index, the manager's title, the domain pending note,
-    the app's pinned rules and each `Not shown:` line. A quiet change goes with the next note.
-  - A row is skipped until the first good initiatives list has landed, so a failed first list marks no row, and until
-    the pinned rules' read has ended. A manager is skipped until its decision reads have ended, failed or not; a worker
-    until its manager's rules and briefs are read well and its decision reads have ended.
+  - Quiet, marking no row by itself: the card blocks, the research index, the manager's title, the domain pending note,
+    the app's pinned rules, each `Not shown:` line and each unread entry. A quiet change goes with the next note.
+  - A row is skipped until a first initiatives list has been read, failed or not, and until the pinned rules' read has
+    ended. A manager is skipped until its decision reads have ended, and a worker until its decision reads and its
+    manager's rules and briefs have, failed or not. So a failed first list marks each row, and the first good one marks
+    a row whose blocks it brings.
+  - A read that ends with a changed value, a first read that ends with none, and each list read, failed or not, ask for
+    the check.
   - The check runs once a burst of ledger writes and re-reads settles (`coalesced.ts`), and at once after a commit that
     changed a link or a role. A row's last seen blocks are dropped at its process end, since its next start carries its
     pins.
@@ -1330,7 +1345,8 @@ The app does three things:
   `from`'s `answersForms` onto the caller, publishing the moved links so the presenter route sends held forms to the
   caller; then closes `from` as the user's close (chat's `close` with reason `user`, so its retro queues); then sets the
   caller's user title to `title`, or to `from`'s title when `title` is empty. Publishing the moved links marks each
-  moved worker's pins (Worker rules and messages). The order is the point: the links leave `from` before the close, so
+  moved worker's pins (Worker rules and messages), and each is marked again after the title step, also when the close or
+  the title fails. The order is the point: the links leave `from` before the close, so
   the close releases no worker, and the title changes only once `from` is gone, so no two live rows share it as a mail
   address or in the Initiatives match. The close is marked as a takeover's first, so it records no ended manager. A run
   with no calling session, a demo row, a caller that is no real manager, a `from` that is neither a real manager nor an
@@ -1363,8 +1379,10 @@ The app does three things:
   any ends ``Not shown: <n> more in force. Find one with `decision search <node> "<words>"`, or list them all with
   `decision show <node>[ --passed-down] --not-kind process`.`` (`--kind process` on a standing block); a block with
   nothing shown is its heading and that line, and a node with no record in force has no block.
-  Either run failing keeps the last good read; a node not read well gives `Not read: run decision show <node> --own
-  [--passed-down] --brief`. A running manager's changes reach it in chat's changed-pins note (Worker rules and
+  Either run failing keeps the last good read. A node whose read ended with no good one held gives the block's heading
+  and, under it, `Not read: run decision show <node> --own [--passed-down] --brief`: in its decisions block, or in its
+  standing block when only that read failed, so a node says it once. A running
+  manager's changes reach it in chat's changed-pins note (Worker rules and
   messages). A successor's first start carries its first-message title, not the domain's, so it reads the standing
   instructions from the `handoff` brief first and gets the pinned blocks in that note once it holds the domain.
 - **Decisions in the hand-off**: a presenter route may carry hand-off sections

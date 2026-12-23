@@ -122,6 +122,9 @@ function setUp(
           throw options.closeFails;
         }
       },
+      pinsMoved: (sessionId) => {
+        calls.push(['pinsMoved', sessionId]);
+      },
     },
     sessions: {
       setTitle: (sessionId, source, title) => {
@@ -157,6 +160,7 @@ describe('takeOver', () => {
         ['mark', 'm1'],
         ['close', 'm1', 'user'],
         ['setTitle', 'm2', 'user', 'Work Harness'],
+        ['pinsMoved', 'w1'],
       ],
       reply: replyLine('1 worker (w1)', 'Work Harness'),
     });
@@ -252,7 +256,7 @@ describe('takeOver', () => {
     await expect(takeOver(RUN)).rejects.toThrow(error);
 
     expect({ calls: kinds(calls), lines }).toEqual({
-      calls: ['commit', 'mark', 'close', 'unmark'],
+      calls: ['commit', 'mark', 'close', 'unmark', 'pinsMoved'],
       lines: [error],
     });
   });
@@ -277,7 +281,7 @@ describe('takeOver', () => {
     await expect(takeOver(RUN)).rejects.toThrow(error);
 
     expect({ calls: kinds(calls), lines }).toEqual({
-      calls: ['commit', 'mark', 'close', 'setTitle'],
+      calls: ['commit', 'mark', 'close', 'setTitle', 'pinsMoved'],
       lines: [error],
     });
   });
@@ -309,6 +313,7 @@ describe('takeOver', () => {
       calls: [
         ['commit', ENDED_TAKEN],
         ['setTitle', 'm2', 'user', 'Old Harness'],
+        ['pinsMoved', 'w1'],
       ],
       reply:
         'Took over from ended "Old Harness" (row e): re-linked 1 worker (w1), skipped w4 (a manager), w3 (linked to "New manager"), gone (closed), copied the answers switch, this row is now "Old Harness".',

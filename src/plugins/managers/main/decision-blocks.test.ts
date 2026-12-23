@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PinnedBlock } from '../../chat/contract';
 import {
   loudTexts,
   managerDecisionBlocks,
@@ -8,16 +9,16 @@ import {
 interface Held {
   text?: string;
   notShown?: number;
-  unread?: 'failed' | 'no-program';
+  unread?: 'failed' | 'no-program' | 'reading';
 }
 
 function readOf(held: Held): NodeRead {
   return {
     textOf: () => held.text ?? null,
     notShownOf: () => held.notShown ?? 0,
-    isRead: () => held.unread !== 'failed',
+    isRead: () => held.unread !== 'failed' && held.unread !== 'reading',
     isProgramMissing: () => held.unread === 'no-program',
-    isSettled: () => true,
+    isSettled: () => held.unread !== 'reading',
   };
 }
 
@@ -29,6 +30,13 @@ const STANDING_CHILD = 'Standing instructions (child)\nchild/D2 Test';
 const BEYOND_ROOT = 'Pinned and open decisions (root)\nroot/D3 Own';
 const BEYOND_CHILD = 'Pinned and open decisions (child)\nchild/D4 Name';
 
+const NOT_READ_ROOT =
+  'Not read: run decision show root --own --passed-down --brief';
+const UNREAD_BEYOND_ROOT: PinnedBlock = {
+  unread: 'Pinned and open decisions (root)',
+  text: `Pinned and open decisions (root)\n${NOT_READ_ROOT}`,
+};
+
 function build(
   standing: Readonly<Record<string, Held>>,
   beyond: Readonly<Record<string, Held>>,
@@ -38,7 +46,7 @@ function build(
     ({ node }) => readOf(standing[node] ?? {}),
     ({ node }) => readOf(beyond[node] ?? {}),
   );
-  return { texts: blocks.map(({ text }) => text), loud: loudTexts(blocks) };
+  return { texts: blocks.map(({ block }) => block), loud: loudTexts(blocks) };
 }
 
 describe('managerDecisionBlocks', () => {
@@ -72,18 +80,68 @@ describe('managerDecisionBlocks', () => {
     });
   });
 
-  it.each<{ given: string; standing: Held; beyond: Held }>([
-    { given: 'standing failed', standing: { unread: 'failed' }, beyond: {} },
-    { given: 'beyond failed', standing: {}, beyond: { unread: 'failed' } },
-    { given: 'no program', standing: {}, beyond: { unread: 'no-program' } },
+  it.each<{
+    given: string;
+    standing: Held;
+    beyond: Held;
+    texts: PinnedBlock[];
+  }>([
+    {
+      given: 'standing failed',
+      standing: { unread: 'failed' },
+      beyond: {},
+      texts: [
+        {
+          unread: 'Standing instructions (root)',
+          text: `Standing instructions (root)\n${NOT_READ_ROOT}`,
+        },
+      ],
+    },
+    {
+      given: 'beyond failed',
+      standing: { text: STANDING_ROOT },
+      beyond: { unread: 'failed' },
+      texts: [STANDING_ROOT, UNREAD_BEYOND_ROOT],
+    },
+    {
+      given: 'no program for either',
+      standing: { unread: 'no-program' },
+      beyond: { unread: 'no-program' },
+      texts: [
+        { unread: 'Standing instructions (root)', text: null },
+        UNREAD_BEYOND_ROOT,
+      ],
+    },
+    {
+      given: 'both in flight',
+      standing: { unread: 'reading' },
+      beyond: { unread: 'reading' },
+      texts: [
+        { unread: 'Standing instructions (root)', text: null },
+        { unread: 'Pinned and open decisions (root)', text: null },
+      ],
+    },
+    {
+      given: 'standing failed, beyond in flight',
+      standing: { unread: 'failed' },
+      beyond: { unread: 'reading' },
+      texts: [
+        {
+          unread: 'Standing instructions (root)',
+          text: `Standing instructions (root)\n${NOT_READ_ROOT}`,
+        },
+        { unread: 'Pinned and open decisions (root)', text: null },
+      ],
+    },
   ])(
-    'managerDecisionBlocks_NeverReadWell_SaysNotReadOnce: $given',
-    ({ standing, beyond }) => {
+    'managerDecisionBlocks_NoGoodRead_UnreadUnderItsHeadingAndNotLoud: $given',
+    ({ standing, beyond, texts }) => {
       const built = build({ root: standing }, { root: beyond });
 
-      const line =
-        'Not read: run decision show root --own --passed-down --brief';
-      expect(built).toEqual({ texts: [line], loud: [line] });
+      expect(built).toEqual({
+        texts,
+        loud: standing.text === undefined ? [] : [standing.text],
+      });
     },
   );
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PinnedBlock } from '../../chat/contract';
 import type { NodeBlock } from './decision-blocks';
 import { workerNote } from './worker-note';
 
@@ -26,10 +27,14 @@ const FALLBACK = [
   '- Your subagents write only to you. Say so in every subagent prompt.',
 ].join('\n');
 
+const UNREAD_RULES = { unread: '# Working for a manager', text: FALLBACK };
+
 const CARDS = 'Your cards: child/I4 — Slack thread replies';
 
 const DETAILS =
-  'Your cards in full:\nchild/I4 — Slack thread replies\nRequest: Reply in the thread';
+  'Your card child/I4\nTitle: Slack thread replies\nRequest: Reply in the thread';
+
+const OTHER_DETAILS = 'Your card child/I5\nRequest: Pin the reply';
 
 const ROOT_DECISIONS =
   'Pinned and open decisions (root)\nroot/D1 [push.ask] Push only when the user asks — why: shared branches — user 2026-12-01';
@@ -37,9 +42,12 @@ const ROOT_DECISIONS =
 const CHILD_DECISIONS =
   'Pinned and open decisions (child)\nchild/D2 [slack.threads] Reply in threads — why: keeps channels quiet — user 2026-12-04';
 
-const nodeBlock = (text: string): NodeBlock => ({ text, loud: text });
+const nodeBlock = (text: string): NodeBlock => ({ block: text, loud: text });
 
-const firstLine = (block: string): string => block.split('\n')[0];
+const textOf = (block: PinnedBlock): string | null =>
+  typeof block === 'string' ? block : block.text;
+
+const firstLine = (block: PinnedBlock) => textOf(block)?.split('\n')[0];
 
 describe('workerNote', () => {
   // Breaks if the pinned rules, a research index or a node's rules or brief are lost, swap places, merge into one block
@@ -50,14 +58,14 @@ describe('workerNote', () => {
     pinned: string | null;
     indexes: string[];
     rules: string[];
-    blocks: string[];
+    blocks: PinnedBlock[];
   }>([
     {
       given: 'no pinned rules and no rules',
       pinned: null,
       indexes: [],
       rules: [],
-      blocks: [HEAD, FALLBACK],
+      blocks: [HEAD, UNREAD_RULES],
     },
     {
       given: 'pinned rules and no rules',
@@ -71,7 +79,7 @@ describe('workerNote', () => {
       pinned: null,
       indexes: [INDEX],
       rules: [MANAGERS_RULES],
-      blocks: [HEAD, FALLBACK, INDEX, MANAGERS_RULES],
+      blocks: [HEAD, UNREAD_RULES, INDEX, MANAGERS_RULES],
     },
     {
       given: 'pinned rules, two research indexes, then the rules and a brief',
@@ -104,11 +112,13 @@ describe('workerNote', () => {
   // Breaks if the note's short form stops telling a worker that a manager may settle items or send a form back, how to
   // mark a look sign-off, or to put research on its questions.
   it('workerNote_FormLine: names the settle, send_back_round, the research field and the look field', () => {
-    const [, rules] = workerNote(
+    const [, unread] = workerNote(
       { title: 'Docs', rowId: 'row-m', rules: [] },
       null,
       [],
     );
+
+    const rules = textOf(unread);
 
     expect(rules).toContain('settle');
     expect(rules).toContain('send_back_round');
@@ -126,7 +136,7 @@ describe('workerNote', () => {
       [INDEX],
       {
         cards: CARDS,
-        details: DETAILS,
+        details: [DETAILS, OTHER_DETAILS],
         decisions: [ROOT_DECISIONS, CHILD_DECISIONS].map(nodeBlock),
       },
     );
@@ -135,6 +145,7 @@ describe('workerNote', () => {
       `${HEAD}\n${CARDS}`,
       PINNED,
       DETAILS,
+      OTHER_DETAILS,
       INDEX,
       MANAGERS_RULES,
       TIKI_RULES,
@@ -166,7 +177,7 @@ describe('workerNote', () => {
           [INDEX],
           {
             cards: CARDS,
-            details: DETAILS,
+            details: [DETAILS, OTHER_DETAILS],
             decisions: [ROOT_DECISIONS, child].map(nodeBlock),
           },
         );
@@ -195,7 +206,7 @@ describe('workerNote', () => {
         { title: 'Harness', rowId: 'n', rules: [] },
         pinned,
         [],
-        { cards: CARDS, details: null, decisions: [] },
+        { cards: CARDS, details: [], decisions: [] },
       );
 
       expect(firstLine(after[1])).toBe(firstLine(before[1]));

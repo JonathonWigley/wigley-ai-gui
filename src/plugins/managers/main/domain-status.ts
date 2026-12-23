@@ -37,10 +37,13 @@ export function nextDomainStatus(
   };
 }
 
+export const DOMAIN_PENDING_OPENING =
+  'This session is a manager with no domain';
+
 // The note a manager with no domain gets, through the mailbox and pinned at each of its process starts while pending.
 export function domainPendingNote(title: string): string {
   return (
-    `This session is a manager with no domain: no domain charter names its title, "${title}". Set up its domain ` +
+    `${DOMAIN_PENDING_OPENING}: no domain charter names its title, "${title}". Set up its domain ` +
     "with the user before any other work, as the manager rules' `manager-reference/domains.md` § Setting up a domain says. Until a domain charter " +
     'names this title, the app starts and attaches no workers for it.'
   );

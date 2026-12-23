@@ -32,6 +32,7 @@ export function createHeldReads<V>(deps: {
   log: PluginLog;
   // `before` is undefined when the key held no value. A throw is logged once.
   changed(key: string, before: V | undefined, after: V): void;
+  endedUnread?(key: string): void;
 }): HeldReads<V> {
   const { log } = deps;
   const stopReads = new AbortController();
@@ -53,6 +54,14 @@ export function createHeldReads<V>(deps: {
     }
   };
 
+  const tell = (key: string, name: string, callback: () => void): void => {
+    try {
+      callback();
+    } catch (error) {
+      logOnce(`${deps.name(key)} ${name} callback failed: ${errorText(error)}`);
+    }
+  };
+
   const setHeld = (key: string, value: V): void => {
     const before = values.get(key);
     const isChanged = !values.has(key) || !deps.isSame(before as V, value);
@@ -60,14 +69,14 @@ export function createHeldReads<V>(deps: {
     if (!isChanged) {
       return;
     }
-    try {
-      deps.changed(key, before, value);
-    } catch (error) {
-      logOnce(`${deps.name(key)} changed callback failed: ${errorText(error)}`);
-    }
+    tell(key, 'changed', () => deps.changed(key, before, value));
   };
 
-  const hold = (key: string, outcome: ReadOutcome<V>): void => {
+  const hold = (
+    key: string,
+    outcome: ReadOutcome<V>,
+    isFirst: boolean,
+  ): void => {
     if (outcome.line !== null) {
       logOnce(outcome.line);
     }
@@ -75,6 +84,9 @@ export function createHeldReads<V>(deps: {
       setHeld(key, outcome.value);
     } else if (!values.has(key)) {
       started.delete(key);
+      if (isFirst) {
+        tell(key, 'endedUnread', () => deps.endedUnread?.(key));
+      }
     }
   };
 
@@ -104,8 +116,9 @@ export function createHeldReads<V>(deps: {
     if (!started.has(key)) {
       return;
     }
+    const isFirst = !settled.has(key);
     settled.add(key);
-    hold(key, outcome);
+    hold(key, outcome, isFirst);
     if (readsAgain) {
       requestRead(key);
     }

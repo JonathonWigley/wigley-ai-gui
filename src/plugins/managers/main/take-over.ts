@@ -35,7 +35,7 @@ export interface TakeOverDeps {
   markTakenOver(rowId: string): () => void;
   // Runs `step` on the managers change queue, once every earlier change settled.
   runStep(step: () => Promise<void>): Promise<void>;
-  chat: Pick<ChatMainExports, 'close'>;
+  chat: Pick<ChatMainExports, 'close' | 'pinsMoved'>;
   sessions: Pick<SessionsMainExports, 'setTitle'>;
   log: PluginLog;
 }
@@ -122,12 +122,18 @@ export function createTakeOver(
     }
     const unmarkTakenOver = deps.markTakenOver(fromId);
     try {
-      await deps.chat.close(fromId, 'user');
-    } catch (error) {
-      unmarkTakenOver();
-      fail(`closing row ${fromId} failed: ${errorText(error)}`);
+      try {
+        await deps.chat.close(fromId, 'user');
+      } catch (error) {
+        unmarkTakenOver();
+        fail(`closing row ${fromId} failed: ${errorText(error)}`);
+      }
+      retitle(callerId, title);
+    } finally {
+      for (const workerId of movedIds) {
+        deps.chat.pinsMoved(workerId);
+      }
     }
-    retitle(callerId, title);
     log(
       `Took over from "${fromTitle}" (row ${fromId}): moved ${workersText(movedIds)}, copied the answers switch, closed row ${fromId}, this row is now "${deps.titleOf(callerId)}".`,
     );
@@ -168,7 +174,13 @@ export function createTakeOver(
       }
     }
     deps.commit(outcome.state);
-    retitle(callerId, title);
+    try {
+      retitle(callerId, title);
+    } finally {
+      for (const workerId of relinked) {
+        deps.chat.pinsMoved(workerId);
+      }
+    }
     const skippedText =
       skipped.length === 0 ? '' : `, skipped ${skipped.join(', ')}`;
     log(

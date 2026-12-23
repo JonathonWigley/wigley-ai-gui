@@ -1,16 +1,15 @@
+import type { PinnedBlock, UnreadPins } from '../../chat/contract';
 import type { NodeBlock } from './decision-blocks';
 
-// What a worker's note carries of the worker's own cards: its cards line and its
-// cards block, each null for none, and one decisions block per node on its cards' domains' chains.
 export interface WorkerPacket {
   cards: string | null;
-  details: string | null;
+  details: readonly PinnedBlock[];
   decisions: readonly NodeBlock[];
 }
 
 export const NO_PACKET: WorkerPacket = {
   cards: null,
-  details: null,
+  details: [],
   decisions: [],
 };
 
@@ -19,15 +18,15 @@ const FALLBACK_HEADING = '# Working for a manager';
 // The note a worker carries at each process start, as separate blocks, since chat matches a changed block to the one
 // it replaces by its first line: the head line naming its manager by title and row id, with the worker's cards line
 // under it; the app's pinned worker rules (`agent-plugin/rules/worker-of-manager.md`), when they were read, else the
-// note's own short form of them; the worker's cards block, when it has one; the research index of each of the manager's
+// note's own short form of them; a block for each of the worker's cards; the research index of each of the manager's
 // domains that has one; `manager.rules`, the worker rules and the brief of each node on the manager's chains; then each
 // decisions block of the worker's packet.
 export function workerNote(
-  manager: { title: string; rowId: string; rules: readonly string[] },
+  manager: { title: string; rowId: string; rules: readonly PinnedBlock[] },
   pinnedRules: string | null,
-  researchIndexes: readonly string[],
+  researchIndexes: readonly PinnedBlock[],
   packet: WorkerPacket = NO_PACKET,
-): readonly string[] {
+): readonly PinnedBlock[] {
   const { title, rowId, rules } = manager;
   const headLine = `You are a worker of the manager session "${title}" (row ${rowId}). The rules below hold through clears and compaction.`;
   const fallbackRules = [
@@ -38,12 +37,16 @@ export function workerNote(
     `- A message from "${title}" arrives in your chat under its envelope line, also mid-turn. Act on it as your manager's instruction.`,
     '- Your subagents write only to you. Say so in every subagent prompt.',
   ].join('\n');
+  const unreadRules: UnreadPins = {
+    unread: FALLBACK_HEADING,
+    text: fallbackRules,
+  };
   return [
     packet.cards === null ? headLine : `${headLine}\n${packet.cards}`,
-    pinnedRules ?? fallbackRules,
-    ...(packet.details === null ? [] : [packet.details]),
+    pinnedRules ?? unreadRules,
+    ...packet.details,
     ...researchIndexes,
     ...rules,
-    ...packet.decisions.map(({ text }) => text),
+    ...packet.decisions.map(({ block }) => block),
   ];
 }

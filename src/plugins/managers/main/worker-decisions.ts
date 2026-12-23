@@ -1,13 +1,16 @@
 import type { CardId } from '../contract';
-import { type CardDetail, cardsBlockOf } from './cards-block';
+import type { PinnedBlock } from '../../chat/contract';
+import { type CardDetail, cardBlockOf } from './cards-block';
 import {
   areDecisionsSettled,
   blockWithNotShown,
   DECISIONS_HEADING,
   isReadWell,
+  type ListState,
   type NodeBlock,
   type NodeRead,
-  notReadBlock,
+  unlistedDecisions,
+  unreadBlock,
 } from './decision-blocks';
 import type { RowNode } from './domain-tree';
 import type { WorkerPacket } from './worker-note';
@@ -29,6 +32,7 @@ export interface CardLabel {
 export interface NodeDecisions extends RowNode {
   lines: readonly string[] | null;
   notShown: number;
+  isSettled: boolean;
 }
 
 // `Your cards: <id> — <label>; …`, a label being the card's title, else its request with its whitespace runs made one
@@ -49,14 +53,13 @@ function cardLabelText({ id, title, text }: CardLabel): string {
 }
 
 // A block per node, in order: `Pinned and open decisions (<node>)` then its lines, a line whose record id an earlier
-// line printed left out, and its `Not shown:` line when its reads leave records out; a block with neither is dropped,
-// and a node with no lines held is its `Not read:` line.
+// line printed left out, and its `Not shown:` line when its reads leave records out; a block with neither is dropped.
 export function decisionsBlocks(reads: readonly NodeDecisions[]): NodeBlock[] {
   const printed = new Set<string>();
   return reads
     .map((read) => {
       if (read.lines === null) {
-        return notReadBlock(read);
+        return unreadBlock(read, DECISIONS_HEADING, read.isSettled);
       }
       const unprinted = read.lines.filter((line) => {
         const id = RECORD_ID.exec(line)?.[1];
@@ -97,6 +100,7 @@ export function nodeDecisions(
       ? [...recordLinesOf(standing, node), ...recordLinesOf(beyond, node)]
       : null,
     notShown: standing.notShownOf(node) + beyond.notShownOf(node),
+    isSettled: standing.isSettled(node) && beyond.isSettled(node),
   };
 }
 
@@ -112,8 +116,6 @@ function recordLinesOf(read: NodeRead, node: string): string[] {
 export interface WorkerPackets {
   // The nodes on the chains of the cards' ledgers' domains, root first, each once, a card domain owned.
   nodesOf(cards: readonly CardId[]): RowNode[];
-  // The cards line, cards block and decisions blocks of a worker working on `cards`, as last read, and whether both decisions reads
-  // of every node have ended.
   packetOf(cards: readonly CardId[]): {
     packet: WorkerPacket;
     settled: boolean;
@@ -131,6 +133,7 @@ export function createWorkerPackets(deps: {
   domainOf(card: CardId): string | null;
   // The card as last listed; null when no list holds the card.
   labelOf(card: CardId): CardDetail | null;
+  listState(): ListState;
 }): WorkerPackets {
   // The domains of the cards' ledgers, each once, in the order the cards list them.
   const domainsOf = (cards: readonly CardId[]): string[] => [
@@ -148,14 +151,17 @@ export function createWorkerPackets(deps: {
   return {
     nodesOf,
     packetOf(cards) {
-      const nodes = nodesOf(cards);
-      const reads = nodes.map((node) =>
-        nodeDecisions(node, deps.standingOf(node), deps.beyondOf(node)),
-      );
+      const list = deps.listState();
+      const nodes = list === 'listed' ? nodesOf(cards) : [];
       const listed = cards.map((card) => ({
         card,
         detail: deps.labelOf(card),
       }));
+      const details = listed.map(({ card, detail }): PinnedBlock =>
+        detail === null
+          ? { unread: `Your card ${card}`, text: null }
+          : cardBlockOf(detail),
+      );
       return {
         packet: {
           cards: cardsLine(
@@ -165,10 +171,22 @@ export function createWorkerPackets(deps: {
               text: detail?.text ?? '',
             })),
           ),
-          details: cardsBlockOf(
-            listed.flatMap(({ detail }) => (detail === null ? [] : [detail])),
-          ),
-          decisions: decisionsBlocks(reads),
+          details:
+            list === 'listed'
+              ? details
+              : [{ unread: 'Your card ', text: null }],
+          decisions:
+            list === 'listed'
+              ? decisionsBlocks(
+                  nodes.map((node) =>
+                    nodeDecisions(
+                      node,
+                      deps.standingOf(node),
+                      deps.beyondOf(node),
+                    ),
+                  ),
+                )
+              : [unlistedDecisions(list)],
         },
         settled: areDecisionsSettled(nodes, deps.standingOf, deps.beyondOf),
       };

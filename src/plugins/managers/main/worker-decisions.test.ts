@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PinnedBlock } from '../../chat/contract';
 import { initiativeOf } from '../contract.test-support';
 import { loudTexts, type NodeRead } from './decision-blocks';
 import { nodesOfDomains } from './domain-tree';
@@ -103,6 +104,14 @@ function notShownLine(count: number, show: string): string {
   return `Not shown: ${count} more in force. Find one with \`decision search ${node} "<words>"\`, or list them all with \`decision show ${show}\`.`;
 }
 
+function unreadOf(node: string, scope: string): PinnedBlock {
+  const heading = `Pinned and open decisions (${node})`;
+  return {
+    unread: heading,
+    text: `${heading}\nNot read: run decision show ${node} ${scope} --brief`,
+  };
+}
+
 describe('decisionsBlocks', () => {
   // Breaks if a record shared by two nodes prints twice or in the later block, a block left empty keeps its heading,
   // a node with no good read loses its Not read line, a node that leaves records out does not say how many or how to
@@ -110,7 +119,7 @@ describe('decisionsBlocks', () => {
   it.each<{
     case: string;
     reads: NodeDecisions[];
-    blocks: string[];
+    blocks: PinnedBlock[];
     loud?: string[];
   }>([
     {
@@ -121,6 +130,7 @@ describe('decisionsBlocks', () => {
           owned: true,
           lines: [SHARED, MANAGERS_OWN],
           notShown: 0,
+          isSettled: true,
         },
       ],
       blocks: [
@@ -135,12 +145,14 @@ describe('decisionsBlocks', () => {
           owned: true,
           lines: [FACTORY_OWN, SHARED],
           notShown: 0,
+          isSettled: true,
         },
         {
           node: 'managers',
           owned: true,
           lines: [SHARED, MANAGERS_OWN],
           notShown: 0,
+          isSettled: true,
         },
       ],
       blocks: [
@@ -156,8 +168,15 @@ describe('decisionsBlocks', () => {
           owned: true,
           lines: [SHARED],
           notShown: 0,
+          isSettled: true,
         },
-        { node: 'managers', owned: true, lines: [SHARED], notShown: 0 },
+        {
+          node: 'managers',
+          owned: true,
+          lines: [SHARED],
+          notShown: 0,
+          isSettled: true,
+        },
       ],
       blocks: [`Pinned and open decisions (software-factory-work)\n${SHARED}`],
     },
@@ -169,25 +188,44 @@ describe('decisionsBlocks', () => {
           owned: true,
           lines: [FACTORY_OWN],
           notShown: 0,
+          isSettled: true,
         },
-        { node: 'managers', owned: true, lines: null, notShown: 0 },
+        {
+          node: 'managers',
+          owned: true,
+          lines: null,
+          notShown: 0,
+          isSettled: true,
+        },
       ],
       blocks: [
         `Pinned and open decisions (software-factory-work)\n${FACTORY_OWN}`,
-        'Not read: run decision show managers --own --brief',
+        unreadOf('managers', '--own'),
       ],
     },
     {
       case: 'no good read for an ancestor',
-      reads: [{ node: 'managers', owned: false, lines: null, notShown: 0 }],
-      blocks: [
-        'Not read: run decision show managers --own --passed-down --brief',
+      reads: [
+        {
+          node: 'managers',
+          owned: false,
+          lines: null,
+          notShown: 0,
+          isSettled: true,
+        },
       ],
+      blocks: [unreadOf('managers', '--own --passed-down')],
     },
     {
       case: 'some of the records left out',
       reads: [
-        { node: 'managers', owned: true, lines: [MANAGERS_OWN], notShown: 9 },
+        {
+          node: 'managers',
+          owned: true,
+          lines: [MANAGERS_OWN],
+          notShown: 9,
+          isSettled: true,
+        },
       ],
       blocks: [
         `Pinned and open decisions (managers)\n${MANAGERS_OWN}\n${notShownLine(9, 'managers')}`,
@@ -196,7 +234,15 @@ describe('decisionsBlocks', () => {
     },
     {
       case: 'every record of an ancestor left out',
-      reads: [{ node: 'managers', owned: false, lines: [], notShown: 12 }],
+      reads: [
+        {
+          node: 'managers',
+          owned: false,
+          lines: [],
+          notShown: 12,
+          isSettled: true,
+        },
+      ],
       blocks: [
         `Pinned and open decisions (managers)\n${notShownLine(12, 'managers --passed-down')}`,
       ],
@@ -205,11 +251,15 @@ describe('decisionsBlocks', () => {
     { case: 'no reads', reads: [], blocks: [] },
   ])(
     'decisionsBlocks_DedupedInOrder ($case)',
-    ({ reads, blocks, loud = blocks }) => {
+    ({
+      reads,
+      blocks,
+      loud = blocks.filter((block) => typeof block === 'string'),
+    }) => {
       const built = decisionsBlocks(reads);
 
       expect({
-        blocks: built.map(({ text }) => text),
+        blocks: built.map(({ block }) => block),
         loud: loudTexts(built),
       }).toEqual({ blocks, loud });
     },
@@ -217,7 +267,7 @@ describe('decisionsBlocks', () => {
 });
 
 describe('createWorkerPackets', () => {
-  it('packetOf_UnlistedCard_NamedInTheLineAndLeftOutOfTheBlock', () => {
+  it('packetOf_UnlistedCard_NamedInTheLineAndItsBlockUnread', () => {
     const listed = initiativeOf({
       id: 'child/I1',
       title: 'Brief merge',
@@ -228,6 +278,7 @@ describe('createWorkerPackets', () => {
       standingOf: () => fakeRead({}),
       beyondOf: () => fakeRead({}),
       domainOf: () => null,
+      listState: () => 'listed',
       labelOf: (card) => (card === listed.id ? listed : null),
     });
 
@@ -235,8 +286,10 @@ describe('createWorkerPackets', () => {
 
     expect(packet).toEqual({
       cards: 'Your cards: child/I1 — Brief merge; child/I2',
-      details:
-        'Your cards in full:\nchild/I1 — Brief merge\nRequest: Merge the briefs',
+      details: [
+        'Your card child/I1\nTitle: Brief merge\nRequest: Merge the briefs',
+        { unread: 'Your card child/I2', text: null },
+      ],
       decisions: [],
     });
   });
@@ -253,7 +306,7 @@ describe('createWorkerPackets', () => {
     ownedBeyond?: Record<string, Held>;
     passedStanding?: Record<string, Held>;
     passedBeyond?: Record<string, Held>;
-    decisions: string[];
+    decisions: PinnedBlock[];
     settled: boolean;
   }>([
     {
@@ -302,7 +355,7 @@ describe('createWorkerPackets', () => {
         child: `Standing instructions (child)\n${CHILD_PROCESS}`,
       },
       ownedBeyond: { child: 'unread' },
-      decisions: ['Not read: run decision show child --own --brief'],
+      decisions: [{ unread: 'Pinned and open decisions (child)', text: null }],
       settled: false,
     },
     {
@@ -313,7 +366,7 @@ describe('createWorkerPackets', () => {
         child: `Pinned and open decisions (child)\n${CHILD_DESIGN}`,
       },
       decisions: [
-        'Not read: run decision show root --own --passed-down --brief',
+        unreadOf('root', '--own --passed-down'),
         `Pinned and open decisions (child)\n${CHILD_DESIGN}`,
       ],
       settled: true,
@@ -359,13 +412,14 @@ describe('createWorkerPackets', () => {
         beyondOf: (node) =>
           node.owned ? stores.ownedBeyond : stores.passedBeyond,
         domainOf: (card) => card.split('/')[0],
+        listState: () => 'listed',
         labelOf: () => null,
       });
 
       const { packet, settled: isSettled } = packets.packetOf(cards);
 
       expect({
-        decisions: packet.decisions.map(({ text }) => text),
+        decisions: packet.decisions.map(({ block }) => block),
         settled: isSettled,
       }).toEqual({ decisions, settled });
     },
@@ -377,6 +431,7 @@ describe('createWorkerPackets', () => {
       standingOf: () => fakeRead({}, { child: 3 }),
       beyondOf: () => fakeRead({}, { child: 4 }),
       domainOf: (card) => card.split('/')[0],
+      listState: () => 'listed',
       labelOf: () => null,
     });
 
@@ -384,9 +439,41 @@ describe('createWorkerPackets', () => {
 
     expect(packet.decisions).toEqual([
       {
-        text: `Pinned and open decisions (child)\n${notShownLine(7, 'child')}`,
+        block: `Pinned and open decisions (child)\n${notShownLine(7, 'child')}`,
         loud: null,
       },
     ]);
+  });
+
+  it.each<{ list: 'reading' | 'failed'; text: string | null }>([
+    { list: 'reading', text: null },
+    {
+      list: 'failed',
+      text: 'Pinned and open decisions (your nodes)\nNot read: the ledger list could not be read. Run decision show <node> --own --brief.',
+    },
+  ])('packetOf_NoGoodList_OnlyTheFamilies ($list)', ({ list, text }) => {
+    const held = `Pinned and open decisions (child)\n${CHILD_DESIGN}`;
+    const packets = createWorkerPackets({
+      nodesOf: (domains) => nodesOfDomains({}, domains),
+      standingOf: () => fakeRead({}),
+      beyondOf: () => fakeRead({ child: held }),
+      domainOf: (card) => card.split('/')[0],
+      listState: () => list,
+      labelOf: () => null,
+    });
+
+    expect(packets.packetOf(['child/I1'])).toEqual({
+      packet: {
+        cards: 'Your cards: child/I1',
+        details: [{ unread: 'Your card ', text: null }],
+        decisions: [
+          {
+            block: { unread: 'Pinned and open decisions (', text },
+            loud: null,
+          },
+        ],
+      },
+      settled: true,
+    });
   });
 });

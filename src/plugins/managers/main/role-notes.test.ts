@@ -3,7 +3,7 @@ import type { EventData, MailKind, SendResult } from '../../mailbox/contract';
 import { createRoleNotes } from './role-notes';
 
 const TAGGED =
-  'This session is now a manager. Its rules lead this turn in the pinned instructions note.';
+  'This session is now a manager. Its rules come in the pinned instructions note, in this turn or a later one.';
 
 const UNTAGGED =
   'This session is no longer a manager: the manager rules above no longer apply.';

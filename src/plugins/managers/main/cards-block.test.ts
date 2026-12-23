@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initiativeOf } from '../contract.test-support';
-import { type CardDetail, cardsBlockOf } from './cards-block';
+import { type CardDetail, cardBlockOf } from './cards-block';
 
 const BARE = initiativeOf({ id: 'managers/I1', text: 'Fix the dock' });
 
@@ -29,8 +29,9 @@ const FULL = initiativeOf({
   plan: '/plans/login',
 });
 
-const FULL_ENTRY = [
-  'docs/I3 — Fix the login',
+const FULL_BLOCK = [
+  'Your card docs/I3',
+  'Title: Fix the login',
   'Request: Login fails after a restart',
   'Goal: A restart keeps the user signed in',
   'Done when:',
@@ -39,38 +40,32 @@ const FULL_ENTRY = [
   'Plan: /plans/login',
 ].join('\n');
 
-const BARE_BLOCK = 'Your cards in full:\nmanagers/I1\nRequest: Fix the dock';
+const BARE_BLOCK = 'Your card managers/I1\nRequest: Fix the dock';
 
-describe('cardsBlockOf', () => {
-  it.each<{ case: string; cards: CardDetail[]; block: string | null }>([
-    { case: 'no card', cards: [], block: null },
+describe('cardBlockOf', () => {
+  it.each<{ case: string; card: CardDetail; block: string }>([
     {
       case: 'every part, with a met, an open and a dropped line',
-      cards: [FULL],
-      block: `Your cards in full:\n${FULL_ENTRY}`,
+      card: FULL,
+      block: FULL_BLOCK,
     },
-    { case: 'no title, goal, lines or plan', cards: [BARE], block: BARE_BLOCK },
+    { case: 'no title, goal, lines or plan', card: BARE, block: BARE_BLOCK },
     {
       case: 'every line dropped',
-      cards: [{ ...BARE, doneWhen: [DROPPED_LINE] }],
+      card: { ...BARE, doneWhen: [DROPPED_LINE] },
       block: BARE_BLOCK,
     },
     {
-      case: 'two cards, in order',
-      cards: [FULL, BARE],
-      block: `Your cards in full:\n${FULL_ENTRY}\n\nmanagers/I1\nRequest: Fix the dock`,
-    },
-    {
       case: 'a request of 1500 code points',
-      cards: [{ ...BARE, text: '🙂'.repeat(1500) }],
-      block: `Your cards in full:\nmanagers/I1\nRequest: ${'🙂'.repeat(1500)}`,
+      card: { ...BARE, text: '🙂'.repeat(1500) },
+      block: `Your card managers/I1\nRequest: ${'🙂'.repeat(1500)}`,
     },
     {
       case: 'a request over 1500 code points',
-      cards: [{ ...BARE, text: '🙂'.repeat(1501) }],
-      block: `Your cards in full:\nmanagers/I1\nRequest: ${'🙂'.repeat(1499)}… (intake show managers I1 for the rest)`,
+      card: { ...BARE, text: '🙂'.repeat(1501) },
+      block: `Your card managers/I1\nRequest: ${'🙂'.repeat(1499)}… (intake show managers I1 for the rest)`,
     },
-  ])('cardsBlockOf_Entries ($case)', ({ cards, block }) => {
-    expect(cardsBlockOf(cards)).toBe(block);
+  ])('cardBlockOf_Parts ($case)', ({ card, block }) => {
+    expect(cardBlockOf(card)).toBe(block);
   });
 });

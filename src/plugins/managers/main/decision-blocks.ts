@@ -1,11 +1,14 @@
+import type { PinnedBlock, UnreadPins } from '../../chat/contract';
 import type { DomainBlocks } from './domain-blocks';
 import type { RowNode } from './domain-tree';
 
 export const STANDING_HEADING = 'Standing instructions';
 export const DECISIONS_HEADING = 'Pinned and open decisions';
 
+export type ListState = 'reading' | 'failed' | 'listed';
+
 export interface NodeBlock {
-  text: string;
+  block: PinnedBlock;
   loud: string | null;
 }
 
@@ -22,15 +25,42 @@ const KIND_ARGS: Readonly<Record<RecordKinds, string>> = {
   all: '',
 };
 
-export function isReadWell(read: NodeRead, node: string): boolean {
+const NO_LIST_TEXT = `${DECISIONS_HEADING} (your nodes)\nNot read: the ledger list could not be read. Run decision show <node> --own --brief.`;
+
+export function isReadWell(
+  read: Pick<DomainBlocks, 'isRead' | 'isProgramMissing'>,
+  node: string,
+): boolean {
   return read.isRead(node) && !read.isProgramMissing(node);
 }
 
-export function notReadBlock({ node, owned }: RowNode): NodeBlock {
+export function unreadBlock(
+  { node, owned }: RowNode,
+  heading: string,
+  saysNotRead: boolean,
+): NodeBlock {
+  const unread = `${heading} (${node})`;
   const scope = owned ? '--own' : '--own --passed-down';
-  const text = `Not read: run decision show ${node} ${scope} --brief`;
-  return { text, loud: text };
+  const text = saysNotRead
+    ? `${unread}\nNot read: run decision show ${node} ${scope} --brief`
+    : null;
+  return { block: { unread, text }, loud: null };
 }
+
+export function unlistedDecisions(list: ListState): NodeBlock {
+  return {
+    block: {
+      unread: `${DECISIONS_HEADING} (`,
+      text: list === 'failed' ? NO_LIST_TEXT : null,
+    },
+    loud: null,
+  };
+}
+
+export const UNLISTED_STANDING: UnreadPins = {
+  unread: `${STANDING_HEADING} (`,
+  text: null,
+};
 
 export function blockWithNotShown(
   { node, owned }: RowNode,
@@ -40,11 +70,11 @@ export function blockWithNotShown(
   notShown: number,
 ): NodeBlock | null {
   if (notShown === 0) {
-    return loud === null ? null : { text: loud, loud };
+    return loud === null ? null : { block: loud, loud };
   }
   const show = `decision show ${node}${owned ? '' : ' --passed-down'}${KIND_ARGS[kinds]}`;
   const line = `Not shown: ${notShown} more in force. Find one with \`decision search ${node} "<words>"\`, or list them all with \`${show}\`.`;
-  return { text: `${loud ?? `${heading} (${node})`}\n${line}`, loud };
+  return { block: `${loud ?? `${heading} (${node})`}\n${line}`, loud };
 }
 
 export function managerDecisionBlocks(
@@ -52,29 +82,43 @@ export function managerDecisionBlocks(
   standingOf: (node: RowNode) => NodeRead,
   beyondOf: (node: RowNode) => NodeRead,
 ): NodeBlock[] {
-  const standing = nodes.map((node) =>
-    blockWithNotShown(
+  const hasFailed = (read: NodeRead, node: string): boolean =>
+    read.isSettled(node) && !isReadWell(read, node);
+  const blockOf = (
+    node: RowNode,
+    heading: string,
+    kinds: RecordKinds,
+    read: NodeRead,
+    saysNotRead: boolean,
+  ): NodeBlock | null =>
+    isReadWell(read, node.node)
+      ? blockWithNotShown(
+          node,
+          heading,
+          kinds,
+          read.textOf(node.node),
+          read.notShownOf(node.node),
+        )
+      : unreadBlock(node, heading, saysNotRead);
+  const standing = nodes.map((node) => {
+    const read = standingOf(node);
+    return blockOf(
       node,
       STANDING_HEADING,
       'process',
-      standingOf(node).textOf(node.node),
-      standingOf(node).notShownOf(node.node),
-    ),
-  );
-  const beyond = nodes.flatMap((node) => {
-    const isRead =
-      isReadWell(standingOf(node), node.node) &&
-      isReadWell(beyondOf(node), node.node);
-    return [
-      blockWithNotShown(
-        node,
-        DECISIONS_HEADING,
-        'not-process',
-        beyondOf(node).textOf(node.node),
-        beyondOf(node).notShownOf(node.node),
-      ),
-      isRead ? null : notReadBlock(node),
-    ];
+      read,
+      hasFailed(read, node.node) && !hasFailed(beyondOf(node), node.node),
+    );
+  });
+  const beyond = nodes.map((node) => {
+    const read = beyondOf(node);
+    return blockOf(
+      node,
+      DECISIONS_HEADING,
+      'not-process',
+      read,
+      hasFailed(read, node.node),
+    );
   });
   return [...standing, ...beyond].filter((block) => block !== null);
 }

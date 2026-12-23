@@ -90,6 +90,7 @@ export function createDomainBlocks(deps: {
     before: string | null,
     after: string | null,
   ) => void;
+  endedUnread?: () => void;
 }): DomainBlocks {
   const { processes, log, source } = deps;
 
@@ -184,6 +185,9 @@ export function createDomainBlocks(deps: {
         log(source.changedLine(domain, after.block));
       }
       deps.changed?.(domain, before?.block ?? null, after.block);
+    },
+    endedUnread() {
+      deps.endedUnread?.();
     },
   });
 
