@@ -699,7 +699,7 @@ skipped tests, the commits since its last event with whether each is pushed, and
 blocked the worker or let it through. The event is **flagged** when a check is not `passed`, a test is deleted or skipped (the
 event flags while the test stays so, whether or not an earlier event named it), or the gate let the stop through
 without its checks met. Unpushed commits flag nowhere: judge their push state yourself. Before anything below, act
-on a flag:
+on a flag, except a refused turn's (below):
 
 - **Flagged, and `Flagged stops in a row` is 1 or 2**: send the worker a `handoff` naming each flag and what clears
   it (run the check, restore the test, report the result), unless the worker's own message accounts for that flag in
@@ -720,6 +720,11 @@ On a stop that wakes you, read the lines, then do one of these:
   that cannot wait goes to the user in your form.
 - **The worker's work looks done but it sent no `result`**: ask it for its `result` with a `handoff`. The app closes
   its cards on that `result`.
+- **The event says its turn was refused**: nothing is wrong with the work, and a message to it now is held, not lost.
+  After a sign-in refusal the app starts the worker again by itself once the login works, so send no `handoff`. Only the
+  user can sign in: ask once per profile, not once per worker. After any other refusal, send one `handoff` saying to go
+  on from where it stopped; the app delivers it when the refusal lifts (the line says what lifts it). Leave the stop's
+  flags until the worker has run again.
 
 When a worker's `result` arrives, its work is done: take in the result, close the worker (Closing a worker), then go
 on to its follow-ups (Follow-ups, below). The app delivers a result once the stop of its turn has landed, with that

@@ -68,6 +68,7 @@ function owed(
               needsManager: true,
               terminal: null,
               waitingOn: null,
+              refusal: null,
             }
           : null,
     }),

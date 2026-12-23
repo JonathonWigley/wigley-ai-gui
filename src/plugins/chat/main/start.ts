@@ -812,6 +812,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     const exports = (consumer: Registrations): ChatMainExports => ({
       launch: (request) => chat.launch(request),
       prepareLaunch: (request, env) => chat.prepareLaunch(request, env),
+      loginWorked: (profileDir, at) => chat.loginWorked(profileDir, at),
+      isSignedOut: (profileDir) => chat.isSignedOut(profileDir),
       projects: projectList,
       // After chat's own restore, so a restored row of the same host session
       // is found and saving has started; the hold makes the run's relay hello

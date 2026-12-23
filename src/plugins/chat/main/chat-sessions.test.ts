@@ -16228,7 +16228,9 @@ describe('a row whose turns are refused', () => {
 
     expect(atReset).not.toBeNull();
     expect(blockedOf(test)).toBeNull();
-    expect(eventsOf(test, 'unblocked')).toHaveLength(1);
+    expect(eventsOf(test, 'unblocked')).toEqual([
+      { event: 'unblocked', data: { sessionId: ROW_ID, reason: 'limit' } },
+    ]);
   });
 
   // Breaks if a limit still refusing past the reset it names is tried for ever,
@@ -16439,6 +16441,232 @@ describe('a row whose turns are refused', () => {
     },
   );
 
+  const PERSONAL_DIR = '~/.claude-personal';
+  // The row's latest process reports a turn refused at `at`.
+  const refuse = (test: Started, at: number, block = SIGNED_OUT) => {
+    test.harness.processes
+      .at(-1)
+      ?.events.agentEvent({ type: 'turnBlocked', at, block });
+  };
+
+  // Breaks if a working login frees a row it does not speak for, or leaves one
+  // it does.
+  it.each<{
+    case: string;
+    block: TurnBlock;
+    dir: string;
+    at: number;
+    frees: boolean;
+    isSignedOut: boolean;
+  }>([
+    {
+      case: 'LaterLogin',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 1001,
+      frees: true,
+      isSignedOut: true,
+    },
+    {
+      case: 'OtherProfile',
+      block: SIGNED_OUT,
+      dir: '~/.claude',
+      at: 1001,
+      frees: false,
+      isSignedOut: false,
+    },
+    {
+      case: 'LoginAtTheRefusal',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 1000,
+      frees: false,
+      isSignedOut: true,
+    },
+    {
+      case: 'LoginBeforeTheRefusal',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 999,
+      frees: false,
+      isSignedOut: true,
+    },
+    {
+      case: 'LimitBlock',
+      block: { reason: 'limit', message: FAKE_LIMIT_ERROR, resetsAt: null },
+      dir: PERSONAL_DIR,
+      at: 1001,
+      frees: false,
+      isSignedOut: false,
+    },
+  ])('loginWorked_$case', async ({ block, dir, at, frees, isSignedOut }) => {
+    const test = await started();
+    refuse(test, 1000, block);
+    const signedOutBefore = test.chat.isSignedOut(dir);
+
+    test.chat.loginWorked(dir, at);
+    test.chat.loginWorked(dir, at);
+
+    expect(signedOutBefore).toBe(isSignedOut);
+    expect(blockedOf(test) === null).toBe(frees);
+    const freed = {
+      event: 'unblocked',
+      data: { sessionId: ROW_ID, reason: 'signIn' },
+    };
+    expect(eventsOf(test, 'unblocked')).toEqual(frees ? [freed] : []);
+  });
+
+  // A row a working login freed at 2000 and refused again at 3000.
+  const refusedAfterLogin = async () => {
+    const test = await started();
+    refuse(test, 1000);
+    test.chat.loginWorked(PERSONAL_DIR, 2000);
+    test.process.events.agentEvent({ type: 'turnEnded', at: 3000 });
+    refuse(test, 3000);
+    return test;
+  };
+
+  // Breaks if a provider that answers usage yet refuses turns has each poll
+  // send the row's mail again.
+  it.each([
+    { after: 300_000, isFreed: false },
+    { after: 300_001, isFreed: true },
+  ])(
+    'loginWorked_RefusedAfterALogin_WaitsBeforeFreeing: $after',
+    async ({ after, isFreed }) => {
+      const test = await refusedAfterLogin();
+
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + after);
+
+      expect(blockedOf(test) === null).toBe(isFreed);
+    },
+  );
+
+  // Breaks if a row keeps its wait once its block ended some other way.
+  it.each<{ by: string; end: (test: Started) => Promise<void> | void }>([
+    {
+      by: 'a turn that goes through',
+      end: (test) => {
+        test.process.events.agentEvent({ type: 'turnEnded', at: 4000 });
+        test.process.events.agentEvent({ type: 'turnEnded', at: 5000 });
+      },
+    },
+    {
+      by: "the user's message",
+      end: (test) => {
+        test.chat.send(ROW_ID, { text: 'go', images: [], byUser: true });
+      },
+    },
+    { by: 'signedIn', end: (test) => test.chat.signedIn('personal') },
+    {
+      by: 'a compaction',
+      end: (test) => {
+        test.process.events.agentEvent({
+          ...compactionEndedEvent('done', 'harness'),
+          at: 4000,
+        });
+      },
+    },
+    {
+      by: 'a clear',
+      end: async (test) => {
+        await test.chat.clear(ROW_ID);
+        await flush();
+        test.chat.send(ROW_ID, { text: 'go', images: [] });
+        await flush();
+      },
+    },
+    {
+      by: 'a limit refusal',
+      end: (test) =>
+        refuse(test, 4000, {
+          reason: 'limit',
+          message: FAKE_LIMIT_ERROR,
+          resetsAt: null,
+        }),
+    },
+  ])('loginWorked_WaitStartsOverAfter $by', async ({ end }) => {
+    const test = await refusedAfterLogin();
+
+    await end(test);
+    refuse(test, 10_000);
+    test.chat.loginWorked(PERSONAL_DIR, 10_001);
+
+    expect(blockedOf(test)).toBeNull();
+  });
+
+  const reattachReplaying = async (test: Started, replayed: AgentEvent[]) => {
+    const { processId } = test.process.request;
+    test.leave(FAKE_HARNESS_ID);
+    test.sessionHost.setList([
+      { id: processId, startedAt: 500, running: true, current: true },
+    ]);
+    test.harness.scriptAttach(processId, {
+      outcome: 'process',
+      turns: 0,
+      replay(events) {
+        for (const event of replayed) {
+          events.agentEvent(event);
+        }
+      },
+    });
+    test.register(test.harness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flush();
+  };
+
+  it.each<{ replaying: string; before: AgentEvent }>([
+    { replaying: 'a turn end', before: { type: 'turnEnded', at: 1000 } },
+    {
+      replaying: 'a compaction',
+      before: compactionEndedEvent('done', 'harness'),
+    },
+  ])(
+    'loginWorked_ReattachReplaying($replaying)_KeepsTheWait',
+    async ({ before }) => {
+      const test = await refusedAfterLogin();
+
+      await reattachReplaying(test, [
+        before,
+        { type: 'turnBlocked', at: 1000, block: SIGNED_OUT },
+        { type: 'turnEnded', at: 3000 },
+        { type: 'turnBlocked', at: 3000, block: SIGNED_OUT },
+      ]);
+
+      test.chat.loginWorked(PERSONAL_DIR, 3001);
+      const rightAfter = blockedOf(test);
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + 300_001);
+
+      expect(test.harness.attachCalls).toHaveLength(1);
+      expect(rightAfter).toEqual(SIGNED_OUT);
+      expect(blockedOf(test)).toBeNull();
+    },
+  );
+
+  it.each<{ replaying: string; inTheGap: AgentEvent }>([
+    { replaying: 'a turn end', inTheGap: { type: 'turnEnded', at: 4000 } },
+    {
+      replaying: 'a compaction',
+      inTheGap: { ...compactionEndedEvent('done', 'harness'), at: 4000 },
+    },
+  ])(
+    'loginWorked_ReattachReplayingLater($replaying)_WaitStartsOver',
+    async ({ inTheGap }) => {
+      const test = await refusedAfterLogin();
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + 300_001);
+
+      await reattachReplaying(test, [inTheGap]);
+      test.harness.processes
+        .at(-1)
+        ?.events.agentEvent({ type: 'turnEnded', at: 10_000 });
+      refuse(test, 10_000);
+      test.chat.loginWorked(PERSONAL_DIR, 10_001);
+
+      expect(test.harness.attachCalls).toHaveLength(1);
+      expect(blockedOf(test)).toBeNull();
+    },
+  );
+
   it('clear_EndsTheBlockAndResetsTheContext', async () => {
     const test = await limited();
     const resetsBefore = eventsOf(test, 'contextReset').length;
@@ -16447,7 +16675,23 @@ describe('a row whose turns are refused', () => {
     await flush();
 
     expect(blockedOf(test)).toBeNull();
-    expect(eventsOf(test, 'contextReset').length).toBeGreaterThan(resetsBefore);
+    const resets = eventsOf(test, 'contextReset').slice(resetsBefore);
+    const reset = {
+      event: 'contextReset',
+      data: { sessionId: ROW_ID, isNewConversation: true },
+    };
+    expect(resets).toEqual([reset, reset]);
+  });
+
+  it('contextReset_SaysWhetherTheConversationIsNew', async () => {
+    const test = await started();
+
+    test.process.events.agentEvent(compactionEndedEvent('done', 'harness'));
+
+    expect(eventsOf(test, 'contextReset').map(({ data }) => data)).toEqual([
+      { sessionId: ROW_ID, isNewConversation: true },
+      { sessionId: ROW_ID, isNewConversation: false },
+    ]);
   });
 
   // Breaks if a queued retry goes out as a line naming mail the compaction
