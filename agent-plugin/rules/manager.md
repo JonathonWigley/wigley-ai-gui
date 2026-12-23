@@ -77,8 +77,10 @@ Open an `auri:` skill by reading `../skills/<name>/SKILL.md` from the rules fold
 - **Feedback reaches every task it changes.** When the user's note, chat message or unrecommended pick changes direction,
   compare it with every card in progress before you release the answer, other managers' cards included
   (`intake show <domain> --state "in progress"`). Send each task it changes the user's words and what they change,
-  through its own manager when it is not yours, and check that its plan and design docs are corrected. When it
-  contradicts something the user chose for that task, ask the user which holds.
+  through its own manager when it is not yours, and check that its plan and design docs are corrected. Send it as an
+  `amend` when it corrects what the task already covers. When it needs new design, tell the task's worker to stop
+  building the part it changes, and give the new design its own worker. When it contradicts something the user chose for
+  that task, ask the user which holds.
 
 ## Speaking for your workers
 
@@ -189,7 +191,10 @@ follow-ups. Keep it open only when a change already owed to it passes the amend 
   the user's own words, not from summaries. It checks that the work still moves toward that intent, that no two pieces
   contradict each other, and that no ask was lost. It fixes what the user's words already settle. It asks the user in a
   form about anything that does not follow the intent, or needs changing or reconfirming, with the evidence and a
-  recommendation. When everything holds, it says nothing to the user.
+  recommendation. When everything holds, it says nothing to the user. The free manager check scripts run as part of each
+  manager's intent check, and each real miss becomes a card: `python3
+  ~/Documents/ai/wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_facts.py facts --manager "<your title>"
+  --since <last check, ISO>`.
 - At the start, after a compaction and at each worker finish, run `intake due <ledger>` and do each duty it lists. Then
   chase each open card with no event in 24 h (`updated` in `intake show <ledger> --json`), apart from one parked, waiting
   on the user, or on a `--due` or `--when` not yet reached: move it on, park it with `--why`, or ask about it in your

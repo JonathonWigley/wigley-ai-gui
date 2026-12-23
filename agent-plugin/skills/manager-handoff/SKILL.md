@@ -111,9 +111,9 @@ order; each one writes a store the successor reads.
    a domain with the user first (§ A manager still domain pending), so steps 1 to 4 have stores to write.
 1. **Standing instructions.** Find every standing instruction the user gave this session that has no `process`
    record and no change card the user declined: a rule for how you work from now on, in a message or a form note.
-   `decision show <domain> --kind process` lists the recorded ones. Show each missing one on a change card and record
-   it on approval, as the manager rules' `manager-reference/recording-rules.md` § Standing instructions says; one
-   whose change card is still open gets no second one.
+   `decision show <domain> --kind process` lists the recorded ones. Record each missing one as the manager rules'
+   `manager-reference/recording-rules.md` § Standing instructions says, after a change card only when it reaches past
+   your own domain; one whose change card is still open gets no second one.
 2. **Duties and relays.** Record each timed duty you hold as `intake add <ledger> --route duty --request "<the duty>"
    --due <time>` or `--when "<condition>"`. Record each relay you owe another manager as a `relay` item. Skip each
    one the ledger already holds.
@@ -182,8 +182,8 @@ already did changes nothing.
    transcripts only, so it works when the old manager cannot run.
 4. **Audit the asks.** Check each of the old manager's user messages and form answers against the intake ledgers
    (`intake show <ledger>` for each domain). Add each ask no item tracks, by Intake in the manager rules, to the ledger
-   of the domain its subject belongs to. Show each standing instruction with no `process` record on a change card, as
-   Handing over step 1 does. A store the old manager could not flush is
+   of the domain its subject belongs to. Record each standing instruction with no `process` record as Handing over
+   step 1 does. A store the old manager could not flush is
    rebuilt here.
 5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows linked
    to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row id); for an
@@ -266,8 +266,8 @@ Take over the domain "<domain>" as manager from "<your title>" (row <your row id
 3. **Read the brief.** `handoff brief <domain> --from <old host session id>`.
 4. **Audit the asks.** Audit only the old manager's messages and form answers whose subject belongs to this domain;
    skip an ask whose subject belongs to another of the old manager's domains. Add each untracked ask to this
-   domain's ledger. Show each standing instruction of this domain with no `process` record on a change card, as
-   Handing over step 1 does.
+   domain's ledger. Record each standing instruction of this domain with no `process` record as Handing over step 1
+   does.
 5. **Each worker.** Capture and pick (revive or new) only the workers whose intake items sit in this domain's
    ledger, each worker linked in step 6.
 6. **Take over the app state.** Set your own title first, then run `decision rebind <domain> --manager "<your
@@ -293,7 +293,7 @@ manager that has none yet is domain pending and sets one up first, as the manage
   2, asking the user in a form of its own, and wait until `managers.domainPending` no longer lists your row. Then skip
   step 3, and read the old manager's asks with `transcript-recall <old host session id> --all --kind prompts --kind
   forms`. Audit them as step 4 does, against your new ledger: add each ask no item tracks, re-ask each open one in
-  your first form, and show each standing instruction the old chat holds on a change card, as Handing over step 1
-  does. Your title is the one your domain names, so run `managers.takeOver` in step 6 with `title` your own current
-  title, not `""`: an empty title would give you the old manager's title, which no charter names. Workers come from
-  the takeover in steps 5 and 6, and their resume points from `handoff worker`.
+  your first form, and record each standing instruction the old chat holds as Handing over step 1 does. Your title is
+  the one your domain names, so run `managers.takeOver` in step 6 with `title` your own current title, not `""`: an
+  empty title would give you the old manager's title, which no charter names. Workers come from the takeover in steps 5
+  and 6, and their resume points from `handoff worker`.

@@ -80,6 +80,6 @@ domain charter that names this session's title, chosen by the user, with the app
 
 Until the domain is bound the app refuses your workers, so you start none. The requests the user sends stay session
 task items, and the standing instructions and decisions stay in the conversation: record each in the domain once it
-exists (`recording-rules.md`), a standing instruction once the user approves its change card. When the user sets a
-standing instruction meanwhile, show its change card now and say that only this conversation holds it until the domain
-exists.
+exists (`recording-rules.md`), a standing instruction once it passes the change card's checks, or once the user
+approves its change card where it reaches past your own domain. When the user sets a standing instruction meanwhile,
+show that card now where one is due, and say that only this conversation holds the instruction until the domain exists.

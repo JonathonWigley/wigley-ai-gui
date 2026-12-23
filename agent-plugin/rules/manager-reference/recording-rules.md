@@ -16,9 +16,9 @@
   Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`. When
   `decide` refuses for an overlap, answer each listed record: `--supersedes` names only a record of the domain
   written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
-- Pin a record that every worker of its domain must hold from its first message, such as a safety limit:
-  `decision pin <domain> <id>`. You pin and unpin your own domains' records yourself, with no card. One that supersedes
-  a pinned record starts pinned.
+- Pin a record that every worker of its domain, or its manager, must hold from the first message, such as a safety
+  limit: `decision pin <domain> <id>`. You pin and unpin your own domains' records yourself, with no card. One that
+  supersedes a pinned record starts pinned.
 - Answers marked `answered_by: reviewer` are your own: never report or record them as the user's decision.
 - Tell a worker already running on a card the new decision bears on with a `decision` message.
 - A `direction` or `priority` decision is refused until you answer each standing instruction it overlaps and each record
@@ -41,11 +41,11 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   it replaces, recommending the record as drafted. Follow the instruction meanwhile. Draw it in the card shape the
   wigley factory skill's `card.md` gives (§ Card, § Proof); its **Lands in** line names the domain the record lands in,
   such as `managers domain`.
-- On approval, record it as a `process` decision at that level: `decision decide <level> --kind process --decider
-  user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required flags, the
-  `--decision` statement as the change card showed it or as the user's note changed it. Record nothing on a no. A
-  `process` record passes down to the domains below its level by default; `--no-inherit` keeps it to its own node. Keep
-  the user's words whole, a "for now" included: it tells the next reader the rule may end.
+- Once it passes, or on approval, record it as a `process` decision at that level: `decision decide <level> --kind
+  process --decider user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required
+  flags, the `--decision` statement as the change card showed it or as the user's note changed it. Record nothing on a
+  no. A `process` record passes down to the domains below its level by default; `--no-inherit` keeps it to its own node.
+  Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
 - An objective change needs no card: withdrawing a record that states something untrue, guides only a finished task,

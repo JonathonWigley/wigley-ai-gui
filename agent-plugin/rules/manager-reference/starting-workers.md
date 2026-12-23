@@ -25,8 +25,9 @@
 ## Pins
 
 Before each worker start, review every pin of the domains its cards belong to
-(`decision show <domain> --own --brief --qualified`). Keep one that is still true and that this domain's workers still
-need from the start. Unpin any other with `decision unpin <domain> <id>`, and correct one that is out of date.
+(`decision show <domain> --own --brief --qualified`). Keep one that is still true and that this domain's workers or
+manager still need from the start. Unpin any other with `decision unpin <domain> <id>`, and correct one that is out of
+date. An open record prints there because it is undecided: leave it out of the review.
 
 ## The start message
 
