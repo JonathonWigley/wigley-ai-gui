@@ -1,7 +1,7 @@
 [
   {
     "name": "ask_round",
-    "description": "Ask the user interview questions and review findings as one form in the wigley-ai-gui app. In a session the app started, which the app can wake, the call returns at once with outcome 'open' and the form's 'round_id': carry on with work no answer can change, then end the turn. In a session the app cannot wake, such as a terminal session, the call waits for the answers. Send every item whose prerequisites are already settled in one call. How each item's text is worded: the auri:forms skill. The app draws the not-applicable control, the Notes box, the form note and the Don't ask me this control by itself — do not describe them as questions or choices. Use 'findings' for review findings that need the user's decision: a finding's origin sets its card — a Defect (caused or pre_existing; actions Fix now, Follow-up, Leave it), a Decision (design; actions Decide now, Plan it, Drop it) or a Nit (nit; actions Fix anyway, Leave it). A card opens on a verdict: the origin and severity and the impact; then it shows the finding, and a Nit also its proof. Under it the card's actions show in order, each with its choices and their reasons under it; an action with no choices shows as a header the user picks alone, with its action_reasons entry when you sent one. One pick sets the choice and its action. Each choice and header takes a number key, so a finding holds at most 9 of them together and a question at most 9 choices; more fails the call. The recommended choice, or the recommended action's header when it has no choices, is badged; the user takes it with Accept or picks any other entry. A choice never opens with an action's label. Use 'questions' for any other open decision. When a choice approves an action auto mode gates (a push past PR protection, an edit to your own settings or hooks, start_session in another project), tag it in that question's 'approves' with the exact action in plain words: on submit with that choice picked, the app posts \"Approved in form: <action>\" as the user's own message: into the session's running turn before a waiting call returns the answers, or in the wake when no call waits. The answer carries 'approval_posted'. When it is true, ask for no separate chat yes. When it is false (a form in a headless session, a session the app did not start, a compaction, or a message the turn could not take in), nothing was posted: ask for the yes in a one-line chat message before the gated call. Never bundle a decided fix into a question or a finding. A form and each item may name a layout in 'layout', a folder in the app's forms layouts folder: an item's layout draws its card, the form's draws the rest, and the user's own layout draws what neither names. A name the folder lacks fails the call with the names it holds. For a look no layout has, write a new layout folder, name it in the form, and name each layout file you wrote or changed, with its path, in one line of the context of an item in that form. A form needs at least one finding, memory review or question, and may carry any mix of them. Re-sending a form is safe (leave out a layout the folder no longer holds): the same items re-attach to the form still open, return the answers of the form just submitted, or open pre-filled with the user's saved answers. When the result carries 'earlier_heading', those answers belong to an earlier form you never received; read them, then send your form again. Answers come back in one list per kind: findings in 'findings', memory reviews in 'memory_reviews', questions in 'answers'. A finding answer's 'action' is the picked action and its 'choice' the picked choice's 1-based number in 'choices', 0 when the user picked an action with no choices. An answer may carry 'notes', the user's own answer or reasoning, and 'dont_ask' (true), with 'dont_ask_reason' when the user gave one: the user pressed Don't ask me this, so settle that kind of item yourself for the rest of the session. The choice on that answer still counts. Outcome 'needs_manual_open' means the relay could not start the app and no form exists: send the same form again with ask_round once, which tries the start again; if it comes back a second time, tell the user the reason in its 'summary' and ask the form's items in your reply. collect_last_round is never the answer to it. On outcome 'draft', which only a call that waits returns, call collect_last_round, again after every 'draft'. While the user is still answering another form of this session, an ask_round that waits, for a different form, waits until the user submits or cancels that form in the app; if its deadline passes first, it returns a 'draft' whose 'next' says the form was not opened: send it again with ask_round, not collect_last_round. A send that returns at once opens beside the open forms, as another tab of the popup, and never comes back with an earlier form's answers. When the user submits or cancels a form sent at once, the app wakes this session with a message that names its 'round_id'; then call collect_last_round with that round_id. Outcome 'auto_answered' means the session is headless: the app showed no form and answered every item with its recommendation; follow its 'next'. A new form never closes an unfinished one: the user cancels a form you abandon.",
+    "description": "Ask the user for decisions, and show review findings, as one form in the Auri app: at least one finding, memory review or question. Read the auri:forms skill first: it words each field and says what to do on each outcome and answer. Send every item whose prerequisites are settled in one call. In a session the app started, the call returns outcome 'open' and a 'round_id' at once: carry on with work no answer can change, then end the turn, and call collect_last_round with that round_id when the app wakes you. Any other session waits for the answers. On 'draft', call collect_last_round, unless its 'next' says the form was not opened: then send the form again. On 'needs_manual_open', send the same form once more, then ask it in your reply. On 'auto_answered', follow 'next'. Sending the same form again is safe. A result with 'earlier_heading' answers an earlier form: read it, then send this one again. A finding holds at most 9 choices and choice-free action headers together, a question at most 9 choices. Answers come back as findings in 'findings', memory reviews in 'memory_reviews', questions in 'answers'.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -16,18 +16,18 @@
         },
         "overview": {
           "type": "string",
-          "description": "One or two short sentences, low detail, shown under the heading: the work underway, then what this form focuses on. Inline markdown only."
+          "description": "One or two short sentences under the heading: the work underway, then what this form settles. Inline markdown."
         },
         "layout": {
           "type": "string",
-          "description": "The layout that draws this form: a folder name in the app's forms layouts folder. An item's own layout wins over it, and the user's forms.layout setting draws what neither names. A name the folder lacks fails the call with the names it holds."
+          "description": "A folder name in the app's forms layouts folder, which draws the form. An item's own layout wins over it."
         },
         "cards": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Manager sessions: the ids of the Initiatives cards this form asks the user about (<ledger>/I<n>, such as managers/I29). Each shows in the user's Needs you while the form is open with the user, until it is answered or cancelled. Other sessions leave it out."
+          "description": "Manager sessions only: the ids of the Initiatives cards this form asks about, each `<ledger>/I<n>`."
         },
         "findings": {
           "type": "array",
@@ -44,8 +44,7 @@
             ],
             "properties": {
               "title": {
-                "type": "string",
-                "description": "A short name for the finding."
+                "type": "string"
               },
               "origin": {
                 "type": "string",
@@ -55,7 +54,7 @@
                   "design",
                   "nit"
                 ],
-                "description": "Sets the card the finding draws as. 'caused' (Defect): a defect the change under review introduced. 'pre_existing' (Defect): a real defect in code the change read but did not cause. 'design' (Decision): a design call, options to weigh now or in a feature plan. 'nit' (Nit): nothing builds on it, and it cannot be shown happening."
+                "description": "caused: a defect this change introduced. pre_existing: a real defect in code the change read. design: a design call to weigh. nit: nothing builds on it, and it cannot be shown happening."
               },
               "impact": {
                 "type": "string",
@@ -76,7 +75,7 @@
               },
               "proof": {
                 "type": "string",
-                "description": "Required on a nit finding (a Nit): why it cannot happen, shown under its Why it's safe title. Optional on every other origin, where the default card does not draw it. Short bullets naming the file, line, output or behaviour. No prose paragraphs. Markdown."
+                "description": "On a nit only, and required there: why it cannot happen. Short bullets naming the file, line, output or behaviour. Markdown."
               },
               "choices": {
                 "type": "array",
@@ -92,7 +91,7 @@
                   "properties": {
                     "text": {
                       "type": "string",
-                      "description": "Opens with one plain sentence saying what the user gets, with a code name or term of art only where the user needs it to act. Never opens with an action label. Inline markdown only."
+                      "description": "Names the fix alone, opening with one plain sentence saying what the user gets. Never opens with an action's label, such as Fix now or Leave it. Inline markdown."
                     },
                     "reason": {
                       "type": "string",
@@ -106,16 +105,16 @@
                         "leave_it"
                       ],
                       "default": "fix_now",
-                      "description": "The action this choice sits under on the card, one the finding's origin offers; fix_now when left out. A Nit offers no follow_up."
+                      "description": "The action this choice sits under; fix_now when left out. A nit takes no follow_up."
                     }
                   }
                 },
-                "description": "One object per choice: a Defect takes 1 to 9 choices, its solutions; a Decision takes 2 to 9 choices, the options a plan would weigh; a Nit takes exactly 1 choice, the fix. The card draws each choice under its action (its action field; fix_now when left out), and an action with no choices as a header the user picks alone. At least one choice is a fix_now choice. The card numbers its choices and headers alike, one number key each, so a finding takes at most 9 of them together; one past that fails the call. A choice names a solution only: a choice whose text opens with an action's label (Fix now, Follow-up, Leave it, Decide now, Plan it, Drop it, Fix anyway) fails the call."
+                "description": "caused and pre_existing take 1 to 9 choices, design 2 to 9, nit exactly 1. At least one is a fix_now choice."
               },
               "recommend": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "The 1-based number, in choices, of the recommended choice: a choice of recommend_action. Leave it out, or send null, only when no choice has recommend_action."
+                "description": "The 1-based number of the recommended choice, which carries recommend_action. Leave it out only when no choice carries that action."
               },
               "recommend_action": {
                 "type": "string",
@@ -124,34 +123,31 @@
                   "follow_up",
                   "leave_it"
                 ],
-                "description": "The recommended action. The values are the same three on every card, each card labelling them its own way — fix_now: Fix now (Defect), Decide now (Decision), Fix anyway (Nit); follow_up: Follow-up (Defect), Plan it (Decision); leave_it: Leave it (Defect), Drop it (Decision), Leave it (Nit). A Nit offers no follow_up."
+                "description": "The recommended action: fix it now, defer it, or drop it. On a design finding these read Decide now, Plan it and Drop it. A nit takes no follow_up."
               },
               "action_reasons": {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
                   "follow_up": {
-                    "type": "string",
-                    "description": "Drawn under the follow-up action. Markdown."
+                    "type": "string"
                   },
                   "leave_it": {
-                    "type": "string",
-                    "description": "Drawn under the leave-it action. Markdown."
+                    "type": "string"
                   }
                 },
-                "description": "Why to take a deferral action, drawn under that action's header. Only an action the origin offers takes an entry. Send the entry for the action you recommend when it is a deferral; null reads as none. A Nit offers no follow_up."
+                "description": "One sentence on why to take each deferral. Send the entry when you recommend that action."
               },
               "kept_in_form": {
                 "type": "string",
-                "description": "Optional, one line. A caused or pre_existing finding with one fix_now choice, recommended, is a determined fix: ask_round sends it back, since you apply such a fix without asking. To keep one in the form anyway, quote here the deciding.md line that keeps it with the user."
+                "description": "A caused or pre_existing finding whose one choice is a recommended fix_now is sent back: apply that fix without asking. To keep it in the form, quote in one line the rule that keeps it with the user."
               },
               "layout": {
-                "type": "string",
-                "description": "The layout that draws this item's card, over the form's layout: a folder name in the app's forms layouts folder."
+                "type": "string"
               }
             }
           },
-          "description": "Review findings and deferred items that need the user's decision — one object per finding. Each draws as its own card before the questions; its origin sets the card and the fields it takes. A finding missing a field its origin requires, or carrying one its origin forbids, fails the call with an error naming each. A finding already fixed or decided stays out of the form; an open decision that is not a review finding goes in questions."
+          "description": "Review findings the user must decide, one object each. Leave out a finding already fixed or decided. An open decision that is not a finding goes in questions."
         },
         "memory_reviews": {
           "type": "array",
@@ -171,20 +167,16 @@
             ],
             "properties": {
               "title": {
-                "type": "string",
-                "description": "The rule's short name. The card heads it Memory Review: <title>, and the rail names the item by it."
+                "type": "string"
               },
               "summary": {
-                "type": "string",
-                "description": "One or two plain sentences: what the user is asked to decide about the rule. Inline markdown."
+                "type": "string"
               },
               "intro": {
-                "type": "string",
-                "description": "What the rule is about and where the user meets it, in a few short sentences. Markdown."
+                "type": "string"
               },
               "rule": {
-                "type": "string",
-                "description": "The rule in the user's own words, as the decision record holds them. Markdown."
+                "type": "string"
               },
               "evidence": {
                 "type": "array",
@@ -207,35 +199,29 @@
                       "type": "string"
                     }
                   }
-                },
-                "description": "1 to 9 items, each one fact that makes the rule look stale: lead, a bold label of 1 to 32 characters (such as Built or Gone); text, the fact in inline markdown."
+                }
               },
               "if_discarded": {
-                "type": "string",
-                "description": "What changes for the user when the record goes. Markdown."
+                "type": "string"
               },
               "record": {
                 "type": "string",
-                "pattern": "^[a-z0-9][a-z0-9-]*\\/D[1-9][0-9]*$",
-                "description": "The decision id the card reviews, such as managers/D7. The card does not draw it."
+                "pattern": "^[a-z0-9][a-z0-9-]*\\/D[1-9][0-9]*$"
               },
               "replacement": {
-                "type": "string",
-                "description": "Optional. Proposed new wording for the rule. When sent, the card offers Replace as choice 3. Markdown."
+                "type": "string"
               },
               "sources": {
-                "type": "string",
-                "description": "Optional. Where the evidence comes from. The card draws it folded. Markdown."
+                "type": "string"
               },
               "recommend": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 3,
-                "description": "The 1-based number of the recommended choice. 1 Keep, 2 Discard, 3 Replace (only with replacement)."
+                "description": "1 Keep, 2 Discard, 3 Replace (only with replacement)."
               },
               "rationale": {
-                "type": "string",
-                "description": "Why the recommended choice, in a sentence or two. It draws under that choice with no label, so it reads on from the choice and does not repeat it."
+                "type": "string"
               },
               "research": {
                 "type": "object",
@@ -261,16 +247,14 @@
                   "forked": {
                     "type": "string"
                   }
-                },
-                "description": "Required when a reviewer reads the form first; optional otherwise. The same shape as a question's research. The user never sees it. The auri:forms skill § Questions."
+                }
               },
               "layout": {
-                "type": "string",
-                "description": "The layout that draws this item's card, over the form's layout: a folder name in the app's forms layouts folder."
+                "type": "string"
               }
             }
           },
-          "description": "Stale recorded rules for the user to keep, discard or replace, one object per decision record. Each draws as a Memory Review card after the findings and before the questions: Memory Review: <title>, the summary, the intro, the rule, the evidence, the proposed wording when sent, If discarded beside Possibly stale, and the sources. The card offers Keep, Discard and, when replacement is sent, Replace; send no choices. Wording: the auri:forms skill."
+          "description": "Recorded rules that look stale, one object per record, for the user to keep, discard or replace. The choices are fixed: send none. Each field: the auri:forms skill, Memory reviews."
         },
         "questions": {
           "type": "array",
@@ -287,16 +271,15 @@
             ],
             "properties": {
               "title": {
-                "type": "string",
-                "description": "A short name for the decision. It is the item's name in the rail, and the card does not draw it."
+                "type": "string"
               },
               "summary": {
                 "type": "string",
-                "description": "One or two plain sentences: what the user is asked to decide, and why it needs deciding now. It is the card's headline, drawn first, so it stands alone; the context does not repeat it. Inline markdown."
+                "description": "One or two plain sentences: what the user decides, and why it needs deciding now. It stands alone. Inline markdown."
               },
               "context": {
                 "type": "string",
-                "description": "Only what the answer turns on, for a reader coming back cold: how the thing works in one plain sentence, then each choice's gain and cost in one sentence each. Why it needs deciding now is in the summary. Plain prose with no headings and no labelled parts. Add a visual only when the question is about a shape, such as a flow or a layout. Put the evidence last, in a `:::details Sources` block. A question about concrete changes opens instead with a `:::changes` block for a few changes, or a `:::tree` block when they span several places. Close each block with a line holding only `:::`. Markdown. Wording: the auri:forms skill."
+                "description": "Only what the answer turns on, for a reader coming back cold: how the thing works in one plain sentence, then each choice's gain and cost in one sentence each. Plain prose, no headings. Evidence goes last, in a `:::details Sources` block; concrete changes open it, in a `:::changes` or `:::tree` block. Close each block with a line holding only `:::`. Markdown."
               },
               "choices": {
                 "type": "array",
@@ -305,7 +288,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "2 to 9 choices, one per number key. Each choice opens with one plain sentence saying what the user would get, with a code name or term of art only where the user needs it to act."
+                "description": "2 to 9. Each opens with one plain sentence saying what the user would get."
               },
               "recommend": {
                 "type": "integer",
@@ -314,7 +297,7 @@
               },
               "rationale": {
                 "type": "string",
-                "description": "Why the recommended choice, in a sentence or two. It draws under that choice with no label, so it reads on from the choice and does not repeat it."
+                "description": "Why the recommended choice, in a sentence or two. It reads on from the choice and does not repeat it."
               },
               "approves": {
                 "type": "array",
@@ -328,16 +311,14 @@
                   "properties": {
                     "choice": {
                       "type": "integer",
-                      "minimum": 1,
-                      "description": "The 1-based number of the tagged choice."
+                      "minimum": 1
                     },
                     "action": {
-                      "type": "string",
-                      "description": "The exact action picking that choice approves, in plain words."
+                      "type": "string"
                     }
                   }
                 },
-                "description": "Optional. Tag each choice that approves an action auto mode gates — a push past PR protection, an edit to your settings or hooks, start_session in another project — with that exact action in plain words, such as \"push `main` of my-repo to origin past PR protection\". When the user submits the form with a tagged choice picked, the app first posts \"Approved in form: <action>\" into the running turn as the user's own message, one line per action, then returns the answers, each tagged pick with approval_posted. True: that message is the yes, so ask for no separate chat yes. False: nothing was posted, so ask for the yes in a one-line chat message before the gated call. One line per action. ask_round sends back, once, a question with no approves entry that is tagged kind approval or whose choice names push, install, deploy, paid run, schedule or settings; send it again unchanged when no choice approves a gated action."
+                "description": "Tag every choice whose pick approves an action auto mode gates, such as a push past PR protection, an edit to your settings or hooks, or start_session in another project. action is that exact action in plain words, on one line. The app posts the pick as the user's own message; the answer's approval_posted says whether it did. False: ask for the yes in one chat line before the gated call. A question that looks like an approval and tags none comes back once: send it again unchanged when nothing in it is gated."
               },
               "kind": {
                 "type": "string",
@@ -351,7 +332,7 @@
                   "unblock",
                   "other"
                 ],
-                "description": "Optional. What kind of decision this is: design, architecture, scope, triage, approval, factual, unblock or other. The app uses it to pick which questions it may probe. Tagging: the auri:forms skill."
+                "description": "What the question decides: design, architecture, scope, triage, approval, factual, unblock or other."
               },
               "choice_reasons": {
                 "type": "array",
@@ -360,7 +341,7 @@
                 },
                 "minItems": 2,
                 "maxItems": 9,
-                "description": "Optional. One line per choice, in the choices' order and the same count: why a user would pick that choice. The card may draw a line under every choice. Writing them: the auri:forms skill."
+                "description": "On a scope or triage question: one line per choice, in order, on why a user would pick it."
               },
               "settle_audit": {
                 "type": "object",
@@ -372,15 +353,14 @@
                 "properties": {
                   "would_pick": {
                     "type": "integer",
-                    "minimum": 1,
-                    "description": "The 1-based choice you would have settled on alone."
+                    "minimum": 1
                   },
                   "rule": {
                     "type": "string",
-                    "description": "The decisions.md rule that would have let you settle it."
+                    "description": "The rule that would have let you settle it."
                   }
                 },
-                "description": "Optional. Send it only when the app posted \"Settle audit due\": the call you would have settled alone, asked as a question. The card hides your pick until the user picks. The auri:forms skill § Settle audit."
+                "description": "Only when the app posted \"Settle audit due\": the call you would have settled alone, asked as a question."
               },
               "look": {
                 "type": "object",
@@ -391,11 +371,10 @@
                 "properties": {
                   "sign_off": {
                     "type": "integer",
-                    "minimum": 1,
-                    "description": "The 1-based number of the choice that signs the look off."
+                    "minimum": 1
                   }
                 },
-                "description": "Optional. Send it when the question asks the user to sign off a look: a render judged against its reference. sign_off is the 1-based number of the choice that signs it off, and that choice approves no action. The summary or context shows at least one reference image, whose alt text starts with \"Reference\" or \"Mock\", and at least one render image, each by absolute path; the app refuses the call otherwise. When a manager reviews the form, its look critic checks the look before the user sees it and may send the form back with what to fix. Wording: the auri:forms skill."
+                "description": "Send it when the user signs off a look. sign_off is the 1-based choice that approves the look, and approves no action. The summary or context shows, by absolute path, a reference image whose alt text starts with \"Reference\" or \"Mock\", and a render image."
               },
               "research": {
                 "type": "object",
@@ -422,15 +401,14 @@
                     "type": "string"
                   }
                 },
-                "description": "Required when a reviewer reads the form first, on every question but a look sign-off and a question with an approves choice; optional otherwise. The evidence behind a question the settle test left open: findings, the finding and decision ids it rests on (may be empty); searches, the searches you ran, at least one when findings is empty; forked, one line on why it stays open. The user never sees it. The auri:forms skill § Questions."
+                "description": "Required from a manager's worker, except on a look sign-off or a question with approves. findings: the ids it rests on. searches: the searches run, at least one when findings is empty. forked: why it stays open, in one line."
               },
               "layout": {
-                "type": "string",
-                "description": "The layout that draws this item's card, over the form's layout: a folder name in the app's forms layouts folder."
+                "type": "string"
               }
             }
           },
-          "description": "Open decisions that are not review findings — one object per question. Each draws as its own card after the findings: the summary, the context, then the choices with the rationale under the recommended one. The card draws no section labels."
+          "description": "Open decisions that are not review findings, one object each."
         }
       }
     }
@@ -523,7 +501,7 @@
               },
               "rationale": {
                 "type": "string",
-                "description": "Why the recommended choice, in a sentence or two. It draws under that choice with no label, so it reads on from the choice and does not repeat it."
+                "description": "Why the recommended choice, in a sentence or two. It reads on from the choice and does not repeat it."
               },
               "recommend_action": {
                 "type": "string",
@@ -532,7 +510,7 @@
                   "follow_up",
                   "leave_it"
                 ],
-                "description": "The recommended action. The values are the same three on every card, each card labelling them its own way — fix_now: Fix now (Defect), Decide now (Decision), Fix anyway (Nit); follow_up: Follow-up (Defect), Plan it (Decision); leave_it: Leave it (Defect), Drop it (Decision), Leave it (Nit). A Nit offers no follow_up."
+                "description": "The recommended action: fix it now, defer it, or drop it. On a design finding these read Decide now, Plan it and Drop it. A nit takes no follow_up."
               },
               "settle": {
                 "type": "object",

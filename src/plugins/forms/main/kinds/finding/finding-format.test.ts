@@ -352,7 +352,7 @@ describe('findingKind.parse', () => {
 
   const KEPT_IN_FORM_ONE_LINE =
     'Finding 1: kept_in_form must be one line; it holds a line break. ' +
-    'Quote the one deciding.md line that keeps the finding in the form.';
+    'Quote, in one line, the rule that keeps the finding with the user.';
 
   // Breaks if kept_in_form is not read, is set when not sent, lets a line
   // break through anywhere in it, or accepts blank text.

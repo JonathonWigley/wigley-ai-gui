@@ -20,7 +20,6 @@ import {
   withoutDontAsk,
 } from '../answer-results';
 import {
-  eitherList,
   fieldsMissing,
   fieldsOutside,
   ItemErrors,
@@ -72,36 +71,27 @@ const QUESTION_KNOWN_FIELDS = [
 ];
 
 const QUESTIONS_DESCRIPTION =
-  'Open decisions that are not review findings — one object per question. ' +
-  'Each draws as its own card after the findings: ' +
-  'the summary, the context, then the choices with the rationale ' +
-  'under the recommended one. The card draws no section labels.';
+  'Open decisions that are not review findings, one object each.';
 
 const QUESTION_SUMMARY_DESCRIPTION =
-  'One or two plain sentences: what the user is asked to decide, and why ' +
-  "it needs deciding now. It is the card's headline, drawn first, so it " +
-  'stands alone; the context does not repeat it. Inline markdown.';
+  'One or two plain sentences: what the user decides, and why it needs ' +
+  'deciding now. It stands alone. Inline markdown.';
 
 const QUESTION_CONTEXT_DESCRIPTION =
   'Only what the answer turns on, for a reader coming back cold: how the ' +
   "thing works in one plain sentence, then each choice's gain and cost in " +
-  'one sentence each. Why it needs deciding now is in the summary. Plain ' +
-  'prose with no headings and no labelled parts. Add a ' +
-  'visual only when the question is about a shape, such as a flow or a ' +
-  'layout. Put the evidence last, in a `:::details Sources` block. A ' +
-  'question about concrete changes opens instead with a `:::changes` block ' +
-  'for a few changes, or a `:::tree` block when they span several places. ' +
-  'Close each block with a line holding only `:::`. Markdown. Wording: ' +
-  'the auri:forms skill.';
+  'one sentence each. Plain prose, no headings. Evidence goes last, in a ' +
+  '`:::details Sources` block; concrete changes open it, in a `:::changes` ' +
+  'or `:::tree` block. Close each block with a line holding only `:::`. ' +
+  'Markdown.';
 
 // pass_round's items describe their fields the same way.
 export const QUESTION_RECOMMEND_DESCRIPTION =
   'The 1-based number of the recommended choice.';
 
 export const QUESTION_RATIONALE_DESCRIPTION =
-  'Why the recommended choice, in a sentence or two. It draws under that ' +
-  'choice with no label, so it reads on from the choice and does not repeat ' +
-  'it.';
+  'Why the recommended choice, in a sentence or two. It reads on from the ' +
+  'choice and does not repeat it.';
 
 // The words that make a choice name a gated action, matched as whole words.
 export const GATED_ACTION_WORDS = [
@@ -114,57 +104,38 @@ export const GATED_ACTION_WORDS = [
 ] as const;
 
 const APPROVES_DESCRIPTION =
-  'Optional. Tag each choice that approves an action auto mode gates — a ' +
-  'push past PR protection, an edit to ' +
-  'your settings or hooks, start_session in another project — with that ' +
-  'exact action in plain words, such as "push `main` of ' +
-  'my-repo to origin past PR protection". When the user ' +
-  'submits the form with a tagged choice picked, the app first posts ' +
-  '"Approved in form: <action>" into the running turn as the user\'s own ' +
-  'message, one line per action, then returns the answers, each tagged ' +
-  'pick with approval_posted. True: that message is the yes, so ask for no ' +
-  'separate chat yes. False: nothing was posted, so ask for the yes in a ' +
-  'one-line chat message before the gated call. One line per action. ' +
-  'ask_round sends back, once, a question with no approves entry that is ' +
-  'tagged kind approval or whose choice names ' +
-  `${eitherList(GATED_ACTION_WORDS)}; send it again unchanged when no ` +
-  'choice approves a gated action.';
+  'Tag every choice whose pick approves an action auto mode gates, such as ' +
+  'a push past PR protection, an edit to your settings or hooks, or ' +
+  'start_session in another project. action is that exact action in plain ' +
+  "words, on one line. The app posts the pick as the user's own message; " +
+  "the answer's approval_posted says whether it did. False: ask for the " +
+  'yes in one chat line before the gated call. A question that looks like ' +
+  'an approval and tags none comes back once: send it again unchanged when ' +
+  'nothing in it is gated.';
 
 const KIND_DESCRIPTION =
-  'Optional. What kind of decision this is: design, architecture, scope, ' +
-  'triage, approval, factual, unblock or other. The app uses it to pick ' +
-  'which questions it may probe. Tagging: the auri:forms skill.';
+  'What the question decides: design, architecture, scope, triage, ' +
+  'approval, factual, unblock or other.';
 
 const CHOICE_REASONS_DESCRIPTION =
-  "Optional. One line per choice, in the choices' order and the same " +
-  'count: why a user would pick that choice. The card may draw a line ' +
-  'under every choice. Writing them: the auri:forms skill.';
+  'On a scope or triage question: one line per choice, in order, on why a ' +
+  'user would pick it.';
 
 const SETTLE_AUDIT_DESCRIPTION =
-  'Optional. Send it only when the app posted "Settle audit due": the ' +
-  'call you would have settled alone, asked as a question. The card ' +
-  'hides your pick until the user picks. The auri:forms skill § Settle ' +
-  'audit.';
+  'Only when the app posted "Settle audit due": the call you would have ' +
+  'settled alone, asked as a question.';
 
 const LOOK_DESCRIPTION =
-  'Optional. Send it when the question asks the user to sign off a look: a ' +
-  'render judged against its reference. sign_off is the 1-based number of ' +
-  'the choice that signs it off, and that choice approves no action. The ' +
-  'summary or context shows at least one reference image, whose alt text ' +
-  'starts with "Reference" or "Mock", and at least one render image, each ' +
-  'by absolute path; the app refuses the call otherwise. When a manager ' +
-  'reviews the form, its look critic checks the look before the user sees ' +
-  'it and may send the form back with what to fix. Wording: the auri:forms ' +
-  'skill.';
+  'Send it when the user signs off a look. sign_off is the 1-based choice ' +
+  'that approves the look, and approves no action. The summary or context ' +
+  'shows, by absolute path, a reference image whose alt text starts with ' +
+  '"Reference" or "Mock", and a render image.';
 
 const RESEARCH_DESCRIPTION =
-  'Required when a reviewer reads the form first, on every question but a ' +
-  'look sign-off and a question with an approves choice; optional otherwise. ' +
-  'The evidence behind a question the settle test left open: findings, the ' +
-  'finding and decision ids it rests on (may be empty); searches, the ' +
-  'searches you ran, at least one when findings is empty; forked, one line ' +
-  'on why it stays open. The user never sees it. The auri:forms skill § ' +
-  'Questions.';
+  "Required from a manager's worker, except on a look sign-off or a " +
+  'question with approves. findings: the ids it rests on. searches: the ' +
+  'searches run, at least one when findings is empty. forked: why it stays ' +
+  'open, in one line.';
 
 function parseApproval(
   raw: unknown,
@@ -635,12 +606,7 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
       additionalProperties: false,
       required: [...QUESTION_FIELDS],
       properties: {
-        title: {
-          type: 'string',
-          description:
-            "A short name for the decision. It is the item's name in the " +
-            'rail, and the card does not draw it.',
-        },
+        title: { type: 'string' },
         summary: {
           type: 'string',
           description: QUESTION_SUMMARY_DESCRIPTION,
@@ -655,10 +621,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           maxItems: MAX_ENTRIES,
           items: { type: 'string' },
           description:
-            `${MIN_CHOICES} to ${MAX_ENTRIES} choices, one per number key. ` +
-            'Each choice opens with one plain sentence saying what the ' +
-            'user would get, with a code name or term of art only where the ' +
-            'user needs it to act.',
+            `${MIN_CHOICES} to ${MAX_ENTRIES}. Each opens with one plain ` +
+            'sentence saying what the user would get.',
         },
         recommend: {
           type: 'integer',
@@ -676,17 +640,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
             additionalProperties: false,
             required: [...APPROVAL_FIELDS],
             properties: {
-              choice: {
-                type: 'integer',
-                minimum: 1,
-                description: 'The 1-based number of the tagged choice.',
-              },
-              action: {
-                type: 'string',
-                description:
-                  'The exact action picking that choice approves, in plain ' +
-                  'words.',
-              },
+              choice: { type: 'integer', minimum: 1 },
+              action: { type: 'string' },
             },
           },
           description: APPROVES_DESCRIPTION,
@@ -708,16 +663,10 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           additionalProperties: false,
           required: [...SETTLE_AUDIT_FIELDS],
           properties: {
-            would_pick: {
-              type: 'integer',
-              minimum: 1,
-              description:
-                'The 1-based choice you would have settled on alone.',
-            },
+            would_pick: { type: 'integer', minimum: 1 },
             rule: {
               type: 'string',
-              description:
-                'The decisions.md rule that would have let you settle it.',
+              description: 'The rule that would have let you settle it.',
             },
           },
           description: SETTLE_AUDIT_DESCRIPTION,
@@ -727,12 +676,7 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           additionalProperties: false,
           required: [...LOOK_FIELDS],
           properties: {
-            sign_off: {
-              type: 'integer',
-              minimum: 1,
-              description:
-                'The 1-based number of the choice that signs the look off.',
-            },
+            sign_off: { type: 'integer', minimum: 1 },
           },
           description: LOOK_DESCRIPTION,
         },

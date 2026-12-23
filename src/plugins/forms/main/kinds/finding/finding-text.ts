@@ -34,6 +34,14 @@ export function orList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
 }
 
+// 'a', 'a and b', 'a, b and c'
+function andList(items: readonly string[]): string {
+  if (items.length < 2) {
+    return items.join('');
+  }
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
 // The registered origin's spec; the parser has refused any other origin.
 function specOf(origin: string): FindingOriginSpec {
   const spec = findingOrigins.spec(origin);
@@ -55,61 +63,51 @@ function offeredLabels(spec: FindingOriginSpec): string[] {
   });
 }
 
-// Each card with its origins and action words: 'a Defect (caused or
-// pre_existing; actions Fix now, Follow-up, Leave it), …'.
-export function findingCardsText(): string {
-  return orList(
-    cardGroups().map(
-      ({ origins, spec }) =>
-        `a ${spec.words.kind} (${orList(origins)}; actions ` +
-        `${offeredLabels(spec).join(', ')})`,
-    ),
-  );
-}
-
-// Each origin with its card and what it means: "'caused' (Defect): …."
-export function originCardsText(): string {
+// Each origin with what it means: 'caused: a defect …. design: ….'
+export function originMeaningsText(): string {
   return findingOrigins
     .list()
-    .map((spec) => `'${spec.id}' (${spec.words.kind}): ${spec.meaning}.`)
+    .map((spec) => `${spec.id}: ${spec.meaning}.`)
     .join(' ');
 }
 
-// Each action value with every card's word for it.
-export function actionLabelsText(): string {
-  const groups = cardGroups();
-  return FINDING_ACTIONS.map((action) => {
-    const labels = groups.flatMap(({ spec }) => {
-      const label = spec.actions[action];
-      return label === undefined ? [] : [`${label} (${spec.words.kind})`];
-    });
-    return `${action}: ${labels.join(', ')}`;
-  }).join('; ');
+// What a decision card calls the actions: 'On a design finding these read
+// Decide now, …'; '' when no registered origin draws as a decision.
+export function decisionActionsText(): string {
+  return cardGroups()
+    .filter(({ card }) => card === 'decision')
+    .map(
+      ({ origins, spec }) =>
+        `On a ${orList(origins)} finding these read ` +
+        `${andList(offeredLabels(spec))}.`,
+    )
+    .join(' ');
 }
 
-// A sentence per card that leaves an action out: 'A Nit offers no follow_up.'
+// A sentence per card that leaves an action out: 'A nit takes no follow_up.'
 export function unofferedActionsText(): string {
   return cardGroups()
-    .flatMap(({ spec }) => {
+    .flatMap(({ origins, spec }) => {
       const unoffered = FINDING_ACTIONS.filter(
         (action) => spec.actions[action] === undefined,
       );
       return unoffered.length === 0
         ? []
-        : [`A ${spec.words.kind} offers no ${orList(unoffered)}.`];
+        : [`A ${orList(origins)} takes no ${orList(unoffered)}.`];
     })
     .join(' ');
 }
 
+// '1 to 9', 'exactly 1'
+function choiceRange({ minChoices, maxChoices }: FindingOriginSpec): string {
+  return minChoices === maxChoices
+    ? `exactly ${minChoices}`
+    : `${minChoices} to ${maxChoices}`;
+}
+
 // '1 to 9 choices', 'exactly 1 choice'
-function choiceRangeText({
-  minChoices,
-  maxChoices,
-}: FindingOriginSpec): string {
-  if (minChoices !== maxChoices) {
-    return `${minChoices} to ${maxChoices} choices`;
-  }
-  return `exactly ${minChoices} choice${minChoices === 1 ? '' : 's'}`;
+function choiceRangeText(spec: FindingOriginSpec): string {
+  return `${choiceRange(spec)} choice${spec.maxChoices === 1 ? '' : 's'}`;
 }
 
 // 'takes 1 to 9 choices', 'takes exactly 1 choice: the fix'
@@ -120,15 +118,17 @@ export function choiceCountText(origin: string): string {
   return `takes ${choiceRangeText(spec)}${isLoneFix ? ': the fix' : ''}`;
 }
 
-// Each card's choice count with what its choices are: 'a Defect takes 1 to 9
-// choices, its solutions; …'.
-export function cardChoicesText(): string {
+// Each card's origins with their choice count: 'caused and pre_existing take 1
+// to 9 choices, design 2 to 9, nit exactly 1'.
+export function originChoiceCountsText(): string {
   return cardGroups()
-    .map(
-      ({ spec }) =>
-        `a ${spec.words.kind} takes ${choiceRangeText(spec)}, ${spec.choiceNoun}`,
-    )
-    .join('; ');
+    .map(({ origins, spec }, index) => {
+      const verb = origins.length === 1 ? 'takes' : 'take';
+      const count =
+        index === 0 ? `${verb} ${choiceRangeText(spec)}` : choiceRange(spec);
+      return `${andList(origins)} ${count}`;
+    })
+    .join(', ');
 }
 
 // The distinct `a <card kind>` of the specs, or-joined: 'a Defect'.

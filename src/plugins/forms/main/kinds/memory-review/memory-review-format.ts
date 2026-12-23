@@ -30,10 +30,6 @@ import {
 } from '../fields';
 import type { AnswerSubject } from '../item-format';
 import {
-  QUESTION_RATIONALE_DESCRIPTION,
-  QUESTION_RECOMMEND_DESCRIPTION,
-} from '../question/question-format';
-import {
   parseResearch,
   RESEARCH_FIELD,
   researchSchema,
@@ -69,18 +65,9 @@ const LEAD_MAX = 32;
 const RECORD_PATTERN = /^[a-z0-9][a-z0-9-]*\/D[1-9][0-9]*$/;
 
 const MEMORY_REVIEWS_DESCRIPTION =
-  'Stale recorded rules for the user to keep, discard or replace, one ' +
-  'object per decision record. Each draws as a Memory Review card after the ' +
-  'findings and before the questions: Memory Review: <title>, the summary, ' +
-  'the intro, the rule, the evidence, the proposed wording when sent, If ' +
-  'discarded beside Possibly stale, and the sources. The card offers Keep, ' +
-  'Discard and, when replacement is sent, Replace; send no choices. ' +
-  'Wording: the auri:forms skill.';
-
-const RESEARCH_DESCRIPTION =
-  'Required when a reviewer reads the form first; optional otherwise. The ' +
-  "same shape as a question's research. The user never sees it. The " +
-  'auri:forms skill § Questions.';
+  'Recorded rules that look stale, one object per record, for the user to ' +
+  'keep, discard or replace. The choices are fixed: send none. Each field: ' +
+  'the auri:forms skill, Memory reviews.';
 
 function parseEvidenceItem(
   raw: unknown,
@@ -307,30 +294,10 @@ export const memoryReviewKind: MainItemKind<
       additionalProperties: false,
       required: [...MEMORY_REVIEW_FIELDS],
       properties: {
-        title: {
-          type: 'string',
-          description:
-            "The rule's short name. The card heads it Memory Review: " +
-            '<title>, and the rail names the item by it.',
-        },
-        summary: {
-          type: 'string',
-          description:
-            'One or two plain sentences: what the user is asked to decide ' +
-            'about the rule. Inline markdown.',
-        },
-        intro: {
-          type: 'string',
-          description:
-            'What the rule is about and where the user meets it, in a few ' +
-            'short sentences. Markdown.',
-        },
-        rule: {
-          type: 'string',
-          description:
-            "The rule in the user's own words, as the decision record holds " +
-            'them. Markdown.',
-        },
+        title: { type: 'string' },
+        summary: { type: 'string' },
+        intro: { type: 'string' },
+        rule: { type: 'string' },
         evidence: {
           type: 'array',
           minItems: EVIDENCE_MIN,
@@ -344,48 +311,19 @@ export const memoryReviewKind: MainItemKind<
               text: { type: 'string' },
             },
           },
-          description:
-            `${EVIDENCE_MIN} to ${EVIDENCE_MAX} items, each one fact that ` +
-            'makes the rule look stale: lead, a bold label of 1 to ' +
-            `${LEAD_MAX} characters (such as Built or Gone); text, the fact ` +
-            'in inline markdown.',
         },
-        if_discarded: {
-          type: 'string',
-          description:
-            'What changes for the user when the record goes. Markdown.',
-        },
-        record: {
-          type: 'string',
-          pattern: RECORD_PATTERN.source,
-          description:
-            'The decision id the card reviews, such as managers/D7. The card does not draw it.',
-        },
-        replacement: {
-          type: 'string',
-          description:
-            'Optional. Proposed new wording for the rule. When sent, the ' +
-            'card offers Replace as choice 3. Markdown.',
-        },
-        sources: {
-          type: 'string',
-          description:
-            'Optional. Where the evidence comes from. The card draws it ' +
-            'folded. Markdown.',
-        },
+        if_discarded: { type: 'string' },
+        record: { type: 'string', pattern: RECORD_PATTERN.source },
+        replacement: { type: 'string' },
+        sources: { type: 'string' },
         recommend: {
           type: 'integer',
           minimum: 1,
           maximum: MEMORY_REVIEW_CHOICES.length,
-          description:
-            `${QUESTION_RECOMMEND_DESCRIPTION} 1 Keep, 2 Discard, 3 Replace ` +
-            '(only with replacement).',
+          description: '1 Keep, 2 Discard, 3 Replace (only with replacement).',
         },
-        rationale: {
-          type: 'string',
-          description: QUESTION_RATIONALE_DESCRIPTION,
-        },
-        research: researchSchema(RESEARCH_DESCRIPTION),
+        rationale: { type: 'string' },
+        research: researchSchema(),
         layout: ITEM_LAYOUT_SCHEMA,
       },
     },

@@ -112,7 +112,7 @@ export function parseReviewResearch(
   return { searches, findings, outcome: raw.outcome };
 }
 
-export function researchSchema(description: string): Record<string, unknown> {
+export function researchSchema(description?: string): Record<string, unknown> {
   return {
     type: 'object',
     additionalProperties: false,
@@ -122,7 +122,7 @@ export function researchSchema(description: string): Record<string, unknown> {
       searches: { type: 'array', items: { type: 'string' } },
       forked: { type: 'string' },
     },
-    description,
+    ...(description === undefined ? {} : { description }),
   };
 }
 
