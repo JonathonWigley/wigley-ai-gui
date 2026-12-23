@@ -12,6 +12,7 @@ import {
   type HeldPatch,
   type PollResult,
   type UsageState,
+  withCarriedConversation,
   withLiveRows,
   withoutSession,
   withPollResult,
@@ -541,13 +542,35 @@ describe('session usage', () => {
       sessionId: string,
       profileDir: string,
       agentEvent: UsageAgentEvent,
+      hostSessionId = 'h1',
     ): Step =>
     (state) =>
-      withSessionUsage(state, sessionId, profileDir, agentEvent);
+      withSessionUsage(state, sessionId, profileDir, hostSessionId, agentEvent);
   const opened =
     (sessionId: string, profileDir: string): Step =>
     (state) =>
-      withSessionUsage(state, sessionId, profileDir, null);
+      withSessionUsage(state, sessionId, profileDir, 'h1', null);
+  const spent = (
+    hostSessionId: string,
+    spendUsd: number | null,
+    at: number,
+  ): Step =>
+    event(
+      's1',
+      '~/.claude-work',
+      { ...usageEvent(1_000, at), spendUsd },
+      hostSessionId,
+    );
+  const carried =
+    (from: string, to: string): Step =>
+    (state) =>
+      withCarriedConversation(state, 's1', from, to);
+  const spentRow = (spendUsd: number, at: number): SessionUsage => ({
+    sessionId: 's1',
+    profileDir: '~/.claude-work',
+    usage: { ...usageEvent(1_000, at), spendUsd },
+    compaction: null,
+  });
   const ended =
     (sessionId: string): Step =>
     (state) =>
@@ -823,6 +846,37 @@ describe('session usage', () => {
         ended('s1'),
       ],
       expected: [],
+    },
+    {
+      case: 'CarriedThenNewSpend',
+      steps: [spent('h1', 2, 1), carried('h1', 'h2'), spent('h2', 0.5, 2)],
+      expected: [spentRow(2.5, 2)],
+    },
+    {
+      case: 'NewNullSpendBeforeTheCarry',
+      steps: [spent('h1', 2, 1), spent('h2', null, 2), carried('h1', 'h2')],
+      expected: [spentRow(2, 2)],
+    },
+    {
+      case: 'CarriedTwice',
+      steps: [
+        spent('h1', 2, 1),
+        carried('h1', 'h2'),
+        spent('h2', 0.5, 2),
+        carried('h2', 'h3'),
+        spent('h3', 0.25, 3),
+      ],
+      expected: [spentRow(2.75, 3)],
+    },
+    {
+      case: 'EndedRowComesBackWithNoCarriedSpend',
+      steps: [
+        spent('h1', 2, 1),
+        carried('h1', 'h2'),
+        ended('s1'),
+        spent('h2', 0.5, 2),
+      ],
+      expected: [spentRow(0.5, 2)],
     },
   ])('sessionUsage_$case', ({ steps, expected }) => {
     const state = steps.reduce(

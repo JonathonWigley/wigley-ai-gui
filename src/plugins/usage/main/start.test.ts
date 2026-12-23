@@ -384,6 +384,38 @@ describe('usageMainPart', () => {
     ]);
   });
 
+  it('conversationCarried_SpendIsTheSumOfBoth', () => {
+    const usage = startUsagePart([]);
+    const heard = {
+      sessionId: 's1',
+      profileDir: '~/.claude-personal',
+      replayed: false,
+    };
+    usage.emit('chat.agentEvent', {
+      ...heard,
+      hostSessionId: 'h1',
+      event: { ...usageEvent('main'), spendUsd: 2 },
+    });
+    usage.emit('chat.agentEvent', {
+      ...heard,
+      hostSessionId: 'h2',
+      event: { ...usageEvent('main'), at: 3_000, spendUsd: 0.5 },
+    });
+
+    usage.emit('chat.conversationCarried', {
+      sessionId: 's1',
+      fromHostSessionId: 'h1',
+      toHostSessionId: 'h2',
+      projectDir: '/p',
+      profile: 'personal',
+      titles: {},
+      sent: true,
+      at: 4_000,
+    });
+
+    expect(usage.snapshot()?.sessions[0].usage?.spendUsd).toBe(2.5);
+  });
+
   it('usageMainPart_CompactionEvents_FoldIntoTheSession', () => {
     const usage = startUsagePart([]);
     const heard = {

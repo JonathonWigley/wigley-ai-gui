@@ -18,7 +18,7 @@ import type { SpendReadResult } from './spend-poller';
 
 // The pure fold behind usage main: each `with…` returns the same state object
 // when it changes nothing, and keeps the same `snapshot` object when only
-// `held` changes, so a caller sends the snapshot when its object is new.
+// `held` or `spends` change, so a caller sends the snapshot when its object is new.
 // Profiles sharing a `configDir` share one usage, each plan keeping its own
 // `name` and `isDefault`. A session's `usage` and `compaction` fold apart, so
 // neither one's event changes the other.
@@ -31,9 +31,15 @@ export interface HeldPatch {
   at: number;
 }
 
+export interface RowSpend {
+  carriedUsd: number | null;
+  hostUsd: ReadonlyMap<string, number>;
+}
+
 export interface UsageState {
   snapshot: UsageSnapshot;
   held: readonly HeldPatch[];
+  spends: ReadonlyMap<string, RowSpend>;
 }
 
 export type PollResult =
@@ -43,6 +49,7 @@ export type PollResult =
 export const EMPTY_USAGE_STATE: UsageState = {
   snapshot: { plans: [], spendLines: [], sessions: [] },
   held: [],
+  spends: new Map(),
 };
 
 // One plan per profile in `profiles` order, each matched plan keeping its
@@ -66,6 +73,7 @@ export function withProfiles(
     planFor(plans, profile, index === 0),
   );
   return {
+    ...state,
     snapshot: { ...state.snapshot, plans: nextPlans },
     held: state.held.filter((held) =>
       profiles.some((profile) => profile.configDir === held.profileDir),
@@ -211,32 +219,70 @@ function spendLineFor(
 // Replaces the session's entry, keeping its `compaction`, or appends one for a
 // new id with no compaction; `usage` null, a subagent's, or one whose `at` is
 // older than the kept usage's, records only the session's profile, keeping a known
-// session's usage. An equal `at` replaces.
+// session's usage. An equal `at` replaces. A taken usage records its spend under
+// `hostSessionId`, and shows with the row's carried spend added.
 export function withSessionUsage(
   state: UsageState,
   sessionId: string,
   profileDir: string | null,
+  hostSessionId: string,
   usage: UsageAgentEvent | null,
 ): UsageState {
   const { sessions } = state.snapshot;
   const index = sessions.findIndex((held) => held.sessionId === sessionId);
   if (index === -1) {
-    return withSessions(state, [
+    const spends = withHostSpend(state.spends, sessionId, hostSessionId, usage);
+    return withSessions({ ...state, spends }, [
       ...sessions,
       { sessionId, profileDir, usage, compaction: null },
     ]);
   }
   const known = sessions[index];
+  const taken =
+    usage !== null && replacesUsage(known.usage, usage) ? usage : null;
   const entry: SessionUsage = {
     ...known,
     profileDir,
     usage:
-      usage !== null && replacesUsage(known.usage, usage) ? usage : known.usage,
+      taken === null
+        ? known.usage
+        : withCarriedSpend(taken, state.spends.get(sessionId)),
   };
   if (known.profileDir === profileDir && known.usage === entry.usage) {
     return state;
   }
-  return withSessions(state, sessions.with(index, entry));
+  const spends = withHostSpend(state.spends, sessionId, hostSessionId, taken);
+  return withSessions({ ...state, spends }, sessions.with(index, entry));
+}
+
+// Moves the last spend of `fromHostSessionId` into the row's carried spend, and
+// shows that plus what `toHostSessionId` has spent.
+export function withCarriedConversation(
+  state: UsageState,
+  sessionId: string,
+  fromHostSessionId: string,
+  toHostSessionId: string,
+): UsageState {
+  const spend = state.spends.get(sessionId);
+  if (spend === undefined) {
+    return state;
+  }
+  const moved = spend.hostUsd.get(fromHostSessionId);
+  const carriedUsd =
+    moved === undefined ? spend.carriedUsd : (spend.carriedUsd ?? 0) + moved;
+  if (carriedUsd === null) {
+    return state;
+  }
+  const hostUsd = new Map(spend.hostUsd);
+  hostUsd.delete(fromHostSessionId);
+  const spendUsd = carriedUsd + (hostUsd.get(toHostSessionId) ?? 0);
+  const sessions = state.snapshot.sessions.map((held) =>
+    held.sessionId === sessionId && held.usage !== null
+      ? { ...held, usage: { ...held.usage, spendUsd } }
+      : held,
+  );
+  const spends = new Map(state.spends).set(sessionId, { carriedUsd, hostUsd });
+  return withSessions({ ...state, spends }, sessions);
 }
 
 // A known session takes `compaction` and the profile, keeping its usage; an
@@ -276,9 +322,39 @@ export function withoutSession(
 ): UsageState {
   const { sessions } = state.snapshot;
   const remaining = sessions.filter((held) => held.sessionId !== sessionId);
-  return remaining.length === sessions.length
-    ? state
-    : withSessions(state, remaining);
+  if (remaining.length === sessions.length) {
+    return state;
+  }
+  const spends = new Map(state.spends);
+  spends.delete(sessionId);
+  return withSessions({ ...state, spends }, remaining);
+}
+
+function withHostSpend(
+  spends: UsageState['spends'],
+  sessionId: string,
+  hostSessionId: string,
+  usage: UsageAgentEvent | null,
+): UsageState['spends'] {
+  const spendUsd = usage?.spendUsd ?? null;
+  if (spendUsd === null) {
+    return spends;
+  }
+  const known = spends.get(sessionId);
+  return new Map(spends).set(sessionId, {
+    carriedUsd: known?.carriedUsd ?? null,
+    hostUsd: new Map(known?.hostUsd).set(hostSessionId, spendUsd),
+  });
+}
+
+function withCarriedSpend(
+  usage: UsageAgentEvent,
+  spend: RowSpend | undefined,
+): UsageAgentEvent {
+  const carriedUsd = spend?.carriedUsd ?? null;
+  return carriedUsd === null
+    ? usage
+    : { ...usage, spendUsd: carriedUsd + (usage.spendUsd ?? 0) };
 }
 
 function sameCompaction(
@@ -386,7 +462,7 @@ function withPlan(
   const plans = state.snapshot.plans.map((current) =>
     current.profileDir === profileDir ? { ...current, ...change } : current,
   );
-  return { snapshot: { ...state.snapshot, plans }, held };
+  return { ...state, snapshot: { ...state.snapshot, plans }, held };
 }
 
 function withSessions(

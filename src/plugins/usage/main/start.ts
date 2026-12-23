@@ -33,6 +33,7 @@ import { createSpendPoller, type SpendPoller } from './spend-poller';
 import {
   EMPTY_USAGE_STATE,
   type UsageState,
+  withCarriedConversation,
   withLiveRows,
   withoutSession,
   withPollResult,
@@ -56,7 +57,8 @@ type UsageApi = MainApi<
 // through its own harness every `pollIntervalSeconds` (rescheduled on a settings change), runs a round at once when
 // `core.agentHarnesses` changes the profiles the last round read, and
 // hears `chat.planUsage` (live rows), `chat.sessionOpened` (a session's
-// profile), `chat.agentEvent` (the main agent's `usage`, and each compaction's
+// profile), `chat.conversationCarried` (the ended conversation's spend stays on
+// its row), `chat.agentEvent` (the main agent's `usage`, and each compaction's
 // start and end, and a live turn end on a profile with a signed-out row, which polls soon) and `sessions.ended`.
 // Each good poll reports the profile's login to `chat.loginWorked`. Reads each due `spendLines` entry on every poll
 // round, settings change and `refreshSpendLines`. It hands the self-test its script, and
@@ -98,7 +100,12 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
       };
     };
     let held = EMPTY_USAGE_STATE.held;
-    const currentState = (): UsageState => ({ snapshot: snapshot(), held });
+    let spends = EMPTY_USAGE_STATE.spends;
+    const currentState = (): UsageState => ({
+      snapshot: snapshot(),
+      held,
+      spends,
+    });
     // `sessionUsage` callers still waiting, each for its session's usage.
     const usageWaits: { sessionId: string; resolve: () => void }[] = [];
     const holdsUsage = (sessionId: string) =>
@@ -115,6 +122,7 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
     const apply = (next: UsageState) => {
       const changed = next.snapshot !== real;
       held = next.held;
+      spends = next.spends;
       if (changed) {
         real = next.snapshot;
         if (sample === null) {
@@ -136,12 +144,43 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
     events.on('chat.planUsage', ({ profileDir, update }) =>
       apply(withLiveRows(currentState(), profileDir, update)),
     );
-    events.on('chat.sessionOpened', ({ sessionId, profileDir }) =>
-      apply(withSessionUsage(currentState(), sessionId, profileDir, null)),
+    events.on(
+      'chat.sessionOpened',
+      ({ sessionId, profileDir, hostSessionId }) =>
+        apply(
+          withSessionUsage(
+            currentState(),
+            sessionId,
+            profileDir,
+            hostSessionId,
+            null,
+          ),
+        ),
     );
-    events.on('chat.agentEvent', ({ sessionId, profileDir, event }) => {
+    events.on(
+      'chat.conversationCarried',
+      ({ sessionId, fromHostSessionId, toHostSessionId }) =>
+        apply(
+          withCarriedConversation(
+            currentState(),
+            sessionId,
+            fromHostSessionId,
+            toHostSessionId,
+          ),
+        ),
+    );
+    events.on('chat.agentEvent', (agentEvent) => {
+      const { sessionId, profileDir, hostSessionId, event } = agentEvent;
       if (event.type === 'usage' && event.agentId === MAIN_AGENT_ID) {
-        apply(withSessionUsage(currentState(), sessionId, profileDir, event));
+        apply(
+          withSessionUsage(
+            currentState(),
+            sessionId,
+            profileDir,
+            hostSessionId,
+            event,
+          ),
+        );
       } else if (event.type === 'compactionStarted') {
         apply(
           withSessionCompaction(currentState(), sessionId, profileDir, {
@@ -217,7 +256,7 @@ export const usageMainPart: MainPart<typeof usageManifest> = {
       poller = null;
       spendPoller?.dispose();
       spendPoller = null;
-      apply({ snapshot: fixture, held: [] });
+      apply({ ...EMPTY_USAGE_STATE, snapshot: fixture });
     };
     const pollNow = () =>
       poller === null
