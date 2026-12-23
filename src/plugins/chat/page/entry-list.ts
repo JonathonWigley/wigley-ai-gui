@@ -1584,10 +1584,10 @@ function stopText(stop: EntryListStop): string | null {
 // A whole stop's `text` as a copy takes it: a message without its written-by
 // mark, so pasted text draws as the user's.
 function copiedText(stop: EntryListStop, text: string): string {
-  const isMessage =
+  const isUserMessage =
     stop.kind === 'queued' ||
     (stop.kind === 'entry' && stop.entry.kind === 'user');
-  return isMessage ? withoutMark(text) : text;
+  return isUserMessage ? withoutMark(text) : text;
 }
 
 // A block's source lines from its mark: zero-based, `end` exclusive.
