@@ -118,7 +118,7 @@ describe('domainPendingNote', () => {
   // Breaks if the pinned text drifts from the one task 04's manager rules and the plan name.
   it('domainPendingNote_PinnedText', () => {
     expect(domainPendingNote('Docs')).toBe(
-      'This session is a manager with no domain: no domain charter names its title, "Docs". Set up its domain with the user before any other work, as the manager rules\' § Setting up a domain says. Until a domain charter names this title, the app starts and attaches no workers for it.',
+      'This session is a manager with no domain: no domain charter names its title, "Docs". Set up its domain with the user before any other work, as the manager rules\' `manager-reference/domains.md` § Setting up a domain says. Until a domain charter names this title, the app starts and attaches no workers for it.',
     );
   });
 
@@ -129,7 +129,7 @@ describe('domainPendingNote', () => {
       attach: attachRefusal('Docs'),
     }).toEqual({
       launch:
-        "This session is a manager with no domain, so it starts no workers yet. Set up its domain first, as the manager rules' § Setting up a domain says. If it was just bound, wait until the app's managers.domainPending state no longer lists this session, then try again.",
+        "This session is a manager with no domain, so it starts no workers yet. Set up its domain first, as the manager rules' `manager-reference/domains.md` § Setting up a domain says. If it was just bound, wait until the app's managers.domainPending state no longer lists this session, then try again.",
       attach:
         'Docs has no domain yet: it takes workers once its domain is set up and the app has read it',
     });

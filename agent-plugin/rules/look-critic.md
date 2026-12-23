@@ -8,8 +8,9 @@
 - **The verdict** — the lines the critic returns, and what makes a fail.
 - **Recording each round** — the store the app writes from `looks`, the send-back count, and `record.py report`.
 
-The manager's `A form with a look` step in `manager.md` starts a critic for every form item that asks the user to judge
-a look. A worker that built a screen sees what it meant to build. A reader that never saw the work, given only the
+The manager's `A form with a look` steps in `manager-reference/reviewing-looks.md` start a critic for every form
+item that asks the user to judge a look. A worker that built a screen sees what it meant to build.
+A reader that never saw the work, given only the
 reference and the render, sees what the render shows. A good critic run names each part of the reference that the
 render misses, with what the render shows there, so the worker can fix it and the user never sees the miss.
 

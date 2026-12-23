@@ -1611,9 +1611,9 @@ name and prints its file and line.
   minutes of a full Electron app against well under one for a plugin, so it runs only when the user asks for one in
   the current turn; a merge, a re-check after a fix and a final
   pass all run filtered too, and only when the change's risk tier calls for a live run
-  (`~/wigley-agents/decisions.md` § Risk). `npm run selftest -- --plugin <id>` runs only that plugin's script (repeat the flag or
-  give a comma list), and `--group <name>` (repeatable) runs that group, named `<plugin>: <name>` as the report prints
-  it or bare for that name in every script (a name several scripts share usually needs its `<plugin>: ` prefix, since a
+  (the `wigley:review` skill's `risk.md`). `npm run selftest -- --plugin <id>` runs only that plugin's script
+  (repeat the flag or give a comma list), and `--group <name>` (repeatable) runs that group, named `<plugin>: <name>`
+  as the report prints it or bare for that name in every script (a name several scripts share usually needs its `<plugin>: ` prefix, since a
   bare name that cuts an earlier script short is refused), together with the groups before it in its script, since a
   group starts from the page they left. A filtered run serves the page every script's binds and settings, checks a script's result
   only when the run reaches the script's last group, and skips the end-of-run placement check. It fails before any
@@ -1672,7 +1672,7 @@ name and prints its file and line.
   steps editing `settings.json` and `keymap.json` through the form and, as outside changes, through `writeFile`. The
   self-test emulates page focus as a drive run does, so a focus-dependent check can be a self-test step.
 - A drive run (`npm run drive`) is how the agent checks a change in the running app: a change to what the app
-  shows or how it reacts, at a risk tier that calls for a live run (`~/wigley-agents/decisions.md` § Risk),
+  shows or how it reacts, at a risk tier that calls for a live run (the `wigley:review` skill's `risk.md`),
   is driven end to end, and its captures read, before the work is done. It runs offscreen as
   an accessory app on its own temp home, beside the user's app, so the agent starts one whenever a check needs it.
   The `drive` skill (`.agents/skills/drive/SKILL.md`) holds the loop. A plugin offers its fixtures to a drive run as

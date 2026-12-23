@@ -280,7 +280,9 @@ describe('the agent plugin folder', () => {
 // manager.md gives a manager-reference file no trigger to read it.
 describe('pinned rules', () => {
   const rules = path.join(AGENT_PLUGIN_FOLDER, 'rules');
-  const references = readdirSync(path.join(rules, 'manager-reference')).sort();
+  const references = readdirSync(
+    path.join(rules, 'manager-reference'),
+  ).toSorted();
   const read = (file: string) => readFileSync(path.join(rules, file), 'utf8');
 
   it('pinnedRules_EveryNamedFileExists', () => {
@@ -312,6 +314,6 @@ describe('pinned rules', () => {
       ...read('manager.md').matchAll(/manager-reference\/([a-z-]+\.md)/g),
     ].map((match) => match[1]);
 
-    expect([...new Set(triggered)].sort()).toEqual(references);
+    expect([...new Set(triggered)].toSorted()).toEqual(references);
   });
 });

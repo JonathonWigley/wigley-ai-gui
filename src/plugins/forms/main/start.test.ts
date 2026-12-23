@@ -4830,7 +4830,7 @@ describe('presenter route', () => {
       textResult(formSentBackText(first, 1)),
       textResult(formSentBackText(second, 2)),
       errorResult(
-        `Round ${third} "Pick a name" has used its 2 send-backs: call pass_round with the findings cited, and the user decides. An item that rests on a broken or oversized test of agent docs or agent behaviour (A form hand-off, step 1) never passes: call send_back_round again with broken_run: true.`,
+        `Round ${third} "Pick a name" has used its 2 send-backs: call pass_round with the findings cited, and the user decides. An item that rests on a broken or oversized test of agent docs or agent behaviour (Reviewing a held form, step 1) never passes: call send_back_round again with broken_run: true.`,
       ),
     ]);
     expect(heldRoundId(routed)).toBe(third);

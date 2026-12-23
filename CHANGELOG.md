@@ -16,6 +16,7 @@ changes for the user.
 - The form tool and the app's session notes are shorter, so each session starts with less text.
 - The forms and mailbox skills hold the rules on asking, approvals and shared trees themselves.
 - A change card with no proof reads "Not checked yet against the edit challenges."
+- A manager's pinned rules are shorter: a core, and ten reference files it reads when each is needed. A worker's rules are shorter too.
 
 ## 1.122.0 — 2026-12-23
 

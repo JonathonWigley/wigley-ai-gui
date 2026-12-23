@@ -178,8 +178,8 @@ class MainTests(unittest.TestCase):
         self.assertEqual(output, deny_line(
             "auri: research findings bear on this form. Cite them, settling only what the settle test allows "
             "(the manager rules in the auri plugin's "
-            "rules/manager.md, Research before a question reaches the user), then send the form again; it will not stop "
-            "twice.\n"
+            "rules/manager-reference/reviewing-forms.md, Researching each item), then send the form again; "
+            "it will not stop twice.\n"
             "\n"
             "Question 1: Which store?\n"
             "- R1.1 cite line\n"
@@ -202,7 +202,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(output, deny_line(
             "auri: research findings bear on this form. Cite them, settling only what the settle test allows "
             "(the manager rules in the auri plugin's "
-            "rules/manager.md, Research before a question reaches the user), then send the form again; it will not stop "
+            "rules/manager-reference/reviewing-forms.md, Researching each item), then send the form again; it will not stop "
             "twice.\n"
             "\n"
             "Question 1: Which store?\n"
