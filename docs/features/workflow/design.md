@@ -641,7 +641,8 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
     held in the turn-end write itself, unless the read passes `PLAN_READ_WAIT_MS` (5 s): the turn end then folds without it.
   - A `revising` record holds again when the worker's turn ends idle in the stage, with a new `heldAt` and a re-rendered
     subject; with no reviewer route it is held for the reviewer it names, its mail waiting for the next re-check that
-    finds a reviewer.
+    finds a reviewer. While its workflow is turned off or not yet declared it holds with its subject unchanged, its mail
+    waiting for the workflow.
   - Leaving the stage, a workflow change or a stage that no longer declares `review` clears the record. `reviewSendBacks`
     stays.
 - **Saving.** `review` and `reviewSendBacks` are saved in `flows.json` with the flow, so a hold outlasts a stopped manager

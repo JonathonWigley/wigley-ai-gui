@@ -484,6 +484,28 @@ describe('createStageReviews › afterFold', () => {
 
     expect(subject.reviews.afterFold(before, after, TURN_ENDED)).toBe(after);
   });
+
+  it('afterFold_RevisionEndsWhileItsWorkflowIsUnregistered_SendsOnceItIsBack', async () => {
+    const revised: SessionFlow = { ...REVISING_FLOW, workflow: 'gone:large' };
+    const subject = startReviews(revised);
+
+    const folded = subject.reviews.afterFold(
+      { ...revised, turnRunning: true },
+      revised,
+      TURN_ENDED,
+    );
+    subject.setFlow({ ...folded, workflow: LARGE.id });
+    subject.reviews.workflowsChanged();
+    await settle();
+
+    expect(folded.review).toEqual({
+      ...REVISING,
+      state: 'held',
+      heldAt: NOW,
+      handOff: null,
+    });
+    expect(mailOf(subject)).toEqual([['stage-held', ['m1']]]);
+  });
 });
 
 describe('createStageReviews › re-check', () => {

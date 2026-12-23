@@ -326,8 +326,8 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     }
 
     // The reviewer a turn end now would begin a hold for, by the fold a real
-    // turn end takes and the test the review's hand-off sends on; null when it
-    // begins none, a hold from an earlier turn included.
+    // turn end takes; null when it begins none, a hold from an earlier turn
+    // included.
     function reviewerAtTurnEnd(sessionId: string): string | null {
       const before = store.get(sessionId);
       if (before === null) {

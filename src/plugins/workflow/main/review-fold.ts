@@ -49,13 +49,25 @@ export function reviewAfterFold(
       },
     };
   }
+  return spec === null
+    ? flow
+    : revisionHeldAgain(flow, signal, reviewer, spec.subject(after), now);
+}
+
+export function revisionHeldAgain(
+  flow: SessionFlow,
+  signal: WorkflowSignal,
+  reviewer: string | null,
+  subject: string,
+  now: number,
+): SessionFlow {
+  const record = flow.review;
   const revisedTurnEnded =
     record?.state === 'revising' &&
-    flow.review === record &&
     signal.type === 'turnEnded' &&
-    !isBusy(after);
+    !isBusy(flow);
   const holder = reviewer ?? record?.reviewer ?? null;
-  if (!revisedTurnEnded || spec === null || holder === null) {
+  if (!revisedTurnEnded || holder === null) {
     return flow;
   }
   return {
@@ -65,7 +77,7 @@ export function reviewAfterFold(
       ...record,
       state: 'held',
       reviewer: holder,
-      subject: spec.subject(after),
+      subject,
       heldAt: now,
       handOff: null,
     },

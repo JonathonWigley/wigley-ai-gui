@@ -26,7 +26,7 @@ import {
   type WorkflowSignal,
 } from '../contract';
 import { workflowManifest } from '../manifest';
-import { reviewAfterFold } from './review-fold';
+import { reviewAfterFold, revisionHeldAgain } from './review-fold';
 
 export type ReviewOutcome =
   | { ok: true; text: string }
@@ -385,13 +385,21 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
 
   return {
     afterFold(before, after, signal) {
-      if (deps.declOf(after) === null) {
-        return after;
-      }
       const isRecordOfTheFoldsStage =
         after.review !== null &&
         after.review.stage === after.stage &&
         after.workflow === before.workflow;
+      if (deps.declOf(after) === null) {
+        return isRecordOfTheFoldsStage
+          ? revisionHeldAgain(
+              after,
+              signal,
+              null,
+              after.review?.subject ?? '',
+              deps.clock.now(),
+            )
+          : after;
+      }
       const demoReviewer = isRecordOfTheFoldsStage
         ? (after.review?.reviewer ?? null)
         : null;
