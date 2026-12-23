@@ -7015,6 +7015,7 @@ describe('managersMainPart', () => {
     {
       given: 'a result whose Commits lines name two shas',
       asked: [['1a2b3c4', '5d6e7f8']],
+      items: [CARD_OF_W],
       outcomes: [[closeArgs('I1', TWO_SHAS_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
@@ -7022,7 +7023,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [RELINK_W, closeArgs('I1', TWO_SHAS_TEXT)],
+      writes: [closeArgs('I1', TWO_SHAS_TEXT)],
     },
     {
       given: 'a result whose Commits line says commits wait',
