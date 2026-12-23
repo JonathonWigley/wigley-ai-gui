@@ -34,6 +34,10 @@ export function isReadWell(
   return read.isRead(node) && !read.isProgramMissing(node);
 }
 
+export function unreadKey(unread: string): string {
+  return `Not read: ${unread}`;
+}
+
 export function unreadBlock(
   { node, owned }: RowNode,
   heading: string,
@@ -44,16 +48,14 @@ export function unreadBlock(
   const text = saysNotRead
     ? `${unread}\nNot read: run decision show ${node} ${scope} --brief`
     : null;
-  return { block: { unread, text }, loud: null };
+  return { block: { unread, text }, loud: unreadKey(unread) };
 }
 
 export function unlistedDecisions(list: ListState): NodeBlock {
+  const unread = `${DECISIONS_HEADING} (`;
   return {
-    block: {
-      unread: `${DECISIONS_HEADING} (`,
-      text: list === 'failed' ? NO_LIST_TEXT : null,
-    },
-    loud: null,
+    block: { unread, text: list === 'failed' ? NO_LIST_TEXT : null },
+    loud: unreadKey(unread),
   };
 }
 

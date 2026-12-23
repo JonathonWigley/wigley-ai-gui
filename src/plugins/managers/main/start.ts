@@ -97,6 +97,7 @@ import {
   managerDecisionBlocks,
   UNLISTED_STANDING,
   unlistedDecisions,
+  unreadKey,
 } from './decision-blocks';
 import { createDecisionSection } from './decision-section';
 import {
@@ -690,8 +691,33 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rowId
       ] ?? [];
 
-    const rowDomainsOf = (rowId: string): readonly string[] =>
-      domainsOf(stateOf(rowId), rowId);
+    const untaggedDomainsOf = (rowId: string): readonly string[] => {
+      const row = rows.get(rowId);
+      if (row === undefined) {
+        return [];
+      }
+      const others = [...rows.all().values()].filter(
+        ({ sessionId }) => sessionId !== rowId,
+      );
+      const { [rowId]: own = [], ...byOther } = ledgerByRow(
+        listedInitiatives,
+        {
+          ...real,
+          managers: { ...real.managers, [rowId]: { answersForms: false } },
+        },
+        [...others, row],
+        moving,
+      );
+      const taken = new Set(Object.values(byOther).flat());
+      return own.filter((domain) => !taken.has(domain));
+    };
+
+    const rowDomainsOf = (rowId: string): readonly string[] => {
+      const state = stateOf(rowId);
+      return !isHeld(state, rowId) && isManagerRole(rowId)
+        ? untaggedDomainsOf(rowId)
+        : domainsOf(state, rowId);
+    };
 
     const managerNodesOf = (rowId: string): RowNode[] =>
       nodesOfDomains(listedInitiatives.parents, rowDomainsOf(rowId));
@@ -826,13 +852,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then the
     // standing instructions of each node on its domains' chains, root first, then each node's pinned and open decisions
     // beyond them, or its `Not read:` line, then the domain pending note while no domain charter names it, each its own
-    // block; a row its state does not hold yet has no domain. A changed-pins read waits until every node is read.
+    // block. A changed-pins read waits until every node is read.
     const managerRulesInstructions = chat.addRowInstructions(
       ({ rowId, start }) => {
         if (!isManagerRole(rowId)) {
           return null;
         }
         const nodes = managerNodesOf(rowId);
+        ensureDecisions(splitNodes(nodes));
         const isSettled =
           areListsAndRulesRead() &&
           areDecisionsSettled(nodes, blocksOf, beyondOf);
@@ -914,6 +941,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return areDecisionsSettled(nodes, blocksOf, beyondOf)
           ? [
               'manager',
+              listState(),
               ...loudTexts(managerDecisionBlocks(nodes, blocksOf, beyondOf)),
             ]
           : null;
@@ -924,9 +952,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return rules.settled && settled
         ? [
             'worker',
+            listState(),
             managerId,
             packet.cards ?? '',
-            ...rules.blocks.filter((block) => typeof block === 'string'),
+            ...rules.blocks.map((block) =>
+              typeof block === 'string' ? block : unreadKey(block.unread),
+            ),
             ...loudTexts(packet.decisions),
           ]
         : null;

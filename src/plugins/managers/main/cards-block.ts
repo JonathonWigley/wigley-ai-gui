@@ -22,7 +22,7 @@ export function cardBlockOf({
       `- ${line}${met === null ? '' : ' (met)'}: ${claim}`,
   );
   return [
-    `Your card ${id}`,
+    `Your card ${id}:`,
     ...(title === null ? [] : [`Title: ${title}`]),
     ...(text === '' ? [] : [`Request: ${requestOf(id, text)}`]),
     ...(goal === null ? [] : [`Goal: ${goal}`]),

@@ -1210,7 +1210,7 @@ goes through. The close is the user's own close: it ends the link and queues the
   `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules live in
   the domain's folder, so a successor and every manager of a domain read the same file.
 - **The card blocks** (`cards-block.ts`): a worker's note carries a block for each of its cards, after the pinned
-  rules: the first line `Your card <id>`, then its `Title:`, its `Request:` (cut at 1,500 code points, with the
+  rules: the first line `Your card <id>:`, then its `Title:`, its `Request:` (cut at 1,500 code points, with the
   `intake show` command for the rest), its `Goal:`, each `Done when` line not dropped with whether it is met, and its
   `Plan:`. A part the card does not have gives no line.
 - **The note's order**, each a row-instruction block of its own, since chat matches a changed block to the one it
@@ -1242,9 +1242,10 @@ goes through. The close is the user's own close: it ends the link and queues the
   file that fails a later read keeps its last good text, and a worker whose rule file was never read gets the note's
   short form.
   - Before the first good initiatives list the nodes are unknown, so there is one entry per kind of block, by the
-    opening its blocks share. Once a list has failed, the decisions entry alone carries a text:
+    opening its blocks share. Once a list has failed, the decisions entry carries a text:
     `Pinned and open decisions (your nodes)`, then `Not read: the ledger list could not be read. Run decision show
-    <node> --own --brief.`
+    <node> --own --brief.` A worker's head line is then an unread entry too, by its opening up to the manager's row
+    id, its text the head with the cards line's bare ids, so a card's title is not lost and a new manager is still told.
 - **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)` and
   the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker searches
   what is on file before a question goes out (managers/D18). Past a cap of 16,000 characters the block keeps the newest
@@ -1280,12 +1281,14 @@ goes through. The close is the user's own close: it ends the link and queues the
   - Loud for a manager: each node's standing block and decisions block.
   - Loud for a worker: its manager's row id, its cards line, the worker rules and briefs of its manager's nodes and its
     decisions blocks.
+  - Loud for both: whether a good initiatives list is held, and which of those blocks are unread, so a good read that
+    brings nothing marks a row that may still hold the old block.
   - Quiet, marking no row by itself: the card blocks, the research index, the manager's title, the domain pending note,
-    the app's pinned rules, each `Not shown:` line and each unread entry. A quiet change goes with the next note.
+    the app's pinned rules and each `Not shown:` line. A quiet change goes with the next note.
   - A row is skipped until a first initiatives list has been read, failed or not, and until the pinned rules' read has
     ended. A manager is skipped until its decision reads have ended, and a worker until its decision reads and its
     manager's rules and briefs have, failed or not. So a failed first list marks each row, and the first good one marks
-    a row whose blocks it brings.
+    it again.
   - A read that ends with a changed value, a first read that ends with none, and each list read, failed or not, ask for
     the check.
   - The check runs once a burst of ledger writes and re-reads settles (`coalesced.ts`), and at once after a commit that
@@ -1381,10 +1384,12 @@ The app does three things:
   nothing shown is its heading and that line, and a node with no record in force has no block.
   Either run failing keeps the last good read. A node whose read ended with no good one held gives the block's heading
   and, under it, `Not read: run decision show <node> --own [--passed-down] --brief`: in its decisions block, or in its
-  standing block when only that read failed, so a node says it once. A running
-  manager's changes reach it in chat's changed-pins note (Worker rules and
-  messages). A successor's first start carries its first-message title, not the domain's, so it reads the standing
-  instructions from the `handoff` brief first and gets the pinned blocks in that note once it holds the domain.
+  standing block when only that read failed, so a node says it once. A running manager's changes reach it in chat's
+  changed-pins note (Worker rules and messages). A session launched with the manager role is tagged only after its first
+  start, so that start takes the domains its launch title names, but for one another manager holds or is moving in a
+  rename, and starts the reads of its nodes; a block not read yet follows in that note. A successor's first start
+  carries its first-message title, not the domain's, so it reads the standing instructions from the `handoff` brief
+  first and gets the pinned blocks in that note once it holds the domain.
 - **Decisions in the hand-off**: a presenter route may carry hand-off sections
   (`PresenterRoute.sections`), which forms runs before it sends a `before-user` `form-handoff`, writing each
   section's lines between the Research and Images blocks. Over the 4,000-code-point cap, the hand-off cuts the image

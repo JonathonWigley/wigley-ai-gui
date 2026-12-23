@@ -30,7 +30,7 @@ const FULL = initiativeOf({
 });
 
 const FULL_BLOCK = [
-  'Your card docs/I3',
+  'Your card docs/I3:',
   'Title: Fix the login',
   'Request: Login fails after a restart',
   'Goal: A restart keeps the user signed in',
@@ -40,7 +40,7 @@ const FULL_BLOCK = [
   'Plan: /plans/login',
 ].join('\n');
 
-const BARE_BLOCK = 'Your card managers/I1\nRequest: Fix the dock';
+const BARE_BLOCK = 'Your card managers/I1:\nRequest: Fix the dock';
 
 describe('cardBlockOf', () => {
   it.each<{ case: string; card: CardDetail; block: string }>([
@@ -58,12 +58,12 @@ describe('cardBlockOf', () => {
     {
       case: 'a request of 1500 code points',
       card: { ...BARE, text: '🙂'.repeat(1500) },
-      block: `Your card managers/I1\nRequest: ${'🙂'.repeat(1500)}`,
+      block: `Your card managers/I1:\nRequest: ${'🙂'.repeat(1500)}`,
     },
     {
       case: 'a request over 1500 code points',
       card: { ...BARE, text: '🙂'.repeat(1501) },
-      block: `Your card managers/I1\nRequest: ${'🙂'.repeat(1499)}… (intake show managers I1 for the rest)`,
+      block: `Your card managers/I1:\nRequest: ${'🙂'.repeat(1499)}… (intake show managers I1 for the rest)`,
     },
   ])('cardBlockOf_Parts ($case)', ({ card, block }) => {
     expect(cardBlockOf(card)).toBe(block);

@@ -910,6 +910,9 @@ async function startPart(options: PartOptions = {}) {
       await flush();
     },
     roleOf: (rowId: string) => roles.get(rowId) ?? null,
+    setRoleUnheard: (rowId: string, role: string) => {
+      roles.set(rowId, role);
+    },
     exemptions,
     riskyReason: (run: RiskyRun): string | null => {
       for (const exemption of exemptions) {
@@ -1389,9 +1392,10 @@ const OTHER_RECORD =
 function otherCardNote(decisions: readonly string[]): string {
   return asSent(
     workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
+      isListed: true,
       cards: 'Your cards: other/I4 — Port the guide',
       details: [
-        'Your card other/I4\nTitle: Port the guide\nRequest: Write the guide',
+        'Your card other/I4:\nTitle: Port the guide\nRequest: Write the guide',
       ],
       decisions: decisions.map((text) => ({ block: text, loud: text })),
     }),
@@ -4736,7 +4740,7 @@ describe('managersMainPart', () => {
     }).toEqual({ withinQuiet: [], moved: ['m'], mailed: [] });
   });
 
-  it('pins_RenameOntoAReadNode_MarksTheManager', async () => {
+  it('pins_RenameOntoAReadNode_MarksTheManagerAndItsWorker', async () => {
     const part = await startPinnedManager();
     await part.harness.files.write('/domains/managers/decisions.jsonl', '{}\n');
     await settleChecks(part);
@@ -4745,7 +4749,7 @@ describe('managersMainPart', () => {
     part.rows.set('m', sessionRow('m', 'Plain'));
     await settleChecks(part);
 
-    expect(part.pinsMoved).toEqual(['m']);
+    expect(part.pinsMoved.toSorted()).toEqual(['m', 'w']);
   });
 
   it('pins_FailedFirstList_MarksAtTheFailureAndAtTheGoodList', async () => {
@@ -4790,7 +4794,12 @@ describe('managersMainPart', () => {
         { unread: 'This session is a manager with no domain', text: null },
       ],
       failedWorker: [
-        ...workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, []),
+        ...workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
+          isListed: false,
+          cards: null,
+          details: [],
+          decisions: [],
+        }),
         { unread: 'Your card ', text: null },
         { unread: 'Research index (', text: null },
         { unread: 'Rules from ', text: null },
@@ -5008,6 +5017,121 @@ describe('managersMainPart', () => {
       ),
     });
   });
+
+  it('pins_FailedNodeReadThenAnEmptyGoodOne_MarksTheRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+      running: ['m', 'w'],
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash']);
+    const { processes } = part.harness;
+    scriptShow(processes, ownArgs('tiki-smash'), FAILED_RUN);
+    processes.script('decision', workerRulesArgs('tiki-smash'), FAILED_RUN);
+    await scriptTree(part, TIKI_TREE);
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    scriptShow(processes, ownArgs('tiki-smash'), exitedZero(''));
+    processes.script('decision', workerRulesArgs('tiki-smash'), exitedZero(''));
+    await part.harness.files.write('/domains/tiki-smash/decisions.jsonl', '\n');
+    await settleChecks(part);
+
+    expect({ firstMoved, moved: part.pinsMoved.toSorted() }).toEqual({
+      firstMoved: ['m', 'w'],
+      moved: ['m', 'w'],
+    });
+  });
+
+  it('pins_FailedListThenAGoodOneWithNoDomainForThem_MarksTheRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      running: ['m', 'w'],
+    });
+    await flush();
+    part.harness.processes.script('intake', ['ledgers', '--json'], FAILED_RUN);
+    part.restored.resolve();
+    part.harness.advance(60_000);
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    await scriptTree(part, [
+      { ledger: 'managers', managerSession: 'Work Harness', parent: null },
+    ]);
+    await settleChecks(part);
+
+    expect({ firstMoved, moved: part.pinsMoved.toSorted() }).toEqual({
+      firstMoved: ['m', 'w'],
+      moved: ['m', 'w'],
+    });
+  });
+
+  it('managerStart_RoleNotTaggedYet_HoldsTheBlocksOfItsTitlesDomain', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash', 'auri-engine']);
+    await scriptTree(part, [
+      ...TIKI_TREE.slice(0, 2),
+      { ledger: 'auri-engine', managerSession: 'Engine', parent: 'managers' },
+    ]);
+    part.rows.set('n', sessionRow('n', 'Engine'));
+    part.setRoleUnheard('n', 'manager');
+
+    const first = part.rowNote({ rowId: 'n', startedBy: 'm' });
+    await settleRuns();
+    const afterRead = noteText(part, 'n');
+
+    expect({ first, afterRead }).toEqual({
+      first: `Standing instructions (managers)\n${DOWN_M}`,
+      afterRead: `Standing instructions (managers)\n${DOWN_M}\n\nStanding instructions (auri-engine)\n${OWN_A}`,
+    });
+  });
+
+  it.each<{ given: string; rows: string[]; renamed: boolean }>([
+    { given: 'a manager before it', rows: ['m', 'n'], renamed: false },
+    { given: 'a manager after it', rows: ['n', 'm'], renamed: false },
+    { given: 'a manager moving it', rows: ['m', 'n'], renamed: true },
+  ])(
+    'managerStart_RoleNotTaggedYet_TakesNoDomainOf: $given',
+    async ({ rows, renamed }) => {
+      const part = await startPart({
+        rows,
+        roles: { m: 'manager' },
+        file: JSON.stringify({ ...LINKED, workers: {} }),
+      });
+      await flush();
+      scriptTreeDecisions(part);
+      scriptNoDecisionsInForce(part, ['tiki-smash']);
+      await scriptTree(part, TIKI_TREE);
+      if (renamed) {
+        part.harness.processes.script(
+          'decision',
+          ['rebind', 'tiki-smash', '--manager', 'Docs two'],
+          deferred<ProcessResult>().promise,
+        );
+        part.rows.set('m', sessionRow('m', 'Docs two'));
+        await settleRuns();
+      }
+      part.rows.set('n', sessionRow('n', 'Docs'));
+      part.setRoleUnheard('n', 'manager');
+
+      expect({
+        untagged: part.rowNote({ rowId: 'n', startedBy: 'm' }),
+        manager: part.rowNote({ rowId: 'm', startedBy: null })?.includes(OWN_T),
+      }).toEqual({ untagged: null, manager: true });
+    },
+  );
 
   it('pins_CardsBlockIndexOrCountAloneChanges_MarksNoRow', async () => {
     const part = await startPart({

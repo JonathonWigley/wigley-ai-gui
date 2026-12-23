@@ -32,9 +32,9 @@ const UNREAD_RULES = { unread: '# Working for a manager', text: FALLBACK };
 const CARDS = 'Your cards: child/I4 — Slack thread replies';
 
 const DETAILS =
-  'Your card child/I4\nTitle: Slack thread replies\nRequest: Reply in the thread';
+  'Your card child/I4:\nTitle: Slack thread replies\nRequest: Reply in the thread';
 
-const OTHER_DETAILS = 'Your card child/I5\nRequest: Pin the reply';
+const OTHER_DETAILS = 'Your card child/I5:\nRequest: Pin the reply';
 
 const ROOT_DECISIONS =
   'Pinned and open decisions (root)\nroot/D1 [push.ask] Push only when the user asks — why: shared branches — user 2026-12-01';
@@ -135,6 +135,7 @@ describe('workerNote', () => {
       PINNED,
       [INDEX],
       {
+        isListed: true,
         cards: CARDS,
         details: [DETAILS, OTHER_DETAILS],
         decisions: [ROOT_DECISIONS, CHILD_DECISIONS].map(nodeBlock),
@@ -176,6 +177,7 @@ describe('workerNote', () => {
           PINNED,
           [INDEX],
           {
+            isListed: true,
             cards: CARDS,
             details: [DETAILS, OTHER_DETAILS],
             decisions: [ROOT_DECISIONS, child].map(nodeBlock),
@@ -206,10 +208,29 @@ describe('workerNote', () => {
         { title: 'Harness', rowId: 'n', rules: [] },
         pinned,
         [],
-        { cards: CARDS, details: [], decisions: [] },
+        { isListed: true, cards: CARDS, details: [], decisions: [] },
       );
 
       expect(firstLine(after[1])).toBe(firstLine(before[1]));
     },
   );
+
+  it('workerNote_NoGoodList_HeadStandsAsUnreadByItsManager', () => {
+    const [head] = workerNote(
+      { title: 'Docs', rowId: 'm', rules: [] },
+      PINNED,
+      [],
+      {
+        isListed: false,
+        cards: 'Your cards: child/I4',
+        details: [],
+        decisions: [],
+      },
+    );
+
+    expect(head).toEqual({
+      unread: 'You are a worker of the manager session "Docs" (row m)',
+      text: `${HEAD}\nYour cards: child/I4`,
+    });
+  });
 });

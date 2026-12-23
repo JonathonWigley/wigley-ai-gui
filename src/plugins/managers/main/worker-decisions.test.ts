@@ -254,7 +254,9 @@ describe('decisionsBlocks', () => {
     ({
       reads,
       blocks,
-      loud = blocks.filter((block) => typeof block === 'string'),
+      loud = blocks.map((block) =>
+        typeof block === 'string' ? block : `Not read: ${block.unread}`,
+      ),
     }) => {
       const built = decisionsBlocks(reads);
 
@@ -285,10 +287,11 @@ describe('createWorkerPackets', () => {
     const { packet } = packets.packetOf(['child/I1', 'child/I2']);
 
     expect(packet).toEqual({
+      isListed: true,
       cards: 'Your cards: child/I1 — Brief merge; child/I2',
       details: [
-        'Your card child/I1\nTitle: Brief merge\nRequest: Merge the briefs',
-        { unread: 'Your card child/I2', text: null },
+        'Your card child/I1:\nTitle: Brief merge\nRequest: Merge the briefs',
+        { unread: 'Your card child/I2:', text: null },
       ],
       decisions: [],
     });
@@ -464,12 +467,13 @@ describe('createWorkerPackets', () => {
 
     expect(packets.packetOf(['child/I1'])).toEqual({
       packet: {
+        isListed: false,
         cards: 'Your cards: child/I1',
         details: [{ unread: 'Your card ', text: null }],
         decisions: [
           {
             block: { unread: 'Pinned and open decisions (', text },
-            loud: null,
+            loud: 'Not read: Pinned and open decisions (',
           },
         ],
       },

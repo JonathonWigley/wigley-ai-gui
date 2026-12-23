@@ -134,13 +134,15 @@ describe('managerDecisionBlocks', () => {
       ],
     },
   ])(
-    'managerDecisionBlocks_NoGoodRead_UnreadUnderItsHeadingAndNotLoud: $given',
+    'managerDecisionBlocks_NoGoodRead_UnreadUnderItsHeadingAndLoudAsUnread: $given',
     ({ standing, beyond, texts }) => {
       const built = build({ root: standing }, { root: beyond });
 
       expect(built).toEqual({
         texts,
-        loud: standing.text === undefined ? [] : [standing.text],
+        loud: texts.map((block) =>
+          typeof block === 'string' ? block : `Not read: ${block.unread}`,
+        ),
       });
     },
   );

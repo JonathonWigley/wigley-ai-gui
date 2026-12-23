@@ -159,11 +159,12 @@ export function createWorkerPackets(deps: {
       }));
       const details = listed.map(({ card, detail }): PinnedBlock =>
         detail === null
-          ? { unread: `Your card ${card}`, text: null }
+          ? { unread: `Your card ${card}:`, text: null }
           : cardBlockOf(detail),
       );
       return {
         packet: {
+          isListed: list === 'listed',
           cards: cardsLine(
             listed.map(({ card, detail }) => ({
               id: card,
