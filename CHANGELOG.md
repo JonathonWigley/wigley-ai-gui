@@ -6,6 +6,20 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- The drive's `drag` command takes an offset from the element's centre, for a card whose centre is covered, and a self-test step can drag an element.
+
+### Fixed
+
+- A plan a worker is revising keeps its review by the manager when the app quits, and is held for the manager again at the next open.
+- A workflow added after a worker reached its reviewed stage now holds that stage for the manager.
+- The Unity pool panel marks only the clones a claim cannot take as blocking the queue: a stranded clone whose session ended, or a free clone with uncommitted changes, no longer counts.
+- The Unity pool panel reads a clone whose branch switch failed, where that mark used to make the whole pool unreadable.
+- A form with a choice that approves an action no longer tells the manager it can answer the form itself.
+- Pressing or dragging a card in the side bar no longer moves focus to the list when the list does not hold the keys.
+- A drag the drive cannot hold writes a log line saying why it never drops.
+
 ## 1.123.1 — 2026-12-23
 
 ### Fixed
