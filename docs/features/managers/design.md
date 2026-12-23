@@ -1116,9 +1116,10 @@ is sent back once when all of these hold:
 - no main-agent call reaching the user finished ok in the tracked turns
 - mail alone started those turns (chat's `isMailOnlyTurn`)
 - the mailbox holds a `result` whose `Status:` word is `done` or `blocked` that the manager took in during the tracked
-  turns: a `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first
-  of them started, the mailbox contract's `takenInTurn`. A `partial` result, a result with no status and a worker stop,
-  stall or end event never count
+  turns, by a receipt made since the first of them started: a `delivered` one whose `turn` is one of them, or a `read`
+  one (`read_messages`), the mailbox contract's `takenInTurn`. The time counts for both, since a row's turn numbers
+  begin again with each app run. A `partial` result, a result with no status and a worker stop, stall or end event
+  never count
 
 The reminder asks the manager to call `tell_user` with what finished and what the user owes next when the work was
 the user's, or failed, stopped for good or changed scope, and to end the turn otherwise. The check keys on the

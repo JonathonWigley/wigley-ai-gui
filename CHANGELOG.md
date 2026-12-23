@@ -11,6 +11,10 @@ changes for the user.
 - Instructions that change while a manager or worker runs now reach it once, at its next turn, as only the lines that changed.
 - Managers and workers now start with their domains' pinned and open decisions, and a count of the other decisions in force.
 
+### Fixed
+
+- After an app restart, a manager is no longer reminded to tell you about a worker's result it took in before the restart.
+
 ## 1.135.0 — 2026-12-23
 
 ### Changed

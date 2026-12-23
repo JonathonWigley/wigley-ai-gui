@@ -229,6 +229,16 @@ describe('createCompletionCheck', () => {
       remind: true,
     },
     {
+      given:
+        'a worker-stopped event in a turn numbered as an earlier app run numbered the turn a result came in',
+      steps: [...takenIn(3)],
+      mail: [
+        rowMail(7, 'result', [receipt(7, 'delivered', 3, NOW - 1)]),
+        rowMail(8, 'worker-stopped', [receipt(8, 'delivered', 3)]),
+      ],
+      remind: false,
+    },
+    {
       given: 'the next turn, which took in nothing, after a turn end',
       steps: [...takenIn(7), TURN_FINISHED],
       remind: false,
