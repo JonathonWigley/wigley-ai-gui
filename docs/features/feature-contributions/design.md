@@ -126,7 +126,7 @@ interface ContributionsMainExports {
 - `registerFeature` throws on a key already registered. The registry runs the reader over every source's section for that key at once, and again on every scan.
 - A reader gets the raw section and the source. It returns the validated value or its reasons. A reader is pure: it reads no file. A reader that needs a file under the plugin (the live-view probe) resolves the path against `source.root` and leaves the read to the feature.
 - The value is JSON, because it travels in a slot. `JsonSlot<V>` makes the call compile only when `V` is JSON-safe; `V` is not bound to `JsonValue` itself, since an interface value such as `WorkflowDecl[]` does not extend that recursive type.
-- `ready` resolves after the first scan settles. A feature reads `strategies` after `ready`, or hears `onChanged`.
+- The first scan runs once every main part has started, so it sees each harness registered at launch. `ready` resolves after it settles, or when the registry stops before it runs. A feature reads `strategies` after `ready`, or hears `onChanged`.
 - Dispose of the registration removes the feature's strategies from the slot and its problems from the served config. The registry keeps the feature's last good sections (Validation).
 
 ### Slot

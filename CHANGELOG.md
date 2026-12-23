@@ -15,6 +15,10 @@ changes for the user.
 
 - A workflow's start can clear the old plan while keeping one its argument names.
 
+### Fixed
+
+- Features that read an installed plugin's settings have them from the start instead of a moment later.
+
 ## 1.134.0 — 2026-12-23
 
 ### Changed
