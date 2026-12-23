@@ -427,7 +427,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   waits/         manifest.ts and main/ only (reads the process list every 15 s while a running task can be matched
                  to its processes, stops one that is certainly stuck through chat's `stopTask`, and mails its session
                  why; does nothing where `services.processInspector` is null); `docs/features/background-waits/design.md`
-  own-restart/   (planned in `own-restart`, not built yet) manifest.ts, main/ and a page part that draws nothing and registers its demo step (restarts a
+  own-restart/   (planned in `own-restart`, not built yet) manifest.ts, main/ (restarts a
                  long session as a fresh conversation in the same row: collects the facts, asks the `carry-over` command when and what to
                  carry, keeps one timer a row and the note-ready state, and drives chat's `writeNote` and `swapConversation`; holds no
                  rule of when to restart); `docs/features/own-restart/design.md`

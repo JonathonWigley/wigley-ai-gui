@@ -135,6 +135,8 @@ Each row of this table has a test. In each, the message is delivered once and on
 A failed start arrives as the process's end, or as a throw, or as an id another row holds. The swap handles each before
 chat's ordinary end of a process, so `running` never turns false, no `processEnded` goes out, and no message returns to the
 box. Undo ends the new process, sets the old id back as carried, resumes the old conversation and sends the message to it.
+An undone swap counts as a failed note, so a new process that never starts ends in a compaction rather than a note and a
+failed swap at every trigger.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
 step 3 on the swap finishes, then the new turn stops.
