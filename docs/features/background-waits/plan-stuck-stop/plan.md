@@ -149,7 +149,9 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - fix round 2 · the grep repeat, step back chosen by the manager (internal, no stop on doubt) · tier Medium: it decides which running command is stopped · stacked before: skipping options, empty pattern, - and --, no-path search · redesign as an accept list · re-reviewed next
 - re-review 2 (correctness, 24dd10094) · f51591172 · NEEDS FIXES: 1 important, a search text past 65,000 characters switches the named-pipe check off · a repeat, settled by the main agent under the manager's answer on this mechanism (internal, no stop on doubt)
 - last fix pass · 60300dfcf · tier Medium: it decides which command is stopped · the search text leaves the check, code removed only · no re-review, two cycles done; the review's reproduction is run again on it
+- close pass · 807f5adf2 · 9 items
 ### Test gate
+- Medium: a new watch that stops a session's commands · whole suite, by the manager's landing rule · skipped: none · known: none · on 9cb04d2df (main 1.129.2 merged in): 1077 files, 26601 passed, typecheck passed; lint failed on one line's format, fixed in the next commit
 
 ## Hand-off
 

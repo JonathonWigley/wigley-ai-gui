@@ -1,6 +1,6 @@
 # 08 — Final verification
 
-Status: not started
+Status: in progress
 Type: Task
 Wave: 5 · Depends on: 07 (runs on the finished tree)
 Plan: [plan.md](plan.md)
