@@ -90,7 +90,7 @@ after the write. A touch whose file git no longer reports as changed is dropped.
 
 ## The edit warning
 
-Before an Edit, Write, MultiEdit or NotebookEdit, and before a Bash `git commit` (following `-C`, `git add -A`/`-u`
+Before an Edit, Write, MultiEdit or NotebookEdit, and before a Bash `git commit` (following `cd`, `-C`, `git add -A`/`-u`
 and pathspecs), the `auri` plugin's PreToolUse hook (`agent-plugin/scripts/board/hook.py pre`) asks the app's
 `board.pre` hook handler whether the paths touch another session's claim or uncommitted files, and adds up to five
 warning lines to the agent's context. Each path is checked in the clone holding it, symlinks resolved: that clone's

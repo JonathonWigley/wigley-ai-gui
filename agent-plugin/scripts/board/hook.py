@@ -7,8 +7,10 @@ relay/hook_client.py, and relay/README.md § The relay holds the wire. Standard 
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -28,7 +30,13 @@ RunGit = Callable[[list[str], str], Optional[str]]
 EVENT_NAMES = {"pre": "PreToolUse", "post": "PostToolUse"}
 HOOK_NAMES = {"pre": "board.pre", "post": "board.post"}
 FILE_TOOLS = {"Edit": "edit", "MultiEdit": "edit", "NotebookEdit": "edit", "Write": "write"}
-OPERATOR_CHARACTERS = frozenset("();<>|&")
+PUNCTUATION = "();<>|&\n"
+OPERATOR_CHARACTERS = frozenset(PUNCTUATION)
+REDIRECT_CHARACTERS = frozenset("<>")
+COMMAND_WORD_LEADERS = frozenset({"then", "do", "else", "{", "!"})
+CD_OPTIONS = frozenset({"-L", "-P", "--"})
+ASSIGNMENT = re.compile(r"([A-Za-z_]\w*)=(.*)", re.ASCII | re.DOTALL)
+VARIABLE = re.compile(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))", re.ASCII)
 GIT_FOLDER_OPTION = "-C"
 GIT_PAIR_OPTIONS = frozenset({"-C", "-c"})
 COMMIT_VALUE_LETTERS = frozenset("mFCct")
@@ -63,7 +71,7 @@ def git_runner(deadline: float) -> RunGit:
 def request_from_input(event: str, hook_input: dict, run_git: RunGit) -> dict | None:
     """The neutral request for the app, or None when this call sends none: `pre` sends for Edit, Write, MultiEdit,
     NotebookEdit and a Bash command that runs `git commit`; `post` for the four file tools only. A commit's `cwd` is
-    the folder its git runs in, the hook's cwd joined with each `-C` folder."""
+    the folder its git runs in, the hook's cwd moved by each earlier `cd` and each `-C` folder."""
     if not isinstance(hook_input, dict):
         return None
     tool_name = hook_input.get("tool_name")
@@ -94,12 +102,14 @@ def commit_paths(command: str, cwd: str, run_git: RunGit) -> list[str] | None:
     what each earlier `git add` on the line stages (its pathspec, or the top level of its git folder for a bare `-A`
     or `-u`, which stages the whole working tree), and the commit's own pathspec. A commit given a pathspec (or
     `--pathspec-from-file`) without `-i`, or under `-o`, commits its pathspec alone, as git does. None when `command`
-    runs no `git commit` or does not tokenize. A failed read of the staged or tracked paths adds nothing and ends those
+    runs no `git commit`, does not tokenize, or commits in a folder the line does not tell. A failed read of the staged or tracked paths adds nothing and ends those
     reads; a bare add whose top-level read fails names its git folder."""
     commit = _find_commit(command, cwd)
     if commit is None:
         return None
     tokens, git_at, command_at, folder = commit
+    if folder is None:
+        return None
     pathspec, is_all, is_only = _read_commit_args(_until_operator(tokens, command_at + 1))
     paths = []
     if not is_only:
@@ -111,8 +121,8 @@ def commit_paths(command: str, cwd: str, run_git: RunGit) -> list[str] | None:
 
 
 def commit_folder(command: str, cwd: str) -> str | None:
-    """The folder the first `git commit` in `command` runs in: `cwd` joined with its `-C` folders; None as for
-    commit_paths."""
+    """The folder the first `git commit` in `command` runs in: `cwd` moved by each earlier `cd` and its `-C` folders;
+    None as for commit_paths."""
     commit = _find_commit(command, cwd)
     return None if commit is None else commit[3]
 
@@ -165,8 +175,19 @@ def _hook_output(argv: list[str], stdin, env, deadline: float) -> str:
     return output_for(event, ask_app(channel, hello, request, deadline))
 
 
+class _LineKeepingText(io.StringIO):
+    def readline(self) -> str:
+        line = super().readline()
+        if line.endswith("\n"):
+            self.seek(self.tell() - 1)
+        return line
+
+
 def _tokens(command: str) -> list[str] | None:
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    command = command.replace("\\\n", "")
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
+    lexer.instream = _LineKeepingText(command)
+    lexer.whitespace = lexer.whitespace.replace("\n", "")
     lexer.whitespace_split = True
     try:
         return list(lexer)
@@ -185,47 +206,92 @@ def _until_operator(tokens: list[str], start: int) -> list[str]:
     return tokens[start:end]
 
 
-def _git_commands(tokens: list[str]):
-    """Each `git [-C <dir> | -c <k=v>]... <subcommand>` in `tokens`, as (git index, subcommand index, -C folders)."""
-    for git_at, token in enumerate(tokens):
+def _is_command_break(token: str) -> bool:
+    return _is_operator(token) and REDIRECT_CHARACTERS.isdisjoint(token)
+
+
+def _expand(word: str, variables: dict[str, str | None]) -> str | None:
+    if word.startswith("~"):
+        word = os.path.expanduser(word)
+
+    def value_of(match: re.Match) -> str:
+        value = variables.get(match[1] or match[2])
+        return match[0] if value is None else value
+
+    expanded = VARIABLE.sub(value_of, word)
+    return None if "$" in expanded or "`" in expanded else expanded
+
+
+def _cd_folder(args: list[str], folder: str | None, variables: dict[str, str | None]) -> str | None:
+    at = 0
+    while at < len(args) and args[at] in CD_OPTIONS:
+        at += 1
+    if at == len(args):
+        return os.path.expanduser("~")
+    if args[at] == "-":
+        return None
+    return _absolute(folder, _expand(args[at], variables))
+
+
+def _git_commands(tokens: list[str], cwd: str):
+    """Each `git [-C <dir> | -c <k=v>]... <subcommand>` in `tokens`, as (git index, subcommand index, folder): the
+    folder git runs in, `cwd` moved by each earlier `cd` outside a closed `( ... )` and by the `-C` folders, or None
+    when the line does not tell it."""
+    folder = cwd
+    outer_folders = []
+    variables = {"HOME": os.path.expanduser("~")}
+    is_command_position = True
+    for at, token in enumerate(tokens):
+        if _is_operator(token):
+            for character in token:
+                if character == "(":
+                    outer_folders.append(folder)
+                elif character == ")" and outer_folders:
+                    folder = outer_folders.pop()
+            is_command_position = _is_command_break(token)
+            continue
+        assignment = ASSIGNMENT.fullmatch(token) if is_command_position else None
+        if assignment:
+            variables[assignment[1]] = _expand(assignment[2], variables)
+            continue
+        if is_command_position and token == "cd":
+            folder = _cd_folder(_until_operator(tokens, at + 1), folder, variables)
+        is_command_position = token in COMMAND_WORD_LEADERS
         if token != "git":
             continue
-        command_at = git_at + 1
-        folders = []
+        command_at = at + 1
+        git_folder = folder
         while command_at + 1 < len(tokens) and tokens[command_at] in GIT_PAIR_OPTIONS:
             if tokens[command_at] == GIT_FOLDER_OPTION:
-                folders.append(tokens[command_at + 1])
+                git_folder = _absolute(git_folder, _expand(tokens[command_at + 1], variables))
             command_at += 2
         if command_at < len(tokens):
-            yield git_at, command_at, folders
+            yield at, command_at, git_folder
 
 
-def _first_git_command(tokens: list[str], subcommand: str) -> tuple[int, int, list[str]] | None:
-    for git_at, command_at, folders in _git_commands(tokens):
+def _first_git_command(tokens: list[str], cwd: str, subcommand: str) -> tuple[int, int, str | None] | None:
+    for git_at, command_at, folder in _git_commands(tokens, cwd):
         if tokens[command_at] == subcommand:
-            return git_at, command_at, folders
+            return git_at, command_at, folder
     return None
 
 
-def _find_commit(command: str, cwd: str) -> tuple[list[str], int, int, str] | None:
+def _find_commit(command: str, cwd: str) -> tuple[list[str], int, int, str | None] | None:
     """The tokens of `command`, and its first `git commit` as (git index, subcommand index, git folder); None when
     there is none or `command` does not tokenize."""
     tokens = _tokens(command)
     if tokens is None:
         return None
-    commit = _first_git_command(tokens, "commit")
+    commit = _first_git_command(tokens, cwd, "commit")
     if commit is None:
         return None
-    git_at, command_at, folders = commit
-    return tokens, git_at, command_at, _git_folder(cwd, folders)
+    return tokens, *commit
 
 
-def _git_folder(cwd: str, folders: list[str]) -> str:
-    return os.path.normpath(os.path.join(cwd, *folders))
-
-
-def _absolute(folder: str, path: str) -> str:
-    return os.path.normpath(os.path.join(folder, path))
+def _absolute(folder: str | None, path: str | None) -> str | None:
+    if path is None or (folder is None and not os.path.isabs(path)):
+        return None
+    return os.path.normpath(os.path.join(folder or "", path))
 
 
 def _read_commit_args(args: list[str]) -> tuple[list[str], bool, bool]:
@@ -299,12 +365,12 @@ def _git_changed_paths(folder: str, is_all: bool, run_git: RunGit, top_levels: d
 def _earlier_add_pathspec(tokens: list[str], cwd: str, run_git: RunGit, top_levels: dict[str, str | None]) -> list[str]:
     """The absolute pathspec of each `git add` in `tokens` (every token not starting with `-`, and every token after
     `--`), or, for an add with `-A`, `-u`, `--all`, `--update` or `--no-ignore-removal` and no pathspec, the top level
-    of its git folder (git stages the whole working tree), or the folder itself when that read fails."""
+    of its git folder (git stages the whole working tree), or the folder itself when that read fails. An add in an
+    unknown folder gives its absolute pathspecs alone."""
     paths = []
-    for _, command_at, folders in _git_commands(tokens):
+    for _, command_at, folder in _git_commands(tokens, cwd):
         if tokens[command_at] != "add":
             continue
-        folder = _git_folder(cwd, folders)
         pathspec = []
         is_all = False
         is_after_separator = False
@@ -318,8 +384,8 @@ def _earlier_add_pathspec(tokens: list[str], cwd: str, run_git: RunGit, top_leve
             else:
                 is_all = is_all or not ADD_ALL_LETTERS.isdisjoint(token[1:])
         if pathspec or not is_all:
-            paths += pathspec
-        else:
+            paths += [path for path in pathspec if path is not None]
+        elif folder is not None:
             paths.append(_top_level(folder, run_git, top_levels) or folder)
     return paths
 

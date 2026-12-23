@@ -3,6 +3,7 @@ fake app on a temp Unix socket under the deadline, git calls cut to the deadline
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,8 @@ class RequestTests(unittest.TestCase):
             ("bash git commit pre", "pre", hook_input("Bash", {"command": "git commit -m x"}), commit_request),
             ("bash git -C commit pre, cwd the git folder", "pre", hook_input("Bash", {"command": "git -C sub commit -m x"}),
              {**commit_request, "cwd": "/w/sub"}),
+            ("bash cd then commit pre, cwd the cd folder", "pre", hook_input("Bash", {"command": "cd wt && git commit -m x"}),
+             {**commit_request, "cwd": "/w/wt"}),
             ("bash npm test pre", "pre", hook_input("Bash", {"command": "npm test"}), None),
             ("bash git commit post", "post", hook_input("Bash", {"command": "git commit -m x"}), None),
             ("read pre", "pre", hook_input("Read", {"file_path": "/w/a.ts"}), None),
@@ -107,7 +110,13 @@ class RequestTests(unittest.TestCase):
             ('git commit -m "fix it"', ["/w/a.ts"]),
             ("git commit -am x", ["/w/a.ts", "/w/b.ts"]),
             ("git commit -m x -- c.ts sub/", ["/w/c.ts", "/w/sub"]),
-            ("cd x && git commit --message=y d.ts", ["/w/d.ts"]),
+            ("cd x && git commit --message=y d.ts", ["/w/x/d.ts"]),
+            ("git commit -m x \\\n  c.ts", ["/w/c.ts"]),
+            ('cd "$(mktemp -d)" && git commit -m x', None),
+            ("cd - && git commit -m x", None),
+            ("W=$(pwd); git -C $W commit -m x", None),
+            ("cd $UNSET && git add -A n.ts /r/m.ts && cd /w && git commit -m x", ["/w/a.ts", "/r/m.ts"]),
+            ("cd $UNSET && git add -u && cd /w && git commit -m x", ["/w/a.ts"]),
             ("git add n.ts&&git commit -m x b.ts", ["/w/b.ts"]),
             ("git add n.ts && git commit -m x", ["/w/a.ts", "/w/n.ts"]),
             ("git add -A && git commit -m x", ["/w/a.ts", "/w"]),
@@ -132,10 +141,31 @@ class RequestTests(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(hook.commit_paths(command, "/w", FakeGit()), expected)
 
-    def test_commit_paths_runs_git_in_the_dash_c_folder(self):
-        run_git = FakeGit()
-        self.assertEqual(hook.commit_paths("git -C sub commit -m x", "/w", run_git), ["/w/a.ts"])
-        self.assertEqual({cwd for _, cwd in run_git.calls}, {"/w/sub"})
+    def test_commit_paths_runs_git_in_the_folder_the_commit_runs_in(self):
+        home = os.path.expanduser("~")
+        rows = [
+            ("git -C sub commit -m x", "/w/sub"),
+            ("cd /r/wt && git add -u && git commit -m x", "/r/wt"),
+            ("cd wt && git commit -m x", "/w/wt"),
+            ("cd /r && cd -P -- wt && git commit -m x", "/r/wt"),
+            ("cd && git commit -m x", home),
+            ("cd ~/wt && git commit -m x", f"{home}/wt"),
+            ("git -C $HOME/wt commit -m x", f"{home}/wt"),
+            ("echo cd /r && git commit -m x", "/w"),
+            ("if true; then cd /r; git commit -m x; fi", "/r"),
+            ("(cd /r && ls) && git commit -m x", "/w"),
+            ("cd /r&&(cd /o);git commit -m x", "/r"),
+            ("W=/r/wt; cd $W && git commit -m x", "/r/wt"),
+            ("W=/r X=$W/wt; git -C ${X} commit -m x", "/r/wt"),
+            ("ls\ncd /r/wt\ngit commit -m x", "/r/wt"),
+            ("cd /r/wt # the worktree\ngit commit -m x", "/r/wt"),
+            ("cd /r/wt && \\\n  git commit -m x", "/r/wt"),
+        ]
+        for command, folder in rows:
+            with self.subTest(command):
+                run_git = FakeGit()
+                self.assertIn("/w/a.ts", hook.commit_paths(command, "/w", run_git))
+                self.assertEqual({cwd for _, cwd in run_git.calls}, {folder})
 
     def test_commit_paths_reads_each_top_level_once(self):
         run_git = FakeGit()
