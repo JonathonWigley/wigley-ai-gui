@@ -1762,4 +1762,243 @@ describe('createProcessGit over a real clone', () => {
       ]);
     },
   );
+
+  const AUTHOR = 'Test <test@example.com>';
+
+  async function initRepo(folder: string) {
+    mkdirSync(folder, { recursive: true });
+    await run('-C', folder, 'init', '--quiet', '--initial-branch=main');
+  }
+
+  async function commitIn(folder: string, subject: string): Promise<string> {
+    await run(
+      '-C',
+      folder,
+      'commit',
+      '--quiet',
+      '--allow-empty',
+      '-m',
+      subject,
+    );
+    return (await run('-C', folder, 'rev-parse', 'HEAD')).trim();
+  }
+
+  it.skipIf(!gitOnPath)(
+    'headMoves_CommitAmendReset_NewestFirstWithActions',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      vi.stubEnv('GIT_AUTHOR_DATE', '1700000000 +0000');
+      vi.stubEnv('GIT_COMMITTER_DATE', '1700000100 +0000');
+      await initRepo(root);
+      const first = await commitIn(root, 'first');
+      const second = await commitIn(root, 'second');
+      await run('commit', '--quiet', '--allow-empty', '--amend', '-m', 'third');
+      const amended = (await run('rev-parse', 'HEAD')).trim();
+      await run('reset', '--quiet', first);
+
+      const moves = await adapter.headMoves(root, 10);
+
+      expect(moves.map((move) => [move.action, move.commit.sha])).toEqual([
+        ['reset', first],
+        ['commit (amend)', amended],
+        ['commit', second],
+        ['commit (initial)', first],
+      ]);
+      expect(moves[0]).toEqual({
+        commit: {
+          sha: first,
+          subject: 'first',
+          author: AUTHOR,
+          authoredAt: 1700000000,
+          committedAt: 1700000100,
+        },
+        action: 'reset',
+        movedAt: 1700000100,
+      });
+      expect(await adapter.headMoves(root, 2)).toEqual(moves.slice(0, 2));
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'headMoves_LinkedWorktree_OnlyItsOwnMoves',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      const main = path.join(root, 'main');
+      const linked = path.join(root, 'linked');
+      await initRepo(main);
+      await commitIn(main, 'first');
+      await run('-C', main, 'worktree', 'add', '--quiet', linked);
+      await commitIn(main, 'main work');
+      await commitIn(linked, 'linked work');
+
+      const moves = await adapter.headMoves(linked, 10);
+
+      const subjects = moves.map((move) => move.commit.subject);
+      expect(subjects).toContain('linked work');
+      expect(subjects).not.toContain('main work');
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'headMovesAndCommitsOnRefs_UnbornHead_Empty',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await initRepo(root);
+
+      expect(await adapter.headMoves(root, 10)).toEqual([]);
+      expect(await adapter.commitsOnRefs(root, 0)).toEqual([]);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'commitsOnRefs_PushedUnpushedStashAndOlder_RecentRefCommitsWithPushed',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      const origin = path.join(root, 'origin.git');
+      const clone = path.join(root, 'clone');
+      await run('init', '--quiet', '--bare', origin);
+      await run('clone', '--quiet', origin, clone);
+      vi.stubEnv('GIT_COMMITTER_DATE', '1700000000 +0000');
+      await commitIn(clone, 'older');
+      vi.stubEnv('GIT_COMMITTER_DATE', '1700000100 +0000');
+      const pushed = await commitIn(clone, 'pushed');
+      await run('-C', clone, 'push', '--quiet', 'origin', 'HEAD:main');
+      await run('-C', clone, 'checkout', '--quiet', '-b', 'side');
+      const local = await commitIn(clone, 'local');
+      writeFileSync(path.join(clone, 'a.md'), 'a\n');
+      await run('-C', clone, 'stash', 'push', '--quiet', '-u');
+
+      const commits = await adapter.commitsOnRefs(clone, 1700000100);
+
+      expect(commits).toHaveLength(2);
+      expect(commits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sha: local, pushed: false }),
+          expect.objectContaining({ sha: pushed, pushed: true }),
+        ]),
+      );
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'commitsOnRefs_RebasedCopy_KeepsAuthoredAt',
+    async () => {
+      isolateGitConfig();
+      vi.stubEnv('GIT_AUTHOR_DATE', '1700000000 +0000');
+      vi.stubEnv('GIT_COMMITTER_DATE', '1700000000 +0000');
+      await initMainAndSide();
+      vi.stubEnv('GIT_COMMITTER_DATE', '1700000500 +0000');
+      await run('rebase', '--quiet', '--keep-empty', 'main', 'side');
+
+      const commits = await adapter.commitsOnRefs(root, 1700000500);
+
+      expect(commits).toEqual([
+        {
+          sha: (await run('rev-parse', 'side')).trim(),
+          subject: 'side work',
+          author: AUTHOR,
+          authoredAt: 1700000000,
+          committedAt: 1700000500,
+          pushed: false,
+        },
+      ]);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'authoredCommit_ShortUnknownTreeAndNonHex_CommitOrNull',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await initRepo(root);
+      const sha = await commitIn(root, 'first');
+      const tree = (await run('rev-parse', 'HEAD^{tree}')).trim();
+
+      expect(await adapter.authoredCommit(root, sha.slice(0, 8))).toMatchObject(
+        { sha, subject: 'first', author: AUTHOR },
+      );
+      for (const absent of ['0'.repeat(40), tree, 'HEAD', '--all']) {
+        expect(await adapter.authoredCommit(root, absent)).toBeNull();
+      }
+    },
+  );
+
+  // `root/main` with the submodule `sub`, which holds the submodule `deep`,
+  // all committed and clean.
+  async function initNestedSubmodules(): Promise<string> {
+    root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+    for (const name of ['deep', 'sub', 'main']) {
+      const folder = path.join(root, name);
+      await initRepo(folder);
+      writeFileSync(path.join(folder, 'a.md'), 'a\n');
+      await run('-C', folder, 'add', '--', 'a.md');
+      await commitIn(folder, 'first');
+    }
+    const submodule = (parent: string, ...args: string[]) =>
+      run(
+        '-C',
+        path.join(root, parent),
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        '--quiet',
+        ...args,
+      );
+    await submodule('sub', 'add', path.join(root, 'deep'), 'deep');
+    await commitIn(path.join(root, 'sub'), 'add deep');
+    await submodule('main', 'add', path.join(root, 'sub'), 'sub');
+    await commitIn(path.join(root, 'main'), 'add sub');
+    await submodule('main', 'update', '--init', '--recursive');
+    return path.join(root, 'main');
+  }
+
+  it.skipIf(!gitOnPath).each([
+    { case: 'edited file', file: 'sub/a.md', before: 'a\n' },
+    { case: 'untracked file', file: 'sub/new.md', before: null },
+    { case: 'nested edit', file: 'sub/deep/a.md', before: 'a\n' },
+  ])(
+    'worktreeContentId_SubmoduleEditThenUndone_ChangesThenReturns ($case)',
+    async ({ file, before }) => {
+      isolateGitConfig();
+      const main = await initNestedSubmodules();
+      const headTree = await run('-C', main, 'rev-parse', 'HEAD^{tree}');
+      const indexPath = path.join(main, '.git', 'modules', 'sub', 'index');
+      const clean = await adapter.worktreeContentId(main);
+      const indexBefore = readFileSync(indexPath);
+      const target = path.join(main, file);
+
+      writeFileSync(target, 'edited\n');
+      const edited = await adapter.worktreeContentId(main);
+
+      expect(clean).toBe(headTree.trim());
+      expect(edited).not.toBe(clean);
+      expect(await adapter.changes(main, 'HEAD', edited)).toEqual([
+        { path: 'sub', status: 'modified', from: null },
+      ]);
+      expect(readFileSync(indexPath).equals(indexBefore)).toBe(true);
+      if (before === null) {
+        rmSync(target);
+      } else {
+        writeFileSync(target, before);
+      }
+      expect(await adapter.worktreeContentId(main)).toBe(clean);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'worktreeContentId_UninitializedSubmodule_HeadTree',
+    async () => {
+      isolateGitConfig();
+      const main = await initNestedSubmodules();
+      await run('-C', main, 'submodule', '--quiet', 'deinit', '--all');
+
+      expect(await adapter.worktreeContentId(main)).toBe(
+        (await run('-C', main, 'rev-parse', 'HEAD^{tree}')).trim(),
+      );
+    },
+  );
 });
