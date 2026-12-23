@@ -160,7 +160,7 @@ Critical path: 01 → 04 → 06 → 07 → 08
 ### Wave 6
 
 - [x] [Doc re-read](09-doc-re-read.md) — after 01–08
-- [ ] [Final verification](10-final-verification.md) — after 09
+- [x] [Final verification](10-final-verification.md) — after 09
 
 ## Hand-off
 
@@ -193,6 +193,7 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - 07 · hard · 3e0640506 · diff read; typecheck, lint and whole suite (26,647) pass; grep for workerCardsOf prints nothing · concerns: reports live in memory only, so after an app restart a deleted folder clears no plan and a later-linked card takes no folder until the session reports again; a report before the first good list matches nothing and is not retried; a card given its plan after the report is not linked until the next report; a session tagged manager while its form is open leaves its answer wait until the next start; comments in card-sync.ts and card-moves.ts too narrow
 - 08 · standard; four test setups corrected · ae0f77fa2 · diff read; typecheck, lint and whole suite (26,656) pass · concerns: takeKept empties the whole kept list, so a kept card whose ledger the last good list could not read is dropped for good; a resume within the seconds a close is still reading finds nothing kept
 - 09 · standard · 5c9681ad6 · diff read; typecheck, lint and the whole suite pass (26,656) · concerns: none
+- 10 · main agent · 5c7a86ba6 · self-test passed; in a drive run on scratch ledgers: a reported plan folder linked a user-started session and the card went In progress; Cmd+W moved it to Next with the line intake show holds; Recently closed resumed it under the new row, in progress; one ask card named two cards of two ledgers; Needs you, In progress and Next match the mock text at 2292x1329, 1x pixels. Dropped: hand-over order, folder matching, install auto-close, cards block text, each held by a test · concerns: a card given its plan after the session reported links only on the next report, as task 07 records
 
 ### Contract changes
 - createPlanLinks: reported, gone, back, linked, dispose → the same plus forget(row) and rename(renamed) · why: a close ends a running match, a renumber carries who set each plan · consumers: 08 · group 07
