@@ -457,6 +457,8 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - restartText_AfterRestore_ReadsTheFile is in start.test.ts — restartText is handled in start.ts — no cost · group 18
 - mailbox, workflow and scoped-agents design docs are brought up to date here — the feature made lines in them untrue — costs nothing if wrong · group 21
 - the harness is taken by FAKE_HARNESS_ID and STAND_IN_NOTE_PROMPT is exported — the script needs both — costs nothing if wrong · group 19
+- review finding 7 (manager, round 1798060441-046a2a00): auto-compact is asked for a session the restart rules cannot act on because it is busy or a scheduled run; every other `none` stays final — keeps what sessions do today — correct the design line that says `none` is always final; test that a busy session compacts and a typed /restart below the size does not · main agent
+- review finding 8 (manager, same round): the restart code stays where it is; the backend redesign takes the move as a requirement (auri-engine/I340, held by the manager) — nothing misbehaves today — the plan and design docs say where the code is today · main agent
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
