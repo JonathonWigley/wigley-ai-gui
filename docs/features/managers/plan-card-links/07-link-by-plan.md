@@ -1,6 +1,6 @@
 # 07 — Link by plan folder
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · async folder matching against a list and a session that both move
 Wave: 4 · Depends on: 03, 04, 06
@@ -42,3 +42,5 @@ Done when: `npm run typecheck` exits 0; `grep -rn "workerCardsOf" src/plugins/ma
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 3e0640506 · proof: diff read; typecheck, lint and whole suite (26,647) pass; grep for workerCardsOf prints nothing · concerns: reports live in memory only, so after an app restart a deleted folder clears no plan and a later-linked card takes no folder until the session reports again; a report before the first good list matches nothing and is not retried; a card given its plan after the report is not linked until the next report; a session tagged manager while its form is open leaves its answer wait until the next start; comments in card-sync.ts and card-moves.ts too narrow

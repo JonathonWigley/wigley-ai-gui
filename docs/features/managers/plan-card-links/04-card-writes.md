@@ -1,6 +1,6 @@
 # 04 — The card writes: unlink with a line, plan, kept cards
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · four persisted facts join one state machine whose retries, renames and restores must agree
 Wave: 2 · Depends on: 01
@@ -59,3 +59,5 @@ Done when: `npm run typecheck` exits 0
 Commit:    one commit for the group
 
 ## Proof
+
+Commit ee3e40c4a · proof: diff read; typecheck, lint and src/plugins/managers tests (1875) pass on the wave · concerns: an unlink in flight whose row is linked and forgotten again drops the newer unlink and its line; takeLedgerLinks can take back a card unlink just removed if its read began before the write; setPlan back to the last-read folder sends nothing until a read shows the other folder

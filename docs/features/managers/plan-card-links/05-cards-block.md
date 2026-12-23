@@ -1,6 +1,6 @@
 # 05 — The cards block in a worker's note
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 2 · Depends on: 01
@@ -49,3 +49,5 @@ Done when: `npm run typecheck` exits 0
 Commit:    one commit for the group
 
 ## Proof
+
+Commit e11dae7d4 · proof: diff read; typecheck, lint and src/plugins/managers tests (1875) pass on the wave · concerns: a request or goal holding blank lines can look like a break between cards

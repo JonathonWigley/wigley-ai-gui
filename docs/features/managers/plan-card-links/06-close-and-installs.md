@@ -1,6 +1,6 @@
 # 06 — A session that closes, and installs that close themselves
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · the close path is async for the first time and several close events race it
 Wave: 3 · Depends on: 02, 04, 05
@@ -56,3 +56,5 @@ Done when: `npm run typecheck` exits 0
 Commit:    one commit for the group
 
 ## Proof
+
+Commit a8072dabb · proof: diff read; typecheck, lint and src/plugins/managers + src/plugins/mailbox tests (2255) pass on the wave · concerns: a worker closing within about 5 s of its closing result, before the close is written and read back, still shows in progress, so its manager may get a false cards-stopped; a row id back within the gap loses cards linked to it then; no test holds that a drive run or self-test closes no install ask; two rows closing together on one card send one event under the last title

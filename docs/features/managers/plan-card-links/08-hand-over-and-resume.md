@@ -1,6 +1,6 @@
 # 08 — The finished plan's button, and a resumed session
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 5 · Depends on: 04, 06, 07
@@ -40,3 +40,5 @@ Done when: `npm run typecheck` exits 0
 Commit:    one commit for the group
 
 ## Proof
+
+Commit ae0f77fa2 · proof: diff read; typecheck, lint and whole suite (26,656) pass · concerns: takeKept empties the whole kept list, so a kept card whose ledger the last good list could not read is dropped for good; a resume within the seconds a close is still reading finds nothing kept

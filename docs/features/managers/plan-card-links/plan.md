@@ -142,24 +142,24 @@ Critical path: 01 → 04 → 06 → 07 → 08
 
 ### Wave 2
 
-- [ ] [The card writes: unlink with a line, plan, kept cards](04-card-writes.md) — after 01
-- [ ] [The cards block in a worker's note](05-cards-block.md) — after 01
+- [x] [The card writes: unlink with a line, plan, kept cards](04-card-writes.md) — after 01
+- [x] [The cards block in a worker's note](05-cards-block.md) — after 01
 
 ### Wave 3
 
-- [ ] [A session that closes, and installs that close themselves](06-close-and-installs.md) — after 02, 04, 05
+- [x] [A session that closes, and installs that close themselves](06-close-and-installs.md) — after 02, 04, 05
 
 ### Wave 4
 
-- [ ] [Link by plan folder](07-link-by-plan.md) — after 03, 04, 06
+- [x] [Link by plan folder](07-link-by-plan.md) — after 03, 04, 06
 
 ### Wave 5
 
-- [ ] [The finished plan's button, and a resumed session](08-hand-over-and-resume.md) — after 04, 06, 07
+- [x] [The finished plan's button, and a resumed session](08-hand-over-and-resume.md) — after 04, 06, 07
 
 ### Wave 6
 
-- [ ] [Doc re-read](09-doc-re-read.md) — after 01–08
+- [x] [Doc re-read](09-doc-re-read.md) — after 01–08
 - [ ] [Final verification](10-final-verification.md) — after 09
 
 ## Hand-off
@@ -186,8 +186,16 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - 01 · standard · c8559589d · diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: withCardNames resolves a ledger alias itself, as card-sync.ts folderIdOf does: two copies of one rule; demo-steps.ts keeps its own Initiative literal
 - 02 · standard · 5d311456e · diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: a card with no ask and two install waits is judged on the first alone, so a second thing owed could be closed with it
 - 03 · standard · 31d69861d · diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: none
+- 04 · hard · ee3e40c4a · diff read; typecheck, lint and src/plugins/managers tests (1875) pass on the wave · concerns: an unlink in flight whose row is linked and forgotten again drops the newer unlink and its line; takeLedgerLinks can take back a card unlink just removed if its read began before the write; setPlan back to the last-read folder sends nothing until a read shows the other folder
+- 05 · standard · e11dae7d4 · diff read; typecheck, lint and src/plugins/managers tests (1875) pass on the wave · concerns: a request or goal holding blank lines can look like a break between cards
+- amend (initiatives-model.ts to the plugin root) · standard · 39d91ba1f · diff read; same wave checks · concerns: none
+- 06 · hard · a8072dabb · diff read; typecheck, lint and src/plugins/managers + src/plugins/mailbox tests (2255) pass on the wave · concerns: a worker closing within about 5 s of its closing result, before the close is written and read back, still shows in progress, so its manager may get a false cards-stopped; a row id back within the gap loses cards linked to it then; no test holds that a drive run or self-test closes no install ask; two rows closing together on one card send one event under the last title
+- 07 · hard · 3e0640506 · diff read; typecheck, lint and whole suite (26,647) pass; grep for workerCardsOf prints nothing · concerns: reports live in memory only, so after an app restart a deleted folder clears no plan and a later-linked card takes no folder until the session reports again; a report before the first good list matches nothing and is not retried; a card given its plan after the report is not linked until the next report; a session tagged manager while its form is open leaves its answer wait until the next start; comments in card-sync.ts and card-moves.ts too narrow
+- 08 · standard; four test setups corrected · ae0f77fa2 · diff read; typecheck, lint and whole suite (26,656) pass · concerns: takeKept empties the whole kept list, so a kept card whose ledger the last good list could not read is dropped for good; a resume within the seconds a close is still reading finds nothing kept
+- 09 · standard · 5c9681ad6 · diff read; typecheck, lint and the whole suite pass (26,656) · concerns: none
 
 ### Contract changes
+- createPlanLinks: reported, gone, back, linked, dispose → the same plus forget(row) and rename(renamed) · why: a close ends a running match, a renumber carries who set each plan · consumers: 08 · group 07
 
 ### Rulings
 - An empty-string note, goal or plan is kept as worded, not read as null — only a missing key reads as null — an empty line could draw · group 01
@@ -195,11 +203,42 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - Gone means the card folder does not exist, even below an ancestor inside a clone — covers a removed worktree nested in the main tree — a missing folder of a second clone with the same repo-relative path also matches · group 03
 - A git or files failure on the reported folder itself matches nothing and logs — the plan covers only a failure on one of the folders — a card with the identical path is not linked on that call · group 03
 - Amend from the manager (message 12331): page/initiatives-model.ts moves to the managers plugin root beside contract.ts, no behaviour change, its own commit — the planned backend split needs the grouping outside the page — only imports move if wrong · group main agent
+- A plan answer or a read showing the folder drops the want only when no other plan write for that card runs — A, B, A in a row keeps the last A — one extra write · group 04
+- cards() leaves out cards only kept holds — an unreadable ledger would otherwise tell its manager writes are held — renames reach them through keptCards() · group 04
+- A session kept twice with no takeKept between holds both lists — nothing is lost — a resume could get extra cards · group 04
+- main/start.test.ts edited outside Files: fixtures for the three new keys and the gone-at-start line — it would fail otherwise — none · group 04
+- A card with no title heads its entry with the id alone; an empty request leaves out Request: — nothing to show — a bare entry · group 05
+- start.test.ts and link-notes.ts comments edited outside Files — the change made them untrue — none · group 05
+- cards-stopped card facts always come from listedInitiatives after the fresh reads end — a good read publishes there first — a stale fact picks who is told · group 06
+- A stage no declared workflow names is left out of the line — never shown as an id — a shorter line · group 06
+- The last message a worker sent its manager is any kind, progress included — the plan says the last message — a progress line may be quoted · group 06
+- A row holding no cards starts neither read — nothing to say — a launch link still queued at the close is unlinked with step and plan only · group 06
+- Each card manager is read at the close, and again at the unlink only when it had none — managerOfCard falls back to real.workers, emptied by then — none · group 06
+- An installed close is sent once per card per app run and not re-sent from start.ts — card-sync re-sends a failed event itself — none · group 06
+- planGone and planChanged count from any origin but replay, since the plan watch sends them as observed — a live-only check would make both dead · group 07
+- the three signals act only while the flow plan is marked reported — a folder inferred from a file write is no report — if wrong, its deletion or return changes no card · group 07
+- back sets the folder on open cards another row has not set since — if wrong, one card keeps the other row folder · group 07
+- links read from a ledger count as linked, so they take the folder the row reported · group 07
+- a resumed manager row takes nothing and leaves the kept list — if wrong, it does not get worker cards back · group 08
+- a build row that already closed gets nothing and the plan row keeps its cards — if wrong, one manager link is missed · group 08
+- a resume waits for the card sync start on the first good list, and sets the form and review waits at the link · group 08
+- design.md names verdict among the once-only card events, as the code does — the line listed three — one word if wrong · group 09
 
 ### Fixes in place
+- main/card-wants.ts rename — a renumber onto a card the same row still links left a link and a pending unlink of one card — the pending unlink is dropped · group 04
 
 ### Review depth
+- 01 · depth Full · changes a shared contract and how card data is read (`Initiative` in managers `contract.ts`) · cites: `+  for: readonly CardName[];`
+- 02 · depth Full · changes a shared contract and crosses from plugin to core (`MainServices`) · cites: `+  appVersion: string;`
+- 03 · depth Standard · over 200 added lines, so never Light; a new tested module with no contract, format or lifecycle change · cites: `+export function createPlanFolders(deps: PlanFolderDeps): PlanFolders {`
+- 04 · depth Full · changes a save format (`WantsRecord`), a shared contract and concurrency · cites: `+  stops: Readonly<Record<string, Readonly<Record<CardId, string>>>>;`
+- 05 · depth Standard · never Light (16 files, concern reported); no shared contract, saved format or lifecycle change · cites: `+    ...(packet.details === null ? [] : [packet.details]),`
+- 06 · depth Full · changes a shared contract (new mailbox event kind) and the lifecycle of session close · cites: `+      kind: 'cards-stopped';`
+- 07 · depth Full · concurrency (async folder matching raced by newer reports and closes) · cites: `+      if (reportOf(row) !== report) {`
+- 08 · depth Full · changes a shared contract (`LaunchLink`) and the session resume lifecycle · cites: `+  startedBy: string | null;`
+- 09 · depth Full · the doc re-read group: design signal, docs written ahead (risk_rules.py) · cites: `+**Links by plan, hand-over and close**:`
 
 ### Review rounds
+- check step · 5c9681ad6 · no hits; typecheck clean
 
 ### Test gate
