@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A stalled worker's message to its manager now names each subagent and background task it waits on, whether it still runs and when it was last active, and the manager is woken when nothing waited on still runs.
+
 ## 1.137.0 — 2026-12-23
 
 ### Added

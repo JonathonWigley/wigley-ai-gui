@@ -192,6 +192,7 @@ import {
 import { createCoalesced } from './coalesced';
 import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
 import { createStopReports } from './stop-reports';
+import { createWaitedWork } from './waited-work';
 import {
   setManagerModel,
   setWorkerModel,
@@ -2422,7 +2423,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const resultsHeld = mailbox.holdResults((message) =>
       resultHold.take(message),
     );
+    const waitedWork = createWaitedWork({
+      findTask: (sessionId, taskId, sample) =>
+        chat.findTask(sessionId, taskId, sample),
+      systemStats: services.systemStats,
+      files: services.files,
+      now: () => services.clock.now(),
+      timers: services.timers,
+      log,
+    });
     const reports = createStopReports({
+      waitedWork,
       state: () => real,
       mailbox,
       chatSessions,
@@ -2457,7 +2468,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.messageSent', ({ sessionId }) => {
       runStarts.messageSent(sessionId);
     });
+    api.events.on('chat.processStarted', ({ sessionId }) => {
+      waitedWork.forget(sessionId);
+    });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
+      waitedWork.agentEvent(sessionId, event);
       if (!replayed) {
         runStarts.agentEvent(sessionId, event);
         completionCheck.note(sessionId, { type: 'agentEvent', event });
@@ -2481,12 +2496,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`held on stop: ${titleOf(event.sessionId)}`);
       }
       reports.finished(event);
+      if (event.how === 'rested') {
+        waitedWork.forget(event.sessionId);
+      }
       runStarts.turnFinished(event.sessionId);
       reminder.finished(event);
       managerControls.finished(event);
     });
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
+      waitedWork.forget(sessionId);
       completionCheck.forget(sessionId);
       stopGate.forget(sessionId);
       runStarts.forget(sessionId);

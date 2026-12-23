@@ -36,6 +36,7 @@ import {
   type StopWait,
   stopReportText,
 } from './stop-reports';
+import type { WaitedItem } from './waited-work';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -446,6 +447,42 @@ const BASE_REPORT = {
 
 const REPORT = stopReportText({ ...BASE_REPORT, terminal: null });
 
+const ENDED_WAIT_REPORT = stopReportText({
+  ...BASE_REPORT,
+  terminal: null,
+  waitEnded: true,
+});
+
+const ONE_UNRECORDED = [
+  '- 1 more the app has no record of: unknown if running.',
+];
+
+function waitedItem(
+  label: string,
+  state: WaitedItem['state'],
+  kind: WaitedItem['kind'] = 'task',
+): WaitedItem {
+  return { id: label, kind, label, state, lastAt: null, tool: null };
+}
+
+const ENDED_TASK = waitedItem('Background task "Run full suite"', 'ended');
+
+const RUNNING_TASK = waitedItem('Background task "Run full suite"', 'running');
+
+const UNKNOWN_TASK = waitedItem('Background task "Watch"', 'unknown');
+
+const ACTIVE_SUBAGENT = waitedItem(
+  'Subagent "Fix stop gate"',
+  'running',
+  'subagent',
+);
+
+const QUIET_SUBAGENT = waitedItem(
+  'Subagent "Fix stop gate"',
+  'unknown',
+  'subagent',
+);
+
 const UNROUTED_REPORT = stopReportText({
   ...BASE_REPORT,
   terminal: null,
@@ -574,7 +611,11 @@ function reportsFixture(
     // Whether the mailbox refuses each send while set.
     sendFails: false,
     openWork: false as boolean | 'rejects',
+    waited: [] as readonly WaitedItem[],
+    ended: [] as string[],
+    looks: [] as string[],
   };
+  const chatListeners: (() => void)[] = [];
   let nextHandle = 1;
   const flowsRead = store.read(workflowFlowsSlot, 'test');
   const runStarts = createRunStarts({ now: () => fake.now });
@@ -622,7 +663,23 @@ function reportsFixture(
           : undefined;
       },
       all: () => new Map(),
-      on: () => ({ dispose: () => undefined }),
+      on: (listener) => {
+        chatListeners.push(() =>
+          listener('row-w', {
+            running: true,
+            activity: fake.activity,
+            background: fake.background,
+          } as ChatSessionInfo),
+        );
+        return { dispose: () => undefined };
+      },
+    },
+    waitedWork: {
+      holds: (_sessionId, id) => !fake.ended.includes(id),
+      look: async (sessionId) => {
+        fake.looks.push(sessionId);
+      },
+      read: async () => fake.waited,
     },
     entries: {
       get: (key) => (key === 'row-w' ? fake.entries : []),
@@ -702,7 +759,22 @@ function reportsFixture(
     }
   };
   const sends = (): SendCall[] => requests.map(callOf);
-  return { reports, requests, sends, log, stops, fake, fireTimers, setFlow };
+  const chatChanged = (): void => {
+    for (const listener of chatListeners) {
+      listener();
+    }
+  };
+  return {
+    reports,
+    requests,
+    sends,
+    log,
+    stops,
+    fake,
+    fireTimers,
+    setFlow,
+    chatChanged,
+  };
 }
 
 const NOTHING_NEW_LINE =
@@ -1091,9 +1163,10 @@ describe('createStopReports', () => {
     reports.finished(WORKER_IDLE);
     await flush();
 
-    expect([...fake.timers.values()].map((timer) => timer.ms)).toEqual(
-      row.timers,
-    );
+    expect({
+      timers: [...fake.timers.values()].map((timer) => timer.ms),
+      looks: fake.looks,
+    }).toEqual({ timers: row.timers, looks: ['row-w'] });
   });
 
   // Breaks if the stall time sends the wrong event, or one after the worker's next turn started, it was forgotten, its
@@ -1111,7 +1184,12 @@ describe('createStopReports', () => {
           stopReportText({
             ...BASE_REPORT,
             how: 'stalled',
-            stall: { minutes: 30, running: 1, wakes: true },
+            stall: {
+              minutes: 30,
+              running: 1,
+              wakes: true,
+              items: ONE_UNRECORDED,
+            },
           }),
           { needsManager: true, minutes: 30, running: 1 },
         ],
@@ -1129,7 +1207,7 @@ describe('createStopReports', () => {
           stopReportText({
             ...BASE_REPORT,
             how: 'stalled',
-            stall: { minutes: 30, running: 1 },
+            stall: { minutes: 30, running: 1, items: ONE_UNRECORDED },
           }),
           { needsManager: false, minutes: 30, running: 1 },
         ],
@@ -1147,7 +1225,7 @@ describe('createStopReports', () => {
           stopReportText({
             ...BASE_REPORT,
             how: 'stalled',
-            stall: { minutes: 30, running: 1 },
+            stall: { minutes: 30, running: 1, items: ONE_UNRECORDED },
           }),
           { needsManager: false, minutes: 30, running: 1 },
         ],
@@ -1165,7 +1243,7 @@ describe('createStopReports', () => {
           stopReportText({
             ...BASE_REPORT,
             how: 'stalled',
-            stall: { minutes: 30, running: 1 },
+            stall: { minutes: 30, running: 1, items: ONE_UNRECORDED },
           }),
           { needsManager: false, minutes: 30, running: 1 },
         ],
@@ -1176,7 +1254,7 @@ describe('createStopReports', () => {
       given: 'its wait ended with no turn after it',
       backgroundAtStallTime: 0,
       before: 'nothing',
-      sends: [needsManager(REPORT)],
+      sends: [needsManager(ENDED_WAIT_REPORT)],
       timers: 0,
     },
     {
@@ -1343,6 +1421,217 @@ describe('createStopReports', () => {
             (detail as { needsManager: boolean }).needsManager,
         ),
     ).toEqual(row.wakes);
+  });
+
+  it.each<{
+    given: string;
+    committed: boolean;
+    firstSendFails?: true;
+    background: number;
+    marks: WaitedItem[][];
+    wakes: boolean[];
+  }>([
+    {
+      given: 'a shell gone, with a commit made',
+      committed: true,
+      background: 1,
+      marks: [[ENDED_TASK], [ENDED_TASK]],
+      wakes: [true],
+    },
+    {
+      given: 'a shell gone after the ordinary wake was spent',
+      committed: false,
+      background: 1,
+      marks: [[RUNNING_TASK], [ENDED_TASK], [ENDED_TASK]],
+      wakes: [true, true],
+    },
+    {
+      given: 'a dead wake that was not sent',
+      committed: true,
+      firstSendFails: true,
+      background: 1,
+      marks: [[ENDED_TASK], [ENDED_TASK]],
+      wakes: [true, true],
+    },
+    {
+      given: 'one task gone beside one unknown',
+      committed: true,
+      background: 2,
+      marks: [[ENDED_TASK, UNKNOWN_TASK]],
+      wakes: [false],
+    },
+    {
+      given: 'more counted than the one gone',
+      committed: true,
+      background: 2,
+      marks: [[ENDED_TASK]],
+      wakes: [false],
+    },
+    {
+      given: 'the same picture twice',
+      committed: true,
+      background: 1,
+      marks: [[RUNNING_TASK], [RUNNING_TASK]],
+      wakes: [false],
+    },
+    {
+      given: 'a subagent gone quiet between marks',
+      committed: true,
+      background: 1,
+      marks: [[ACTIVE_SUBAGENT], [QUIET_SUBAGENT]],
+      wakes: [false, false],
+    },
+  ])('stallTime_DeadWaitsAndRepeats: $given', async (row) => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = row.background;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.now = NOW + 30 * 60_000;
+    const sentAtTheHeldEnd = sends().length;
+    if (row.committed) {
+      fake.facts = {
+        roots: [
+          rootFacts(APP, {
+            commits: [{ sha: 'abc1234', subject: 'Work', pushed: false }],
+          }),
+        ],
+        checks: [],
+      };
+    }
+
+    for (const [index, waited] of row.marks.entries()) {
+      fake.waited = waited;
+      fake.sendFails = row.firstSendFails === true && index === 0;
+      fireTimers();
+      await flush();
+    }
+
+    expect(
+      sends()
+        .slice(sentAtTheHeldEnd)
+        .map(
+          ([, , , detail]) =>
+            (detail as { needsManager: boolean }).needsManager,
+        ),
+    ).toEqual(row.wakes);
+  });
+
+  it('stallTime_DeadWait_SaysNothingStillRuns', async () => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 1;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.now = NOW + 30 * 60_000;
+    fake.waited = [ENDED_TASK];
+
+    fireTimers();
+    await flush();
+
+    expect(sends().at(-1)?.[2]).toContain(
+      [
+        'still waits on 1 subagent or background task of its own:',
+        '- Background task "Run full suite": no longer running, last output unknown.',
+        'Nothing it waits on still runs.',
+        'It has made no commit since its last stop.',
+      ].join('\n'),
+    );
+  });
+
+  it('stallTime_ItemEndedDuringTheFactsRead_IsNotDead', async () => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 1;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.now = NOW + 30 * 60_000;
+    fake.waited = [ENDED_TASK];
+    let settle: (facts: SessionFacts) => void = () => undefined;
+    fake.factsWait = new Promise((resolve) => {
+      settle = resolve;
+    });
+
+    fireTimers();
+    await flush();
+    fake.ended = [ENDED_TASK.id];
+    settle({
+      roots: [
+        rootFacts(APP, {
+          commits: [{ sha: 'abc1234', subject: 'Work', pushed: false }],
+        }),
+      ],
+      checks: [],
+    });
+    await flush();
+
+    expect(sends().at(-1)?.[2]).toContain(ONE_UNRECORDED[0]);
+    expect(sends().at(-1)?.[2]).not.toContain('Nothing it waits on');
+    expect(sends().at(-1)?.[3]).toMatchObject({ needsManager: false });
+  });
+
+  it.each<{
+    given: string;
+    before?: 'turn started' | 'form opened' | 'held' | 'changed twice';
+    armed: number[];
+    sends: SendCall[];
+  }>([
+    {
+      given: 'no turn follows',
+      armed: [1_800_000, 60_000],
+      sends: [needsManager(ENDED_WAIT_REPORT)],
+    },
+    {
+      given: 'a second change of the same shape',
+      before: 'changed twice',
+      armed: [1_800_000, 60_000],
+      sends: [needsManager(ENDED_WAIT_REPORT)],
+    },
+    {
+      given: 'a turn starts first',
+      before: 'turn started',
+      armed: [1_800_000],
+      sends: [],
+    },
+    {
+      given: 'it owns an open form',
+      before: 'form opened',
+      armed: [1_800_000, 60_000],
+      sends: [],
+    },
+    {
+      given: "it is held for its manager's review",
+      before: 'held',
+      armed: [1_800_000, 60_000],
+      sends: [],
+    },
+  ])('waitEnded_IsSentAfterTheSettleTime: $given', async (row) => {
+    const { reports, sends, fake, setFlow, chatChanged } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    const sentAtTheHeldEnd = sends().length;
+    fake.background = 0;
+    chatChanged();
+    if (row.before === 'changed twice') {
+      chatChanged();
+    }
+    if (row.before === 'turn started') {
+      fake.activity = 'working';
+      chatChanged();
+    }
+    if (row.before === 'form opened') {
+      fake.held = [HELD_ROUND];
+    }
+    if (row.before === 'held') {
+      setFlow(HELD_FLOW);
+    }
+    const armed = [...fake.timers.values()].map((timer) => timer.ms);
+
+    [...fake.timers.values()].find((timer) => timer.ms === 60_000)?.run();
+    await flush();
+
+    expect({ armed, sends: sends().slice(sentAtTheHeldEnd) }).toEqual({
+      armed: row.armed,
+      sends: row.sends,
+    });
   });
 
   // Breaks if a stall mark whose wait ended while its commits were read is still sent.
