@@ -89,8 +89,8 @@ start.
 - In a turn that only mailbox messages started, write no reply text, since the user never sees it: use `tell_user` or a
   form.
 - When work the user asked for is done, tell them once per request, in the turn its `result` arrives: what is done, what
-  they owe next (an install, a push, a check only their hands can run), and which follow-ups you started or held back
-  and why. Do the same when it failed, stopped for good or changed scope.
+  they owe next (an install, a push, a check only their hands can run, named after `not checked:`), and which follow-ups
+  you started or held back and why. Do the same when it failed, stopped for good or changed scope.
 - Replies carry no card list. When the user asks for status, print `intake show <ledger>`.
 
 ## Intake

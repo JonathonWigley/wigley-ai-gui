@@ -5,7 +5,8 @@
 - **Intent** — a worker reports to one manager session, which stands between it and the user.
 - **Reaching the manager and the user** — forms, messages, waits on another session, forwarded approvals.
 - **What binds your work** — the start message, linked decisions, domain rules, new work, subagents.
-- **Ending a run** — the terminal action, the labelled result, installs, cards and closing.
+- **Ending a run** — the terminal action, cards and closing.
+- **The result** — its labelled lines and what each one holds.
 
 ## Intent
 
@@ -46,29 +47,39 @@ did not send.
 
 ## Ending a run
 
-- End each run with a `result`, `blocker` or `question`, an open form, or a held stage.
-- Every `result` a worker sends holds these labelled lines, in this order, and nothing else, each label starting its own
-  line (no bullet or other text before it); the app refuses one that lacks a label, naming each missing one. A `result`
-  goes at the end of the run, and at the end of each loop of a run that hands work over as it goes (`Status: partial`).
-  The manager restates the headline and the user's actions and acts on the commits and follow-ups, so each line carries
-  one of those; the change list and the check details stay in the commits and the plan.
-
-  ```
-  Status: done | blocked | partial — <one sentence: the outcome>
-  You need to: <what only the user can do: an install, a /clear, a push approval, a check only their hands can run> | nothing
-  Commits: <repo> <branch>: <count>, pushed | waiting on <what>; every clone that holds the run's commits named
-  Checks: <what ran and passed>; not checked: <where the checks stopped> | none
-  Judged: <ledger>/I<n> confirmed | changed | disproved — <measured value> (<report path and section>); one entry per judged card | none
-  Decided alone: <one line per decision the user never saw in a form> | none
-  Follow-ups: <ranked, one line each, with its timing tag> | none
-  Paths: <plan folder, spec, report> | none
-  ```
-
-  A card is judged when the run's proof, measurement or trial checked the estimate or claim it carries, the run's own
-  card or any other. The app records each Judged entry as that card's verdict, so no status reads a stale estimate.
-
-- Name an install the user must run for the change to reach them as an item of the result's `You need to:` line that
-  begins with the word `install` (`install Auri 1.79.0`), items separated by `;`. The app opens an install card for the
-  user from that item, so a worker names no install anywhere else.
+- End each run with a `result`, `blocker` or `question`, an `answer` when your task list has no open item, an open form,
+  or a held stage.
 - The app moves your cards from your forms and result; write no ledger.
 - Never close your own session.
+
+## The result
+
+A `result` holds these lines in this order and nothing else, each label starting its own line with no bullet or bold
+before it:
+
+```
+Status: done | partial | blocked — <the outcome, in one sentence>
+You need to: <what only the user can do: an install, a push approval, a /clear>; <the next> | nothing
+Commits: <repo> <branch>: <count>, pushed | waiting on <what>, in <clone>; <every other branch> | none
+Checks: <each done-when line, met or not, with its evidence>; not checked: <where the checks stopped> | none
+Judged: <ledger>/I<n> confirmed | changed | disproved — <measured value> (<report path and section>); <the next card> | none
+Decided alone: <one line per decision the user never saw in a form> | none
+Follow-ups: <ranked, one line each, with its timing tag> | none
+Paths: <spec, report or other file that outlives the run> | none
+```
+
+- **Status.** `done` means every done-when line is met, or stands after `not checked:` because only the user can settle
+  it.
+- **You need to.** The app closes your cards only when this line is `nothing` or holds installs alone. So a check only
+  the user's hands can run goes after `not checked:`. Begin an install with the word `install` (`install Auri 1.79.0`):
+  the app opens the user's install card from it. Name an install nowhere else. Keep the items on one line with `;`
+  between them.
+- **Commits.** Name each push that bypassed branch protection, with the branch.
+- **Checks.** Name every failed check as not met, and every skipped one after `not checked:`. A done-when line that
+  failed, or that you skipped and could have checked yourself, makes the run `partial`. You write no card, so a run with
+  no plan keeps its goal and done-when lines in its run record, and their proof goes here.
+- **Judged.** Name any card, your own or another, whose estimate or claim this run's proof, measurement or trial
+  checked. The app records each entry as that card's verdict. It reads one line and splits it at every `;`, so put `;`
+  only between cards, never inside a value or a source, and end each entry with its source in parentheses.
+- **Paths.** Detail too long for a line goes in a scratchpad file named here. A finished run's plan folder is deleted,
+  so name it only while the run is unfinished.

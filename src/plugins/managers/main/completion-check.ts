@@ -1,8 +1,9 @@
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
+import { resultStatusOf } from '../../../shared/final-result';
 import {
-  type MailKind,
+  type MailMessage,
   type Receipt,
   type RowMail,
   takenInTurn,
@@ -11,14 +12,10 @@ import { type HookHandler, modeOf } from '../../sessions/contract';
 
 export const COMPLETION_CHECK_HOOK = 'managers.completionCheck';
 
-// The mail that hands a manager the end of a worker's work.
-const COMPLETION_KINDS: ReadonlySet<MailKind> = new Set<MailKind>([
-  'result',
-  'worker-stopped',
-]);
+const ENDING_STATUSES: ReadonlySet<string> = new Set(['done', 'blocked']);
 
 const REMINDER_TEXT =
-  "This turn took in a worker's result or stop and told the user nothing. If it finished work the user asked for, or " +
+  "This turn took in a worker's result and told the user nothing. If it finished work the user asked for, or " +
   'the work failed, stopped for good or changed scope, call tell_user now with what finished and what the user owes ' +
   "next. If the work was not the user's, end the turn.";
 
@@ -131,8 +128,8 @@ function isMainCallReachingUser(
   );
 }
 
-// A stop of a real manager's mail-only turn that took in a worker's result or stop and reached the user by no tool
-// that finished ok. Mail counts as taken in by the row's receipt that `takenInTurn` places in one of the turn's
+// A stop of a real manager's mail-only turn that took in a worker's done or blocked result and reached the user by no
+// tool that finished ok. Mail counts as taken in by the row's receipt that `takenInTurn` places in one of the turn's
 // numbers: a `delivered` one by its own turn, a `read` one made since the turn started. A `messagesOf` that rejects
 // is logged and reminds of nothing.
 async function isReminderDue(
@@ -161,12 +158,16 @@ async function isReminderDue(
   }
   return mail.some(
     ({ message, receipts }) =>
-      COMPLETION_KINDS.has(message.kind) &&
+      endsWork(message) &&
       receipts.some(
         (receipt) =>
           receipt.rowId === sessionId && isTakenInTurn(receipt, turn),
       ),
   );
+}
+
+function endsWork({ kind, body }: MailMessage): boolean {
+  return kind === 'result' && ENDING_STATUSES.has(resultStatusOf(body));
 }
 
 function isTakenInTurn(receipt: Receipt, turn: SessionTurn): boolean {

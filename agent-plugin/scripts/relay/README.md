@@ -883,7 +883,7 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   - the completion-check hook (`scripts/completion-check/hook.py stop`, hook `managers.completionCheck`, request
     `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }` and, for `remind: true` with a
     non-blank `text`, prints `{"decision": "block", "reason": <text>}` so the manager's turn continues once to tell
-    the user of a finished result. It asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no
+    the user of a done or blocked result. It asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no
     `agent_id`) on a stop that is not already the continuation of a block (`stop_hook_active` not true).
   - the route-gate hook (`scripts/route-gate/hook.py stop`, hook `managers.routeGate`, request `{ "mode": "stop" }`),
     which reads the reply `{ "remind": bool, "text"?: str }` and prints the same block as the hold-reminder hook. It

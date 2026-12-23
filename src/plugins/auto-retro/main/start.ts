@@ -57,10 +57,13 @@ import {
   commandPrefix,
   EMPTY_QUEUE,
   type ManagerRef,
+  namesItem,
   nextQueue,
   nextQueueStep,
   opensWithRetroCommand,
+  parseRemovals,
   type QueueEvent,
+  type QueueRemoval,
   REQUEST_PLACEHOLDER,
   type RetroItem,
   type RetroPolicy,
@@ -142,10 +145,10 @@ type RetroPick = StrategyPick<RetroContribution>;
 // claims each retro row (launched, or restored with any installed strategy's command as its first message),
 // and closes it `settleSeconds` after it reads done (`finished`) or lost, resting with no first turn run
 // (`start-failed`). With no pick it queues nothing and logs why once per pick; a queued retro waits at the head until
-// a pick returns. Every event, launch result, change of pick or of `scheduling.state` and batch time applies in one
-// serial chain that starts once the queue is loaded and the strategies are read. Writes the retro rows and the queued
-// count to `auto-retro.state`. A `queue.json` it cannot read is never written during that start. In the self-test it
-// registers its layouts and reader, queues nothing and refuses `retroNow`.
+// a pick returns. Every event, launch result, change of pick or of `scheduling.state`, batch time and `removeQueued`
+// removal applies in one serial chain that starts once the queue is loaded and the strategies are read. Writes the retro
+// rows and the queued count to `auto-retro.state`. A `queue.json` it cannot read is never written during that start. In
+// the self-test it registers its layouts and reader, queues nothing and refuses `retroNow` and `removeQueued`.
 // A demo session (`ephemeral` on chat's event) queues no retro. While the demo step is entered, the slot shows its
 // row after the real rows and its queued count in place of the real one; the queue and `queue.json` never hold it.
 export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
@@ -188,6 +191,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         commands: {
           retroNow() {
             throw new Error('auto-retro queues no retro in the self-test');
+          },
+          removeQueued() {
+            throw new Error('auto-retro removes no retro in the self-test');
           },
         },
         dispose() {
@@ -433,8 +439,8 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     };
 
     // Runs `step` after every earlier step settled, so each applies to the state the last one left.
-    let chain: Promise<void> = Promise.resolve();
-    const serial = (step: () => Promise<void> | void) => {
+    let chain: Promise<unknown> = Promise.resolve();
+    const serial = (step: () => unknown) => {
       chain = chain
         .then(() => (isDisposed ? undefined : step()))
         .catch((error: unknown) =>
@@ -442,14 +448,16 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         );
     };
 
-    const save = async () => {
+    const save = async (): Promise<string | null> => {
       if (!isFileWritable) {
-        return;
+        return null;
       }
       try {
         await file.save(queue);
+        return null;
       } catch (error) {
         log(`queue.json not written: ${errorText(error)}`);
+        return errorText(error);
       }
     };
 
@@ -529,11 +537,12 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       const pick = retroPick();
       queue = pick.kind === 'picked' ? launchingQueue(next, pick) : next;
       const isNewRun = next.running === null && queue.running !== null;
-      await save();
+      const saveError = await save();
       publish();
       if (isNewRun && queue.running !== null && pick.kind === 'picked') {
         void launch(queue.running.items, pick.strategy);
       }
+      return saveError;
     };
 
     const apply = (event: QueueEvent) =>
@@ -995,7 +1004,27 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       );
     };
 
-    chain = file.load().then(
+    const removeNamed = (entries: readonly QueueRemoval[]) => {
+      const event: QueueEvent = { kind: 'removed', entries };
+      const next = nextQueue(queue, event, policyOf(retroPick()));
+      const removed = queue.queued.filter(
+        (item) => !next.queued.includes(item),
+      );
+      const unmatched = entries.filter(
+        (entry) => !queue.queued.some((item) => namesItem(entry, item)),
+      );
+      log(
+        `removed ${removed.length} queued retros; ${unmatched.length} of the named entries were not queued as named`,
+      );
+      for (const item of removed) {
+        log(
+          `removed queued retro of ${hostIdsText([item])} up to ${item.until ?? 'its end'}: ${item.title ?? 'untitled'}`,
+        );
+      }
+      return commit(next);
+    };
+
+    const loading = file.load().then(
       (loaded) => {
         queue = loaded;
       },
@@ -1004,6 +1033,39 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         log(`queue.json not read: ${errorText(error)}`);
       },
     );
+
+    const removeQueued = async (text: string) => {
+      const entries = parseRemovals(text);
+      await loading;
+      if (!isFileWritable) {
+        throw new Error(
+          'queue.json was not read at start, so no queued retro is removed',
+        );
+      }
+      let failure: Error | null = new Error(
+        'the part stopped before the removal ran, so nothing was removed',
+      );
+      serial(async () => {
+        try {
+          const saveError = await removeNamed(entries);
+          failure =
+            saveError === null
+              ? null
+              : new Error(
+                  `queue.json was not written (${saveError}): the items left the running queue, so run the command again`,
+                );
+        } catch (error) {
+          failure = new Error(`the removal failed: ${errorText(error)}`);
+          throw error;
+        }
+      });
+      await chain;
+      if (failure !== null) {
+        throw failure;
+      }
+    };
+
+    chain = loading;
     serial(begin);
     chat.restored().then(() =>
       serial(() => {
@@ -1015,6 +1077,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       commands: {
         retroNow: ({ arg, callerSessionId }) =>
           queueAskedRetro(callerSessionId, arg.note),
+        removeQueued: ({ arg }) => removeQueued(arg.entries),
       },
       async dispose() {
         await chain;

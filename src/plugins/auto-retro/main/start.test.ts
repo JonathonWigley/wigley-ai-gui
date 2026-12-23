@@ -2273,6 +2273,115 @@ describe('autoRetroMainPart', () => {
     ]);
   });
 
+  const runRemoveQueued = async (
+    part: ReturnType<typeof startPart>,
+    entries: string,
+  ) => part.harness.started().commands.removeQueued({ arg: { entries } });
+
+  const heldWithTwoQueued = async () => {
+    const part = startPart({
+      tasks: [retroTask(DUE_TIME, { paused: true })],
+    });
+    await seedServed(part, DUE_SERVED);
+    await part.close('h1');
+    await part.close('h2');
+    return part;
+  };
+
+  it('removeQueued_WhileTheBatchIsHeld_DropsTheNamedSavesAndLaunchesNothing', async () => {
+    const part = await heldWithTwoQueued();
+    const until = (await part.queueFile())?.queued[0].until;
+
+    await runRemoveQueued(
+      part,
+      JSON.stringify([
+        { hostId: 'h1', until },
+        { hostId: 'h2', until: null },
+      ]),
+    );
+
+    expect(
+      (await part.queueFile())?.queued.map((item) => item.hostIds),
+    ).toEqual([['h2']]);
+    expect(part.state()?.queued).toBe(1);
+    expect(part.launches).toEqual([]);
+    expect(part.messages()).toContain(
+      'removed 1 queued retros; 1 of the named entries were not queued as named',
+    );
+    expect(part.messages()).toContain(
+      `removed queued retro of h1 up to ${until}: Fix login`,
+    );
+  });
+
+  const removalOfH1 = async (part: ReturnType<typeof startPart>) =>
+    JSON.stringify([
+      { hostId: 'h1', until: (await part.queueFile())?.queued[0].until },
+    ]);
+
+  it('removeQueued_SaveFails_RejectsAndRunningAgainWrites', async () => {
+    const part = await heldWithTwoQueued();
+    const entries = await removalOfH1(part);
+    vi.spyOn(part.harness.files, 'write').mockRejectedValueOnce(
+      new Error('disk full'),
+    );
+
+    await expect(runRemoveQueued(part, entries)).rejects.toThrow(
+      'queue.json was not written (disk full): the items left the running queue, so run the command again',
+    );
+    expect((await part.queueFile())?.queued).toHaveLength(2);
+    expect(part.state()?.queued).toBe(1);
+
+    await runRemoveQueued(part, entries);
+
+    expect(
+      (await part.queueFile())?.queued.map((item) => item.hostIds),
+    ).toEqual([['h2']]);
+  });
+
+  it('removeQueued_WhileDisposing_Rejects', async () => {
+    const part = await heldWithTwoQueued();
+    const entries = await removalOfH1(part);
+    const { commands } = part.harness.started();
+
+    const stopping = part.harness.stop();
+
+    await expect(commands.removeQueued({ arg: { entries } })).rejects.toThrow(
+      'the part stopped before the removal ran, so nothing was removed',
+    );
+    await stopping;
+    expect((await part.queueFile())?.queued).toHaveLength(2);
+  });
+
+  it.each([
+    'h1',
+    '{"hostId":"h1","until":null}',
+    '[]',
+    '["h1"]',
+    '[{"hostId":"h1"}]',
+    '[{"hostId":1,"until":null}]',
+    '[{"hostId":"h1","until":null},{"hostId":"h2","until":2}]',
+  ])('removeQueued_BadText_ThrowsAndChangesNothing: %s', async (entries) => {
+    const part = await heldWithTwoQueued();
+    const before = await part.queueFile();
+
+    await expect(runRemoveQueued(part, entries)).rejects.toThrow(
+      'entries: a JSON array of { "hostId": string, "until": string | null }, not empty',
+    );
+    expect(await part.queueFile()).toEqual(before);
+  });
+
+  it('removeQueued_QueueFileUnreadAtStart_Throws', async () => {
+    const part = startPart();
+    await settled();
+    await part.harness.files.write(QUEUE_PATH, '{');
+    await part.harness.restart();
+
+    await expect(
+      runRemoveQueued(part, '[{"hostId":"h1","until":null}]'),
+    ).rejects.toThrow('queue.json was not read at start');
+    expect(await readIfPresent(part.harness.files, QUEUE_PATH)).toBe('{');
+  });
+
   // Breaks: a batch mixing profiles, the second profile's batch never launching once its occurrence is served, or
   // `served` left behind once the batch launched.
   it('batch_TwoProfiles_MarksServedAtLaunchAndLaunchesOneRowPerProfile', async () => {

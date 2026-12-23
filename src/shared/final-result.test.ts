@@ -5,6 +5,7 @@ import {
   type FinalResultLabel,
   finalResultFields,
   finalResultRefusal,
+  resultStatusOf,
 } from './final-result';
 
 function bodyWithout(...dropped: string[]): string {
@@ -124,6 +125,30 @@ describe('finalResultFields', () => {
     },
   ])('finalResultFields_ReadsEachLabelsLine ($given)', ({ text, expected }) => {
     expect(finalResultFields(text)).toEqual(new Map(expected));
+  });
+});
+
+describe('resultStatusOf', () => {
+  it.each<{ given: string; text: string; expected: string }>([
+    { given: 'done and a reason', text: 'Status: done — x', expected: 'done' },
+    {
+      given: 'a capital and a full stop',
+      text: 'Status: Done.',
+      expected: 'done',
+    },
+    {
+      given: 'a bold word',
+      text: 'Status: **blocked** — x',
+      expected: 'blocked',
+    },
+    {
+      given: 'no word leading the value',
+      text: 'Status: — done',
+      expected: '',
+    },
+    { given: 'no Status: line', text: 'Done.', expected: '' },
+  ])('resultStatusOf_ReadsTheStatusWord ($given)', ({ text, expected }) => {
+    expect(resultStatusOf(text)).toBe(expected);
   });
 });
 

@@ -17,6 +17,20 @@ changes for the user.
 - An install card for Auri now closes itself once the Auri you are running is at or above the version it asks for.
 - A worker's note now holds each of its cards' goal and what makes that card done.
 
+## 1.133.0 — 2026-12-23
+
+### Added
+
+- A session can clear retros that were already read out of the retro queue while the app runs, with the `auto-retro.removeQueued` command.
+
+### Changed
+
+- A worker's pinned rules say what each line of its result holds, where a check only you can run goes, and that an answer ends a run once its task list has no open item.
+
+### Fixed
+
+- A manager is reminded to tell you about a worker only when its result says the work is done or blocked, no longer at each stop or partial result.
+
 ## 1.132.1 — 2026-12-23
 
 ### Fixed

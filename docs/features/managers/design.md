@@ -32,8 +32,8 @@
 - **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls, and the wake rule:
   only a silent or dead worker wakes its manager.
 - **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
-- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's finished
-  result and told the user nothing.
+- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's done or
+  blocked result and told the user nothing.
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
   asking.
@@ -473,8 +473,9 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
   `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
   `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
-  and the result is pushed. A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
-  check, and one that is not pushed close no card: the manager closes those by hand once the work is done
+  and the result is pushed. A check named after `not checked:` on the `Checks:` line holds no card open. A `partial` or
+  `blocked` result, one whose `You need to:` line holds anything else, as a `/clear` or a push approval,
+  and one that is not pushed close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
   open row, the links the result's fresh ledger read took in included.
 - **When a result is pushed** (`unpushedReasonsOf` in `start.ts`): the checks' `commitsOf` returns, for the worker and
@@ -1114,9 +1115,10 @@ is sent back once when all of these hold:
 - the row is a real manager (a demo manager is out)
 - no main-agent call reaching the user finished ok in the tracked turns
 - mail alone started those turns (chat's `isMailOnlyTurn`)
-- the mailbox holds a `result` or `worker-stopped` message the manager took in during the tracked turns: a
-  `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first of them
-  started, the mailbox contract's `takenInTurn`
+- the mailbox holds a `result` whose `Status:` word is `done` or `blocked` that the manager took in during the tracked
+  turns: a `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first
+  of them started, the mailbox contract's `takenInTurn`. A `partial` result, a result with no status and a worker stop,
+  stall or end event never count
 
 The reminder asks the manager to call `tell_user` with what finished and what the user owes next when the work was
 the user's, or failed, stopped for good or changed scope, and to end the turn otherwise. The check keys on the
@@ -1496,8 +1498,8 @@ rows are its workers (`docs/features/board/design.md` § The board).
   manager's workers at `managers`, a domain's own at that domain.
 - **The manager tells the user of completion** (managers/D19; form 1797453672-282ad1d7): work the user asked for that
   finishes reaches the user through the manager's own `tell_user`, once per finished request, and the app posts no
-  line of its own for it. The completion check sends a manager back once when its turn took in a finished result
-  and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
+  line of its own for it. The completion check sends a manager back once when its turn took in a done or blocked
+  result and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
   cards of a done, pushed result that owes the user nothing beyond installs.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes, hand-offs,
   the reminder and the reset list share one log and one delivery (managers/D16); approval forwards, the form-submit

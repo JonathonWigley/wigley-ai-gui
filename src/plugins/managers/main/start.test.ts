@@ -578,6 +578,7 @@ async function startPart(options: PartOptions = {}) {
         kind: 'result',
         from: { app: 'test' },
         to: ['m'],
+        body: 'Status: done',
       } as unknown as MailMessage,
       receipts: [
         {
