@@ -18,8 +18,8 @@
 // Durations arrive in milliseconds; `kit.duration` formats them: `42s`, `3m 05s` or `1h 02m`.
 import type { BaseKit } from '../../../shared/page/layout-host/kit';
 
-// One badge under a session row: "Unity 3" while the row's session holds clone 3 (a claim or an open /clear
-// handoff), "Unity: queued 2nd" while it waits second in a queue.
+// One badge under a session row: "Unity 3" while the row's session holds clone 3 (a claim or an open handoff),
+// "Unity: queued 2nd" while it waits second in a queue.
 export interface RowBadgeInput {
   text: string;
   queued: boolean;

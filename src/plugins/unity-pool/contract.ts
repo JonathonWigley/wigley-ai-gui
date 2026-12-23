@@ -28,7 +28,7 @@ export interface CloneClaim extends PoolHolder {
   renewedAt: number;
 }
 
-// An open `/clear` handoff of the clone's claim.
+// An open handoff of the clone's claim to the next conversation of its holder's row.
 export interface CloneHandoff extends PoolHolder {
   until: number;
 }

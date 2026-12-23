@@ -44,15 +44,15 @@ Every Claude Code session the app starts carries `WIGLEY_SESSION_ROW`, set to it
 the app's own id for the row). `AgentStart.rowId` carries it to the harness adapter, and the Claude adapter sets the
 variable in `claudeLaunch`; `claudeEnv` drops an inherited value, so a `claude` run that is not a session carries
 none. A claim records the row beside the session id, so the pool can hand a claim from a session to the session a
-`/clear` starts in the same row: `/clear` gives the row a new host session id and keeps its row id
-(`setHostSessionId`, `src/plugins/sessions/contract.ts`).
+`/clear` or an own restart (`docs/features/own-restart/design.md`) starts in the same row: each gives the row a new host
+session id and keeps its row id (`setHostSessionId`, `src/plugins/sessions/contract.ts`).
 
 A row's id survives an app relaunch. Chat saves it as `rowId` in `open-sessions.json`, and the restore reopens each
 saved row under it (`OpenOptions.rowId`, `src/plugins/sessions/contract.ts`). A process the session host kept running
-across the relaunch keeps the variable of its first start, and the row still holds that id, so its first `/clear`
-hands the claim off as before. When the saved id is already held by another row, the restore opens the row under a
-fresh id: that row's kept process carries the old id, so its first `/clear` starts the new process under the new id,
-the pool does not take the handoff, and the claim follows the pool's expiry rules.
+across the relaunch keeps the variable of its first start, and the row still holds that id, so its first `/clear` or
+own restart hands the claim off as before. When the saved id is already held by another row, the restore opens the row
+under a fresh id: that row's kept process carries the old id, so its first `/clear` or own restart starts the new process
+under the new id, the pool does not take the handoff, and the claim follows the pool's expiry rules.
 
 ## Reading the state
 
@@ -72,7 +72,7 @@ Main watches `~/.local/state/unity-pool/` and reads `<pool>/state.json` in each 
 
 A session row shows one badge per pool its session is in:
 
-- `Unity 3` while it holds clone 3: a claim, or an open `/clear` handoff to it. A session holding
+- `Unity 3` while it holds clone 3: a claim, or an open handoff to it. A session holding
   several clones of the pool (`unity-pool claim --extra`) lists them in clone order: `Unity 3, 4`.
 - `Unity: queued 2nd` while it waits in the pool's queue, second from the head.
 
