@@ -281,8 +281,10 @@ and holds the app's one write queue for 20 s at most.
   until a read that started after it, and asks for that read itself after each landed write. One rule (`judgeOwed`)
   judges what a card is owed, when a read arrives and when a write on the card is answered: a pending unlink or clear
   ends once such a fresh read shows the row or the mark gone and no want's write on the card still runs, so one a
-  running write held back ends at that write's answer. A `failed` write may have landed, so only the next read judges
-  its card. A move
+  running write held back ends at that write's answer. A `failed` write may have landed, so until a show
+  that started after it arrives, nothing ends on its card, though each read still resends what it shows the card lacks.
+  A failure asks for no read, since the resend would fail and ask again while intake is down; each `unchanged`,
+  `not-yet` or `refused` answer on the card before that show arrives does. A move
   the ledger already holds comes back `unchanged`, so a resend costs one short run and changes nothing. Each part sets and clears only its own want; the parts
   keep no record of what they sent.
 - **Every card's ledger is read** (Every card's ledger is read, below): the sync judges each card against its
@@ -568,10 +570,11 @@ ledger that no part wants is cleared like any other lacked move, so a mark an ol
 part ended while the app was down, does not stay in Needs you. The `answer` a changed or disproved verdict sets,
 whose text starts `verdict ` (`isVerdictWaits`), is intake's until the user decides the card: while a read shows it,
 the sync sends that card no `answer` clear, stray or pending, and no part's `answer` want, a form's included. It also
-sends none while the card's last read is older than its last landed write, since that read cannot show whether a verdict
+sends none while the card's last read is older than its last landed write or its last `failed` `verdict`, since that read cannot show whether a verdict
 set the mark, nor while a `verdict` event on the card runs, since it may be setting it. What it held back goes out once
-that verdict is answered `unchanged`, `refused` or `not-yet`; after a `written` or `failed` one, the next read sends
-what is still lacking. A mark on a ledger no own
+that verdict is answered `unchanged`, `refused` or `not-yet`, or at the next read when another write on the card failed
+and no show has started since; after a `written` or `failed` one, a show that
+started after it sends what is still lacking. A mark on a ledger no own
 manager owns is left alone:
 the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
 snapshot lacks, on a read ledger, reads as unread, and the sync sends every move wanted on it.

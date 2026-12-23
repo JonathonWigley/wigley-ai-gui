@@ -229,6 +229,8 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - Card sync asks for one more read of the ledger after each landed write (deps gain reread) — intake appends to the ledger before it commits and answers, so the read the file watch starts can predate the answer with none after it — one more intake show per landed write · main agent
 - One function, judgeOwed, judges what a card is owed, on each read and each answered write or event; settled and refused of the wants became dropWant — the third repeat of the pending-end rule, stepped back by the manager — a wrong case leaves an end or an answer mark on the list until the next read · main agent
 - A failed write or event leaves its card unjudged until the next read — the write may have landed — an end waits one read longer · main agent
+- A failed write counts as one that may have landed until a show started after it; the show is asked for at the next clean answer on the card, never at the failure — a reread per failure would loop while intake is down — an owed end or answer mark can wait until the ledger is next shown · main agent
+- Only a failed verdict holds back answer marks; any other failed write only stops an end — a failed link would otherwise keep an open form out of Needs you until the next show — an answer mark can be sent beside a failed write that is not a verdict · main agent
 
 ### Fixes in place
 - main/card-wants.ts rename — a renumber onto a card the same row still links left a link and a pending unlink of one card — the pending unlink is dropped · group 04
@@ -253,5 +255,6 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - re-review 2 · 51428c92b · NEEDS FIXES (1 minor, a repeat, sent in a form; 1 minor pre-existing, folded into its choices)
 - merge · 3a5633648 · origin/main 1.131.2; one test row of main fixed after it, c0b1db255 (its card was listed nowhere)
 - fix range 3 · 7a0c56ef4 · tier Medium: ordering of card writes against ledger reads, one module, one test table · hard, design settled in the form answer · re-review: correctness, that change only
+- re-review 3 · fe1cee01f · NEEDS FIXES (2 important, one cause: a failed write that may have landed is judged on an older show; behaviour older than this range). Settled without a form on the terms of the manager answer to the same rule: internal, one module, fixed in the one function
 
 ### Test gate

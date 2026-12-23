@@ -6774,7 +6774,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result naming an install for a card already closed',
-      items: [ledgerItem('I1', 'done')],
+      items: [{ ...ledgerItem('I1', 'done'), rows: ['w'] }],
       outcomes: [[closeArgs('I1', INSTALL_TEXT), 'unchanged']],
       act: async (part) => {
         part.setMail(
@@ -6783,7 +6783,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [
-        RELINK_W,
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
       ],
@@ -6815,6 +6814,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result whose close is refused',
+      items: [CARD_OF_W],
       outcomes: [
         [
           closeArgs('I1', RESULT_TEXT),
@@ -6827,7 +6827,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
+      writes: [closeArgs('I1', RESULT_TEXT)],
       mailed: [
         [
           'm',
