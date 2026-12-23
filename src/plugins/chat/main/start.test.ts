@@ -319,8 +319,9 @@ describe('chat drive actions', () => {
 // `holdProcessEnds` keeps every process's `end` pending until the function it
 // returns is called. Paths compare equal ignoring a trailing `/`.
 // `contributions` holds each `contributeTools` call's arguments, and
-// `toolCallGuards` each guard `addToolCallGuard` got, and `toolPreloads` each
-// source `addToolPreload` got.
+// `toolCallGuards` each guard `addToolCallGuard` got, `stopPasses` each
+// predicate `addStopPass` got, and `toolPreloads` each source `addToolPreload`
+// got.
 // `exports` is the part's main exports. `sessionHost` is a fake host whose `list`
 // is `options.list` when given, and `timers` a manual `Timers`. `options.data`
 // replaces the data folder. `holdConnects` holds each promise held, `harnessAttaches`
@@ -352,7 +353,7 @@ function startChatPart(
 ) {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const cancelLogIn = vi.fn<() => void>();
-  const processSends = vi.fn<(message: unknown) => void>();
+  const processSends = vi.fn<(message: unknown) => string | void>();
   const processDetach = vi.fn<() => void>();
   const processKill = vi.fn<() => void>();
   const processInterrupt = vi.fn<() => void>();
@@ -485,6 +486,7 @@ function startChatPart(
   }[] = [];
   const toolCallGuards: ToolCallGuard[] = [];
   const toolPreloads: ToolPreloadSource[] = [];
+  const stopPasses: ((rowId: string) => boolean)[] = [];
   const namers: ProjectNamer[] = [];
   const namerChanges = { count: 0 };
   const sessions = {
@@ -503,6 +505,10 @@ function startChatPart(
     },
     addToolPreload: (source: ToolPreloadSource) => {
       toolPreloads.push(source);
+      return { dispose: () => undefined };
+    },
+    addStopPass: (isPassed: (rowId: string) => boolean) => {
+      stopPasses.push(isPassed);
       return { dispose: () => undefined };
     },
     titleProblem: () => null,
@@ -676,6 +682,7 @@ function startChatPart(
     contributions,
     toolCallGuards,
     toolPreloads,
+    stopPasses,
     settingsChange: (settings: object) => {
       currentSettings = { ...startSettings, ...settings };
       settingsListener(currentSettings);
@@ -1633,6 +1640,55 @@ describe('chat main part', () => {
     expect(chat.startInstructions).toEqual([
       [expect.stringContaining('set_session_title'), 'visual note'],
     ]);
+  });
+
+  it('stopPass_RowInANoteTurn_True', async () => {
+    const chat = startChatPart({ data: createMemoryFiles() });
+    const [isPassed] = chat.stopPasses;
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: null,
+    });
+    chat.processSends.mockReturnValue('u1');
+    await chat.exports.send('row-1', { text: 'hi', images: [] });
+    await settle();
+    const [events] = chat.processEvents;
+    events.activity('working');
+    events.entry({
+      kind: 'user',
+      id: 'u1',
+      at: 5000,
+      text: 'hi',
+      images: [],
+      delivery: null,
+      raw: [],
+    });
+    events.activity('idle');
+    expect(isPassed('row-1')).toBe(false);
+
+    const outcome = chat.exports.writeNote('row-1', {
+      prompt: 'write the note',
+      save: () => Promise.resolve(true),
+    });
+    expect(isPassed('row-1')).toBe(true);
+    await settle();
+    events.activity('working');
+    events.entry({
+      kind: 'assistant',
+      id: 'note-1',
+      at: 5000,
+      agentId: MAIN_AGENT_ID,
+      text: 'the note',
+      streaming: false,
+      raw: [],
+    });
+    events.agentEvent({ type: 'replyEnded', at: 5000 });
+    events.activity('idle');
+
+    await expect(outcome).resolves.toBe('saved');
+    expect(isPassed('row-1')).toBe(false);
   });
 
   // Breaks if the export resolves before the fresh process reports its host
@@ -2876,6 +2932,7 @@ function startChatOnHarness() {
         contributeTools: () => consumer.track({ dispose() {} }),
         addToolCallGuard: () => consumer.track({ dispose() {} }),
         addToolPreload: () => consumer.track({ dispose() {} }),
+        addStopPass: () => consumer.track({ dispose() {} }),
         titleProblem: () => null,
         holdConnects() {},
         addProjectNamer: () => consumer.track({ changed() {}, dispose() {} }),

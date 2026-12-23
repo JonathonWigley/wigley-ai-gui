@@ -508,6 +508,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         titles: (sessionId) => sessions.titles(sessionId),
       }),
     );
+    sessions.addStopPass((rowId) => chat.isInNoteTurn(rowId));
     const preview = createChatPreview({
       sessions,
       slots,
@@ -931,6 +932,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         consumer.track(chat.addRestartCompactGate(gate)),
       addRestartGate: (gate) => consumer.track(chat.addRestartGate(gate)),
       restartFacts: (rowId) => chat.restartFacts(rowId),
+      writeNote: (rowId, note) => chat.writeNote(rowId, note),
       compact: (sessionId, reason) => chat.compact(sessionId, reason),
       addResumeSection: (section) =>
         consumer.track(chat.addResumeSection(section)),

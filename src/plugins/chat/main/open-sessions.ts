@@ -102,6 +102,7 @@ export interface SavedSession {
   pins: RowPins;
   pastHostSessionIds: string[];
   approvals: PostedApproval[];
+  noteTurn: { from: number } | null;
 }
 
 // The titles of a session that has none.
@@ -138,7 +139,8 @@ type LaterSavedField =
   | 'unblockedAt'
   | 'pins'
   | 'pastHostSessionIds'
-  | 'approvals';
+  | 'approvals'
+  | 'noteTurn';
 
 type StoredSession = Omit<SavedSession, LaterSavedField> &
   Partial<Pick<SavedSession, LaterSavedField>>;
@@ -207,6 +209,12 @@ function isPostedApproval(value: unknown): value is PostedApproval {
 
 function isPostedApprovals(value: unknown): value is PostedApproval[] {
   return Array.isArray(value) && value.every(isPostedApproval);
+}
+
+function isNoteTurnMark(value: unknown): value is SavedSession['noteTurn'] {
+  return (
+    value === null || (isJsonObject(value) && typeof value.from === 'number')
+  );
 }
 
 function logDroppedField(
@@ -449,6 +457,7 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
         log,
       ),
       approvals: savedFieldOf(stored, 'approvals', isPostedApprovals, [], log),
+      noteTurn: savedFieldOf(stored, 'noteTurn', isNoteTurnMark, null, log),
     })),
     selectedHostSessionId,
   };

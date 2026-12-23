@@ -80,6 +80,7 @@ import {
   HEADLESS_NOTE,
   type HistoryLoad,
   type LaunchRequest,
+  type NoteOutcome,
   type OutgoingMessage,
   type PastSessionRow,
   type PermissionAnswer,
@@ -115,6 +116,7 @@ import {
   requireHarnessOfProfile,
   requireProfile,
 } from './lookups';
+import { createNoteTurn, type NoteTurn, type NoteTurnEnd } from './note-turn';
 import {
   NO_TITLES,
   type OpenSessions,
@@ -235,6 +237,11 @@ export type SendPrefixReader = (row: { rowId: string }) => SendPrefix | null;
 
 export type ChatOnlyReader = (row: { rowId: string }) => boolean;
 
+export interface NoteRequest {
+  prompt: string;
+  save: (text: string) => Promise<boolean>;
+}
+
 export interface ChatSessions {
   sessions(): ChatSessionState[];
   // The held session's current host id, which a `clear` replaces once the
@@ -242,6 +249,8 @@ export interface ChatSessions {
   // held row whose harness has not reported an id yet.
   hostSessionIdOf(sessionId: string): string | null;
   restartFacts(sessionId: string): RestartFacts | null;
+  writeNote(sessionId: string, note: NoteRequest): Promise<NoteOutcome>;
+  isInNoteTurn(sessionId: string): boolean;
   // The held session's host id once it holds one and no clear is pending: at
   // once when it does, else when its harness reports an id. Rejects with
   // `chat holds no session <id>` for a row chat does not hold, and with
@@ -449,11 +458,11 @@ export interface ChatSessions {
   // lists the host first: it rejects while that process runs in another app version or the
   // host cannot be listed, and re-attaches when the process runs in the current
   // host, so a session never runs two processes. While the harness reports
-  // its turn running, a compaction runs or a hold is up, the message is queued
-  // instead, and each `idle` the harness reports writes the oldest queued
-  // message not sent now until none is left; a permission request left waiting
-  // after the turn ended queues nothing. An idle send asks the send gates once
-  // the process runs: a `wait` queues the message, and every later one behind
+  // its turn running, a compaction or a note turn runs or a hold is up, the
+  // message is queued instead, and each `idle` the harness reports writes the
+  // oldest queued message not sent now until none is left; a permission request
+  // left waiting after the turn ended queues nothing. An idle send asks the send
+  // gates once the process runs: a `wait` queues the message, and every later one behind
   // it, until its outcome; a `compact` queues it as the held row and compacts,
   // and the row is written when the compaction ends, whatever its outcome, or
   // when the process's working stretch goes idle with no compaction running; a
@@ -472,10 +481,10 @@ export interface ChatSessions {
   // written at once or from the queue, and none when it leaves the queue
   // unwritten.
   send(sessionId: string, message: OutgoingMessage): Promise<void>;
-  // While the harness reports the turn running, with no compaction running and
-  // no hold up, writes `message` to the agent at once and plainly, never asking
-  // it to take the message in now, so the running turn takes it in after its
-  // running tool returns: a `now` write would end that tool. Its row shows in
+  // While the harness reports the turn running, with no compaction or note turn
+  // running and no hold up, writes `message` to the agent at once and plainly,
+  // never asking it to take the message in now, so the running turn takes it in
+  // after its running tool returns: a `now` write would end that tool. Its row shows in
   // `chat.queued`, marked with the entry id, until the agent takes it in, and
   // never returns to the box. Resolves true at the harness's `messageQueued`
   // or the message's entry `received`, false at an entry `notReceived` or
@@ -518,7 +527,8 @@ export interface ChatSessions {
   ): Promise<TaskProcesses | null>;
   // Returns every queued message not sent now, then interrupts the process;
   // messages sent now stay queued. While a hold is up it interrupts and returns
-  // nothing, so the compaction ends and the rows go out in order; while a gate's
+  // nothing, so the compaction ends and the rows go out in order; while a note
+  // turn runs it only stops that turn, and while a gate's
   // wait is open it only ends that wait as `send`. During an
   // attach it waits for the attach to settle, then does this when the row holds
   // a process.
@@ -593,7 +603,8 @@ export interface ChatSessions {
   // Takes the queued message out of the queue and returns it; logs and sends
   // nothing for one no longer queued or already sent now. On the held row the
   // compaction goes on, and the rows behind wait for its end; on the row a send
-  // gate's wait is for, that wait ends and the rows behind go.
+  // gate's wait is for, that wait ends, a note turn in it stops first, and the
+  // rows behind go.
   pullBack(sessionId: string, queuedId: string): void;
   // The page put these returned messages into the session's box: the row holds
   // and saves them no longer.
@@ -602,14 +613,16 @@ export interface ChatSessions {
   // entry id the write returned, until that entry arrives; logs and sends
   // nothing for one no longer queued or already sent now, and a write that
   // throws leaves the row unsent. On the held row, and on any row while a gate's
-  // wait is open, it does as `interrupt` does and writes nothing now. A row
+  // wait is open or a note turn runs, it does as `interrupt` does and writes
+  // nothing now. A row
   // waiting on its harness throws `send`'s refusal and writes nothing.
   sendNow(sessionId: string, queuedId: string): void;
   // While the harness reports the turn running, writes every queued message
   // not sent now, oldest first, then `message` as a new last row, each as
   // `sendNow` does, stopping at a write that throws; the same while a compaction
-  // runs with no hold up. While a hold is up or a gate's wait is open, queues
-  // `message` last and does as `interrupt` does, writing nothing now. Otherwise
+  // runs with no hold up. While a hold is up, a gate's wait is open or a note
+  // turn runs, queues `message` last and does as `interrupt` does, writing
+  // nothing now. Otherwise
   // sends `message` as `send` does, and a null `message` does nothing. A row waiting
   // on its harness rejects with `send`'s refusal.
   sendAllNow(sessionId: string, message: OutgoingMessage | null): Promise<void>;
@@ -735,10 +748,10 @@ export interface ChatSessions {
   addRestartCompactGate(gate: RestartCompactGate): Disposable;
   addRestartGate(gate: RestartGate): Disposable;
   // Starts an app compaction in an idle session chat holds, its process
-  // running, with no compaction running, no hold up and no gate's wait open; the
-  // session's `compaction` shows `reason` from now until the compaction ends, and a
-  // message sent meanwhile queues behind it. Returns false, logged, and starts
-  // nothing for any other session, during an attach, while a restart starts
+  // running, with no compaction or note turn running, no hold up and no gate's
+  // wait open; the session's `compaction` shows `reason` from now until the
+  // compaction ends, and a message sent meanwhile queues behind it. Returns
+  // false, logged, and starts nothing for any other session, during an attach, while a restart starts
   // its process, or when the process's `compact` throws.
   compact(sessionId: string, reason: string): boolean;
   // Adds `section` at the end of the sections `resumeSections` asks. Each call is
@@ -780,6 +793,16 @@ export const USER_TYPED_MAX_LENGTH = 2000;
 
 export const UNATTENDED_REASON =
   'This session runs unattended: nobody answers its permission prompts, so the app denied this tool call. Work without it, and report what it would have done.';
+
+export const NOTE_TURN_DENIAL_REASON =
+  'The app asked for a note written from this conversation alone, so it denied this tool call. Write the note without tools.';
+
+const NOTE_TURN_REPORTED_EVENTS: ReadonlySet<AgentEvent['type']> = new Set([
+  'usage',
+  'sessionEnded',
+  'compactionStarted',
+  'compactionEnded',
+]);
 
 // The answer a waiting permission card shows once chat lets go of its process,
 // its harness gone or its attach failed: no answer reaches the request.
@@ -937,6 +960,7 @@ interface HeldSession {
   // none waits or runs.
   restart: RestartRun | null;
   sendWait: SendWait | null;
+  noteTurn: NoteTurn | null;
   // Control id → the value the user picked in this row that a report confirmed,
   // until a report holds no value for that control. A start passes these and no
   // other model or effort. Saved with the row.
@@ -1367,6 +1391,7 @@ function adoptedRecordOf(
     pins: NO_PINS,
     pastHostSessionIds: [],
     approvals: [],
+    noteTurn: null,
   };
 }
 
@@ -1574,6 +1599,8 @@ function savedSessionOf(
     pins: session.pins,
     pastHostSessionIds: [...pastHostSessionIdsOf(session)],
     approvals: [...savedApprovalsOf(session)],
+    noteTurn:
+      session.noteTurn === null ? null : { from: session.noteTurn.from },
   };
 }
 
@@ -1813,6 +1840,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.slots.info().compaction !== null ||
       isHoldUp(session) ||
       session.sendWait !== null ||
+      session.noteTurn !== null ||
       isRestartStarting(session)
     );
   }
@@ -1832,12 +1860,21 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return session.sendWait !== null || isTurnWorkRunning(session);
   }
 
-  // A turn or a compaction runs or is asked for, an attach or a resting start
-  // runs, or a message written is not taken in yet; a restart waiting on it
-  // alone holds the queue.
+  // A turn, a note turn or a compaction runs or is asked for, an attach or a
+  // resting start runs, or a message written is not taken in yet; a restart
+  // waiting on it alone holds the queue.
   function isTurnWorkRunning(session: HeldSession): boolean {
+    return (
+      isProcessWorking(session) ||
+      session.attaching !== null ||
+      session.restingStart !== null
+    );
+  }
+
+  function isProcessWorking(session: HeldSession): boolean {
+    const { compaction } = session.slots.info();
     const isCompacting =
-      session.slots.info().compaction !== null ||
+      (compaction !== null && compaction.trigger !== 'restart') ||
       session.compactionReason !== null;
     const hasWriteNotTakenIn =
       session.writtenMessages.size > 0 ||
@@ -1845,8 +1882,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return (
       isTurnRunning(session) ||
       isCompacting ||
-      session.attaching !== null ||
-      session.restingStart !== null ||
+      session.noteTurn !== null ||
       hasWriteNotTakenIn
     );
   }
@@ -1977,15 +2013,22 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const blocked = isPastReset ? { ...block, resetsAt: null } : block;
     setBlocked(session, blocked);
-    if (blocked.reason === 'signIn') {
-      loginRetries.refused(session.sessionId, event.at);
-    } else {
-      loginRetries.forget(session.sessionId);
-    }
+    tellLoginRetriesOfRefusal(session, event);
     log(`${session.sessionId} blocked (${blocked.reason}): ${blocked.message}`);
     if (!isReplayed) {
       addNotice(session, blockNoticeText(blocked, now), 'info');
       returnUnsent(session, carriesMail);
+    }
+  }
+
+  function tellLoginRetriesOfRefusal(
+    session: HeldSession,
+    event: Extract<AgentEvent, { type: 'turnBlocked' }>,
+  ) {
+    if (event.block.reason === 'signIn') {
+      loginRetries.refused(session.sessionId, event.at);
+    } else {
+      loginRetries.forget(session.sessionId);
     }
   }
 
@@ -2501,13 +2544,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Writes the oldest queued message not sent now to the agent, led by the
   // send prefix texts; false when none is queued, a hold is up, a gate waits, a
-  // compaction runs, a restart starts, or the write throws, which puts it back
-  // at its place.
+  // compaction or a note turn runs, a restart starts, or the write throws, which
+  // puts it back at its place.
   function writeNextQueued(session: HeldSession): boolean {
     const isBlocked =
       isHoldUp(session) ||
       session.sendWait !== null ||
       session.slots.info().compaction !== null ||
+      session.noteTurn !== null ||
       isRestartStarting(session);
     if (isBlocked) {
       return false;
@@ -2619,10 +2663,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Forgets the session's compaction and any hold's reason; writes `compaction`
-  // only when one ran.
+  // only when one ran. A note turn's deadline outlives a compaction inside it.
   function forgetCompaction(session: HeldSession) {
     session.compactionReason = null;
-    clearCompactionDeadline(session);
+    if (session.noteTurn === null) {
+      clearCompactionDeadline(session);
+    }
     if (session.slots.info().compaction !== null) {
       setCompaction(session, null);
     }
@@ -2688,7 +2734,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       reason: event.trigger === 'app' ? session.compactionReason : null,
       startedAt: event.at,
     });
-    if (session.compactionDeadline === null) {
+    if (session.compactionDeadline === null && session.noteTurn === null) {
       armCompactionDeadline(session);
     }
   }
@@ -2996,6 +3042,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     updateUnheldCheck();
     historyMayBeReadable();
     clearCompactionDeadline(session);
+    stopNoteTurn(session);
+    endNoteTurn(session);
     dropSendWait(session);
     forgetRestart(session);
     session.restartedProcessStart = null;
@@ -3084,6 +3132,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
+        session.noteTurn?.entry(entry);
+        if (session.noteTurn !== null && entry.kind !== 'compaction') {
+          return;
+        }
         const rowEntry = rowEntryOf(entry, processStart);
         const shownEntry = withoutCarriedEntry(rowEntry);
         if (shownEntry !== null) {
@@ -3108,6 +3160,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           return;
         }
         const requestId = request.entry.id;
+        if (session.noteTurn !== null) {
+          answerRequest(session, processStart, requestId, {
+            allowed: false,
+            reason: NOTE_TURN_DENIAL_REASON,
+          });
+          session.noteTurn.fail(
+            `it asked for permission to use ${request.entry.toolName}`,
+          );
+          return;
+        }
         if (session.unattended) {
           answerRequest(session, processStart, requestId, {
             allowed: false,
@@ -3135,6 +3197,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       },
       activity(activity) {
         if (!isLive(session, processStart)) {
+          return;
+        }
+        if (session.noteTurn !== null) {
+          session.noteTurn.activity(activity);
           return;
         }
         // A queued message starts the next turn, so the session shows no idle
@@ -3193,6 +3259,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           !isDetached &&
           session.restartedProcessStart !== processStart;
         const isLiveEvent = isLive(session, processStart);
+        const noteTurn = isLiveEvent ? session.noteTurn : null;
         // A replayed call too, so a subagent's call from while the app was
         // closed still reads as that subagent's.
         if (isLiveEvent && event.type === 'toolStarted') {
@@ -3202,7 +3269,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
             event.agentId,
           );
         }
-        const isReported = isLiveEvent || endsTheSession;
+        const isHidden =
+          noteTurn !== null && !NOTE_TURN_REPORTED_EVENTS.has(event.type);
+        const isReported = (isLiveEvent || endsTheSession) && !isHidden;
         if (isReported && hostSessionId !== null) {
           deps.emit('agentEvent', {
             sessionId,
@@ -3216,11 +3285,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         if (isLiveEvent) {
           trackBackground(session, event);
-          if (event.type === 'fileWritten') {
+          if (noteTurn === null && event.type === 'fileWritten') {
             noteWorktree(session, event.path);
           }
         }
-        const endsALiveTurn = isLiveEvent && event.type === 'turnEnded';
+        const endsALiveTurn =
+          isLiveEvent && noteTurn === null && event.type === 'turnEnded';
         // The end of an app compaction alone says nothing of the row's turns:
         // its `compactionEnded` ends the block once it is done. A replay cannot
         // tell that end apart, so it ends the block until the next refusal.
@@ -3228,7 +3298,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           loginRetries.turnEnded(sessionId, event.at);
           setBlocked(session, null);
         }
-        if (isLiveEvent && event.type === 'turnBlocked') {
+        if (noteTurn !== null && event.type === 'turnBlocked') {
+          tellLoginRetriesOfRefusal(session, event);
+        } else if (isLiveEvent && event.type === 'turnBlocked') {
           turnBlocked(session, event, replay.isReplaying);
         }
         if (endsALiveTurn && !replay.isReplaying) {
@@ -3246,6 +3318,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           }
           compactionEnded(session, event.outcome, replay.isReplaying);
         }
+        noteTurn?.event(event);
       },
       // The agent queued a written message: a `sendIntoTurn` call waiting on it
       // settles.
@@ -3256,9 +3329,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       },
       // Returns a written message the agent let go without taking it in.
       messageDropped(entryId, message) {
-        if (isLive(session, processStart)) {
+        if (!isLive(session, processStart)) {
+          return;
+        }
+        if (session.noteTurn === null) {
           session.titleCandidates.delete(entryId);
           returnDropped(session, entryId, message);
+        } else {
+          session.noteTurn.fail('its prompt was dropped');
         }
       },
       messageKept(_entryId, message) {
@@ -3279,6 +3357,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
+        endNoteTurn(session);
         dropSendWait(session);
         log(`session ${sessionId} ended (code ${code})`);
         if (error !== null) {
@@ -3502,6 +3581,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       restartedProcessStart: null,
       restart: null,
       sendWait: null,
+      noteTurn: null,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
@@ -4341,6 +4421,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // rests, and the row's `hostSessionIdSettled` calls reject.
   function restDetached(session: HeldSession, process: AgentProcess) {
     const { sessionId } = session;
+    session.noteTurn?.fail('its harness left');
+    endNoteTurn(session);
     dropSendWait(session);
     const isResumable =
       session.hostId !== null && session.pendingClear === null;
@@ -5285,9 +5367,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return true;
   }
 
-  // A fresh process's first write: the send gates are asked once for the
-  // oldest unsent message, which a verdict holds and `writeNextQueued`
-  // otherwise writes.
+  // The first write after a process start or a note turn: the send gates are
+  // asked once for the oldest unsent message, which a verdict holds and
+  // `writeNextQueued` otherwise writes.
   function writeFirstQueued(session: HeldSession) {
     const head = session.slots.queued().find(isUnsent);
     if (head === undefined || waits(session)) {
@@ -5415,6 +5497,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return null;
     }
     session.sendWait = null;
+    clearRestartSlot(session);
     log(`${wait.kind} wait in ${session.sessionId} ended: ${outcome.action}`);
     const isSameConversation =
       session.processStarts === wait.processStart &&
@@ -5429,6 +5512,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return mayCompact && !canCompact ? { action: 'send' } : outcome;
   }
 
+  function stopNoteTurnOrSkipWait(session: HeldSession): boolean {
+    return stopNoteTurn(session) || skipSendWait(session);
+  }
+
   function skipSendWait(session: HeldSession): boolean {
     if (session.sendWait === null) {
       return false;
@@ -5436,6 +5523,228 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.sendWait.skip();
     log(`${session.sendWait.kind} wait in ${session.sessionId} skipped`);
     return true;
+  }
+
+  function stopNoteTurn(session: HeldSession): boolean {
+    if (session.noteTurn === null) {
+      return false;
+    }
+    session.noteTurn.stop();
+    log(`note turn in ${session.sessionId} stopped`);
+    return true;
+  }
+
+  function endNoteTurn(session: HeldSession) {
+    const { noteTurn } = session;
+    session.noteTurn = null;
+    noteTurn?.processEnded();
+  }
+
+  function clearRestartSlot(session: HeldSession) {
+    if (session.slots.info().compaction?.trigger === 'restart') {
+      setCompaction(session, null);
+    }
+  }
+
+  function noteTurnRefusal(session: HeldSession | undefined): string | null {
+    if (session === undefined || isDetached) {
+      return 'not held';
+    }
+    if (session.ephemeral) {
+      return 'an ephemeral row';
+    }
+    if (session.attaching !== null || session.isStopRequested) {
+      return 'its process attaches or stops';
+    }
+    if (session.pendingClear !== null || !session.sent) {
+      return 'no conversation';
+    }
+    if (session.slots.info().blocked !== null) {
+      return 'its turns are refused';
+    }
+    if (isHoldUp(session)) {
+      return 'a hold is up';
+    }
+    if (session.restart !== null && session.restart.stage !== 'pending') {
+      return 'a restart runs';
+    }
+    if (isProcessWorking(session)) {
+      return 'its process works';
+    }
+    if (hasWorkOutsideTurn(session)) {
+      return 'background work or a permission card';
+    }
+    return null;
+  }
+
+  function writeNote(
+    sessionId: string,
+    note: NoteRequest,
+  ): Promise<NoteOutcome> {
+    const session = held.get(sessionId);
+    const process = session?.process ?? null;
+    const hostId = session?.hostId ?? null;
+    const refusal = noteTurnRefusal(session);
+    if (
+      session === undefined ||
+      process === null ||
+      hostId === null ||
+      refusal !== null
+    ) {
+      log(
+        `note turn in ${sessionId} not started: ${refusal ?? 'no running process'}`,
+      );
+      return Promise.resolve('busy');
+    }
+    const outcome = Promise.withResolvers<NoteOutcome>();
+    runNoteTurn(session, process, hostId, note, outcome.resolve).catch(
+      outcome.reject,
+    );
+    return outcome.promise;
+  }
+
+  async function runNoteTurn(
+    session: HeldSession,
+    process: AgentProcess,
+    hostId: string,
+    note: NoteRequest,
+    resolveOutcome: (outcome: NoteOutcome) => void,
+  ) {
+    const { sessionId } = session;
+    const processStart = session.processStarts;
+    const prompt = { isWritten: false, isCalledOff: false };
+    const turn = createNoteTurn({
+      from: deps.clock.now(),
+      now: () => deps.clock.now(),
+      interrupt() {
+        if (prompt.isWritten) {
+          interruptNoteTurn(sessionId, process);
+        } else {
+          prompt.isCalledOff = true;
+        }
+      },
+    });
+    session.noteTurn = turn;
+    setCompaction(session, {
+      trigger: 'restart',
+      reason: null,
+      startedAt: turn.from,
+    });
+    armCompactionDeadline(session);
+    log(`note turn started in ${sessionId}`);
+    await writeSaved();
+    const mayWrite =
+      isLive(session, processStart) &&
+      session.noteTurn === turn &&
+      !session.isStopRequested &&
+      !prompt.isCalledOff;
+    if (mayWrite) {
+      prompt.isWritten = true;
+      writeNotePrompt(sessionId, process, turn, note.prompt);
+    } else {
+      turn.processEnded();
+    }
+    const end = await turn.ended;
+    const outcome = await settleNoteEnd(session, turn, hostId, end, note);
+    const isRowTurn = releaseNoteTurn(session, turn);
+    log(`note turn in ${sessionId} ended: ${outcome}`);
+    resolveOutcome(outcome);
+    if (isDetached || held.get(sessionId) !== session) {
+      return;
+    }
+    deps.emit('noteTurnFinished', { sessionId });
+    if (isRowTurn) {
+      goOnAfterNoteTurn(session);
+    }
+  }
+
+  function interruptNoteTurn(sessionId: string, process: AgentProcess) {
+    try {
+      process.interrupt();
+    } catch (error) {
+      log(`note turn in ${sessionId} not interrupted: ${errorText(error)}`);
+    }
+  }
+
+  function writeNotePrompt(
+    sessionId: string,
+    process: AgentProcess,
+    turn: NoteTurn,
+    text: string,
+  ) {
+    try {
+      process.send({ text, images: [] });
+    } catch (error) {
+      const reason = errorText(error);
+      log(`note prompt not sent in ${sessionId}: ${reason}`);
+      turn.processEnded();
+    }
+  }
+
+  async function settleNoteEnd(
+    session: HeldSession,
+    turn: NoteTurn,
+    hostSessionId: string,
+    end: NoteTurnEnd,
+    note: NoteRequest,
+  ): Promise<NoteOutcome> {
+    const { sessionId } = session;
+    const span = { hostSessionId, from: turn.from, to: deps.clock.now() };
+    if (session.noteTurn === turn) {
+      clearCompactionDeadline(session);
+    }
+    if (end.kind === 'failed') {
+      log(`note turn in ${sessionId} failed: ${end.why}`);
+    }
+    const isSaved =
+      end.kind === 'text' && (await saveNote(sessionId, note, end.text));
+    if (!isDetached) {
+      await deps.carried.noteEnded(span);
+    }
+    if (isDetached || turn.isStopped) {
+      return 'stopped';
+    }
+    return isSaved ? 'saved' : 'failed';
+  }
+
+  async function saveNote(
+    sessionId: string,
+    note: NoteRequest,
+    text: string,
+  ): Promise<boolean> {
+    if (isDetached) {
+      return false;
+    }
+    try {
+      return await note.save(text);
+    } catch (error) {
+      log(`note of ${sessionId} not saved: ${errorText(error)}`);
+      return false;
+    }
+  }
+
+  function releaseNoteTurn(session: HeldSession, turn: NoteTurn): boolean {
+    if (isDetached || session.noteTurn !== turn) {
+      return false;
+    }
+    session.noteTurn = null;
+    save();
+    if (session.sendWait === null) {
+      clearRestartSlot(session);
+    }
+    return true;
+  }
+
+  function goOnAfterNoteTurn(session: HeldSession) {
+    const isIdle =
+      held.get(session.sessionId) === session &&
+      session.process !== null &&
+      session.harnessActivity === 'idle' &&
+      !session.isStopRequested;
+    const mayGoOn = isIdle && session.sendWait === null;
+    if (mayGoOn && !runPendingRestart(session)) {
+      writeFirstUnlessInterrupted(session);
+    }
   }
 
   function dropSendWait(session: HeldSession) {
@@ -5553,7 +5862,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // A compaction that hangs would hold every queued row, mail included, until
   // the harness gives up on its own, which has taken hours: past the deadline
-  // chat interrupts it, and its end writes the queue.
+  // chat interrupts it, and its end writes the queue. A note turn past it fails.
   function armCompactionDeadline(session: HeldSession) {
     clearCompactionDeadline(session);
     const deadlineMs = currentCompactionDeadlineMs(session.sessionId);
@@ -5565,7 +5874,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       const isCompacting =
         session.compactionReason !== null ||
         session.slots.info().compaction !== null;
-      if (held.get(session.sessionId) !== session || !isCompacting) {
+      if (held.get(session.sessionId) !== session) {
+        return;
+      }
+      if (session.noteTurn !== null) {
+        session.noteTurn.fail(`it passed its ${deadlineMs} ms deadline`);
+        return;
+      }
+      if (!isCompacting) {
         return;
       }
       log(
@@ -5595,6 +5911,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (isHoldUp(session)) {
       return 'a hold is up';
+    }
+    if (session.noteTurn !== null) {
+      return 'a note turn runs';
     }
     if (session.slots.info().compaction !== null) {
       return 'a compaction runs';
@@ -5649,12 +5968,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     userSent(session);
-    if (session.sendWait !== null) {
+    if (session.noteTurn !== null || session.sendWait !== null) {
       if (message !== null) {
         appendQueued(session, message);
         save();
       }
-      skipSendWait(session);
+      stopNoteTurnOrSkipWait(session);
       return;
     }
     if (isHoldUp(session)) {
@@ -5737,12 +6056,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     });
   }
 
-  // The harness reports the turn running, with no compaction running, no hold
-  // up and no gate's wait open.
+  // The harness reports the turn running, with no compaction or note turn
+  // running, no hold up and no gate's wait open.
   function takesMessagesIntoTurn(session: HeldSession): boolean {
     return (
       isTurnRunning(session) &&
       session.sendWait === null &&
+      session.noteTurn === null &&
       session.slots.info().compaction === null &&
       !isHoldUp(session)
     );
@@ -7008,6 +7328,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     session.unheldTurn = null;
     updateUnheldCheck();
+    stopNoteTurn(session);
+    endNoteTurn(session);
     dropSendWait(session);
     forgetRestart(session);
     loginRetries.forget(sessionId);
@@ -7157,7 +7479,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (isRestartsProcess) {
       finishRestart(session, null);
-      writeAfterRestart(session);
+      writeFirstUnlessInterrupted(session);
       return;
     }
     runPendingRestart(session);
@@ -7373,9 +7695,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     });
   }
 
-  // The restart wrote nothing while its process started: the queue's first
-  // message goes now, unless a user's interrupt holds the queue.
-  function writeAfterRestart(session: HeldSession) {
+  // Nothing was written while a restart's process started or a note turn ran:
+  // the queue's first message goes now, unless a user's interrupt holds the
+  // queue.
+  function writeFirstUnlessInterrupted(session: HeldSession) {
     if (session.interruptHold === null) {
       writeFirstQueued(session);
     }
@@ -7419,7 +7742,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ) {
     if (!startAppCompaction(session, reason)) {
       finishRestart(session, 'not started');
-      writeAfterRestart(session);
+      writeFirstUnlessInterrupted(session);
       return;
     }
     setCompaction(session, {
@@ -7546,7 +7869,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // skipping it leaves as pending rows. The idle an interrupted turn ends
   // with writes none of the rows left queued.
   function interruptNow(session: HeldSession) {
-    if (skipSendWait(session)) {
+    if (stopNoteTurnOrSkipWait(session)) {
       return;
     }
     if (isHoldUp(session)) {
@@ -7611,6 +7934,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     sessions: () => [...held.values()].map((session) => session.slots.read()),
     hostSessionIdOf: (sessionId) => held.get(sessionId)?.hostId ?? null,
     restartFacts: restartFactsOf,
+    writeNote,
+    isInNoteTurn(sessionId) {
+      const session = held.get(sessionId);
+      return session !== undefined && session.noteTurn !== null;
+    },
     hostSessionIdSettled(sessionId) {
       const session = held.get(sessionId);
       if (session === undefined) {
@@ -7833,7 +8161,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       save();
       returnToBox(session, [pulled]);
       if (session.sendWait?.queuedId === pulled.id) {
-        skipSendWait(session);
+        stopNoteTurnOrSkipWait(session);
       }
     },
     returnedPlaced(sessionId, returnedIds) {
@@ -7867,7 +8195,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`queued message ${queuedId} already sent`);
         return;
       }
-      if (skipSendWait(session)) {
+      if (stopNoteTurnOrSkipWait(session)) {
         return;
       }
       if (isHeldRow(row)) {
@@ -7964,6 +8292,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
                   session,
                   `session ${session.sessionId} not settled: chat is stopping`,
                 );
+                session.noteTurn?.processEnded();
                 dropSendWait(session);
                 forgetRestart(session);
                 session.process?.detach();

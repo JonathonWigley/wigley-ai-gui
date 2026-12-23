@@ -341,6 +341,8 @@ export type WaitOutcome =
   | { action: 'compact'; reason: string }
   | { action: 'taken' };
 
+export type NoteOutcome = 'saved' | 'failed' | 'stopped' | 'busy';
+
 export interface WaitVerdict {
   action: 'wait';
   run: () => Promise<WaitOutcome>;
@@ -677,7 +679,8 @@ export interface ChatChannel extends ChannelShape {
     // stretch in which the agent ran a turn (one that ran only an app
     // compaction does not count). While a hold is up it skips the compaction
     // and returns nothing: the held row is written when the compaction ends,
-    // then the rows behind it.
+    // then the rows behind it. While a note turn runs it only stops that turn,
+    // and the queued messages go out once it has ended.
     interrupt(sessionId: string): void;
     // Ends the session's process and starts a fresh one as a new conversation,
     // whose host session id the harness reports; the entries become one
@@ -721,14 +724,16 @@ export interface ChatChannel extends ChannelShape {
     // the agent takes it in, and comes back as `send` says if the agent drops
     // it. Does nothing for one already written or sent now. On the held row it
     // skips the compaction, as `interrupt` does, and the row is written when
-    // the compaction ends.
+    // the compaction ends; while a note turn runs it stops that turn, and the
+    // row is written once it has ended.
     sendNow(sessionId: string, queuedId: string): void;
     // While the agent reports the session's turn running, writes every queued
     // message not sent now, oldest first, then `message` as a new last row,
     // each as `sendNow` does; a write that throws leaves that row and every
     // later one unsent; the same while a compaction runs with no hold up. While
-    // a hold is up it queues `message` behind the held row and skips the
-    // compaction, as `interrupt` does, writing nothing now. Otherwise sends
+    // a hold is up or a note turn runs it queues `message` last and skips the
+    // compaction or stops the note turn, as `interrupt` does, writing nothing
+    // now. Otherwise sends
     // `message` as `send` does, and a null `message` does nothing.
     // `startedByUser` as `send`'s.
     sendAllNow(
@@ -825,8 +830,9 @@ export interface ConversationCarried {
   ephemeral?: true;
 }
 
-// `agentEvent`: one agent event of a session chat owns, still sent after the
-// row closes for its process's `sessionEnded`; also a restored or resumed
+// `agentEvent`: one agent event of a session chat owns, of a note turn's
+// (`writeNote`) only `usage`, a compaction's pair and `sessionEnded`, still sent
+// after the row closes for its process's `sessionEnded`; also a restored or resumed
 // row's saved usage, read from its transcript rather than sent by a process,
 // and the `interrupted` `compactionEnded` chat makes for a compaction whose
 // process a clear or a failed attach let go.
@@ -1107,10 +1113,10 @@ export interface ChatMainExports {
   // Resolves true once the agent confirms it queued the message or its entry
   // arrives `received`, false once its entry arrives `notReceived`, the agent
   // drops it, its process ends, or its harness reports no lifecycle to confirm
-  // it; an entry `sent` settles nothing. With no turn running, while a compaction runs or
-  // a hold is up, or when the write fails (logged), it writes and queues
-  // nothing and resolves false: chat never writes the message late. A line the
-  // agent already holds may still fold into the turn after a caller's timeout,
+  // it; an entry `sent` settles nothing. With no turn running, while a compaction
+  // or a note turn runs or a hold is up, or when the write fails (logged), it writes
+  // and queues nothing and resolves false: chat never writes the message late. A
+  // line the agent already holds may still fold into the turn after a caller's timeout,
   // or run as a turn of its own after an interrupt. Rejects for a session chat
   // does not hold at the call; resolves false for one that closes while the
   // call waits on its attach.
@@ -1251,14 +1257,18 @@ export interface ChatMainExports {
   ): Disposable;
   addRestartGate(gate: RestartGate): Disposable;
   restartFacts(rowId: string): RestartFacts | null;
+  writeNote(
+    rowId: string,
+    note: { prompt: string; save: (text: string) => Promise<boolean> },
+  ): Promise<NoteOutcome>;
   // Compacts an idle session chat holds (trigger `app`), its dock showing
   // `reason` from the call until the compaction ends; messages sent meanwhile
   // queue behind it, and a working stretch that ran only it raises no
   // `Turn finished` mark. True when it started one. False, logged, starting
   // nothing, for a session chat does not hold, one whose process is not
-  // running or still attaching, one not idle, one with a compaction running, a
-  // hold up or a gate's wait open, one whose restart is starting its process, or
-  // when the harness refuses.
+  // running or still attaching, one not idle, one with a compaction or a note
+  // turn running, a hold up or a gate's wait open, one whose restart is starting
+  // its process, or when the harness refuses.
   compact(sessionId: string, reason: string): boolean;
   // Sections show at the top of the start prompt in registration order. One
   // whose `rows` fails is logged and left out. Disposing the handle removes the

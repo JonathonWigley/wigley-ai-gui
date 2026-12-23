@@ -30,6 +30,7 @@ import {
   createFakeAgentHarness,
   FAKE_AGENT_PID,
   FAKE_CANCELLED_REASON,
+  FAKE_COMPACT_TEXT,
   FAKE_END_TEXT,
   FAKE_HARNESS_ID,
   FAKE_HOLD_TEXT,
@@ -38,6 +39,8 @@ import {
   FAKE_LIMIT_TEXT,
   FAKE_MICROTASK_TIMERS,
   FAKE_PAST_SESSIONS,
+  FAKE_SIGNED_OUT_ERROR,
+  FAKE_SIGNED_OUT_TEXT,
   type FakeAgentCall,
   type FakeAgentHarness,
   type FakePermissionCall,
@@ -70,6 +73,7 @@ import {
   chatSessionSlot,
   HEADLESS_NOTE,
   type HistoryLoad,
+  type NoteOutcome,
   type PoolProvider,
   type PostedApproval,
   type QueuedMessage,
@@ -95,6 +99,7 @@ import {
   type ChatSessionsDeps,
   createChatSessions,
   HOST_LIST_RETRY_MS,
+  NOTE_TURN_DENIAL_REASON,
   UNHELD_ATTACH_LIMIT,
   UNHELD_CHECK_MS,
   PERMISSION_CANCELLED_REASON,
@@ -369,6 +374,7 @@ function record(
     pins: NO_PINS,
     pastHostSessionIds: [],
     approvals: [],
+    noteTurn: null,
     ...fields,
   };
 }
@@ -5059,6 +5065,7 @@ describe('createChatSessions saved sessions', () => {
         pins: { held: [], launch: [], due: false },
         pastHostSessionIds: [],
         approvals: [],
+        noteTurn: null,
       },
     ]);
   });
@@ -6752,6 +6759,7 @@ describe('createChatSessions clear', () => {
           pins: { held: [], launch: [], due: false },
           pastHostSessionIds: [],
           approvals: [],
+          noteTurn: null,
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -18476,5 +18484,743 @@ describe('createChatSessions restart facts', () => {
       ...NOT_BUSY,
       ...busy,
     });
+  });
+});
+
+describe('createChatSessions note turn', () => {
+  type SetUp = ReturnType<typeof setUp>;
+  interface NoteOptions {
+    prompt?: string;
+    save?: () => Promise<boolean>;
+  }
+
+  const PERSONAL_DIR = '~/.claude-personal';
+  const OLD_CONVERSATION = 'fake-session-1';
+  const NOTE_PROMPT = 'write the note';
+  const NOTE_REPLY = `fake agent heard: ${NOTE_PROMPT}`;
+  const INTERRUPT = { method: 'interrupt' };
+
+  function askForNote(
+    test: Pick<SetUp, 'chat'>,
+    { prompt = NOTE_PROMPT, save = () => Promise.resolve(true) }: NoteOptions,
+  ) {
+    const saved: string[] = [];
+    const outcome = test.chat.writeNote(ROW_ID, {
+      prompt,
+      save: (text) => {
+        saved.push(text);
+        return save();
+      },
+    });
+    return { outcome, saved };
+  }
+
+  async function startedWithNote(options: NoteOptions) {
+    const test = await startedAndSent();
+    const note = askForNote(test, options);
+    await flushRestart();
+    return { ...test, note };
+  }
+
+  async function startedWithNoteInAWait({
+    kind = 'message',
+    prompt = FAKE_HOLD_TEXT,
+    save,
+  }: NoteOptions & { kind?: 'message' | 'restart' } = {}) {
+    const test = await startedAndSent({ restartCompacts: false });
+    const outcomes: NoteOutcome[] = [];
+    const triggersAfterTheNote: (string | undefined)[] = [];
+    const gate = (): WaitVerdict => ({
+      action: 'wait',
+      run: async () => {
+        outcomes.push(await askForNote(test, { prompt, save }).outcome);
+        const { compaction } = test.chat.sessions()[0];
+        triggersAfterTheNote.push(compaction?.trigger);
+        return { action: 'send' };
+      },
+    });
+    if (kind === 'message') {
+      test.chat.addSendGate(gate, { first: true });
+      await test.chat.send(ROW_ID, LATER);
+    } else {
+      test.chat.addRestartGate(gate);
+      void test.chat.restart(ROW_ID);
+    }
+    await flushRestart();
+    return { ...test, outcomes, triggersAfterTheNote };
+  }
+
+  function sendOf(text: string) {
+    return sendCall({ text, images: [] });
+  }
+
+  function interruptsOf(process: { calls: readonly FakeAgentCall[] }) {
+    return process.calls.filter(({ method }) => method === 'interrupt');
+  }
+
+  it('writeNote_WholeTurn_EmitsOnlyUsageAndItsEnd', async () => {
+    const test = await startedAndSent();
+    const before = test.chat.sessions()[0];
+    const emittedFrom = test.emitted.length;
+    test.setOnEmit(({ event }) => {
+      if (event === 'agentEvent') {
+        test.setNow(4000);
+      }
+    });
+
+    const { outcome, saved } = askForNote(test, {});
+    await flushRestart();
+    const after = test.chat.sessions()[0];
+    const emitted = test.emitted.slice(emittedFrom);
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+
+    expect(await outcome).toBe('saved');
+    expect(saved).toEqual([NOTE_REPLY]);
+    expect(emitted).toEqual([
+      {
+        event: 'agentEvent',
+        data: {
+          sessionId: ROW_ID,
+          profileDir: PERSONAL_DIR,
+          hostSessionId: OLD_CONVERSATION,
+          event: fakeUsageEvent(2, 1000),
+          replayed: false,
+        },
+      },
+      {
+        event: 'planUsage',
+        data: { profileDir: PERSONAL_DIR, update: fakePlanRowUpdate(2, 4000) },
+      },
+      { event: 'noteTurnFinished', data: { sessionId: ROW_ID } },
+    ]);
+    expect(after.entries).toEqual(before.entries);
+    expect(after.activeTime).toEqual(before.activeTime);
+    expect(emittedOf(test, 'turnStarted').map(({ turn }) => turn)).toEqual([
+      1, 2,
+    ]);
+    expect(test.sent('compaction').map(({ compaction }) => compaction)).toEqual(
+      [{ trigger: 'restart', reason: null, startedAt: 1000 }, null],
+    );
+  });
+
+  it('writeNote_Prompt_AsksNoPrefix', async () => {
+    const test = await startedAndSent();
+    const note = owedText('NOTE');
+    test.chat.addSendPrefix(note.read);
+
+    await askForNote(test, {}).outcome;
+
+    expect(note.counts.asked).toBe(0);
+    expect(sentTexts(test.process)).toEqual([IDLE_SEND.text, NOTE_PROMPT]);
+  });
+
+  it.each<{
+    given: string;
+    rowId?: string;
+    arrange(): Promise<SetUp>;
+    justBefore?(test: SetUp): void;
+  }>([
+    {
+      given: 'a row chat does not hold',
+      rowId: 'row-9',
+      arrange: () => startedAndSent(),
+    },
+    {
+      given: 'an ephemeral row',
+      arrange: async () => {
+        const test = setUp();
+        await test.chat.launch({
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          message: IDLE_SEND,
+          ephemeral: true,
+        });
+        await flush();
+        return test;
+      },
+    },
+    {
+      given: 'chat detached',
+      arrange: async () => {
+        const test = await startedAndSent();
+        await test.chat.detachAll();
+        return test;
+      },
+    },
+    {
+      given: 'an attach running',
+      arrange: () => {
+        const test = setUp();
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          turns: 0,
+          replay: () => undefined,
+        });
+        return Promise.resolve(test);
+      },
+      justBefore: (test) =>
+        restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]),
+    },
+    {
+      given: 'no process',
+      arrange: () => Promise.resolve(restoredResting()),
+    },
+    {
+      given: 'a clear pending',
+      arrange: async () => {
+        const { harness, control } = idDroppingHarness();
+        const test = await startedAndSent({ harnesses: [harness] });
+        control.reportsIds = false;
+        await test.chat.clear(ROW_ID);
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        return { ...test, harness };
+      },
+    },
+    { given: 'a row never sent to', arrange: () => started() },
+    {
+      given: 'a refused row',
+      arrange: async () => {
+        const test = await startedAndSent();
+        await test.chat.send(ROW_ID, { text: FAKE_LIMIT_TEXT, images: [] });
+        await flush();
+        return test;
+      },
+    },
+    {
+      given: 'a stopping process',
+      arrange: () => startedAndSent(),
+      justBefore: (test) => test.chat.stopAll(),
+    },
+    {
+      given: 'a note turn running',
+      arrange: () => startedWithNote({ prompt: FAKE_HOLD_TEXT }),
+    },
+    {
+      given: 'a turn running',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.activity('working');
+        return test;
+      },
+    },
+    {
+      given: 'a compaction asked for',
+      arrange: () => startedAndSent(),
+      justBefore: (test) => void test.chat.compact(ROW_ID, 'tidy'),
+    },
+    {
+      given: 'a compaction running',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.process.events.agentEvent(compactionStartedEvent('harness'));
+        return test;
+      },
+    },
+    {
+      given: 'a message not taken in yet',
+      arrange: async () => {
+        const test = await startedSilent();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        return { ...test, harness: test.fake };
+      },
+    },
+    {
+      given: 'background work',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.process.events.agentEvent(backgroundEvent(1000, 1));
+        return test;
+      },
+    },
+    {
+      given: 'a permission card',
+      arrange: async () => {
+        const test = await startedAndSent();
+        await askBash(test);
+        return test;
+      },
+    },
+    {
+      given: 'a hold up',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.harness.holdCompactions();
+        test.chat.addSendGate(answerA);
+        await test.chat.send(ROW_ID, LATER);
+        await flush();
+        return test;
+      },
+    },
+    {
+      given: 'a restart starting',
+      arrange: async () => {
+        const { harness } = firstIdleHoldingHarness();
+        const test = await startedAndSent({ harnesses: [harness] });
+        void test.chat.restart(ROW_ID);
+        await flushRestart();
+        return { ...test, harness };
+      },
+    },
+    {
+      given: 'a restart compacting',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.harness.holdCompactions();
+        void test.chat.restart(ROW_ID);
+        await flushRestart();
+        return test;
+      },
+    },
+  ])(
+    'writeNote_Busy_StartsNothing: $given',
+    async ({ rowId = ROW_ID, arrange, justBefore }) => {
+      const test = await arrange();
+      const save = vi.fn(() => Promise.resolve(true));
+
+      justBefore?.(test);
+      const outcome = test.chat.writeNote(rowId, { prompt: NOTE_PROMPT, save });
+      await flushRestart();
+
+      expect(await outcome).toBe('busy');
+      expect(save).not.toHaveBeenCalled();
+      expect(test.harness.processes.flatMap(sentTexts)).not.toContain(
+        NOTE_PROMPT,
+      );
+      expect(emittedOf(test, 'noteTurnFinished')).toEqual([]);
+    },
+  );
+
+  it.each<{
+    kind: 'message' | 'restart';
+    outcome: NoteOutcome;
+    prompt: string;
+    isSaved: boolean;
+    textsByProcess: string[][];
+  }>([
+    {
+      kind: 'message',
+      outcome: 'saved',
+      prompt: NOTE_PROMPT,
+      isSaved: true,
+      textsByProcess: [[IDLE_SEND.text, NOTE_PROMPT, LATER.text]],
+    },
+    {
+      kind: 'message',
+      outcome: 'failed',
+      prompt: NOTE_PROMPT,
+      isSaved: false,
+      textsByProcess: [[IDLE_SEND.text, NOTE_PROMPT, LATER.text]],
+    },
+    {
+      kind: 'message',
+      outcome: 'stopped',
+      prompt: FAKE_HOLD_TEXT,
+      isSaved: true,
+      textsByProcess: [[IDLE_SEND.text, FAKE_HOLD_TEXT, LATER.text]],
+    },
+    {
+      kind: 'restart',
+      outcome: 'saved',
+      prompt: NOTE_PROMPT,
+      isSaved: true,
+      textsByProcess: [[IDLE_SEND.text, NOTE_PROMPT], []],
+    },
+    {
+      kind: 'restart',
+      outcome: 'failed',
+      prompt: NOTE_PROMPT,
+      isSaved: false,
+      textsByProcess: [[IDLE_SEND.text, NOTE_PROMPT], []],
+    },
+    {
+      kind: 'restart',
+      outcome: 'stopped',
+      prompt: FAKE_HOLD_TEXT,
+      isSaved: true,
+      textsByProcess: [[IDLE_SEND.text, FAKE_HOLD_TEXT], []],
+    },
+  ])(
+    'writeNote_InsideAGatesWait_Runs: $kind, $outcome',
+    async ({ kind, outcome, prompt, isSaved, textsByProcess }) => {
+      const test = await startedWithNoteInAWait({
+        kind,
+        prompt,
+        save: () => Promise.resolve(isSaved),
+      });
+
+      if (outcome === 'stopped') {
+        test.chat.interrupt(ROW_ID);
+      }
+      await flushRestart();
+
+      expect(test.outcomes).toEqual([outcome]);
+      expect(test.triggersAfterTheNote).toEqual(['restart']);
+      expect(test.harness.processes.map(sentTexts)).toEqual(textsByProcess);
+      expect(test.chat.sessions()[0].compaction).toBeNull();
+    },
+  );
+
+  it.each<{
+    given: string;
+    settle(save: PromiseWithResolvers<boolean>): void;
+    expected: NoteOutcome;
+  }>([
+    { given: 'true', settle: (save) => save.resolve(true), expected: 'saved' },
+    {
+      given: 'false',
+      settle: (save) => save.resolve(false),
+      expected: 'failed',
+    },
+    {
+      given: 'a rejection',
+      settle: (save) => save.reject(new Error('disk full')),
+      expected: 'failed',
+    },
+  ])(
+    'writeNote_Save_DecidesTheOutcome: $given',
+    async ({ settle, expected }) => {
+      const save = Promise.withResolvers<boolean>();
+      const test = await startedWithNote({ save: () => save.promise });
+      await test.chat.send(ROW_ID, LATER);
+      await flushRestart();
+      const queuedInTheSave = test.chat
+        .sessions()[0]
+        .queued.map(({ text }) => text);
+      const sentInTheSave = sentTexts(test.process);
+
+      settle(save);
+      await flushRestart();
+
+      expect(test.note.saved).toEqual([NOTE_REPLY]);
+      expect(queuedInTheSave).toEqual([LATER.text]);
+      expect(sentInTheSave).toEqual([IDLE_SEND.text, NOTE_PROMPT]);
+      expect(await test.note.outcome).toBe(expected);
+      expect(sentTexts(test.process)).toEqual([
+        IDLE_SEND.text,
+        NOTE_PROMPT,
+        LATER.text,
+      ]);
+    },
+  );
+
+  it('writeNote_MessageArrivesAtRest_AsksTheGatesAtItsEnd', async () => {
+    const save = Promise.withResolvers<boolean>();
+    const test = await startedWithNote({ save: () => save.promise });
+    let isNoteSaved = false;
+    const asked: { text: string; isNoteSaved: boolean }[] = [];
+    test.chat.addSendGate(({ text }) => {
+      asked.push({ text, isNoteSaved });
+      return null;
+    });
+    await test.chat.send(ROW_ID, LATER);
+    await flushRestart();
+    const askedInTheNoteTurn = [...asked];
+
+    isNoteSaved = true;
+    save.resolve(true);
+    await flushRestart();
+
+    expect(askedInTheNoteTurn).toEqual([]);
+    expect(asked).toEqual([{ text: LATER.text, isNoteSaved: true }]);
+    expect(sentTexts(test.process)).toEqual([
+      IDLE_SEND.text,
+      NOTE_PROMPT,
+      LATER.text,
+    ]);
+  });
+
+  it.each<{
+    given: string;
+    act(test: SetUp, waitingId: string): void;
+    written: UserMessage[];
+  }>([
+    {
+      given: 'interrupt',
+      act: (test) => test.chat.interrupt(ROW_ID),
+      written: [LATER],
+    },
+    {
+      given: 'sendNow',
+      act: (test, waitingId) => test.chat.sendNow(ROW_ID, waitingId),
+      written: [LATER],
+    },
+    {
+      given: 'sendAllNow',
+      act: (test) => void test.chat.sendAllNow(ROW_ID, PENDING),
+      written: [LATER, PENDING],
+    },
+  ])(
+    'writeNote_UserActs_StopsAndSendsToTheOldConversation: $given',
+    async ({ act, written }) => {
+      const test = await startedWithNoteInAWait();
+
+      act(test, test.chat.sessions()[0].queued[0].id);
+      await flushRestart();
+
+      expect(test.outcomes).toEqual(['stopped']);
+      expect(startsOf(test)).toHaveLength(1);
+      expect(test.process.calls).toEqual([
+        sendCall(IDLE_SEND),
+        sendOf(FAKE_HOLD_TEXT),
+        INTERRUPT,
+        ...written.map(sendCall),
+      ]);
+      expect(test.sentReturned()).toEqual([]);
+      expect(emittedOf(test, 'turnInterrupted')).toEqual([]);
+    },
+  );
+
+  it('writeNote_PulledBack_StopsAndWritesNothing', async () => {
+    const test = await startedWithNoteInAWait();
+
+    test.chat.pullBack(ROW_ID, test.chat.sessions()[0].queued[0].id);
+    await flushRestart();
+
+    expect(test.outcomes).toEqual(['stopped']);
+    expect(test.process.calls).toEqual([
+      sendCall(IDLE_SEND),
+      sendOf(FAKE_HOLD_TEXT),
+      INTERRUPT,
+    ]);
+    expect(test.sentReturned()).toEqual([
+      { sessionId: ROW_ID, messages: [LATER] },
+    ]);
+  });
+
+  it('writeNote_Clear_Stopped', async () => {
+    const test = await startedWithNote({ prompt: FAKE_HOLD_TEXT });
+
+    await test.chat.clear(ROW_ID);
+    await flushRestart();
+
+    expect(await test.note.outcome).toBe('stopped');
+    expect(test.note.saved).toEqual([]);
+    expect(interruptsOf(test.process)).toEqual([INTERRUPT]);
+    expect(test.harness.processes.slice(1).flatMap(sentTexts)).toEqual([]);
+    expect(test.chat.isInNoteTurn(ROW_ID)).toBe(false);
+    expect(test.chat.sessions()[0].compaction).toBeNull();
+  });
+
+  it.each([
+    {
+      given: 'a sign-in refusal, which adds to the count',
+      prompt: FAKE_SIGNED_OUT_TEXT,
+      isFreedAtOnce: false,
+    },
+    {
+      given: 'a limit refusal, which starts the count over',
+      prompt: FAKE_LIMIT_TEXT,
+      isFreedAtOnce: true,
+    },
+  ])(
+    'writeNote_SignInRefusal_ReachesTheLoginRetries: $given',
+    async ({ prompt, isFreedAtOnce }) => {
+      const test = await startedAndSent();
+      const refuseForSignIn = (at: number) =>
+        test.process.events.agentEvent({
+          type: 'turnBlocked',
+          at,
+          block: {
+            reason: 'signIn',
+            message: FAKE_SIGNED_OUT_ERROR,
+            resetsAt: null,
+          },
+        });
+      const isBlocked = () => test.chat.sessions()[0].blocked !== null;
+      refuseForSignIn(1000);
+      test.chat.loginWorked(PERSONAL_DIR, 2000);
+      const noticesBefore = noticesOf(test);
+      test.setNow(3000);
+
+      const outcome = await askForNote(test, { prompt }).outcome;
+      const isBlockedByTheNote = isBlocked();
+      const noticesAfter = noticesOf(test);
+      refuseForSignIn(4000);
+      test.chat.loginWorked(PERSONAL_DIR, 4001);
+      const isFreedAtFirst = !isBlocked();
+      test.chat.loginWorked(PERSONAL_DIR, 4000 + 300_001);
+
+      expect(outcome).toBe('failed');
+      expect(isBlockedByTheNote).toBe(false);
+      expect(noticesAfter).toEqual(noticesBefore);
+      expect(isFreedAtFirst).toBe(isFreedAtOnce);
+      expect(isBlocked()).toBe(false);
+    },
+  );
+
+  it('writeNote_PermissionCard_DeniedAndUndrawn', async () => {
+    const test = await startedWithNote({ prompt: FAKE_HOLD_TEXT });
+    const entriesBefore = test.chat.sessions()[0].entries;
+
+    await askBash(test);
+    await flushRestart();
+
+    expect(await test.note.outcome).toBe('failed');
+    expect(
+      permissionAnswers(test.process).map(({ decision }) => decision),
+    ).toEqual([{ allowed: false, reason: NOTE_TURN_DENIAL_REASON }]);
+    expect(interruptsOf(test.process)).toEqual([INTERRUPT]);
+    expect(test.chat.sessions()[0].entries).toEqual(entriesBefore);
+  });
+
+  it('writeNote_DeadlinePasses_Fails', async () => {
+    const test = await startedAndSent();
+    test.chat.addCompactionDeadline(() => DEADLINE_MS);
+    const { outcome, saved } = askForNote(test, { prompt: FAKE_HOLD_TEXT });
+    await flushRestart();
+
+    test.retryTimers.runAfter(DEADLINE_MS);
+    await flushRestart();
+
+    expect(await outcome).toBe('failed');
+    expect(saved).toEqual([]);
+    expect(interruptsOf(test.process)).toEqual([INTERRUPT]);
+  });
+
+  it('writeNote_OwnCompaction_GoesOutAndFailsTheNote', async () => {
+    const test = await startedAndSent();
+    test.harness.holdCompactions();
+    const { outcome, saved } = askForNote(test, { prompt: FAKE_COMPACT_TEXT });
+    await flushRestart();
+    await test.chat.send(ROW_ID, LATER);
+    const callsInTheCompaction = [...test.process.calls];
+    const slotInTheCompaction = test.chat.sessions()[0].compaction;
+
+    test.harness.releaseCompactions();
+    await flushRestart();
+
+    expect(slotInTheCompaction?.trigger).toBe('harness');
+    expect(callsInTheCompaction).toEqual([
+      sendCall(IDLE_SEND),
+      sendOf(FAKE_COMPACT_TEXT),
+    ]);
+    expect(await outcome).toBe('failed');
+    expect(saved).toEqual([]);
+    expect(
+      emittedOf(test, 'agentEvent')
+        .map(({ event }) => event.type)
+        .filter((type) => type.startsWith('compaction')),
+    ).toEqual(['compactionStarted', 'compactionEnded']);
+    expect(test.chat.sessions()[0].entries.map(({ kind }) => kind)).toContain(
+      'compaction',
+    );
+    expect(test.process.calls).toEqual([
+      ...callsInTheCompaction,
+      INTERRUPT,
+      sendCall(LATER),
+    ]);
+  });
+
+  it('writeNote_ProcessDies_FailsAndRestsTheRow', async () => {
+    const test = await startedWithNoteInAWait({ prompt: FAKE_END_TEXT });
+
+    expect(test.outcomes).toEqual(['failed']);
+    expect(
+      emittedOf(test, 'agentEvent').filter(
+        ({ event }) => event.type === 'sessionEnded',
+      ),
+    ).toHaveLength(1);
+    expect(emittedOf(test, 'processEnded')).toMatchObject([
+      {
+        sessionId: ROW_ID,
+        hostSessionId: OLD_CONVERSATION,
+        code: 0,
+        error: null,
+      },
+    ]);
+    expect(test.sentReturned()).toEqual([
+      { sessionId: ROW_ID, messages: [LATER] },
+    ]);
+    expect(test.chat.sessions()[0].running).toBe(false);
+    expect(test.harness.processes.map(sentTexts)).toEqual([
+      [IDLE_SEND.text, FAKE_END_TEXT],
+    ]);
+  });
+
+  it('writeNote_Mark_SavedBeforeThePromptAndGoneAfter', async () => {
+    const test = await startedAndSent();
+    test.chat.restore(NOTHING_SAVED, []);
+    const { store } = test.saved;
+    const save = store.save.bind(store);
+    const disk = Promise.withResolvers<void>();
+    store.save = async (snapshot) => {
+      await save(snapshot);
+      await disk.promise;
+    };
+    test.setNow(2500);
+
+    const { outcome } = askForNote(test, {});
+    await flushRestart();
+    const markInTheSave = test.saved.last()?.sessions[0].noteTurn;
+    const sentInTheSave = sentTexts(test.process);
+    disk.resolve();
+    await flushRestart();
+
+    expect(markInTheSave).toEqual({ from: 2500 });
+    expect(sentInTheSave).toEqual([IDLE_SEND.text]);
+    expect(await outcome).toBe('saved');
+    expect(sentTexts(test.process)).toEqual([IDLE_SEND.text, NOTE_PROMPT]);
+    expect(test.saved.last()?.sessions[0].noteTurn).toBeNull();
+  });
+
+  it.each<{
+    expected: NoteOutcome;
+    end(test: Awaited<ReturnType<typeof started>>): void;
+  }>([
+    {
+      expected: 'saved',
+      end: (test) => {
+        test.process.events.entry(assistant('note-1', 'the note'));
+        test.process.events.agentEvent({ type: 'replyEnded', at: 5000 });
+        test.activity('idle');
+      },
+    },
+    { expected: 'failed', end: (test) => test.activity('idle') },
+    { expected: 'stopped', end: (test) => test.chat.interrupt(ROW_ID) },
+  ])('writeNote_Ended_RecordsTheSpan: $expected', async ({ expected, end }) => {
+    const test = await startedAndSent();
+    test.setNow(2000);
+    const { outcome } = askForNote(test, {
+      prompt: FAKE_HOLD_TEXT,
+      save: () => {
+        test.setNow(9000);
+        return Promise.resolve(true);
+      },
+    });
+    await flushRestart();
+
+    test.setNow(5000);
+    end(test);
+    await flushRestart();
+
+    expect(await outcome).toBe(expected);
+    expect(test.carried.noteSpansOf(OLD_CONVERSATION)).toEqual([
+      { hostSessionId: OLD_CONVERSATION, from: 2000, to: 5000 },
+    ]);
+  });
+
+  it.each<{ given: string; prompt: string; saved: string[] }>([
+    { given: 'in the turn', prompt: FAKE_HOLD_TEXT, saved: [] },
+    { given: 'while it saves', prompt: NOTE_PROMPT, saved: [NOTE_REPLY] },
+  ])('writeNote_Quit_KeepsTheMark: $given', async ({ prompt, saved }) => {
+    const test = await startedAndSent();
+    test.chat.restore(NOTHING_SAVED, []);
+    test.setNow(2500);
+    const save = Promise.withResolvers<boolean>();
+    const note = askForNote(test, { prompt, save: () => save.promise });
+    await flushRestart();
+
+    await test.chat.detachAll();
+    save.resolve(true);
+    await flushRestart();
+
+    expect(await note.outcome).toBe('stopped');
+    expect(note.saved).toEqual(saved);
+    expect(test.saved.last()?.sessions[0].noteTurn).toEqual({ from: 2500 });
+    expect(test.carried.noteSpansOf(OLD_CONVERSATION)).toEqual([]);
+    expect(emittedOf(test, 'noteTurnFinished')).toEqual([]);
   });
 });

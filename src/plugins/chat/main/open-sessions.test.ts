@@ -56,6 +56,7 @@ const TWO_SESSIONS: SavedSessions = {
         },
         { roundId: null, action: 'install', text: 'Approved: install' },
       ],
+      noteTurn: { from: 7000 },
     },
     {
       hostSessionId: 's-beta',
@@ -91,6 +92,7 @@ const TWO_SESSIONS: SavedSessions = {
       pins: NO_PINS,
       pastHostSessionIds: [],
       approvals: [],
+      noteTurn: null,
     },
   ],
   selectedHostSessionId: 's-beta',
@@ -129,6 +131,7 @@ const ONE_SESSION: SavedSessions = {
       pins: NO_PINS,
       pastHostSessionIds: [],
       approvals: [],
+      noteTurn: null,
     },
   ],
   selectedHostSessionId: null,
@@ -206,6 +209,7 @@ describe('createOpenSessions', () => {
             pins: NO_PINS,
             pastHostSessionIds: [],
             approvals: [],
+            noteTurn: null,
           },
         ],
         selectedHostSessionId: null,
@@ -318,6 +322,16 @@ describe('createOpenSessions', () => {
       ]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], approvals: [] }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without noteTurn',
+      text: withSessions([
+        { ...TWO_SESSIONS.sessions[0], noteTurn: undefined },
+      ]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], noteTurn: null }],
         selectedHostSessionId: null,
       },
     },
@@ -483,6 +497,11 @@ describe('createOpenSessions', () => {
       field: 'approvals',
       stored: { approvals: 'push main' },
       read: { approvals: [] },
+    },
+    {
+      field: 'noteTurn',
+      stored: { noteTurn: { from: '7000' } },
+      read: { noteTurn: null },
     },
     {
       field: 'message approvals',
