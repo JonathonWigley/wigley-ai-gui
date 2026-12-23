@@ -79,7 +79,11 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 1. Mark the first waiting message and hold the rest.
 2. Run `carry-over build`.
 3. Save the swap record and take the message off the queue, in one awaited write of the row.
-4. End the old process and wait for its end. `running` stays true to the end of the swap or its undo.
+4. End the old process and wait for its end. `running` stays true to the end of the swap or its undo. The process ends
+   normally: its input closes, its `SessionEnd` hooks finish, and it exits, all before step 5 starts the new one, since
+   the Unity clone handover needs the old conversation's `SessionEnd` before the new one's `SessionStart`. The adapter's
+   ordinary end sends SIGTERM after 3 seconds and SIGKILL after 6, so a swap passes a longer wait, 15 seconds before
+   SIGTERM. Each signal is logged with the row and the conversation id.
 5. Start a process with no resume and no conversation id. When the harness reports the new id, set it as carried and
    save the row: the new id, the past ids and the record's new process id go in one write.
 6. When that write has landed, send the first message.
@@ -202,7 +206,8 @@ closed row is not in this file.
 
 ## Settings
 
-- `own-restart.on`, default off.
+- `own-restart.on`, default off. It goes on only on Software Factory's word, after two things: its free proof on past
+  sessions meets its bar, and its change to the other scripts that match one conversation id has landed.
 - `claude-code.restartSizes`: a size per model tier (weakest 100,000, weak 150,000, strong 200,000, strongest 200,000,
   unplaced 150,000), read at each call. A size at or above the tier's compaction window is refused and logged.
 - `auto-compact.minTokens` is sent as the size under which a cold send never restarts.
