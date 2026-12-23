@@ -96,6 +96,23 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   page would show as its source; a page goes in a ` ```html ` fence, which the card draws as a live visual. The error
   names each field at fault.
 
+  <a id="record-ids"></a>The call also fails for a record id (research, decision, intake or message) in any text the
+  user reads, since the user cannot tell what it points to. The check reads the same fields as the raw page check, less
+  `layout`, a memory review's `record` and `kept_in_form`, and skips fenced code but for the `explain-` fences. The error
+  names each field and id at fault: say the point in plain words and put the id in `research`. An id falls in one of two
+  tiers:
+
+  - **Certain**, refused on every send: a ledger's id (`managers/D48`); a dotted research id (`R68.1`); an `R` or `I`
+    number of two or more digits; a `D` number of two or more digits that is not a day number; any `D`, `R` or `I`
+    number right after a record word (research, decision, record, intake, card, report, finding, item, id); and a
+    `#` number right after message, mailbox or handoff.
+  - **Possible**, refused once per item and id in a forms session, then let through: every other `D`, `R` or `I`
+    number, since `D7` may be day-7 retention. When it is no record id, send the item again as it was.
+
+  The day numbers are 1, 3, 7, 14, 21, 28, 30, 45, 60, 90, 120, 180, 360 and 365, held in one constant, `DAY_NUMBERS` in
+  `src/plugins/forms/main/record-ids.ts`. A path, a file name, a hex colour, a ticket key (`ENG-123`), a model name
+  (`GPT-5`) and a pull request number (`PR #154`) are never taken as ids.
+
   A question may also carry three optional fields that feed the probes. A question without them is drawn, saved
   and fingerprinted exactly as one sent before they existed.
 
@@ -244,7 +261,8 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 - **`pass_round`** — takes `round_id`, `items` (one entry per answerable item, so none for a look item or the app's
   repeat question: per item `kind`, `index`, `research`, and a changed `recommend`, `rationale` or `recommend_action`,
   or a `settle`; an entry may hold `research` alone, and its item keeps the asking agent's recommendation) and optional
-  `note`, and shows a
+  `note` (a `rationale` or `note` that holds a record id fails the call, by the [record ids](#record-ids) tiers; a
+  settle's `reason` and `cite` may hold one), and shows a
   form the app holds for the calling session's review in that session, headed
   `Form from <session>`. The user's answers come back to the reviewing session first, while
   its process runs; with its process stopped they go straight to the asking session's
@@ -339,7 +357,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 - **`return_round`** — takes `round_id` and `callouts` (at least one; per item `kind`,
   `index`, 1-based within that kind, and `text`, what to check: a contradiction with an
   earlier decision or a note, a change of mind with no reason given, or what the pick
-  leaves undefined) and sends the form back to the user instead of releasing the user's
+  leaves undefined; a record id in it fails the call, by the [record ids](#record-ids) tiers) and sends the form back to the user instead of releasing the user's
   answers. The form opens again in the reviewing session showing only the called-out items,
   each with the user's own answer filled in and its callout as a comment, never a pick, under
   an overview line saying how many items need another look; every other item is held back

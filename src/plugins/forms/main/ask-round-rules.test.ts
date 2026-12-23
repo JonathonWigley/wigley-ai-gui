@@ -11,6 +11,7 @@ import {
   type AskRoundRule,
   determinedFixFinding,
   rawHtmlPage,
+  recordIdInText,
   withAskRoundRules,
 } from './ask-round-rules';
 import { BUILT_IN_KINDS } from './kinds/formats';
@@ -449,6 +450,110 @@ describe('rawHtmlPage', () => {
     expect(refusals.map((refusal) => refusal.problem)).toEqual(
       problem === null ? [] : [problem],
     );
+  });
+});
+
+function idSentBack(list: string): string {
+  return `sent back ${list}: the user cannot tell what a record id points to.`;
+}
+
+function idSentBackContext(ids: string): string {
+  return idSentBack(`question 1 "Pick a name" context (${ids})`);
+}
+
+const DAY_METRIC = question({ context: 'D7 retention.' });
+
+describe('recordIdInText', () => {
+  it.each<{
+    case: string;
+    args: Record<string, unknown>;
+    problem: string | null;
+  }>([
+    {
+      case: 'a context and the overview',
+      args: {
+        overview: 'Settles D48.',
+        questions: [question({ context: 'R68 and managers/D48 say so.' })],
+      },
+      problem: idSentBack(
+        'overview (D48), question 1 "Pick a name" context (R68, managers/D48)',
+      ),
+    },
+    {
+      case: 'an approval action and a settle audit rule',
+      args: {
+        questions: [
+          question({
+            approves: [{ choice: 1, action: 'push for D48' }],
+            settle_audit: { would_pick: 2, rule: 'R68 says B' },
+          }),
+        ],
+      },
+      problem: idSentBack(
+        'question 1 "Pick a name" approves[1].action (D48), ' +
+          'question 1 "Pick a name" settle_audit.rule (R68)',
+      ),
+    },
+    {
+      case: 'ids only where the user reads nothing',
+      args: {
+        questions: [
+          question({
+            research: { findings: ['R68'], searches: [], forked: 'D48' },
+          }),
+        ],
+        memory_reviews: [memoryReview({ record: 'managers/D7' })],
+        findings: [defect({ kept_in_form: 'D48 asks it.' })],
+      },
+      problem: null,
+    },
+  ])('recordIdInText_ $case', ({ args, problem }) => {
+    const round = parseRound(BUILT_IN_KINDS, { heading: 'Pick', ...args });
+
+    const refusals = recordIdInText.refusals(round, new Set<string>());
+
+    expect(refusals.map((refusal) => refusal.problem)).toEqual(
+      problem === null ? [] : [problem],
+    );
+  });
+
+  it.each<{
+    case: string;
+    sends: readonly object[];
+    problems: readonly (string | null)[];
+  }>([
+    {
+      case: 'certain, sent twice',
+      sends: [
+        question({ context: 'R68 says.' }),
+        question({ context: 'R68 says.' }),
+      ],
+      problems: [idSentBackContext('R68'), idSentBackContext('R68')],
+    },
+    {
+      case: 'possible, sent twice',
+      sends: [DAY_METRIC, DAY_METRIC],
+      problems: [idSentBackContext('D7'), null],
+    },
+    {
+      case: 'possible, another field changed',
+      sends: [DAY_METRIC, { ...DAY_METRIC, rationale: 'B still fits.' }],
+      problems: [idSentBackContext('D7'), null],
+    },
+    {
+      case: 'a different possible id in the same item',
+      sends: [DAY_METRIC, question({ context: 'D7 and D30 retention.' })],
+      problems: [idSentBackContext('D7'), idSentBackContext('D30')],
+    },
+  ])('recordIdInText_ $case', ({ sends, problems }) => {
+    const memory = new Set<string>();
+
+    const results = sends.map((sent) => {
+      const round = parseRound(BUILT_IN_KINDS, argsOf([sent]));
+      return recordIdInText.refusals(round, memory)[0]?.problem ?? null;
+    });
+
+    expect(results).toEqual(problems);
   });
 });
 

@@ -459,7 +459,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `forms.held` slot, and its presenting session gets a `form-handoff` event through the mailbox's `send`,
                  with the route's `before-user` hook lines and its `Research:`, `Images:` and `Looks:` blocks (each
                  question's or memory review's `research` field, which `research-required.ts`, a wrapper outermost on the agents' forms
-                 service in `start.ts`, then `ask-round-rules.ts` (an item an `ask_round` rule sends back), then
+                 service in `start.ts`, then `ask-round-rules.ts` (an item an `ask_round` rule sends back; `record-ids.ts` holds what a record id is, for
+                 the review tools too), then
                  the layout check, refuses a reviewed round's item to lack unless it has a `look` or an
                  `approves` choice; each image's
                  absolute path, read by `images.ts`'s `markdownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, read from the

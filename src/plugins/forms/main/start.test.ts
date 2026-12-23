@@ -2401,6 +2401,75 @@ describe('presenter route', () => {
     },
   );
 
+  it.each<{
+    case: string;
+    items: readonly object[];
+    note?: string;
+    refused: string | null;
+  }>([
+    {
+      case: 'a rationale',
+      items: [
+        {
+          kind: 'question',
+          index: 1,
+          rationale: 'R68 says so.',
+          research: RESEARCH,
+        },
+        researched('question', 2),
+      ],
+      refused: 'items[1].rationale (R68)',
+    },
+    {
+      case: 'the note',
+      items: [researched('question', 1), researched('question', 2)],
+      note: 'See D48.',
+      refused: 'note (D48)',
+    },
+    {
+      case: "a settle's reason",
+      items: [
+        {
+          kind: 'question',
+          index: 1,
+          settle: { ...SETTLE_D58, reason: 'D48 covers it.' },
+          research: RESEARCH,
+        },
+        researched('question', 2),
+      ],
+      refused: null,
+    },
+  ])('passRound_RecordId: $case', async ({ items, note, refused }) => {
+    const routed = startRouted();
+    callAskRound(routed.worker, TWO_QUESTIONS_ARGS);
+    await flush();
+    const roundId = heldRoundId(routed);
+
+    const result = await callTool(routed.presenter, 'pass_round', {
+      round_id: roundId,
+      items,
+      ...(note === undefined ? {} : { note }),
+    });
+    await flush();
+
+    expect(result).toEqual(
+      refused === null
+        ? textResult(
+            `${shownText(roundId)} 1 item settled is left out of the form.`,
+          )
+        : errorResult(
+            `sent back ${refused}: the user cannot tell what a record id ` +
+              'points to. Give the point in plain words and put the id in ' +
+              "research, or a settle's cite, which only agents read.",
+          ),
+    );
+    expect(shownRounds(routed.harness.sent)).toHaveLength(
+      refused === null ? 1 : 0,
+    );
+    expect(routed.held.get(WORKER)?.length ?? 0).toBe(refused === null ? 0 : 1);
+    await routed.harness.stop();
+  });
+
   // Breaks if pass_round drops the items, an item's settle, its research or
   // the note, saves '' for no note, or records the caller's app id in place
   // of its host session id.
@@ -3260,6 +3329,11 @@ describe('presenter route', () => {
       case: 'blank text',
       callouts: [{ kind: 'question', index: 1, text: '   ' }],
       error: 'Question 1: has an empty callout.',
+    },
+    {
+      case: 'a record id',
+      callouts: [{ kind: 'question', index: 1, text: 'Against D48?' }],
+      error: 'sent back callouts[1].text (D48)',
     },
     {
       case: 'no callouts',
