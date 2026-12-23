@@ -118,6 +118,8 @@ Review base: caa4667756c9952f434c81a6dab6975e5a7f77a1
 - 03 · depth Full · design signal: docs written ahead · cites: +`managers.state`, git through the app's git service and the ledger writer lock through `decision lock-holder` (Locks).
 ### Review rounds
 - check step · app and ai · clean, nothing fixed
+- implementation review · app 1c99d86d2, ai 36cf6c50f · NEEDS FIXES: 2 minor, both determined and behaviour-preserving
+- fix range 1c99d86d2..ee76a36ac · tier None (one constant shared, one untrue comment removed) · typecheck and check step clean · no re-review
 ### Test gate
 
 ## Hand-off
