@@ -17,6 +17,7 @@ import {
   type MailboxMainExports,
   mailboxMainKey,
   type Receipt,
+  type RowMail,
   type SendRequest,
 } from '../../mailbox/contract';
 import {
@@ -41,10 +42,15 @@ export const FAKE_SESSIONS = fakeDependency(
     }) as unknown as SessionsMainExports,
 );
 
+export function rowMail(id: number, receipts: readonly Receipt[] = []) {
+  return { message: { id }, receipts } as RowMail;
+}
+
 // A mailbox a test drives: `sent` holds each request in order, and `onSend`'s
 // listener runs as each is taken. Each send resolves with the next id from 1
 // and the receipts `resolveWith` set, or with `refusal` while one is set; while
-// `hold` is up, a send settles only once its release runs.
+// `hold` is up, a send settles only once its release runs. `messagesOf` answers
+// what `storeMail` set, else each sent request with no receipt.
 export function fakeMailbox() {
   const sent: SendRequest[] = [];
   let nextId = 1;
@@ -52,7 +58,10 @@ export function fakeMailbox() {
   let receipts: readonly Receipt[] = [];
   let held: Promise<void> | null = null;
   let sendListener: (request: SendRequest) => void = () => undefined;
-  const exports: Pick<MailboxMainExports, 'send'> = {
+  let stored: () => Promise<readonly RowMail[]> = async () =>
+    sent.map((_request, index) => rowMail(index + 1));
+  const exports: Pick<MailboxMainExports, 'send' | 'messagesOf'> = {
+    messagesOf: () => stored(),
     send: async (request) => {
       sent.push(request);
       sendListener(request);
@@ -75,6 +84,9 @@ export function fakeMailbox() {
     },
     resolveWith: (next: readonly Receipt[]) => {
       receipts = next;
+    },
+    storeMail: (next: () => Promise<readonly RowMail[]>) => {
+      stored = next;
     },
     onSend: (listener: (request: SendRequest) => void) => {
       sendListener = listener;

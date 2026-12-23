@@ -642,7 +642,8 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
     held in the turn-end write itself, unless the read passes `PLAN_READ_WAIT_MS` (5 s): the turn end then folds without it.
   - A `revising` record whose `handOff` is null holds again when the worker's turn ends idle in the stage, with a new
     `heldAt` and a re-rendered subject, so a turn end before the worker reads the note (an app compaction's) holds
-    nothing. With no reviewer route the record is held for the reviewer it names, its mail waiting for the next re-check that
+    nothing. The note's receipt folds in order with the worker's turn events, and each re-check of the flow (The hand-off)
+    reads the mailbox for one written while the workflow plugin was stopped. With no reviewer route the record is held for the reviewer it names, its mail waiting for the next re-check that
     finds a reviewer. While its workflow is turned off or not yet declared it holds with its subject unchanged, its mail
     waiting for the workflow.
   - A `revising` record whose turn died with its process while the app was closed also holds on `chat.turnLost`, which

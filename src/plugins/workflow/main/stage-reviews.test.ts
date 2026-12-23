@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Receipt, SendRequest } from '../../mailbox/contract';
+import type { Receipt, RowMail, SendRequest } from '../../mailbox/contract';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import type {
   MainStageReview,
@@ -17,7 +17,7 @@ import {
 import { sampleDeclared } from '../declared/sample-workflows';
 import { foldFlow, newFlow } from '../flow';
 import { createPlanFold } from '../plan/plan-fold';
-import { fakeMailbox } from './engine-fakes.test-support';
+import { fakeMailbox, rowMail } from './engine-fakes.test-support';
 import { createStageReviews } from './stage-reviews';
 
 const NOW = 9_000;
@@ -138,6 +138,10 @@ function startReviews(
     isDemoRunning: () => demo,
     title: (rowId) => TITLES[rowId] ?? rowId,
     mailbox: mail.exports,
+    inOrder: (_sessionId, run) => {
+      const folding = run();
+      folding?.catch((error: unknown) => logged.push(String(error)));
+    },
     onReceipt: (listener) => {
       receiptListeners.push(listener);
       return { dispose: () => undefined };
@@ -413,6 +417,82 @@ describe('createStageReviews › hand-off', () => {
           subject.logged.filter((line) => line.includes('dropped')),
         ).toEqual(logged);
       }
+    },
+  );
+});
+
+describe('createStageReviews › a note whose receipt was missed', () => {
+  const AWAITING: StageReview = {
+    ...REVISING,
+    handOff: { messageId: 5, takenInTurn: null },
+  };
+  const noteReceipt = (fields: Partial<Receipt> = {}) =>
+    receipt({ messageId: 5, rowId: 's1', ...fields });
+
+  it.each<{
+    name: string;
+    stored: () => Promise<readonly RowMail[]>;
+    review: StageReview;
+    logged: string[];
+  }>([
+    {
+      name: 'delivered',
+      stored: async () => [rowMail(5, [noteReceipt()])],
+      review: REVISING,
+      logged: [],
+    },
+    {
+      name: 'returned, then read',
+      stored: async () => [
+        rowMail(5, [
+          noteReceipt({ state: 'returned', turn: null }),
+          noteReceipt({ state: 'read', turn: null }),
+        ]),
+      ],
+      review: REVISING,
+      logged: [],
+    },
+    {
+      name: 'still queued',
+      stored: async () => [
+        rowMail(5, [noteReceipt({ state: 'queued', turn: null })]),
+      ],
+      review: AWAITING,
+      logged: [],
+    },
+    {
+      name: "only another row's copy delivered",
+      stored: async () => [
+        rowMail(5, [noteReceipt({ rowId: 'm1', copy: true })]),
+      ],
+      review: AWAITING,
+      logged: [],
+    },
+    {
+      name: 'the message is gone',
+      stored: async () => [rowMail(4)],
+      review: REVISING,
+      logged: [],
+    },
+    {
+      name: 'the mailbox fails',
+      stored: () => Promise.reject(new Error('no mail')),
+      review: AWAITING,
+      logged: ['Error: no mail'],
+    },
+  ])(
+    'opened_ReadsTheNotesReceipt: $name',
+    async ({ stored, review, logged }) => {
+      const flow: SessionFlow = { ...READY, review: AWAITING };
+      const subject = startReviews(flow);
+      subject.mail.storeMail(stored);
+
+      subject.reviews.opened(flow);
+      await settle();
+
+      expect(subject.flow()?.review).toEqual(review);
+      expect(subject.logged).toEqual(logged);
+      expect(subject.mail.sent).toEqual([]);
     },
   );
 });

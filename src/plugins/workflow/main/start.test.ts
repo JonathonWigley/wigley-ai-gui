@@ -94,6 +94,7 @@ import {
   FAKE_SESSIONS,
   fakeContributions,
   fakeMailbox,
+  rowMail,
   startEngineMainPart,
 } from './engine-fakes.test-support';
 import { FLOWS_FILE } from './flow-store';
@@ -3932,6 +3933,7 @@ describe('workflowMainPart › stage review', () => {
       await workflow.dispose();
       const restarted = startWithLarge({ data, project: workflow.project });
       restarted.presenters.set('s1', 'm1');
+      restarted.mail.storeMail(async () => [rowMail(2)]);
       await restarted.openS1();
 
       await restarted.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
@@ -4038,6 +4040,7 @@ describe('workflowMainPart › stage review', () => {
       });
       const workflow = startWithLarge({ data, autoStart: AUTO_START });
       workflow.presenters.set('s1', 'm1');
+      workflow.mail.storeMail(async () => [rowMail(2)]);
       await workflow.project.write(PLAN_FILE, PLAN);
       await workflow.openS1();
       await workflow.replayBurst(before);
@@ -4057,6 +4060,82 @@ describe('workflowMainPart › stage review', () => {
       expect(workflow.chatCalls).toEqual([]);
     },
   );
+
+  it('Restart_NoteTakenInWhileThePluginWasStopped_ReplayedTurnEndHolds', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      plan: SAVED_PLAN,
+      stage: 'planReady',
+      review: {
+        ...SAVED_REVISING,
+        handOff: { messageId: 2, takenInTurn: null },
+      },
+    });
+    const workflow = startWithLarge({ data });
+    workflow.presenters.set('s1', 'm1');
+    workflow.mail.storeMail(async () => [rowMail(2, [NOTE_TAKEN_IN])]);
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+
+    await workflow.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
+    await settled();
+
+    expect(workflow.lastFlow()?.review?.state).toBe('held');
+    expect(mailOf(workflow)).toEqual([['stage-held', ['m1']]]);
+  });
+
+  it('NoteTakenIn_WhileAnEarlierTurnEndWaitsOnThePlanRead_HoldsAfterTheNotesTurn', async () => {
+    const files = createMemoryFiles();
+    let planRead: Promise<void> = Promise.resolve();
+    const workflow = startWithLarge({
+      project: {
+        ...files,
+        read: (path) =>
+          path === PLAN_FILE
+            ? planRead.then(() => files.read(path))
+            : files.read(path),
+      },
+    });
+    workflow.presenters.set('s1', 'm1');
+    await files.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('wigley:feature', ''));
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.liveBurst([
+      { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
+      { type: 'turnEnded', at: 1 },
+    ]);
+    await settled();
+    await workflow.commands.sendBackReview({
+      arg: 'split task 3',
+      targetSessionId: 's1',
+      callerSessionId: 'm1',
+    });
+    await settled();
+    let releaseRead: () => void = () => undefined;
+    planRead = new Promise((release) => {
+      releaseRead = () => release();
+    });
+
+    await workflow.liveBurst([
+      { type: 'fileWritten', at: 2, agentId: 'main', path: PLAN_FILE },
+      { type: 'turnEnded', at: 2 },
+    ]);
+    await workflow.emit('mailbox.receipt', NOTE_TAKEN_IN);
+    releaseRead();
+    await settled();
+
+    expect(workflow.lastFlow()?.review?.state).toBe('revising');
+    await workflow.agentEvent({ type: 'turnStarted', at: 3 });
+    await workflow.agentEvent({ type: 'turnEnded', at: 3 });
+    await settled();
+    expect(workflow.lastFlow()?.review?.state).toBe('held');
+    expect(mailOf(workflow)).toEqual([
+      ['stage-held', ['m1']],
+      ['stage-sent-back', ['s1']],
+      ['stage-held', ['m1']],
+    ]);
+  });
 
   it('TurnLost_WithNoRevision_ChangesNothing', async () => {
     const data = await savedFlowData({

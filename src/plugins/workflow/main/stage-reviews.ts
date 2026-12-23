@@ -99,7 +99,8 @@ export interface StageReviewsDeps {
   isDemoRunning(): boolean;
   // The row's name, else the row id.
   title(rowId: string): string;
-  mailbox: Pick<MailboxMainExports, 'send'>;
+  mailbox: Pick<MailboxMainExports, 'send' | 'messagesOf'>;
+  inOrder(sessionId: string, run: () => Promise<void> | null): void;
   onReceipt(listener: (receipt: Receipt) => void): Disposable;
   onTurnStarted(listener: (rowId: string, turn: number) => void): Disposable;
   // Runs a declared action by its short id; resolves whether it ran.
@@ -129,23 +130,49 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   // Each hold whose `stage-held` send has not resolved, as `holdKey` names it.
   const handOffsSending = new Set<string>();
 
-  const takeNoteReceipt = (
-    flow: SessionFlow,
-    record: StageReview,
-    receipt: Receipt,
+  const clearNote = (
+    sessionId: string,
+    messageId: number,
+    receipt: Receipt | null,
   ) => {
-    const isSettledByTheWorker =
-      flow.sessionId === receipt.rowId &&
-      FINAL_RECEIPT_STATES.includes(receipt.state);
-    if (!isSettledByTheWorker) {
+    const record = deps.flowOf(sessionId)?.review ?? null;
+    const awaitsTheNote =
+      record?.state === 'revising' && record.handOff?.messageId === messageId;
+    if (!awaitsTheNote) {
       return;
     }
-    if (receipt.state === 'dropped') {
+    if (receipt?.state === 'dropped') {
       log(
-        `stage-sent-back to ${title(receipt.rowId)} dropped: ${receipt.reason ?? 'no reason given'}`,
+        `stage-sent-back to ${title(sessionId)} dropped: ${receipt.reason ?? 'no reason given'}`,
       );
     }
-    deps.setReview(flow.sessionId, { review: { ...record, handOff: null } });
+    deps.setReview(sessionId, { review: { ...record, handOff: null } });
+  };
+
+  const takeNoteReceipt = (sessionId: string, receipt: Receipt) => {
+    if (settlesNote(receipt, sessionId)) {
+      deps.inOrder(sessionId, () => {
+        clearNote(sessionId, receipt.messageId, receipt);
+        return null;
+      });
+    }
+  };
+
+  const readMissedReceipt = (sessionId: string) => {
+    const record = deps.flowOf(sessionId)?.review ?? null;
+    if (record?.state !== 'revising' || record.handOff === null) {
+      return;
+    }
+    const { messageId } = record.handOff;
+    deps.inOrder(sessionId, async () => {
+      const mail = await deps.mailbox.messagesOf(sessionId, deps.clock.now());
+      const note = mail.find(({ message }) => message.id === messageId);
+      const receipt =
+        note?.receipts.find((each) => settlesNote(each, sessionId)) ?? null;
+      if (note === undefined || receipt !== null) {
+        clearNote(sessionId, messageId, receipt);
+      }
+    });
   };
 
   const takeReceipt = (receipt: Receipt) => {
@@ -163,7 +190,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       return;
     }
     if (record.state === 'revising') {
-      takeNoteReceipt(flow, record, receipt);
+      takeNoteReceipt(flow.sessionId, receipt);
       return;
     }
     if (record.reviewer !== receipt.rowId || handOff.takenInTurn !== null) {
@@ -304,7 +331,8 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   };
 
   // Matches the flow's record to its reviewer, then sends a held record with
-  // no hand-off its `stage-held`; skips a flow whose workflow is not
+  // no hand-off its `stage-held` and reads the mailbox for a revising one's
+  // note; skips a flow whose workflow is not
   // registered.
   const recheck = (flow: SessionFlow) => {
     if (deps.declOf(flow) === null) {
@@ -312,6 +340,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     }
     matchReviewer(flow);
     sendHandOff(flow.sessionId);
+    readMissedReceipt(flow.sessionId);
   };
 
   const recheckEach = (applies: (flow: SessionFlow) => boolean) => {
@@ -701,6 +730,14 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       };
     },
   };
+}
+
+function settlesNote(receipt: Receipt, workerRowId: string): boolean {
+  return (
+    !receipt.copy &&
+    receipt.rowId === workerRowId &&
+    FINAL_RECEIPT_STATES.includes(receipt.state)
+  );
 }
 
 // One hold of a session, as its `heldAt` and reviewer name it.

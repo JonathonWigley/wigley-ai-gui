@@ -677,6 +677,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       isDemoRunning,
       title: titleOf,
       mailbox,
+      inOrder: (sessionId, run) => foldInOrder(sessionId, run),
       onReceipt: (listener) => events.on('mailbox.receipt', listener),
       onTurnStarted: (listener) =>
         events.on('chat.turnStarted', ({ sessionId, turn }) =>
