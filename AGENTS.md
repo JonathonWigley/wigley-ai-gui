@@ -420,7 +420,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `workflow.flows` and, through chat's `compact`, compacts a workflow session once per wait when its main
                  turn ends while its subagents run and its context is above the `agentWaitMinTokens` setting, the
                  rule in `main/agent-wait.ts`; gives chat the `deadlineMinutes` setting as the deadline of every
-                 compaction but a typed `/compact`, past which chat interrupts one still running so the queue behind it goes out); `docs/features/auto-compact/design.md`
+                 compaction, past which chat interrupts one still running so the queue behind it goes out); `docs/features/auto-compact/design.md`
   session-log/   manifest.ts, main/ and a page part that draws nothing and registers its demo step (hears chat's and sessions' lifecycle events, appends each to
                  `session-events.jsonl` in its plugin data, registers the Recently closed resume section through chat's
                  `addResumeSection`, hands its self-test script; `sampleRecentlyClosed` gives the demo step's rows while the demo runs); `docs/features/session-log/design.md`

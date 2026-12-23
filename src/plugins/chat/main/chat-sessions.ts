@@ -2472,7 +2472,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       reason: event.trigger === 'app' ? session.compactionReason : null,
       startedAt: event.at,
     });
-    if (event.trigger !== 'manual' && session.compactionDeadline === null) {
+    if (session.compactionDeadline === null) {
       armCompactionDeadline(session);
     }
   }

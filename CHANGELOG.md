@@ -6,6 +6,18 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A `/compact` you type now stops at the auto-compact deadline too, 10 minutes unless you change it, so a hung one no longer holds your messages and the mailbox's. The deadline setting at 0 turns the limit off for typed and automatic ones alike.
+
+### Fixed
+
+- A plan the manager sent back for changes is no longer held for review again, unrevised, after the app restarts.
+- A plan revision cut off because its session stopped while the app was closed goes back to the manager, where it used to wait for ever.
+- A plan revision that finishes while the managers demo runs now reaches the manager as a review request.
+- Pressing or dragging a project header in the side bar, its star included, no longer takes focus from the message box.
+- The Unity pool panel counts a clone under a running reset as blocking the queue.
+
 ## 1.127.0 — 2026-12-23
 
 ### Added

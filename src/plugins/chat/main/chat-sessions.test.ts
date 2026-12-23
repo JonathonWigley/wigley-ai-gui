@@ -11525,27 +11525,37 @@ describe('createChatSessions send gate and hold', () => {
 
   it.each<{
     trigger: CompactionTrigger;
+    deadlineMs: number | null;
     armed: number;
     activity: ProcessActivity;
     calls: string[];
   }>([
     {
       trigger: 'harness',
+      deadlineMs: DEADLINE_MS,
       armed: 1,
       activity: 'idle',
       calls: ['send', 'interrupt', 'send'],
     },
     {
       trigger: 'manual',
+      deadlineMs: DEADLINE_MS,
+      armed: 1,
+      activity: 'idle',
+      calls: ['send', 'interrupt', 'send'],
+    },
+    {
+      trigger: 'manual',
+      deadlineMs: null,
       armed: 0,
       activity: 'working',
       calls: ['send', 'send'],
     },
   ])(
-    'compactionStarted_MidTurn_DeadlineByTrigger: $trigger',
-    async ({ trigger, armed, activity, calls }) => {
+    'compactionStarted_MidTurn_Deadline: $trigger, $deadlineMs ms',
+    async ({ trigger, deadlineMs, armed, activity, calls }) => {
       const test = await started();
-      test.chat.addCompactionDeadline(() => DEADLINE_MS);
+      test.chat.addCompactionDeadline(() => deadlineMs);
       await test.chat.send(ROW_ID, { text: FAKE_HOLD_TEXT, images: [] });
       await flush();
       test.process.events.agentEvent(compactionStartedEvent(trigger));
