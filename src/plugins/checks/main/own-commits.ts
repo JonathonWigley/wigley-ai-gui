@@ -153,8 +153,9 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
     const moves = await git.headMoves(root, MOVES_LIMIT);
     const oldest = moves.at(-1);
     const isReadBack =
-      moves.length < MOVES_LIMIT ||
-      (oldest !== undefined && oldest.movedAt <= secondOf(call.startedAt));
+      oldest !== undefined &&
+      (moves.length < MOVES_LIMIT ||
+        oldest.movedAt <= secondOf(call.startedAt));
     const made = commitMoves(moves, call);
     if (made.length === 0) {
       return { shas: [], isReadBack };

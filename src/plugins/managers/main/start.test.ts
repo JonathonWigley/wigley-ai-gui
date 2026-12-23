@@ -15,7 +15,12 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { checksMainKey, type ChecksMainExports } from '../../checks/contract';
+import {
+  checksMainKey,
+  type ChecksMainExports,
+  type SessionCommit,
+  type SessionCommits,
+} from '../../checks/contract';
 import {
   type CompactionTrigger,
   MAIN_AGENT_ID,
@@ -441,8 +446,8 @@ interface PartOptions {
   held?: Record<string, number>;
   // The checks' `factsOf`; no roots and no checks when not given.
   factsOf?: ChecksMainExports['factsOf'];
-  // The checks' `pushStateOf`; everything pushed when not given.
-  pushStateOf?: ChecksMainExports['pushStateOf'];
+  // The checks' `commitsOf`; everything pushed when not given.
+  commitsOf?: ChecksMainExports['commitsOf'];
   // `services.agentEnvironment`; empty when not given.
   environment?: Record<string, string>;
   // Starts as the self-test's run.
@@ -739,7 +744,7 @@ async function startPart(options: PartOptions = {}) {
       })),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
         factsOf: options.factsOf ?? (async () => ({ roots: [], checks: [] })),
-        pushStateOf: options.pushStateOf ?? (async () => ALL_PUSHED),
+        commitsOf: options.commitsOf ?? (async () => ALL_PUSHED),
       })),
       fakeDependency(formsMainKey, () => ({
         approvedActions: async (hostSessionId: string, roundId: string) =>
@@ -1571,18 +1576,30 @@ function wantsWith(
   return { rows, unlinks: {}, waits, clears: {} };
 }
 
-type PushState = Awaited<ReturnType<ChecksMainExports['pushStateOf']>>;
+const PUSHED_COMMIT: SessionCommit = {
+  sha: '5d6e7f8a9b0c1d2e',
+  latestSha: '5d6e7f8a9b0c1d2e',
+  subject: 'Add the login page',
+  branch: 'login-fix',
+  repo: '/r/app',
+  state: 'pushed',
+};
+// A commit and the amend of it, both ending in one newest copy.
+const AMENDED_COMMITS: SessionCommit[] = [
+  '0f1e2d3c4b5a6978',
+  '1a2b3c4d5e6f7a8b',
+].map((sha) => ({
+  sha,
+  latestSha: '1a2b3c4d5e6f7a8b',
+  subject: 'Fix the login check',
+  branch: 'login-fix',
+  repo: '/r/app',
+  state: 'unpushed',
+}));
 
-const ALL_PUSHED: PushState = { unpushed: [], unread: [] };
-const UNPUSHED: PushState = {
-  unpushed: [
-    {
-      sha: '1a2b3c4d5e6f7a8b',
-      subject: 'Fix the login check',
-      branch: 'login-fix',
-      reason: 'unpushed',
-    },
-  ],
+const ALL_PUSHED: SessionCommits = { commits: [PUSHED_COMMIT], unread: [] };
+const UNPUSHED: SessionCommits = {
+  commits: [PUSHED_COMMIT, ...AMENDED_COMMITS],
   unread: [],
 };
 const UNREAD_LINE = 'a commit made while the app was closed is not recorded';
@@ -7010,19 +7027,19 @@ describe('managersMainPart', () => {
       ],
     },
   ])('boardWiring_MovesCards: $given', async (row) => {
-    const heldPush = deferred<PushState>();
+    const heldPush = deferred<SessionCommits>();
     const read = {
       pushed: async () => ALL_PUSHED,
       unpushed: async () => UNPUSHED,
-      unread: async () => ({ unpushed: [], unread: [UNREAD_LINE] }),
-      never: () => new Promise<PushState>(() => undefined),
-      rejects: async (): Promise<PushState> => {
+      unread: async () => ({ commits: [], unread: [UNREAD_LINE] }),
+      never: () => new Promise<SessionCommits>(() => undefined),
+      rejects: async (): Promise<SessionCommits> => {
         throw new Error('git broke');
       },
       held: () => heldPush.promise,
     }[row.pushState ?? 'pushed'];
     const asked: (readonly string[])[] = [];
-    const pushStateOf = (_: string, named: readonly string[]) => {
+    const commitsOf = (_: string, named: readonly string[]) => {
       asked.push(named);
       return read();
     };
@@ -7038,7 +7055,7 @@ describe('managersMainPart', () => {
           ...(row.unlinkedCards === undefined ? {} : { n: row.unlinkedCards }),
         }),
       }),
-      pushStateOf,
+      commitsOf,
     });
     for (const [args, outcome] of row.outcomes ?? []) {
       scriptWrite(part, args, outcome);

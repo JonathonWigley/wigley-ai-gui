@@ -609,45 +609,51 @@ describe('closesCards', () => {
     });
   });
 
-  // Breaks if a reason names no commit, the wrong cause, or a branch or subject it does not have.
-  it.each<{ commit: Parameters<typeof unpushedReasonOf>[0]; line: string }>([
+  // Breaks if a reason names no commit, its old sha after a rewrite, the wrong cause, or a branch or subject it does
+  // not have.
+  it.each<{
+    commit: Omit<Parameters<typeof unpushedReasonOf>[0], 'sha' | 'repo'>;
+    line: string;
+  }>([
     {
       commit: {
-        sha: '1a2b3c4d5e6f',
+        latestSha: '1a2b3c4d5e6f',
         subject: 'Fix',
         branch: 'login-fix',
-        reason: 'unpushed',
+        state: 'unpushed',
       },
       line: 'commit 1a2b3c4d5 "Fix" on login-fix is on no remote',
     },
     {
       commit: {
-        sha: '1a2b3c4',
+        latestSha: '1a2b3c4',
         subject: null,
         branch: null,
-        reason: 'unpushed',
+        state: 'unpushed',
       },
       line: 'commit 1a2b3c4 is on no remote',
     },
     {
       commit: {
-        sha: '1a2b3c4',
+        latestSha: '1a2b3c4',
         subject: 'Fix',
         branch: null,
-        reason: 'lost',
+        state: 'lost',
       },
       line: 'commit 1a2b3c4 "Fix" is on no branch, and no copy of it was found',
     },
     {
       commit: {
-        sha: '1a2b3c4',
+        latestSha: '1a2b3c4',
         subject: null,
         branch: null,
-        reason: 'unknown',
+        state: 'unknown',
       },
       line: 'commit 1a2b3c4 is in no clone the worker used',
     },
   ])('unpushedReasonOf_SaysWhy ($line)', ({ commit, line }) => {
-    expect(unpushedReasonOf(commit)).toBe(line);
+    expect(
+      unpushedReasonOf({ sha: '9f8e7d6c5b4a', repo: null, ...commit }),
+    ).toBe(line);
   });
 });

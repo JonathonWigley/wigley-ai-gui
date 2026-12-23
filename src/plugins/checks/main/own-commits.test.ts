@@ -291,7 +291,19 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     },
     {
       name: 'no folder read back past the call with no commit',
-      moves: async () => [],
+      moves: async () => [
+        {
+          commit: {
+            sha: 'f'.repeat(40),
+            subject: 'earlier',
+            author: 'Test <test@example.com>',
+            authoredAt: 1,
+            committedAt: 1,
+          },
+          action: 'commit',
+          movedAt: 1,
+        },
+      ],
       unreadCount: 0,
     },
     {
@@ -378,14 +390,30 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     expect(await own.unreadOf(SESSION)).toHaveLength(row.unreadCount);
   });
 
-  it('has a sentence for a quiet commit whose worktree the call removed', async () => {
+  it.each<{ name: string; setUp: (clone: string) => string }>([
+    {
+      name: 'whose worktree the call removed',
+      setUp: (clone) => {
+        const worktree = path.join(newFolder(), 'feat');
+        run(clone, 'worktree', 'add', '--quiet', '-b', 'feat', worktree);
+        commit(worktree, 'work');
+        run(clone, 'worktree', 'remove', worktree);
+        return `git -C ${worktree} commit -qm work && git worktree remove feat`;
+      },
+    },
+    {
+      name: 'in a checkout that keeps no reflog',
+      setUp: (clone) => {
+        run(clone, 'config', 'core.logAllRefUpdates', 'false');
+        rmSync(path.join(clone, '.git', 'logs'), { recursive: true });
+        commit(clone, 'work');
+        return 'git commit -qm work';
+      },
+    },
+  ])('has a sentence for a quiet commit $name', async ({ setUp }) => {
     const clone = newClone();
-    const worktree = path.join(newFolder(), 'feat');
-    run(clone, 'worktree', 'add', '--quiet', '-b', 'feat', worktree);
-    commit(worktree, 'work');
-    run(clone, 'worktree', 'remove', worktree);
+    const command = setUp(clone);
     const { own } = ownCommits();
-    const command = `git -C ${worktree} commit -qm work && git worktree remove feat`;
 
     own.bashCall(SESSION, call(clone, command));
 
