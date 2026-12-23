@@ -255,9 +255,10 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   left out), each image the items show by
   absolute path in a question's `summary` or `context`, a finding's `finding`, or a memory review's markdown fields (`Images:`), and
   each look item with its send-backs used (`Looks:`). Its `Next:` line names `pass_round`, `answer_round` and
-  `send_back_round` on a form with no look item or memory review, and `pass_round` and `send_back_round` on a
-  look form or a form with a memory review, which `answer_round` refuses; on a form with memory reviews it names
-  each one as the user's alone, to send the reviewer's pick for as its `recommend` in `pass_round`.
+  `send_back_round` on a form with no look item, memory review or choice that approves an action, and `pass_round`
+  and `send_back_round` on a form with any of them, which `answer_round` refuses; it names each memory review and
+  each item with an approving choice as the user's alone, to send the reviewer's pick for as its `recommend` in
+  `pass_round`.
 
   An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>", "reason":
   "<one plain sentence>" }` — settles that item in the user's place: `choice` is the reviewer's pick (`0` on a finding

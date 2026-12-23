@@ -3,6 +3,7 @@ import { posixPaths } from '../../../shared/paths/posix-paths';
 import { windowsPaths } from '../../../shared/paths/windows-paths';
 import type {
   CloneClaim,
+  CloneStranded,
   PoolClone,
   PoolState,
   QueueTicket,
@@ -239,6 +240,7 @@ describe('rowBadges', () => {
               row: 'row-7',
               since: NOW - 1_000,
               reason: 'expired-dirty',
+              rowClosed: false,
             },
           }),
         ]),
@@ -484,6 +486,7 @@ describe('panelInput', () => {
           row: null,
           since: NOW - 60_000,
           reason: 'session-ended-dirty',
+          rowClosed: false,
         },
       }),
       expected: {
@@ -507,6 +510,7 @@ describe('panelInput', () => {
           row: null,
           since: NOW - 5_000,
           reason: 'expired-dirty',
+          rowClosed: false,
         },
       }),
       expected: {
@@ -636,19 +640,42 @@ describe('panelInput', () => {
 
   const agentClaimed = clone(1, { claim: claim('agent', 'host-x', null) });
   const held = clone(2, { claim: claim('hold', null, null) });
-  const stranded = clone(3, {
-    stranded: {
-      session: 'host-y',
-      row: null,
-      since: NOW - 1_000,
-      reason: 'expired-dirty',
-    },
-  });
+  function strandedClone(
+    number: number,
+    changes: Partial<CloneStranded> = {},
+  ): PoolClone {
+    return clone(number, {
+      stranded: {
+        session: 'host-y',
+        row: null,
+        since: NOW - 1_000,
+        reason: 'expired-dirty',
+        rowClosed: false,
+        ...changes,
+      },
+    });
+  }
+
   const freeClean = clone(4);
   const freeDirty = clone(5, {
     facts: { branch: 'main', dirty: true, editor: 'ready', probedAt: 500 },
   });
-  const fiveClones = [agentClaimed, held, stranded, freeClean, freeDirty];
+  const eachState = [
+    agentClaimed,
+    held,
+    strandedClone(3),
+    freeClean,
+    freeDirty,
+    strandedClone(6, { row: 'row-y' }),
+    strandedClone(7, { row: 'row-y', rowClosed: true }),
+    strandedClone(8, { reason: 'session-ended-dirty' }),
+    strandedClone(9, {
+      row: 'row-y',
+      reason: 'switch-failed',
+      rowClosed: true,
+    }),
+    strandedClone(12, { row: 'row-y', reason: 'session-ended-dirty' }),
+  ];
 
   it.each<{
     name: string;
@@ -659,20 +686,31 @@ describe('panelInput', () => {
     {
       name: 'long wait',
       queue: [ticket(), ticket({ session: 'host-z', longWait: true })],
-      blocking: [true, true, true, false, true],
+      blocking: [
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        true,
+      ],
       longWait: true,
     },
     {
       name: 'no long wait',
       queue: [ticket()],
-      blocking: [false, false, false, false, false],
+      blocking: Array<boolean>(10).fill(false),
       longWait: false,
     },
   ])(
     'panelInput_LongWait_MarksBlockingClones ($name)',
     ({ queue, blocking, longWait }) => {
       const input = panelInput(
-        pool('p', fiveClones, queue),
+        pool('p', eachState, queue),
         rows,
         NOW,
         NO_PENDING,
@@ -687,7 +725,7 @@ describe('panelInput', () => {
     {
       name: 'long wait',
       queue: [ticket({ longWait: true }), ticket({ session: 'host-z' })],
-      counts: { held: 2, free: 2, queued: 2, blocking: 5 },
+      counts: { held: 2, free: 2, queued: 2, blocking: 7 },
     },
     {
       name: 'no queue',
@@ -695,10 +733,10 @@ describe('panelInput', () => {
       counts: { held: 2, free: 2, queued: 0, blocking: 0 },
     },
   ])('panelInput_Counts ($name)', ({ queue, counts }) => {
-    const handedOff = clone(6, {
+    const handedOff = clone(10, {
       handoff: { session: 'host-q', row: null, until: NOW + 3_000 },
     });
-    const warmingFailed = clone(7, {
+    const warmingFailed = clone(11, {
       warmup: {
         state: 'failed',
         startedAt: NOW - 9_000,
@@ -706,7 +744,7 @@ describe('panelInput', () => {
         error: 'boom',
       },
     });
-    const clones = [...fiveClones, handedOff, warmingFailed];
+    const clones = [...eachState, handedOff, warmingFailed];
     const input = panelInput(
       pool('p', clones, queue),
       rows,
@@ -938,6 +976,7 @@ describe('panelInput', () => {
           row: 'row-A',
           since: NOW - 1_000,
           reason: 'expired-dirty',
+          rowClosed: false,
         },
       }),
       clone(2, { claim: claim('agent', 'host-A', 'row-A') }),

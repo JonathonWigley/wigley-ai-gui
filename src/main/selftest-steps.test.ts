@@ -780,6 +780,117 @@ describe('runScript', () => {
       '[selftest] FAIL click .target, j -> [t] j: .target is covered at its centre by div.scrim',
     );
   });
+
+  it('presses, moves and releases a drag step before its keys and passes on its line', async () => {
+    const { window, log } = page(echo);
+    const order: string[] = [];
+    const tracedWindow: DrivenWindow = {
+      ...window,
+      sendInput: (input) => {
+        order.push(input.type);
+        window.sendInput(input);
+      },
+    };
+
+    const failures = await runGroups(
+      tracedWindow,
+      log,
+      [
+        {
+          name: 'drag',
+          why: 'a drag lands before the keys',
+          steps: [
+            {
+              drag: { selector: '.target', dx: 0, dy: 40 },
+              keys: ['j'],
+              expect: '[t] j',
+            },
+          ],
+        },
+      ],
+      new Map(),
+      () => true,
+      50,
+    );
+
+    expect(failures).toBe(0);
+    expect(order).toEqual([
+      'mouseDown',
+      ...Array<string>(10).fill('mouseMove'),
+      'mouseUp',
+      'keyDown',
+      'char',
+      'keyUp',
+    ]);
+    expect(lines).toContain('[selftest] PASS drag .target by 0,40, j -> [t] j');
+  });
+
+  it('passes a drag step with no keys on a line the drag alone logs', async () => {
+    const { window, log } = page(echo);
+    const draggedWindow: DrivenWindow = {
+      ...window,
+      sendInput: (input) => {
+        window.sendInput(input);
+        if (input.type === 'mouseUp') {
+          log.unshift('[t] dropped');
+        }
+      },
+    };
+
+    const failures = await runGroups(
+      draggedWindow,
+      log,
+      [
+        {
+          name: 'drag',
+          why: 'a drag logs a line',
+          steps: [
+            {
+              drag: { selector: '.target', dx: 0, dy: 40 },
+              keys: [],
+              expect: '[t] dropped',
+            },
+          ],
+        },
+      ],
+      new Map(),
+      () => true,
+      50,
+    );
+
+    expect(failures).toBe(0);
+  });
+
+  it('fails a step whose drag target is covered, naming the cover and pressing none of its keys', async () => {
+    const { window, log, inputs } = page(echo, [], 'div.scrim');
+
+    const failures = await runGroups(
+      window,
+      log,
+      [
+        {
+          name: 'drag',
+          why: 'a covered target is not dragged',
+          steps: [
+            {
+              drag: { selector: '.target', dx: 0, dy: 40 },
+              keys: ['j'],
+              expect: '[t] j',
+            },
+          ],
+        },
+      ],
+      new Map(),
+      () => true,
+      50,
+    );
+
+    expect(failures).toBe(1);
+    expect(inputs).toEqual([]);
+    expect(lines).toContain(
+      '[selftest] FAIL drag .target by 0,40, j -> [t] j: .target is covered at its centre by div.scrim',
+    );
+  });
 });
 
 describe('checkPlacement', () => {

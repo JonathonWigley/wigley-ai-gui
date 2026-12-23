@@ -111,6 +111,7 @@ const README_POOL: PoolState = {
         row: 'row-2',
         since: 1762299500000,
         reason: 'session-ended-dirty',
+        rowClosed: false,
       },
       lastHolder: null,
       lastReleasedAt: null,
@@ -178,6 +179,20 @@ function withClone3(
   return file;
 }
 
+function withStranded(
+  changes: Record<string, unknown>,
+): Record<string, unknown> {
+  return withClone3((clone) => {
+    clone.stranded = {
+      session: null,
+      row: null,
+      since: 1762299500,
+      reason: 'expired-dirty',
+      ...changes,
+    };
+  });
+}
+
 function clone3Of(read: StateFileRead) {
   if (read.kind !== 'pool') {
     throw new Error(`expected a pool, got ${JSON.stringify(read)}`);
@@ -220,6 +235,28 @@ describe('readStateFile', () => {
     expect(clone3Of(readStateFile(JSON.stringify(file)))?.facts.editor).toBe(
       'unknown',
     );
+  });
+
+  it.each<{
+    name: string;
+    changes: Record<string, unknown>;
+    expected: object;
+  }>([
+    {
+      name: 'a closed row',
+      changes: { row: 'row-9', rowClosed: true },
+      expected: { rowClosed: true },
+    },
+    { name: 'no rowClosed', changes: {}, expected: { rowClosed: false } },
+    {
+      name: 'a failed switch with no holder',
+      changes: { reason: 'switch-failed' },
+      expected: { reason: 'switch-failed', session: null, row: null },
+    },
+  ])('readStateFile_StrandedMark: $name', ({ changes, expected }) => {
+    const read = readStateFile(JSON.stringify(withStranded(changes)));
+
+    expect(clone3Of(read)?.stranded).toMatchObject(expected);
   });
 
   it.each<{ name: string; text: () => string; expected: StateFileRead }>([
@@ -278,6 +315,14 @@ describe('readStateFile', () => {
       expected: {
         kind: 'invalid',
         reason: 'clones.3.claim.kind is not one of agent, hold',
+      },
+    },
+    {
+      name: 'rowClosed not a boolean',
+      text: () => JSON.stringify(withStranded({ rowClosed: 'yes' })),
+      expected: {
+        kind: 'invalid',
+        reason: 'clones.3.stranded.rowClosed is not a boolean',
       },
     },
   ])('readStateFile_Rejects: $name', ({ text, expected }) => {

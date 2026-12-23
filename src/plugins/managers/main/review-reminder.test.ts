@@ -208,7 +208,7 @@ function startReminder(options: { rejects?: number } = {}) {
 
 type Reminder = ReturnType<typeof startReminder>;
 
-const FORMS_R1 = `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's report and a form holding a memory review takes pass_round, never answer_round. This reminder comes once per form.`;
+const FORMS_R1 = `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's report and a form holding a memory review or a choice that approves an action takes pass_round, never answer_round. This reminder comes once per form.`;
 
 const STAGE_ACTIONS = `Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (then tell the user why in your form or with tell_user). This reminder comes once per hold.`;
 
@@ -253,7 +253,7 @@ describe('reviewReminderText', () => {
         },
       ],
       stages: [],
-      text: `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1); "Ship it?" from Fix login (round_id r2). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's report and a form holding a memory review takes pass_round, never answer_round. This reminder comes once per form.`,
+      text: `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1); "Ship it?" from Fix login (round_id r2). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's report and a form holding a memory review or a choice that approves an action takes pass_round, never answer_round. This reminder comes once per form.`,
     },
     {
       given: 'one stage with a subject',

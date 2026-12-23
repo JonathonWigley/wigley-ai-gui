@@ -26,7 +26,7 @@ import {
   type WorkflowSignal,
 } from '../contract';
 import { workflowManifest } from '../manifest';
-import { reviewAfterFold } from './review-fold';
+import { reviewAfterFold, revisionHeldAgain } from './review-fold';
 
 export type ReviewOutcome =
   | { ok: true; text: string }
@@ -35,7 +35,9 @@ export type ReviewOutcome =
 // `afterFold` is the review step of every full fold, run before the fold is
 // saved; `folded` runs after the observers heard it. `opened` and
 // `reviewersChanged` re-check records against `reviewerOf` and send a held
-// record with no hand-off its `stage-held` (none while the demo runs). `acted`
+// record with no hand-off its `stage-held` (none while the demo runs);
+// `workflowsChanged` does so for the flows with a reviewer only, so it releases
+// none. A hold that begins with no reviewer waits for one to send. `acted`
 // ends the record before a main-run action runs; the returned settle takes
 // whether the action ran. The three decisions refuse unless the flow is held
 // for `callerId`. Every record written back outside a fold is re-checked at
@@ -49,6 +51,7 @@ export interface StageReviews {
   folded(before: SessionFlow, after: SessionFlow): void;
   opened(flow: SessionFlow): void;
   reviewersChanged(): void;
+  workflowsChanged(): void;
   acted(
     sessionId: string,
     callerSessionId: string | null,
@@ -281,6 +284,17 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     sendHandOff(flow.sessionId);
   };
 
+  const recheckEach = (applies: (flow: SessionFlow) => boolean) => {
+    if (deps.isDemoRunning()) {
+      return;
+    }
+    for (const flow of deps.flows()) {
+      if (applies(flow)) {
+        recheck(flow);
+      }
+    }
+  };
+
   // Re-checks the session's flow as it is now, unless the demo runs.
   const recheckNow = (sessionId: string) => {
     const flow = deps.flowOf(sessionId);
@@ -371,13 +385,21 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
 
   return {
     afterFold(before, after, signal) {
-      if (deps.declOf(after) === null) {
-        return after;
-      }
       const isRecordOfTheFoldsStage =
         after.review !== null &&
         after.review.stage === after.stage &&
         after.workflow === before.workflow;
+      if (deps.declOf(after) === null) {
+        return isRecordOfTheFoldsStage
+          ? revisionHeldAgain(
+              after,
+              signal,
+              null,
+              after.review?.subject ?? '',
+              deps.clock.now(),
+            )
+          : after;
+      }
       const demoReviewer = isRecordOfTheFoldsStage
         ? (after.review?.reviewer ?? null)
         : null;
@@ -406,7 +428,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         record.handOff === null &&
         (before.review?.state !== 'held' ||
           before.review.heldAt !== record.heldAt);
-      if (holdBegan) {
+      if (holdBegan && deps.reviewerOf(after.sessionId) !== null) {
         sendHandOff(after.sessionId);
       }
     },
@@ -420,12 +442,11 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     },
 
     reviewersChanged() {
-      if (deps.isDemoRunning()) {
-        return;
-      }
-      for (const flow of deps.flows()) {
-        recheck(flow);
-      }
+      recheckEach(() => true);
+    },
+
+    workflowsChanged() {
+      recheckEach((flow) => deps.reviewerOf(flow.sessionId) !== null);
     },
 
     acted(sessionId, callerSessionId) {

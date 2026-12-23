@@ -462,6 +462,27 @@ describe('createDriveCommands', () => {
     expect(fake.inputs.some((input) => input.type === 'mouseUp')).toBe(false);
   });
 
+  it('drag_WithOffsets_AsksForThePointOffTheCentre', async () => {
+    const { fake, commands } = setUp(() => [], [TARGET_AT_60X40]);
+    const scripts: string[] = [];
+    const run = fake.window.run;
+    fake.window.run = <T>(script: string) => {
+      scripts.push(script);
+      return run<T>(script);
+    };
+
+    await commands.run('drag', {
+      selector: '.handle',
+      dx: 40,
+      dy: 0,
+      offsetX: 10,
+      offsetY: -5,
+    });
+
+    expect(scripts.join('\n')).toContain('width / 2 + 10');
+    expect(scripts.join('\n')).toContain('height / 2 + -5');
+  });
+
   it('release_AfterAHeldDrag_SendsOneMouseUpAtTheEndPointAndReturnsItsLines', async () => {
     const { fake, commands } = setUp(
       () =>
