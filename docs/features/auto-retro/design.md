@@ -109,7 +109,9 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   own, so an item that took in newer text since the list was made stays. It leaves `running`, `launched` and `served` to
   the queue's own steps, and a held batch still launches nothing. It logs the count removed, the count of entries not
   queued as named, and each removed item's host id, `until` and title. It throws, changing nothing, for any other text,
-  when `queue.json` was not read at start, and in the self-test.
+  when `queue.json` was not read at start, and in the self-test. It also throws when the part stopped before the removal
+  ran, and when `queue.json` was not written: the items have then left the queue in memory, not the file, and running the
+  command again writes it.
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
   data: `queued` items, `launched` (the host ids of every open retro row), `running: { items, hostSessionId }` (the
   host id of the batch's row, null until its launch resolves) and `served`. An item keeps its `trigger`, `until`,

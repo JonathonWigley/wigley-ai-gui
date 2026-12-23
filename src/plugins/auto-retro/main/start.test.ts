@@ -2313,6 +2313,45 @@ describe('autoRetroMainPart', () => {
     );
   });
 
+  const removalOfH1 = async (part: ReturnType<typeof startPart>) =>
+    JSON.stringify([
+      { hostId: 'h1', until: (await part.queueFile())?.queued[0].until },
+    ]);
+
+  it('removeQueued_SaveFails_RejectsAndRunningAgainWrites', async () => {
+    const part = await heldWithTwoQueued();
+    const entries = await removalOfH1(part);
+    vi.spyOn(part.harness.files, 'write').mockRejectedValueOnce(
+      new Error('disk full'),
+    );
+
+    await expect(runRemoveQueued(part, entries)).rejects.toThrow(
+      'queue.json was not written (disk full): the items left the running queue, so run the command again',
+    );
+    expect((await part.queueFile())?.queued).toHaveLength(2);
+    expect(part.state()?.queued).toBe(1);
+
+    await runRemoveQueued(part, entries);
+
+    expect(
+      (await part.queueFile())?.queued.map((item) => item.hostIds),
+    ).toEqual([['h2']]);
+  });
+
+  it('removeQueued_WhileDisposing_Rejects', async () => {
+    const part = await heldWithTwoQueued();
+    const entries = await removalOfH1(part);
+    const { commands } = part.harness.started();
+
+    const stopping = part.harness.stop();
+
+    await expect(commands.removeQueued({ arg: { entries } })).rejects.toThrow(
+      'the part stopped before the removal ran, so nothing was removed',
+    );
+    await stopping;
+    expect((await part.queueFile())?.queued).toHaveLength(2);
+  });
+
   it.each([
     'h1',
     '{"hostId":"h1","until":null}',
