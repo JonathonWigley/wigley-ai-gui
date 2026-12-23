@@ -104,12 +104,31 @@ import {
   type SessionCompaction,
   type SessionOrigin,
   type StartRequest,
+  type SwapOutcome,
   type WaitOutcome,
   type WaitVerdict,
 } from '../contract';
 import type { ArchivedSessions } from './archived-sessions';
-import type { CarriedConversations } from './carried-conversations';
+import type {
+  CarriedConversations,
+  CarriedSwap,
+} from './carried-conversations';
 import type { ChatSlots, SessionSlots } from './chat-slots';
+import {
+  carriedSwapOf,
+  isFirstMessage,
+  openSwapCall,
+  restartEntryIdOf,
+  restartEntryOf,
+  type SwapCall,
+  swapLeadOf,
+  SWAP_START_LIMIT_MS,
+  type SwapRecord,
+  type SwapRequest,
+  type SwapStage,
+  SWAP_TERM_AFTER_MS,
+  withEntryBefore,
+} from './conversation-swap';
 import {
   type ChatHarnesses,
   requireHarness,
@@ -250,6 +269,7 @@ export interface ChatSessions {
   hostSessionIdOf(sessionId: string): string | null;
   restartFacts(sessionId: string): RestartFacts | null;
   writeNote(sessionId: string, note: NoteRequest): Promise<NoteOutcome>;
+  swapConversation(sessionId: string, swap: SwapRequest): Promise<SwapOutcome>;
   isInNoteTurn(sessionId: string): boolean;
   // The held session's host id once it holds one and no clear is pending: at
   // once when it does, else when its harness reports an id. Rejects with
@@ -529,7 +549,9 @@ export interface ChatSessions {
   // messages sent now stay queued. While a hold is up it interrupts and returns
   // nothing, so the compaction ends and the rows go out in order; while a note
   // turn runs it only stops that turn, and while a gate's
-  // wait is open it only ends that wait as `send`. During an
+  // wait is open it only ends that wait as `send`, a swap still building in it
+  // given up first. Once a swap ends the old process, it interrupts the turn
+  // the swap or its undo starts instead. During an
   // attach it waits for the attach to settle, then does this when the row holds
   // a process.
   interrupt(sessionId: string): void;
@@ -548,7 +570,7 @@ export interface ChatSessions {
   // become one `Conversation cleared` notice. A resting session just starts its
   // fresh process. Rejects before changing anything when the profile or
   // harness is missing, while the row attaches, or while a restart starts
-  // its process; a fresh start that throws
+  // its process or a swap runs; a fresh start that throws
   // leaves the row resting with the clear pending, then rejects: its next start
   // passes no session id, and that start's report fires `sessionCleared`. An
   // unheld process is left running on the host, since the fresh
@@ -596,15 +618,16 @@ export interface ChatSessions {
   // while the old process is still ending lets its `sessionEnded` reach
   // listeners. Resolves once
   // the compaction has begun, or once a waiting restart is recorded; rejects
-  // when the start throws or the row closes meanwhile, and with `send`'s
-  // refusal for a row waiting on its harness. Logs and does nothing for a
-  // session chat does not hold, or after `detachAll`.
+  // when the start throws or the row closes meanwhile, while a swap runs, and
+  // with `send`'s refusal for a row waiting on its harness. Logs and does
+  // nothing for a session chat does not hold, or after `detachAll`.
   restart(sessionId: string): Promise<void>;
   // Takes the queued message out of the queue and returns it; logs and sends
   // nothing for one no longer queued or already sent now. On the held row the
   // compaction goes on, and the rows behind wait for its end; on the row a send
-  // gate's wait is for, that wait ends, a note turn in it stops first, and the
-  // rows behind go.
+  // gate's wait is for, that wait ends, a note turn or a swap still building in
+  // it stops first, and the rows behind go. The message a swap carries stays
+  // queued, logged, once the swap ends the old process.
   pullBack(sessionId: string, queuedId: string): void;
   // The page put these returned messages into the session's box: the row holds
   // and saves them no longer.
@@ -614,16 +637,16 @@ export interface ChatSessions {
   // nothing for one no longer queued or already sent now, and a write that
   // throws leaves the row unsent. On the held row, and on any row while a gate's
   // wait is open or a note turn runs, it does as `interrupt` does and writes
-  // nothing now. A row
-  // waiting on its harness throws `send`'s refusal and writes nothing.
+  // nothing now; once a swap ends the old process, the row only stays queued. A
+  // row waiting on its harness throws `send`'s refusal and writes nothing.
   sendNow(sessionId: string, queuedId: string): void;
   // While the harness reports the turn running, writes every queued message
   // not sent now, oldest first, then `message` as a new last row, each as
   // `sendNow` does, stopping at a write that throws; the same while a compaction
   // runs with no hold up. While a hold is up, a gate's wait is open or a note
   // turn runs, queues `message` last and does as `interrupt` does, writing
-  // nothing now. Otherwise
-  // sends `message` as `send` does, and a null `message` does nothing. A row waiting
+  // nothing now; once a swap ends the old process, it only queues `message`.
+  // Otherwise sends `message` as `send` does, and a null `message` does nothing. A row waiting
   // on its harness rejects with `send`'s refusal.
   sendAllNow(sessionId: string, message: OutgoingMessage | null): Promise<void>;
   // Throws `send`'s refusal for a row waiting on its harness, and throws for a
@@ -660,7 +683,9 @@ export interface ChatSessions {
   closed(sessionId: string, reason: SessionCloseReason): void;
   // Kills every process chat holds, a closed session's still ending included,
   // and rests its row with a notice. A row still attaching or an unheld row's
-  // process is not stopped.
+  // process is not stopped. A swap running ends: the row rests on the old
+  // conversation with its message returned, or on the new one when that took
+  // the message in.
   stopAll(): void;
   // Detaches every held process, which keeps running on the session host, and
   // kills every other process not yet exited, a closed or cleared session's
@@ -670,7 +695,8 @@ export interface ChatSessions {
   // write's promise, which never rejects: a write that fails or is cut short
   // leaves the last saved total. Nothing is saved or started after it, and
   // every later process event is ignored. Every `hostSessionIdSettled` call
-  // still waiting rejects. A detach or kill that throws skips none of the
+  // still waiting rejects, and a swap running stops where it is, its record
+  // saved. A detach or kill that throws skips none of the
   // rest, and the returned promise rejects with the first such error once the
   // save settles; `detachAll` itself never throws.
   detachAll(): Promise<void>;
@@ -748,8 +774,8 @@ export interface ChatSessions {
   addRestartCompactGate(gate: RestartCompactGate): Disposable;
   addRestartGate(gate: RestartGate): Disposable;
   // Starts an app compaction in an idle session chat holds, its process
-  // running, with no compaction or note turn running, no hold up and no gate's
-  // wait open; the session's `compaction` shows `reason` from now until the
+  // running, with no compaction, note turn or swap running, no hold up and no
+  // gate's wait open; the session's `compaction` shows `reason` from now until the
   // compaction ends, and a message sent meanwhile queues behind it. Returns
   // false, logged, and starts nothing for any other session, during an attach, while a restart starts
   // its process, or when the process's `compact` throws.
@@ -855,9 +881,41 @@ interface SendGateRegistration {
   isFirst: boolean;
 }
 
+type ProcessStart = 'resume' | 'fresh' | 'carried';
+
+interface ProcessExit {
+  code: number | null;
+  error: string | null;
+}
+
+interface SwapFirstMessage {
+  row: QueuedMessage | null;
+  order: number;
+  entryId: string;
+  follower: ReviewCall | null;
+}
+
+interface SwapState {
+  stage: SwapStage;
+  record: SwapRecord | null;
+  queuedId: string | null;
+  stopAsked: boolean;
+  call: SwapCall | null;
+  lead: string;
+  goOnText: string | null;
+  first: SwapFirstMessage | null;
+  firstEntryId: string | null;
+  isUndoing: boolean;
+  isStopped: boolean;
+  oldEnd: Promise<void> | null;
+  newProcessStart: number | null;
+  newEnd: ProcessExit | null;
+  tellSessionEnded: (() => void) | null;
+}
+
 // `process` is null whenever the session rests, while the harness's `start`
-// or `attach` runs, and while a restart ends the old process and starts the
-// new one.
+// or `attach` runs, and while a restart or a swap ends the old process and
+// starts the new one.
 interface HeldSession {
   sessionId: string;
   slots: SessionSlots;
@@ -951,16 +1009,19 @@ interface HeldSession {
   // The crossings the attach replaying now has replayed so far.
   replayedCrossings: number;
   // Processes started in this row, the one running included, plus one for
-  // each process a restart ended.
+  // each process a restart or a swap ended.
   processStarts: number;
-  // The `processStarts` number of the last process a restart ended: its
-  // `sessionEnded` reaches no listener.
+  // The `processStarts` number of the last process a restart or a swap ended:
+  // its `sessionEnded` reaches no listener.
   restartedProcessStart: number | null;
   // The row's `/restart` from its call until its compaction ends; null when
   // none waits or runs.
   restart: RestartRun | null;
   sendWait: SendWait | null;
   noteTurn: NoteTurn | null;
+  swap: SwapState | null;
+  finishedSwap: CarriedSwap | null;
+  interruptsNextTurn: boolean;
   // Control id → the value the user picked in this row that a report confirmed,
   // until a report holds no value for that control. A start passes these and no
   // other model or effort. Saved with the row.
@@ -993,7 +1054,7 @@ interface HeldSession {
   compactionReason: string | null;
   compactionDeadline: number | null;
   // How the process exited, once its `ended` arrives; a user close logs it.
-  exit: { code: number | null; error: string | null } | null;
+  exit: ProcessExit | null;
   // Branch reads started in this row, numbering them; only the latest applies.
   branchReads: number;
   // The clone's linked worktree roots, from the latest worktree read, each
@@ -1392,6 +1453,7 @@ function adoptedRecordOf(
     pastHostSessionIds: [],
     approvals: [],
     noteTurn: null,
+    swap: null,
   };
 }
 
@@ -1561,6 +1623,9 @@ function savedSessionOf(
 ): SavedSession {
   const { projectDir, harness, profile, activity, activeTime } =
     session.slots.info();
+  const { swap } = session;
+  const carriedRowId =
+    swap === null || swap.record === null ? null : swap.queuedId;
   return {
     hostSessionId: hostId,
     projectDir,
@@ -1573,7 +1638,9 @@ function savedSessionOf(
     processId: session.pendingClear === null ? session.processId : null,
     queued: session.slots
       .queued()
-      .filter((row) => isUnsent(row) && !carriesMail(row))
+      .filter(
+        (row) => isUnsent(row) && !carriesMail(row) && row.id !== carriedRowId,
+      )
       .map(userMessageOf),
     returned: session.slots
       .returned()
@@ -1601,6 +1668,7 @@ function savedSessionOf(
     approvals: [...savedApprovalsOf(session)],
     noteTurn:
       session.noteTurn === null ? null : { from: session.noteTurn.from },
+    swap: swap?.record ?? null,
   };
 }
 
@@ -1620,13 +1688,14 @@ function isSlashText(text: string): boolean {
   return text.trimStart().startsWith('/');
 }
 
-// What the agent gets for `message` led by `prefixes`, a blank line between
-// parts: the texts of the prefixes without mail, then those with it, then
-// MAIL_END_LINE when message text that is not mail follows mail, then the
-// message's text. The harness sees no `mail` field.
+// What the agent gets for `message` led by `lead` and `prefixes`, a blank line
+// between parts: `lead`, the texts of the prefixes without mail, then those
+// with it, then MAIL_END_LINE when message text that is not mail follows mail,
+// then the message's text. The harness sees no `mail` field.
 function writtenMessageOf(
   message: UserMessage,
   prefixes: readonly SendPrefix[],
+  lead: string,
 ): UserMessage {
   const plainTexts = prefixes
     .filter((prefix) => !carriesMail(prefix))
@@ -1635,6 +1704,7 @@ function writtenMessageOf(
   const hasText = message.text !== '';
   const endsMail = mailTexts.length > 0 && !carriesMail(message) && hasText;
   const parts = [
+    ...(lead === '' ? [] : [lead]),
     ...plainTexts,
     ...mailTexts,
     ...(endsMail ? [MAIL_END_LINE] : []),
@@ -1662,6 +1732,30 @@ function tellPrefixes(
       log(`send prefix ${which} threw: ${errorText(error)}`);
     }
   }
+}
+
+function swapStateOf(
+  stage: SwapStage,
+  record: SwapRecord | null,
+  queuedId: string | null,
+): SwapState {
+  return {
+    stage,
+    record,
+    queuedId,
+    stopAsked: false,
+    call: null,
+    lead: '',
+    goOnText: null,
+    first: null,
+    firstEntryId: null,
+    isUndoing: false,
+    isStopped: false,
+    oldEnd: null,
+    newProcessStart: null,
+    newEnd: null,
+    tellSessionEnded: null,
+  };
 }
 
 // A row's owner as a resume's rejection names it.
@@ -1803,15 +1897,23 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     };
   }
 
+  function saveOrThrow(): Promise<void> {
+    if (!isRestored) {
+      return Promise.reject(new Error('the saved sessions are not read yet'));
+    }
+    if (isDetached) {
+      return Promise.reject(new Error('chat is stopping'));
+    }
+    return deps.saved.save(snapshot());
+  }
+
   function writeSaved(): Promise<void> {
     if (!isRestored || isDetached) {
       return Promise.resolve();
     }
-    return deps.saved
-      .save(snapshot())
-      .catch((error: unknown) =>
-        log(`open sessions not saved: ${errorText(error)}`),
-      );
+    return saveOrThrow().catch((error: unknown) =>
+      log(`open sessions not saved: ${errorText(error)}`),
+    );
   }
 
   function save() {
@@ -1841,8 +1943,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isHoldUp(session) ||
       session.sendWait !== null ||
       session.noteTurn !== null ||
+      isSwapping(session) ||
       isRestartStarting(session)
     );
+  }
+
+  function isSwapping(session: HeldSession): boolean {
+    return session.swap !== null && session.swap.stage !== 'done';
+  }
+
+  function isAwaitingSwapTurn(session: HeldSession): boolean {
+    return session.swap?.stage === 'written';
   }
 
   // A restart runs and its compaction has not begun, so nothing writes ahead
@@ -1860,8 +1971,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return session.sendWait !== null || isTurnWorkRunning(session);
   }
 
-  // A turn, a note turn or a compaction runs or is asked for, an attach or a
-  // resting start runs, or a message written is not taken in yet; a restart
+  // A turn, a note turn, a swap or a compaction runs or is asked for, an
+  // attach or a resting start runs, or a message written is not taken in yet; a restart
   // waiting on it alone holds the queue.
   function isTurnWorkRunning(session: HeldSession): boolean {
     return (
@@ -1883,6 +1994,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isTurnRunning(session) ||
       isCompacting ||
       session.noteTurn !== null ||
+      isSwapping(session) ||
       hasWriteNotTakenIn
     );
   }
@@ -2476,19 +2588,23 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
-  // Lets go of the row's process. While a replay can still return what the
+  // Lets go of the row's process. While a swap's record holds the message
+  // written, or a replay can still return what the
   // process dropped (the attach replaying now, or a later attach of the
   // process left running on the session host as the row's unheld process,
-  // which `restDetached` keeps only for a settled host id with no clear
-  // pending), `forgetWritten` forgets its written messages and sent rows,
+  // which `restDetached` keeps only for a settled host id with no clear or
+  // carried start pending), `forgetWritten` forgets its written messages and sent rows,
   // which that replay returns, and its unsent mail rows; a follower of an
   // unsent row it keeps, or of a message waiting on the next turn, still waits.
   // Otherwise no replay can: every held message returns now, as
   // `returnAllHeld` does, and every `sendForReview` call still waiting settles
   // null. Either way every `sendIntoTurn` call still waiting settles false.
   function letGoOfProcess(session: HeldSession) {
+    const isHeldByRecord = isSwapping(session) && session.swap?.record !== null;
     const isReplayable =
-      session.replay.isReplaying || session.unheldProcessId !== null;
+      isHeldByRecord ||
+      session.replay.isReplaying ||
+      session.unheldProcessId !== null;
     if (isReplayable) {
       forgetWritten(session);
     } else {
@@ -2544,14 +2660,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Writes the oldest queued message not sent now to the agent, led by the
   // send prefix texts; false when none is queued, a hold is up, a gate waits, a
-  // compaction or a note turn runs, a restart starts, or the write throws, which
-  // puts it back at its place.
+  // compaction, a note turn or a swap runs, a restart starts, or the write
+  // throws, which puts it back at its place.
   function writeNextQueued(session: HeldSession): boolean {
     const isBlocked =
       isHoldUp(session) ||
       session.sendWait !== null ||
       session.slots.info().compaction !== null ||
       session.noteTurn !== null ||
+      isSwapping(session) ||
       isRestartStarting(session);
     if (isBlocked) {
       return false;
@@ -2562,30 +2679,48 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return false;
     }
     const next = queued[index];
-    setQueued(
-      session,
-      queued.filter((row) => row.id !== next.id),
-    );
-    save();
     try {
-      deliverStartingTurn(
-        session,
-        userMessageOf(next),
-        rowOrderOf(session, next),
-        session.reviewWaiters.get(next.id) ?? null,
-      );
+      writeQueuedRow(session, next);
     } catch (error) {
-      const restored = [...session.slots.queued()];
-      restored.splice(index, 0, next);
-      setQueued(session, restored);
-      save();
       log(`queued message ${next.id} not sent: ${errorText(error)}`);
       return false;
     }
-    session.rowOrders.delete(next.id);
-    session.reviewWaiters.delete(next.id);
     tellTypedWritten(session, next);
     return true;
+  }
+
+  function writeQueuedRow(
+    session: HeldSession,
+    row: QueuedMessage,
+    lead = '',
+  ): string {
+    const queued = session.slots.queued();
+    const index = queued.indexOf(row);
+    setQueued(
+      session,
+      queued.filter(({ id }) => id !== row.id),
+    );
+    save();
+    let entryId: string;
+    try {
+      entryId = deliverStartingTurn(
+        session,
+        userMessageOf(row),
+        rowOrderOf(session, row),
+        session.reviewWaiters.get(row.id) ?? null,
+        true,
+        lead,
+      );
+    } catch (error) {
+      const restored = [...session.slots.queued()];
+      restored.splice(index, 0, row);
+      setQueued(session, restored);
+      save();
+      throw error;
+    }
+    session.rowOrders.delete(row.id);
+    session.reviewWaiters.delete(row.id);
+    return entryId;
   }
 
   // Writes the row's message and marks it with the entry id the write
@@ -2944,10 +3079,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The follower of `entry`, if any: a message the shown turn's process
   // received settles with that turn, one with no delivery or received at idle
-  // waits for the next turn, and one the model never got settles null.
+  // waits for the next turn, and one the model never got settles null, unless a
+  // swap wrote it, whose undo writes it again.
   function takeInReview(session: HeldSession, entry: ChatEntry) {
     const review = session.reviewWaiters.get(entry.id);
     if (review === undefined || entry.kind !== 'user') {
+      return;
+    }
+    if (entry.delivery === 'notReceived' && isAwaitingSwapTurn(session)) {
       return;
     }
     session.reviewWaiters.delete(entry.id);
@@ -3032,8 +3171,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // The slots close first, so every later event for the session writes no slot
   // and fails `isLive`; its queue goes with them, returned nowhere. Every
   // `hostSessionIdSettled` still waiting rejects, and a restart waiting or
-  // running ends: no process goes on with the host id, so the process a
-  // restart is ending reports its `sessionEnded` when it arrives.
+  // running ends, as a swap does: no process goes on with the row, so a process
+  // either is ending reports its `sessionEnded` when it arrives.
   function drop(session: HeldSession) {
     blockResets.set(session.sessionId, null);
     loginRetries.forget(session.sessionId);
@@ -3046,6 +3185,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     endNoteTurn(session);
     dropSendWait(session);
     forgetRestart(session);
+    const { swap } = session;
+    clearSwap(session, 'stopped');
+    swap?.tellSessionEnded?.();
     session.restartedProcessStart = null;
     session.pending.clear();
     settleEveryIntoTurn(session);
@@ -3118,9 +3260,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     replay: { isReplaying: boolean },
   ): AgentProcessEvents {
     const { sessionId } = session;
-    // This process's own host id: a clear moves the row to a new one while this
-    // process still ends.
-    let hostSessionId = session.hostId;
+    // This process's own host id: a clear or a swap moves the row to a new one
+    // while this process still ends.
+    let hostSessionId = session.isCarriedStart ? null : session.hostId;
     return {
       sessionId(id) {
         hostSessionId = id;
@@ -3137,6 +3279,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           return;
         }
         const rowEntry = rowEntryOf(entry, processStart);
+        if (session.swap !== null && isFirstMessage(rowEntry)) {
+          session.swap.firstEntryId = rowEntry.id;
+        }
         const shownEntry = withoutCarriedEntry(rowEntry);
         if (shownEntry !== null) {
           session.slots.putEntry(shownEntry);
@@ -3203,6 +3348,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           session.noteTurn.activity(activity);
           return;
         }
+        if (isSwapping(session) && !isAwaitingSwapTurn(session)) {
+          session.harnessActivity = activity;
+          return;
+        }
         // A queued message starts the next turn, so the session shows no idle
         // in between and the turn-finished mark waits for the last one. A
         // stopped process takes no more, and an idle while a user's interrupt
@@ -3251,9 +3400,34 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
       },
       agentEvent(event) {
+        const report = () => {
+          if (hostSessionId === null) {
+            return;
+          }
+          deps.emit('agentEvent', {
+            sessionId,
+            profileDir,
+            hostSessionId,
+            event,
+            // The replay's fold emits no `sessionEnded`, so one here is a real
+            // exit.
+            replayed: replay.isReplaying && event.type !== 'sessionEnded',
+          });
+        };
+        const isSwapsNewProcess =
+          session.swap?.newProcessStart === processStart;
+        const isHeldBySwap =
+          isSwapsNewProcess &&
+          isSwapping(session) &&
+          event.type === 'sessionEnded' &&
+          !isDetached;
+        if (isHeldBySwap && session.swap !== null) {
+          session.swap.tellSessionEnded = report;
+          return;
+        }
         // A closed row's process still ends, and its log and roster close on
-        // its `sessionEnded`. A process a restart ended ends no session: the
-        // row's next process goes on with the same host id.
+        // its `sessionEnded`. A process a restart or a swap ended ends no
+        // session: the row's next process goes on with it.
         const endsTheSession =
           event.type === 'sessionEnded' &&
           !isDetached &&
@@ -3272,16 +3446,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         const isHidden =
           noteTurn !== null && !NOTE_TURN_REPORTED_EVENTS.has(event.type);
         const isReported = (isLiveEvent || endsTheSession) && !isHidden;
-        if (isReported && hostSessionId !== null) {
-          deps.emit('agentEvent', {
-            sessionId,
-            profileDir,
-            hostSessionId,
-            event,
-            // The replay's fold emits no `sessionEnded`, so one here is a real
-            // exit.
-            replayed: replay.isReplaying && event.type !== 'sessionEnded',
-          });
+        if (isReported) {
+          report();
         }
         if (isLiveEvent) {
           trackBackground(session, event);
@@ -3298,8 +3464,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           loginRetries.turnEnded(sessionId, event.at);
           setBlocked(session, null);
         }
+        const isSwapRefused =
+          isLiveEvent &&
+          isAwaitingSwapTurn(session) &&
+          event.type === 'turnBlocked';
         if (noteTurn !== null && event.type === 'turnBlocked') {
           tellLoginRetriesOfRefusal(session, event);
+        } else if (isSwapRefused) {
+          tellLoginRetriesOfRefusal(session, event);
+          void undoSwap(
+            session,
+            `its turn was refused: ${event.block.message}`,
+          );
         } else if (isLiveEvent && event.type === 'turnBlocked') {
           turnBlocked(session, event, replay.isReplaying);
         }
@@ -3318,6 +3494,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           }
           compactionEnded(session, event.outcome, replay.isReplaying);
         }
+        const isLiveNow = isLiveEvent && !replay.isReplaying;
+        if (isLiveNow && event.type === 'usage') {
+          completeAfterTokens(session, event);
+        }
+        if (isLiveNow && event.type === 'turnStarted' && noteTurn === null) {
+          harnessTurnStarted(session);
+        }
         noteTurn?.event(event);
       },
       // The agent queued a written message: a `sendIntoTurn` call waiting on it
@@ -3327,16 +3510,21 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           settleIntoTurn(session, entryId, true);
         }
       },
-      // Returns a written message the agent let go without taking it in.
+      // Returns a written message the agent let go without taking it in; one a
+      // swap wrote undoes the swap instead.
       messageDropped(entryId, message) {
         if (!isLive(session, processStart)) {
           return;
         }
-        if (session.noteTurn === null) {
-          session.titleCandidates.delete(entryId);
-          returnDropped(session, entryId, message);
-        } else {
+        if (session.noteTurn !== null) {
           session.noteTurn.fail('its prompt was dropped');
+          return;
+        }
+        session.titleCandidates.delete(entryId);
+        if (isAwaitingSwapTurn(session)) {
+          void undoSwap(session, 'its first message was dropped');
+        } else {
+          returnDropped(session, entryId, message);
         }
       },
       messageKept(_entryId, message) {
@@ -3357,58 +3545,92 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
-        endNoteTurn(session);
-        dropSendWait(session);
-        log(`session ${sessionId} ended (code ${code})`);
-        if (error !== null) {
-          log(`session ${sessionId} failed: ${error}`);
-        }
-        // The row and its state stay, resting, until the user closes the row.
-        // The harness ended any running compaction before `sessionEnded`.
-        session.slots.setInfo({ running: false, pid: null });
-        session.process = null;
-        forgetCompaction(session);
-        const isRestartDropped = session.restart?.stage === 'pending';
-        forgetRestart(session);
-        // The process sent each waiting card's cancelled entry before `ended`.
-        session.pending.clear();
-        if (session.hostId === null || session.pendingClear !== null) {
-          rejectHostIdWaiters(
+        const { swap } = session;
+        const isNewProcessOfSwap =
+          swap?.stage === 'starting' || swap?.stage === 'written';
+        if (swap !== null && isNewProcessOfSwap) {
+          swap.newEnd = { code, error };
+          session.process = null;
+          session.slots.setInfo({ pid: null });
+          void undoSwap(
             session,
-            `session ${sessionId} ended before its harness reported a session id`,
+            `its process ended (code ${code})${error === null ? '' : `: ${error}`}`,
           );
+          return;
         }
-        letGoOfProcess(session);
-        const isCleanExit = code === 0 && error === null;
-        if (session.isStopRequested) {
-          addNotice(session, STOPPED_TEXT, 'info');
-          session.slots.setInfo({ userStopped: true });
-        } else {
-          addNotice(
-            session,
-            exitNoticeText(harnessLabel, code, error),
-            isCleanExit ? 'info' : 'error',
-          );
+        if (isSwapping(session)) {
+          clearSwap(session, 'stopped');
         }
-        if (isRestartDropped) {
-          addNotice(session, RESTART_DROPPED_TEXT, 'info');
-        }
-        send('sessionRested', { sessionId, error });
-        clearBackground(session);
-        showRestingIdle(session);
-        save();
-        if (!replay.isReplaying && hostSessionId !== null) {
-          deps.emit('processEnded', {
-            sessionId,
-            hostSessionId,
-            reason: processEndReasonOf(session.isStopRequested, isCleanExit),
-            code,
-            error,
-            ...ephemeralKeyOf(session.ephemeral),
-          });
-        }
+        restEnded(
+          session,
+          { code, error },
+          harnessLabel,
+          hostSessionId,
+          replay.isReplaying,
+        );
       },
     };
+  }
+
+  function restEnded(
+    session: HeldSession,
+    { code, error }: ProcessExit,
+    harnessLabel: string,
+    hostSessionId: string | null,
+    isReplaying: boolean,
+  ) {
+    const { sessionId } = session;
+    endNoteTurn(session);
+    dropSendWait(session);
+    log(`session ${sessionId} ended (code ${code})`);
+    if (error !== null) {
+      log(`session ${sessionId} failed: ${error}`);
+    }
+    // The row and its state stay, resting, until the user closes the row.
+    // The harness ended any running compaction before `sessionEnded`.
+    session.slots.setInfo({ running: false, pid: null });
+    session.process = null;
+    session.finishedSwap = null;
+    forgetCompaction(session);
+    const isRestartDropped = session.restart?.stage === 'pending';
+    forgetRestart(session);
+    // The process sent each waiting card's cancelled entry before `ended`.
+    session.pending.clear();
+    if (session.hostId === null || session.pendingClear !== null) {
+      rejectHostIdWaiters(
+        session,
+        `session ${sessionId} ended before its harness reported a session id`,
+      );
+    }
+    letGoOfProcess(session);
+    const isCleanExit = code === 0 && error === null;
+    if (session.isStopRequested) {
+      addNotice(session, STOPPED_TEXT, 'info');
+      session.slots.setInfo({ userStopped: true });
+    } else {
+      addNotice(
+        session,
+        exitNoticeText(harnessLabel, code, error),
+        isCleanExit ? 'info' : 'error',
+      );
+    }
+    if (isRestartDropped) {
+      addNotice(session, RESTART_DROPPED_TEXT, 'info');
+    }
+    send('sessionRested', { sessionId, error });
+    clearBackground(session);
+    showRestingIdle(session);
+    save();
+    if (!isReplaying && hostSessionId !== null) {
+      deps.emit('processEnded', {
+        sessionId,
+        hostSessionId,
+        reason: processEndReasonOf(session.isStopRequested, isCleanExit),
+        code,
+        error,
+        ...ephemeralKeyOf(session.ephemeral),
+      });
+    }
   }
 
   // The harness the row runs on; throws naming it when it is not registered.
@@ -3582,6 +3804,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       restart: null,
       sendWait: null,
       noteTurn: null,
+      swap: null,
+      finishedSwap: null,
+      interruptsNextTurn: false,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
@@ -3638,11 +3863,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // chat notes the process as `id`'s, and the row moves to it, fires the
   // `sessionOpened` or `sessionCleared` it held back, settles its
   // `hostSessionIdSettled` waiters and saves. A carried start's report keeps
-  // the row's past ids (`setCarriedHostId`). A move with no clear pending
+  // the row's past ids (`setCarriedHostId`), and a swap's writes its first
+  // message once the move is saved. A move with no clear pending
   // forgets the process as the old id's: it now runs `id`. An id another
   // session holds is logged, leaves the row as it was and rejects its
   // `hostSessionIdSettled` waiters with the logged text, which the row keeps
-  // as its refusal until a reported id moves it or a new process starts.
+  // as its refusal until a reported id moves it or a new process starts; it
+  // undoes a swap.
   function adoptHostId(session: HeldSession, id: string, profileDir: string) {
     const { sessionId, pendingClear, hostId: oldHostId } = session;
     if (session.processId !== null) {
@@ -3653,9 +3880,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const isCarriedMove = session.isCarriedStart && pendingClear === null;
     session.isCarriedStart = false;
+    const { swap } = session;
     try {
       if (isCarriedMove) {
         setCarriedHostId(session, id);
+        if (swap !== null && swap.record !== null) {
+          swap.record = {
+            ...swap.record,
+            to: id,
+            toProcessId: session.processId,
+          };
+        }
       } else {
         session.owned.setHostSessionId(id);
       }
@@ -3664,6 +3899,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       log(notMoved);
       session.hostIdRefusal = notMoved;
       rejectHostIdWaiters(session, notMoved);
+      if (isCarriedMove) {
+        void undoSwap(session, notMoved);
+      }
       return;
     }
     session.hostIdRefusal = null;
@@ -3706,7 +3944,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     for (const waiter of session.hostIdWaiters.splice(0)) {
       waiter.resolve(id);
     }
-    save();
+    if (isCarriedMove && swap !== null) {
+      void saveAndWriteFirst(session, swap);
+    } else {
+      save();
+    }
   }
 
   function setCarriedHostId(session: HeldSession, id: string): void {
@@ -3963,11 +4205,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Numbers the row's next process. A pick still pending, the background work,
   // a stop request and the user's stop, an ended turn, an interrupt's hold on
-  // the queue, a hold's stretch and the title candidates belong to the old
-  // process and are dropped.
+  // the queue, an interrupt of its next turn, a hold's stretch, a swap's line
+  // waiting on its usage and the title candidates belong to the old process and
+  // are dropped.
   function beginProcess(session: HeldSession) {
     session.processStarts += 1;
     session.interruptHold = null;
+    session.interruptsNextTurn = false;
+    session.finishedSwap = null;
     session.sentNowIds.clear();
     session.titleCandidates.clear();
     session.pendingPicks.clear();
@@ -3991,15 +4236,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session: HeldSession,
     harness: AgentHarness,
     profile: HarnessProfile,
-    isResume: boolean,
+    start: ProcessStart,
   ) {
     const { sessionId, projectDir } = session.slots.info();
+    const isResume = start === 'resume';
     beginProcess(session);
     session.unheldTurn = null;
     const started: { process: AgentProcess | null } = { process: null };
     const profileDir = profileDirOf(profile);
     session.processProfileDir = profileDir;
-    const hostId = session.pendingClear !== null ? null : session.hostId;
+    const isNewConversation =
+      start === 'carried' || session.pendingClear !== null;
+    const hostId = isNewConversation ? null : session.hostId;
     const idPrefix = hostId ?? session.sessionId;
     session.processId = `${idPrefix}-${session.processStarts}-${deps.clock.now()}`;
     session.launchControls = controlValuesOf(
@@ -4045,7 +4293,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     log(`session ${sessionId} process started (resume ${isResume})`);
     deps.emit('processStarted', { sessionId });
     if (!isResume) {
-      contextReset(session, true);
+      contextReset(session, start === 'fresh');
     }
     if (session.recordsRecentFolder) {
       deps.recent
@@ -4416,16 +4664,21 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // no saved-usage read and no exit notice, dropping a restart waiting (with
   // its dropped notice) or running.
   // A process whose conversation has no
-  // settled host id (none reported yet, or a clear's fresh process) leaves
-  // nothing a return could resume, so it is ended instead, once the row
-  // rests, and the row's `hostSessionIdSettled` calls reject.
-  function restDetached(session: HeldSession, process: AgentProcess) {
+  // settled host id (none reported yet, or a clear's or a swap's fresh
+  // process) leaves nothing a return could resume, so it is ended instead, once
+  // the row rests, and the row's `hostSessionIdSettled` calls reject. A null
+  // `process`, a swap's between two processes, only rests the row.
+  function restDetached(session: HeldSession, process: AgentProcess | null) {
     const { sessionId } = session;
     session.noteTurn?.fail('its harness left');
     endNoteTurn(session);
     dropSendWait(session);
     const isResumable =
-      session.hostId !== null && session.pendingClear === null;
+      process !== null &&
+      session.hostId !== null &&
+      session.pendingClear === null &&
+      !session.isCarriedStart;
+    session.isCarriedStart = false;
     if (isResumable) {
       process.detach();
       running.delete(process);
@@ -4451,7 +4704,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       log(
         `session ${sessionId} let go of process ${session.processId}: its harness left`,
       );
-    } else {
+    } else if (process !== null) {
       endWithNoHostId(session, process);
     }
   }
@@ -4524,7 +4777,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The row waits on `harnessId`: its process, if any, is let go detached (or
   // ended, when it has no settled host id: `restDetached`) and the row rests,
-  // after its running attach when one runs.
+  // after its running attach when one runs. A swap stops where it is, its
+  // record kept.
   function waitOnHarness(session: HeldSession, harnessId: string) {
     session.waiting = { harnessId, noticeId: null };
     log(`session ${session.sessionId} waits for harness ${harnessId}`);
@@ -4533,7 +4787,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     cancelWaitingCards(session);
-    if (session.process !== null) {
+    const wasSwapping = isSwapping(session);
+    parkSwap(session);
+    if (session.process !== null || wasSwapping) {
       restDetached(session, session.process);
     }
     updateUnheldCheck();
@@ -4971,7 +5227,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       options,
     );
     try {
-      startProcess(session, harness, profile, opening.resume);
+      startProcess(
+        session,
+        harness,
+        profile,
+        opening.resume ? 'resume' : 'fresh',
+      );
     } catch (error) {
       fireSessionClosed(session, 'start-failed');
       drop(session);
@@ -5361,7 +5622,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.slots.info().running) {
       return false;
     }
-    startProcess(session, harness, profile, session.sent);
+    startProcess(session, harness, profile, session.sent ? 'resume' : 'fresh');
     save();
     writeFirstQueued(session);
     return true;
@@ -5517,11 +5778,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   function skipSendWait(session: HeldSession): boolean {
-    if (session.sendWait === null) {
+    const { sendWait } = session;
+    if (sendWait === null || sendWait.processStart !== session.processStarts) {
       return false;
     }
-    session.sendWait.skip();
-    log(`${session.sendWait.kind} wait in ${session.sessionId} skipped`);
+    sendWait.skip();
+    log(`${sendWait.kind} wait in ${session.sessionId} skipped`);
     return true;
   }
 
@@ -5547,6 +5809,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   function noteTurnRefusal(session: HeldSession | undefined): string | null {
+    const isBlocked =
+      session !== undefined && session.slots.info().blocked !== null;
+    return (
+      ownTurnRefusal(session) ?? (isBlocked ? 'its turns are refused' : null)
+    );
+  }
+
+  function ownTurnRefusal(session: HeldSession | undefined): string | null {
     if (session === undefined || isDetached) {
       return 'not held';
     }
@@ -5558,9 +5828,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (session.pendingClear !== null || !session.sent) {
       return 'no conversation';
-    }
-    if (session.slots.info().blocked !== null) {
-      return 'its turns are refused';
     }
     if (isHoldUp(session)) {
       return 'a hold is up';
@@ -5747,6 +6014,616 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
+  function swapRefusal(session: HeldSession | undefined): string | null {
+    const refusal = ownTurnRefusal(session);
+    if (session === undefined || refusal !== null) {
+      return refusal;
+    }
+    if (session.process === null || session.hostId === null) {
+      return 'no running process';
+    }
+    if (session.swap !== null) {
+      return 'another swap runs';
+    }
+    if (session.sendWait === null) {
+      return 'no gate waits';
+    }
+    const row = rowOfWait(session, session.sendWait);
+    if (row === null) {
+      return session.sendWait.queuedId === null
+        ? null
+        : 'its message left the queue';
+    }
+    return isSlashText(row.text) ? 'its message is a command' : null;
+  }
+
+  function rowOfWait(
+    session: HeldSession,
+    { queuedId }: SendWait,
+  ): QueuedMessage | null {
+    const row = session.slots
+      .queued()
+      .find(
+        (queued) =>
+          isUnsent(queued) && (queuedId === null || queued.id === queuedId),
+      );
+    return row ?? null;
+  }
+
+  function swapConversation(
+    sessionId: string,
+    request: SwapRequest,
+  ): Promise<SwapOutcome> {
+    const session = held.get(sessionId);
+    const refusal = swapRefusal(session);
+    if (
+      session === undefined ||
+      session.sendWait === null ||
+      refusal !== null
+    ) {
+      log(`swap of ${sessionId} not started: ${refusal}`);
+      return Promise.resolve('refused');
+    }
+    const { compaction } = session.slots.info();
+    const startedAt = compaction?.startedAt ?? deps.clock.now();
+    const call = openSwapCall(deps.timers);
+    const queuedId = rowOfWait(session, session.sendWait)?.id ?? null;
+    const swap: SwapState = {
+      ...swapStateOf('building', null, queuedId),
+      call,
+      goOnText: request.goOnText,
+    };
+    session.swap = swap;
+    if (compaction === null) {
+      setCompaction(session, {
+        trigger: 'restart',
+        reason: request.reason,
+        startedAt,
+      });
+    }
+    log(`swap of ${sessionId} started: ${request.reason}`);
+    runSwap(session, swap, request, startedAt).catch((error: unknown) =>
+      failSwap(session, swap, errorText(error)),
+    );
+    return call.outcome;
+  }
+
+  async function runSwap(
+    session: HeldSession,
+    swap: SwapState,
+    request: SwapRequest,
+    startedAt: number,
+  ) {
+    const start = await request.build();
+    if (!isSwapOn(session, swap)) {
+      return;
+    }
+    if (start === null) {
+      throw new Error('nothing was built to carry');
+    }
+    swap.lead = swapLeadOf(start, session.approvals, log);
+    swap.record = swapRecordOf(session, swap, request, start.path, startedAt);
+    swap.stage = 'ending';
+    await saveOrThrow();
+    if (!isSwapOn(session, swap)) {
+      return;
+    }
+    swap.call?.startLimit(() =>
+      failSwap(
+        session,
+        swap,
+        `its turn did not start in ${SWAP_START_LIMIT_MS} ms`,
+      ),
+    );
+    const harness = harnessOfRow(session);
+    const profile = profileOfRow(session, harness);
+    const reading = historyReadOf(session, profile, harness);
+    await Promise.all([reading, deps.roles.refresh()]);
+    if (!isSwapOn(session, swap)) {
+      return;
+    }
+    requireSwapRow(session, swap);
+    if (session.harnessActivity !== 'idle') {
+      throw new Error('its process works');
+    }
+    swap.oldEnd = endForRestart(session, { termAfterMs: SWAP_TERM_AFTER_MS });
+    await swap.oldEnd;
+    if (!isSwapOn(session, swap)) {
+      return;
+    }
+    swap.stage = 'starting';
+    session.isCarriedStart = true;
+    startProcess(session, harness, profile, 'carried');
+    swap.newProcessStart = session.processStarts;
+  }
+
+  function swapRecordOf(
+    session: HeldSession,
+    swap: SwapState,
+    { beforeTokens, reason }: SwapRequest,
+    textPath: string,
+    startedAt: number,
+  ): SwapRecord {
+    const { hostId, processId } = session;
+    if (hostId === null || processId === null) {
+      throw new Error('no running process');
+    }
+    const row = requireSwapRow(session, swap);
+    const isMail = row !== null && carriesMail(row);
+    return {
+      from: hostId,
+      to: null,
+      fromProcessId: processId,
+      toProcessId: null,
+      message: row === null || isMail ? null : userMessageOf(row),
+      mailIds: row?.mail?.map(({ id }) => id) ?? [],
+      pins: session.pins,
+      path: textPath,
+      line: { beforeTokens, reason, startedAt },
+    };
+  }
+
+  function swapRowOf(
+    session: HeldSession,
+    { queuedId }: SwapState,
+  ): QueuedMessage | null {
+    const row = session.slots
+      .queued()
+      .find((queued) => queued.id === queuedId && isUnsent(queued));
+    return row ?? null;
+  }
+
+  function requireSwapRow(
+    session: HeldSession,
+    swap: SwapState,
+  ): QueuedMessage | null {
+    const row = swapRowOf(session, swap);
+    if (row === null && swap.queuedId !== null) {
+      throw new Error('its message left the queue');
+    }
+    return row;
+  }
+
+  function isSwapHere(session: HeldSession, swap: SwapState): boolean {
+    return (
+      !isDetached &&
+      held.get(session.sessionId) === session &&
+      session.swap === swap &&
+      session.waiting === null
+    );
+  }
+
+  function isSwapOn(session: HeldSession, swap: SwapState): boolean {
+    return (
+      isSwapHere(session, swap) &&
+      isSwapping(session) &&
+      !session.isStopRequested &&
+      !swap.isUndoing
+    );
+  }
+
+  function failSwap(session: HeldSession, swap: SwapState, why: string) {
+    if (!isSwapOn(session, swap)) {
+      return;
+    }
+    if (swap.oldEnd !== null) {
+      void undoSwap(session, why);
+      return;
+    }
+    log(`swap of ${session.sessionId} given up: ${why}`);
+    releaseSwap(session, swap.stopAsked ? 'stopped' : 'refused');
+  }
+
+  function clearSwap(session: HeldSession, outcome: SwapOutcome) {
+    const { swap } = session;
+    session.swap = null;
+    swap?.call?.settle(outcome);
+  }
+
+  function releaseSwap(session: HeldSession, outcome: SwapOutcome) {
+    const wasRecorded = session.swap !== null && session.swap.record !== null;
+    clearSwap(session, outcome);
+    clearRestartSlot(session);
+    if (wasRecorded) {
+      save();
+    }
+    updateActivity(session);
+  }
+
+  function parkSwap(session: HeldSession) {
+    const { swap } = session;
+    if (swap === null || !isSwapping(session)) {
+      return;
+    }
+    clearSwap(session, 'stopped');
+    swap.tellSessionEnded?.();
+    if (swap.record !== null) {
+      session.swap = swapStateOf(swap.stage, swap.record, swap.queuedId);
+    }
+  }
+
+  function stopSwap(session: HeldSession) {
+    if (session.swap?.stage === 'building') {
+      stopBuildingSwap(session);
+    } else if (session.swap !== null) {
+      session.swap.stopAsked = true;
+      log(`swap of ${session.sessionId} stops at its turn's start`);
+    }
+  }
+
+  function stopBuildingSwap(session: HeldSession) {
+    if (session.swap?.stage !== 'building') {
+      return;
+    }
+    log(`swap of ${session.sessionId} stopped`);
+    releaseSwap(session, 'stopped');
+    skipSendWait(session);
+  }
+
+  function endSwapForStop(session: HeldSession) {
+    const { swap } = session;
+    const isRunningSwap = isSwapping(session) && session.slots.info().running;
+    if (swap === null || !isRunningSwap) {
+      return;
+    }
+    if (swap.stage === 'building') {
+      releaseSwap(session, 'stopped');
+      return;
+    }
+    const isOldProcessHeld =
+      swap.stage === 'ending' && session.process !== null;
+    if (isOldProcessHeld) {
+      return;
+    }
+    if (swap.stage === 'ending') {
+      session.restartedProcessStart = null;
+    }
+    swap.isStopped = true;
+    void undoSwap(session, 'its row was stopped');
+  }
+
+  async function saveAndWriteFirst(session: HeldSession, swap: SwapState) {
+    try {
+      await saveOrThrow();
+    } catch (error) {
+      failSwap(session, swap, `its new id was not saved: ${errorText(error)}`);
+      return;
+    }
+    if (isSwapOn(session, swap)) {
+      writeFirstMessage(session, swap);
+    }
+  }
+
+  function writeFirstMessage(session: HeldSession, swap: SwapState) {
+    const row = swapRowOf(session, swap);
+    const order =
+      row === null ? nextHeldOrder(session) : rowOrderOf(session, row);
+    const goOnMessage = { text: swap.goOnText ?? '', images: [] };
+    swap.stage = 'written';
+    let entryId: string;
+    try {
+      entryId =
+        row === null
+          ? deliverStartingTurn(
+              session,
+              goOnMessage,
+              order,
+              null,
+              false,
+              swap.lead,
+            )
+          : writeQueuedRow(session, row, swap.lead);
+    } catch (error) {
+      swap.stage = 'starting';
+      failSwap(
+        session,
+        swap,
+        `its first message was not sent: ${errorText(error)}`,
+      );
+      return;
+    }
+    swap.first = {
+      row,
+      order,
+      entryId,
+      follower: session.reviewWaiters.get(entryId) ?? null,
+    };
+    if (row !== null) {
+      tellTypedWritten(session, row);
+    }
+  }
+
+  function harnessTurnStarted(session: HeldSession) {
+    if (isAwaitingSwapTurn(session)) {
+      finishSwap(session);
+    } else if (session.interruptsNextTurn) {
+      session.interruptsNextTurn = false;
+      interruptNow(session);
+    }
+  }
+
+  function finishSwap(session: HeldSession): void {
+    const { swap, sessionId } = session;
+    const record = swap?.record ?? null;
+    const to = record?.to ?? null;
+    if (swap === null || record === null || to === null) {
+      return;
+    }
+    const finished = carriedSwapOf(record, to, deps.clock.now());
+    const entries = session.slots.entries();
+    const hasLine = entries.some(({ id }) => id === restartEntryIdOf(to));
+    if (!hasLine) {
+      session.slots.replaceEntries(
+        withEntryBefore(entries, restartEntryOf(finished), swap.firstEntryId),
+      );
+    }
+    session.finishedSwap = finished;
+    const { projectDir, profile } = session.slots.info();
+    deps.emit('conversationCarried', {
+      sessionId,
+      fromHostSessionId: record.from,
+      toHostSessionId: to,
+      projectDir,
+      profile,
+      titles: sessions.titles(sessionId) ?? NO_TITLES,
+      sent: session.sent,
+      at: finished.at,
+      ...ephemeralKeyOf(session.ephemeral),
+    });
+    swap.stage = 'done';
+    clearRestartSlot(session);
+    swap.call?.settle('swapped');
+    log(`swap of ${sessionId} done: ${record.from} goes on as ${to}`);
+    if (swap.stopAsked && session.process !== null) {
+      interruptNow(session);
+    }
+    void recordSwap(session, swap, finished);
+  }
+
+  async function recordSwap(
+    session: HeldSession,
+    swap: SwapState,
+    finished: CarriedSwap,
+  ) {
+    await deps.carried.swapDone(finished);
+    if (session.swap === swap) {
+      session.swap = null;
+      save();
+    }
+  }
+
+  function completeAfterTokens(session: HeldSession, event: UsageAgentEvent) {
+    const { finishedSwap } = session;
+    const isCounted =
+      event.agentId === MAIN_AGENT_ID && event.contextTokens > 0;
+    if (finishedSwap === null || !isCounted) {
+      return;
+    }
+    session.finishedSwap = null;
+    const completed = {
+      ...finishedSwap,
+      line: { ...finishedSwap.line, afterTokens: event.contextTokens },
+    };
+    session.slots.putEntry(restartEntryOf(completed));
+    void deps.carried.swapDone(completed);
+  }
+
+  async function undoSwap(session: HeldSession, why: string): Promise<void> {
+    const { swap } = session;
+    const record = swap?.record ?? null;
+    const isUndoable = swap !== null && isSwapping(session) && !swap.isUndoing;
+    if (!isUndoable || record === null) {
+      return;
+    }
+    swap.isUndoing = true;
+    log(`swap of ${session.sessionId} undone: ${why}`);
+    try {
+      await takeSwapBack(session, swap, record, why);
+    } catch (error) {
+      if (isSwapHere(session, swap)) {
+        const text = errorText(error);
+        log(`old conversation of ${session.sessionId} not started: ${text}`);
+        restAfterSwap(session, swap, 'undone', { code: null, error: text });
+      }
+    }
+  }
+
+  async function takeSwapBack(
+    session: HeldSession,
+    swap: SwapState,
+    record: SwapRecord,
+    why: string,
+  ) {
+    const wasWritten = swap.stage === 'written';
+    session.isCarriedStart = false;
+    const newEnd = session.process === null ? null : endReplaced(session);
+    await Promise.all([swap.oldEnd, newEnd]);
+    const isTaken = wasWritten && (await hasFirstMessage(session, record.to));
+    if (!isSwapHere(session, swap)) {
+      return;
+    }
+    if (isTaken) {
+      restOnNewConversation(session, swap, record, why);
+      return;
+    }
+    showUndoneIdle(session);
+    putFirstBack(session, swap, record.message);
+    if (session.hostId !== record.from) {
+      setCarriedHostId(session, record.from);
+    }
+    session.processId = record.fromProcessId;
+    session.pins = record.pins;
+    swap.record = null;
+    await saveOrThrow().catch((error: unknown) =>
+      log(`undone swap of ${session.sessionId} not saved: ${errorText(error)}`),
+    );
+    if (!isSwapHere(session, swap)) {
+      return;
+    }
+    if (swap.isStopped) {
+      session.isStopRequested = true;
+      restAfterSwap(session, swap, 'stopped', { code: null, error: null });
+      return;
+    }
+    const harness = harnessOfRow(session);
+    startProcess(session, harness, profileOfRow(session, harness), 'resume');
+    const isWritten = writeFirstAgain(session, swap);
+    session.interruptsNextTurn = swap.stopAsked && isWritten;
+    clearSwap(session, 'undone');
+    clearRestartSlot(session);
+    save();
+  }
+
+  async function hasFirstMessage(
+    session: HeldSession,
+    hostSessionId: string | null,
+  ): Promise<boolean> {
+    if (hostSessionId === null) {
+      return false;
+    }
+    try {
+      const harness = harnessOfRow(session);
+      const entries = await harness.history(
+        hostSessionId,
+        session.slots.info().projectDir,
+        profileDirOf(profileOfRow(session, harness)),
+        null,
+      );
+      return entries.some(isFirstMessage);
+    } catch (error) {
+      log(
+        `history of ${hostSessionId} not read for its undo: ${errorText(error)}`,
+      );
+      return false;
+    }
+  }
+
+  function restOnNewConversation(
+    session: HeldSession,
+    swap: SwapState,
+    { to }: SwapRecord,
+    why: string,
+  ) {
+    const { first } = swap;
+    if (first !== null) {
+      session.writtenMessages.delete(first.entryId);
+      const follower = takeFirstFollower(session, first);
+      if (follower !== null) {
+        settleReview(follower, session.turnCount);
+      }
+    }
+    finishSwap(session);
+    forgetRestart(session);
+    session.isStopRequested = swap.isStopped;
+    swap.tellSessionEnded?.();
+    const error = swap.isStopped ? null : why;
+    restEnded(
+      session,
+      swap.newEnd ?? { code: null, error },
+      deps.harnessLabelOf(session.slots.info().harness),
+      to,
+      false,
+    );
+  }
+
+  function restAfterSwap(
+    session: HeldSession,
+    swap: SwapState,
+    outcome: SwapOutcome,
+    exit: ProcessExit,
+  ) {
+    clearSwap(session, outcome);
+    swap.tellSessionEnded?.();
+    restEnded(
+      session,
+      exit,
+      deps.harnessLabelOf(session.slots.info().harness),
+      session.hostId,
+      false,
+    );
+  }
+
+  function showUndoneIdle(session: HeldSession) {
+    session.harnessActivity = 'idle';
+    session.wroteSinceIdle = false;
+    if (session.slots.info().activity !== 'idle') {
+      session.slots.setInfo({ activity: 'idle' });
+      updateActiveTime(session);
+    }
+  }
+
+  function putFirstBack(
+    session: HeldSession,
+    swap: SwapState,
+    message: OutgoingMessage | null,
+  ) {
+    const { first, firstEntryId } = swap;
+    if (firstEntryId !== null) {
+      session.slots.replaceEntries(
+        session.slots.entries().filter(({ id }) => id !== firstEntryId),
+      );
+    }
+    const queued = session.slots.queued();
+    if (first === null) {
+      const isMissing = message !== null && swapRowOf(session, swap) === null;
+      if (isMissing) {
+        const row = newQueuedRow(session, message, null);
+        swap.queuedId = row.id;
+        setQueued(session, [row, ...queued]);
+      }
+      return;
+    }
+    session.writtenMessages.delete(first.entryId);
+    const follower = takeFirstFollower(session, first);
+    if (follower !== null) {
+      tellPrefixes(follower.prefixes, null, log);
+      follower.prefixes = [];
+    }
+    if (first.row === null) {
+      return;
+    }
+    session.rowOrders.set(first.row.id, first.order);
+    if (follower?.holdsRound === true) {
+      followReview(session, first.row.id, follower);
+    }
+    setQueued(session, [first.row, ...queued]);
+  }
+
+  function takeFirstFollower(
+    session: HeldSession,
+    { follower, entryId }: SwapFirstMessage,
+  ): ReviewCall | null {
+    const isWaiting =
+      follower !== null &&
+      (session.reviewWaiters.get(entryId) === follower ||
+        session.reviewsAwaitingTurn.includes(follower));
+    if (!isWaiting) {
+      return null;
+    }
+    session.reviewWaiters.delete(entryId);
+    session.reviewsAwaitingTurn = session.reviewsAwaitingTurn.filter(
+      (review) => review !== follower,
+    );
+    return follower;
+  }
+
+  function writeFirstAgain(session: HeldSession, swap: SwapState): boolean {
+    const row = swapRowOf(session, swap);
+    if (row === null) {
+      return false;
+    }
+    try {
+      writeQueuedRow(session, row);
+    } catch (error) {
+      log(`queued message ${row.id} not sent: ${errorText(error)}`);
+      return false;
+    }
+    if (swap.first === null) {
+      tellTypedWritten(session, row);
+    }
+    return true;
+  }
+
   function dropSendWait(session: HeldSession) {
     const wait = session.sendWait;
     session.sendWait = null;
@@ -5915,6 +6792,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.noteTurn !== null) {
       return 'a note turn runs';
     }
+    if (isSwapping(session)) {
+      return 'a swap runs';
+    }
     if (session.slots.info().compaction !== null) {
       return 'a compaction runs';
     }
@@ -5968,6 +6848,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     refuseWhileWaiting(session);
     userSent(session);
+    if (isSwapping(session)) {
+      if (message !== null) {
+        appendQueued(session, message);
+        save();
+      }
+      stopBuildingSwap(session);
+      return;
+    }
     if (session.noteTurn !== null || session.sendWait !== null) {
       if (message !== null) {
         appendQueued(session, message);
@@ -6056,13 +6944,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     });
   }
 
-  // The harness reports the turn running, with no compaction or note turn
+  // The harness reports the turn running, with no compaction, note turn or swap
   // running, no hold up and no gate's wait open.
   function takesMessagesIntoTurn(session: HeldSession): boolean {
     return (
       isTurnRunning(session) &&
       session.sendWait === null &&
       session.noteTurn === null &&
+      !isSwapping(session) &&
       session.slots.info().compaction === null &&
       !isHoldUp(session)
     );
@@ -6192,8 +7081,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return session.heldCount;
   }
 
-  // Writes `message` led by the send `prefixes`, as `writtenMessageOf` lays
-  // them out, to the agent and returns the harness's id of the entry the agent
+  // Writes `message` led by `lead` and the send `prefixes`, as
+  // `writtenMessageOf` lays them out, to the agent and returns the harness's id of the entry the agent
   // adds when it takes it in, which `takeIn` matches. The title candidate is
   // `message`'s own text, unless `isTitleCandidate` is false. The row keeps
   // the message's approvals once the write returned.
@@ -6203,12 +7092,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     isNow = false,
     prefixes: readonly SendPrefix[] = [],
     isTitleCandidate = true,
+    lead = '',
   ): string {
     const { process } = session;
     if (process === null) {
       throw new Error(`session ${session.sessionId} has no running process`);
     }
-    const written = writtenMessageOf(message, prefixes);
+    const written = writtenMessageOf(message, prefixes, lead);
     const entryId = isNow
       ? process.send(written, { now: true })
       : process.send(written);
@@ -6225,8 +7115,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const approvals = withApprovals(session.approvals, message.approvals ?? []);
     const hasNewApproval = approvals.length > session.approvals.length;
-    const isFirstMessage = !session.sent;
-    if (isFirstMessage || hasNewApproval) {
+    const opensConversation = !session.sent;
+    if (opensConversation || hasNewApproval) {
       session.sent = true;
       session.approvals = approvals;
       save();
@@ -6250,15 +7140,25 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // Delivers a message that has no queued row, led by `prefixes`, holding it
-  // without them until its entry arrives under `order`; returns the entry id.
+  // Delivers a message that has no queued row, led by `lead` and `prefixes`,
+  // holding it without them until its entry arrives under `order`; returns the
+  // entry id.
   function deliverWritten(
     session: HeldSession,
     message: OutgoingMessage,
     order: number,
     prefixes: readonly SendPrefix[],
+    isTitleCandidate = true,
+    lead = '',
   ): string {
-    const entryId = deliver(session, message, false, prefixes);
+    const entryId = deliver(
+      session,
+      message,
+      false,
+      prefixes,
+      isTitleCandidate,
+      lead,
+    );
     session.writtenMessages.set(entryId, { message, order });
     return entryId;
   }
@@ -6273,11 +7173,20 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     message: OutgoingMessage,
     order: number,
     review: ReviewCall | null,
+    isTitleCandidate = true,
+    lead = '',
   ): string {
     const prefixes = isSlashText(message.text) ? [] : readSendPrefixes(session);
     let entryId: string;
     try {
-      entryId = deliverWritten(session, message, order, prefixes);
+      entryId = deliverWritten(
+        session,
+        message,
+        order,
+        prefixes,
+        isTitleCandidate,
+        lead,
+      );
     } catch (error) {
       tellPrefixes(prefixes, null, log);
       throw error;
@@ -6323,7 +7232,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (prefixes.length === 0) {
       return;
     }
-    const message = writtenMessageOf({ text: '', images: [] }, prefixes);
+    const message = writtenMessageOf({ text: '', images: [] }, prefixes, '');
     const tracker = trackerOf(prefixes, () => {
       session.isPrefixIntoTurnUnsettled = false;
     });
@@ -7315,7 +8224,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.attaching !== null) {
       throw new Error(`session ${sessionId} is still attaching`);
     }
-    if (isRestartStarting(session)) {
+    if (isRestartStarting(session) || isSwapping(session)) {
       throw new Error(`session ${sessionId} is restarting`);
     }
     const harness = harnessOfRow(session);
@@ -7387,6 +8296,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
+    if (isSwapping(session)) {
+      throw new Error(`session ${sessionId} is restarting`);
+    }
     const hasConversation =
       session.hostId !== null && session.pendingClear === null && session.sent;
     if (!hasConversation) {
@@ -7623,16 +8535,26 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The old process's end is awaited, so two processes never write one
   // transcript; `running` stays true across it.
-  async function endForRestart(session: HeldSession) {
-    const { sessionId, process } = session;
+  function endForRestart(
+    session: HeldSession,
+    options?: { termAfterMs: number },
+  ): Promise<void> {
     letGoForRestart(session);
+    return endReplaced(session, options);
+  }
+
+  async function endReplaced(
+    session: HeldSession,
+    options?: { termAfterMs: number },
+  ) {
+    const { sessionId, process } = session;
     session.pending.clear();
     session.restartedProcessStart = session.processStarts;
     session.processStarts += 1;
     session.process = null;
     session.slots.setInfo({ pid: null });
     try {
-      await process?.end();
+      await process?.end(options);
     } catch (error) {
       log(`session ${sessionId} end failed: ${errorText(error)}`);
     }
@@ -7655,7 +8577,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     requireRestartable(session, run);
     refuseWhileWaiting(session);
     const { interruptHold } = session;
-    startProcess(session, harness, profile, true);
+    startProcess(session, harness, profile, 'resume');
     if (isSwap) {
       session.interruptHold = interruptHold;
     }
@@ -7869,6 +8791,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // skipping it leaves as pending rows. The idle an interrupted turn ends
   // with writes none of the rows left queued.
   function interruptNow(session: HeldSession) {
+    if (isSwapping(session)) {
+      stopSwap(session);
+      return;
+    }
     if (stopNoteTurnOrSkipWait(session)) {
       return;
     }
@@ -7935,6 +8861,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     hostSessionIdOf: (sessionId) => held.get(sessionId)?.hostId ?? null,
     restartFacts: restartFactsOf,
     writeNote,
+    swapConversation,
     isInNoteTurn(sessionId) {
       const session = held.get(sessionId);
       return session !== undefined && session.noteTurn !== null;
@@ -8152,6 +9079,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`queued message ${queuedId} carries mail; not pulled back`);
         return;
       }
+      const isSwapRow =
+        isSwapping(session) && session.swap?.queuedId === pulled.id;
+      if (isSwapRow && session.swap?.stage !== 'building') {
+        log(`queued message ${queuedId} goes with a swap; not pulled back`);
+        return;
+      }
       session.rowOrders.delete(pulled.id);
       settleReviewNotTakenIn(session, pulled.id);
       setQueued(
@@ -8160,7 +9093,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       save();
       returnToBox(session, [pulled]);
-      if (session.sendWait?.queuedId === pulled.id) {
+      if (isSwapRow) {
+        stopBuildingSwap(session);
+      } else if (session.sendWait?.queuedId === pulled.id) {
         stopNoteTurnOrSkipWait(session);
       }
     },
@@ -8193,6 +9128,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       if (!isUnsent(row)) {
         log(`queued message ${queuedId} already sent`);
+        return;
+      }
+      if (isSwapping(session)) {
+        stopBuildingSwap(session);
         return;
       }
       if (stopNoteTurnOrSkipWait(session)) {
@@ -8250,6 +9189,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     },
     stopAll() {
       for (const session of held.values()) {
+        endSwapForStop(session);
         if (session.process !== null) {
           session.isStopRequested = true;
         }
@@ -8293,6 +9233,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
                   `session ${session.sessionId} not settled: chat is stopping`,
                 );
                 session.noteTurn?.processEnded();
+                session.swap?.call?.settle('stopped');
                 dropSendWait(session);
                 forgetRestart(session);
                 session.process?.detach();

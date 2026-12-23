@@ -12,6 +12,7 @@ import {
   type OutgoingMessage,
   type PostedApproval,
 } from '../contract';
+import type { SwapRecord } from './conversation-swap';
 import { UNRECORDED_HARNESS_ID } from './lookups';
 import { isRowPins, NO_PINS, type RowPins } from './row-pins';
 
@@ -34,8 +35,9 @@ export interface SavedSession {
   // by; null when the row never started one.
   processId: string | null;
   // The row's queued messages not yet sent, oldest first, images included and
-  // no message carrying `mail`: the mailbox owes that again at app start. A
-  // message saved with `mail` or an old `notice` is dropped on read.
+  // no message carrying `mail`: the mailbox owes that again at app start. The
+  // message a swap carries is in `swap` instead. A message saved with `mail`
+  // or an old `notice` is dropped on read.
   queued: OutgoingMessage[];
   // The messages returned to the box that the page had not placed, oldest
   // first, images included, read as `queued` is.
@@ -103,6 +105,7 @@ export interface SavedSession {
   pastHostSessionIds: string[];
   approvals: PostedApproval[];
   noteTurn: { from: number } | null;
+  swap: SwapRecord | null;
 }
 
 // The titles of a session that has none.
@@ -140,7 +143,8 @@ type LaterSavedField =
   | 'pins'
   | 'pastHostSessionIds'
   | 'approvals'
-  | 'noteTurn';
+  | 'noteTurn'
+  | 'swap';
 
 type StoredSession = Omit<SavedSession, LaterSavedField> &
   Partial<Pick<SavedSession, LaterSavedField>>;
@@ -215,6 +219,43 @@ function isNoteTurnMark(value: unknown): value is SavedSession['noteTurn'] {
   return (
     value === null || (isJsonObject(value) && typeof value.from === 'number')
   );
+}
+
+function isSwapMessage(value: unknown): boolean {
+  return (
+    isJsonObject(value) &&
+    isSavedMessage(value) &&
+    (value.approvals === undefined || isPostedApprovals(value.approvals))
+  );
+}
+
+function isSwapLine(value: unknown): value is SwapRecord['line'] {
+  return (
+    isJsonObject(value) &&
+    (value.beforeTokens === null || typeof value.beforeTokens === 'number') &&
+    typeof value.reason === 'string' &&
+    typeof value.startedAt === 'number'
+  );
+}
+
+function isSwapRecord(value: unknown): value is SwapRecord {
+  return (
+    isJsonObject(value) &&
+    typeof value.from === 'string' &&
+    (value.to === null || typeof value.to === 'string') &&
+    typeof value.fromProcessId === 'string' &&
+    (value.toProcessId === null || typeof value.toProcessId === 'string') &&
+    (value.message === null || isSwapMessage(value.message)) &&
+    Array.isArray(value.mailIds) &&
+    value.mailIds.every((id) => typeof id === 'number') &&
+    isRowPins(value.pins) &&
+    typeof value.path === 'string' &&
+    isSwapLine(value.line)
+  );
+}
+
+function isSwapRecordOrNull(value: unknown): value is SwapRecord | null {
+  return value === null || isSwapRecord(value);
 }
 
 function logDroppedField(
@@ -458,6 +499,7 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
       ),
       approvals: savedFieldOf(stored, 'approvals', isPostedApprovals, [], log),
       noteTurn: savedFieldOf(stored, 'noteTurn', isNoteTurnMark, null, log),
+      swap: savedFieldOf(stored, 'swap', isSwapRecordOrNull, null, log),
     })),
     selectedHostSessionId,
   };

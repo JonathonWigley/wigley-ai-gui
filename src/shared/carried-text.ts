@@ -1,6 +1,6 @@
 import type { ChatEntry } from '../contracts/agent';
 
-const CARRIED_TEXT_MARKER_START = '[carry-over v1 row ';
+export const CARRIED_TEXT_MARKER_START = '[carry-over v1 row ';
 const CARRIED_TEXT_END_LINE = '[end of the carried text]';
 
 export function withoutCarriedText(text: string): string {

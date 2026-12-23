@@ -343,6 +343,14 @@ export type WaitOutcome =
 
 export type NoteOutcome = 'saved' | 'failed' | 'stopped' | 'busy';
 
+export interface CarriedStart {
+  text: string;
+  path: string;
+  approvals: readonly { roundId: string | null; action: string }[];
+}
+
+export type SwapOutcome = 'swapped' | 'undone' | 'refused' | 'stopped';
+
 export interface WaitVerdict {
   action: 'wait';
   run: () => Promise<WaitOutcome>;
@@ -861,19 +869,22 @@ export interface ConversationCarried {
 // none.
 // `processEnded`: a row's live process exiting, outside a replay, or a restart
 // of a running row whose new process failed to start, as a `crash` with `code`
-// null and the start's error; a process a restart ends and replaces fires
-// none. `hostSessionId` is the id it started under.
+// null and the start's error; a process a restart or a swap
+// (`swapConversation`) ends and replaces fires none, nor does a swap's new
+// process an undo ends and replaces. `hostSessionId` is the id it started
+// under.
 // `processStarted`: chat starting a new process for a row, a clear's fresh
-// process and a restart included, once its instructions are built and before
-// any message is written to it. An attach to a process already running fires
+// process, a restart and a swap included, once its instructions are built and
+// before any message is written to it. An attach to a process already running fires
 // none.
 // `sessionOpened`, `sessionClosed`, `sessionCleared` and `processEnded` carry
 // `ephemeral: true` for a row launched `ephemeral`, and no `ephemeral` key for
 // any other row: a listener that writes to disk skips such a row.
 // `sessionArchived`: a saved session's archived flag, once written.
 // `messageSent`: a message written to the row's process, at the write: a queued
-// message fires when it goes out, not when it queues. `entryId` is the id in
-// `chat.entries` of the entry the agent adds when it takes the message in.
+// message fires when it goes out, not when it queues; one an undone swap writes
+// again fires again. `entryId` is the id in `chat.entries` of the entry the
+// agent adds when it takes the message in.
 // `turnStarted`, `turnFinished`: the row's shown `activity` leaving or reaching
 // idle outside a replay, once per crossing. Hear these for "the row's work began
 // or ended": they cover a compaction with no harness turn, a stopped turn, and an
@@ -906,7 +917,8 @@ export interface ConversationCarried {
 // `contextReset`: the row's conversation may no longer hold what was sent into
 // it: a clear, a process start on a new conversation, or a finished
 // compaction, replayed ones included. `isNewConversation` is true for the
-// first two, false for a compaction.
+// first two, false for a compaction and for a swap's start, whose first
+// message carries the old conversation on.
 // `userSent`: the user's own message to the row, before it is written or
 // queued.
 // `typedSent`: the user's own message from the row's composer, sent by their
@@ -1113,8 +1125,8 @@ export interface ChatMainExports {
   // Resolves true once the agent confirms it queued the message or its entry
   // arrives `received`, false once its entry arrives `notReceived`, the agent
   // drops it, its process ends, or its harness reports no lifecycle to confirm
-  // it; an entry `sent` settles nothing. With no turn running, while a compaction
-  // or a note turn runs or a hold is up, or when the write fails (logged), it writes
+  // it; an entry `sent` settles nothing. With no turn running, while a compaction,
+  // a note turn or a swap runs or a hold is up, or when the write fails (logged), it writes
   // and queues nothing and resolves false: chat never writes the message late. A
   // line the agent already holds may still fold into the turn after a caller's timeout,
   // or run as a turn of its own after an interrupt. Rejects for a session chat
@@ -1154,7 +1166,8 @@ export interface ChatMainExports {
   pickControl(sessionId: string, controlId: string, value: string): void;
   // The `/clear` command's clear: resolves once the fresh process started and
   // reported its host session id; rejects when it cannot start, while a
-  // `/restart` starts the row's process, or for a session chat does not hold.
+  // `/restart` starts the row's process or a swap runs, or for a session chat
+  // does not hold.
   // `sessions.hostSessionChanged` is emitted before it resolves.
   clear(sessionId: string): Promise<void>;
   // The `/restart` command's restart, as the page channel's `restart` runs it: settles and adds notices as
@@ -1261,6 +1274,15 @@ export interface ChatMainExports {
     rowId: string,
     note: { prompt: string; save: (text: string) => Promise<boolean> },
   ): Promise<NoteOutcome>;
+  swapConversation(
+    rowId: string,
+    swap: {
+      build: () => Promise<CarriedStart | null>;
+      reason: string;
+      beforeTokens: number | null;
+      goOnText: string;
+    },
+  ): Promise<SwapOutcome>;
   // Compacts an idle session chat holds (trigger `app`), its dock showing
   // `reason` from the call until the compaction ends; messages sent meanwhile
   // queue behind it, and a working stretch that ran only it raises no
@@ -1268,7 +1290,7 @@ export interface ChatMainExports {
   // nothing, for a session chat does not hold, one whose process is not
   // running or still attaching, one not idle, one with a compaction or a note
   // turn running, a hold up or a gate's wait open, one whose restart is starting
-  // its process, or when the harness refuses.
+  // its process or whose swap runs, or when the harness refuses.
   compact(sessionId: string, reason: string): boolean;
   // Sections show at the top of the start prompt in registration order. One
   // whose `rows` fails is logged and left out. Disposing the handle removes the

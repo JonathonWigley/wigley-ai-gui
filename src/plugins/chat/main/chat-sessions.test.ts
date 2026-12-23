@@ -83,6 +83,7 @@ import {
   type SendGateInput,
   type SendPrefix,
   type SessionCompaction,
+  type SwapOutcome,
   type WaitOutcome,
   type WaitVerdict,
 } from '../contract';
@@ -375,6 +376,7 @@ function record(
     pastHostSessionIds: [],
     approvals: [],
     noteTurn: null,
+    swap: null,
     ...fields,
   };
 }
@@ -5066,6 +5068,7 @@ describe('createChatSessions saved sessions', () => {
         pastHostSessionIds: [],
         approvals: [],
         noteTurn: null,
+        swap: null,
       },
     ]);
   });
@@ -6760,6 +6763,7 @@ describe('createChatSessions clear', () => {
           pastHostSessionIds: [],
           approvals: [],
           noteTurn: null,
+          swap: null,
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -10765,6 +10769,17 @@ describe('createChatSessions turns lost while their process is unheld', () => {
     durationMs: null,
     raw: [],
   };
+  const RESTART: ChatEntry = {
+    kind: 'restart',
+    id: 'restart:fake-session-2',
+    at: 5,
+    beforeTokens: 180_000,
+    afterTokens: null,
+    reason: 'Restart',
+    durationMs: 4000,
+    path: '/carried/one.md',
+    raw: [],
+  };
   const setHistory = (test: ReturnType<typeof setUp>, entries: ChatEntry[]) => {
     test.harness.history = () => Promise.resolve([...entries]);
   };
@@ -10790,6 +10805,11 @@ describe('createChatSessions turns lost while their process is unheld', () => {
     {
       given: 'a reply, then an unread line of the conversation',
       history: [reply(MAIN_AGENT_ID), UNREAD],
+      finished: false,
+    },
+    {
+      given: 'a reply, then the restart line',
+      history: [reply(MAIN_AGENT_ID), RESTART],
       finished: false,
     },
     {
@@ -12416,24 +12436,50 @@ describe('createChatSessions send gate and hold', () => {
   it.each<{
     given: string;
     arrange(): ReturnType<typeof started>;
+    running: SessionCompaction['trigger'] | undefined;
     end(test: Awaited<ReturnType<typeof started>>): void;
     ends: { trigger: CompactionTrigger; outcome: string }[];
   }>([
     {
       given: 'a clear, whose old process reports its end too late',
       arrange: () => startedAndHeld(),
+      running: 'app',
       end: (test) => test.chat.clear(ROW_ID),
       ends: [{ trigger: 'app', outcome: 'interrupted' }],
     },
     {
       given: 'a clear with no compaction running',
       arrange: () => started(),
+      running: undefined,
+      end: (test) => test.chat.clear(ROW_ID),
+      ends: [],
+    },
+    {
+      given: 'a clear while a restart shows in the slot',
+      arrange: async () => {
+        const test = await startedAndSent();
+        test.chat.addSendGate(() => ({
+          action: 'wait',
+          run: async () => {
+            await test.chat.writeNote(ROW_ID, {
+              prompt: 'write the note',
+              save: () => Promise.resolve(true),
+            });
+            return new Promise<WaitOutcome>(() => undefined);
+          },
+        }));
+        await test.chat.send(ROW_ID, LATER);
+        await flushRestart();
+        return test;
+      },
+      running: 'restart',
       end: (test) => test.chat.clear(ROW_ID),
       ends: [],
     },
     {
       given: 'an exit the harness ended it before',
       arrange: () => startedAndHeld(),
+      running: 'app',
       end: (test) => {
         const { events } = test.process;
         events.agentEvent(compactionEndedEvent('failed'));
@@ -12444,12 +12490,14 @@ describe('createChatSessions send gate and hold', () => {
     },
   ])(
     'compaction_ProcessLetGo_AgentEventCarriesOneEnd: $given',
-    async ({ arrange, end, ends }) => {
+    async ({ arrange, running, end, ends }) => {
       const test = await arrange();
+      expect(test.chat.sessions()[0].compaction?.trigger).toBe(running);
 
       end(test);
       await flush();
 
+      expect(test.chat.sessions()[0].compaction).toBeNull();
       expect(
         compactionEndsEmitted(test.emitted).map(({ event }) => ({
           trigger: event.trigger,
@@ -19222,5 +19270,140 @@ describe('createChatSessions note turn', () => {
     expect(test.saved.last()?.sessions[0].noteTurn).toEqual({ from: 2500 });
     expect(test.carried.noteSpansOf(OLD_CONVERSATION)).toEqual([]);
     expect(emittedOf(test, 'noteTurnFinished')).toEqual([]);
+  });
+});
+
+describe('createChatSessions swap', () => {
+  function swapAtTheNextSend(test: Pick<ReturnType<typeof setUp>, 'chat'>) {
+    const outcomes: SwapOutcome[] = [];
+    test.chat.addSendGate(() => ({
+      action: 'wait',
+      run: async () => {
+        outcomes.push(
+          await test.chat.swapConversation(ROW_ID, {
+            build: () =>
+              Promise.resolve({
+                text: CARRIED_TEXT,
+                path: '/carried/one.md',
+                approvals: [],
+              }),
+            reason: 'Restart',
+            beforeTokens: 180_000,
+            goOnText: 'go on',
+          }),
+        );
+        return { action: 'taken' };
+      },
+    }));
+    return outcomes;
+  }
+
+  it.each<{
+    given: string;
+    act(chat: ChatSessions, waitingId: string): unknown;
+    answer: unknown;
+  }>([
+    {
+      given: '/clear',
+      act: (chat) => chat.clear(ROW_ID),
+      answer: new Error(`session ${ROW_ID} is restarting`),
+    },
+    {
+      given: '/restart',
+      act: (chat) => chat.restart(ROW_ID),
+      answer: new Error(`session ${ROW_ID} is restarting`),
+    },
+    {
+      given: 'compact',
+      act: (chat) => chat.compact(ROW_ID, 'tidy'),
+      answer: false,
+    },
+    {
+      given: 'sendIntoTurn',
+      act: (chat) => chat.sendIntoTurn(ROW_ID, PENDING),
+      answer: false,
+    },
+    {
+      given: 'sendNow',
+      act: (chat, waitingId) => chat.sendNow(ROW_ID, waitingId),
+      answer: undefined,
+    },
+    {
+      given: 'pullBack',
+      act: (chat, waitingId) => chat.pullBack(ROW_ID, waitingId),
+      answer: undefined,
+    },
+  ])('swap_Busy_EachCheckWaits: $given', async ({ act, answer }) => {
+    const test = await startedAndSent();
+    test.chat.restore(NOTHING_SAVED, []);
+    const outcomes = swapAtTheNextSend(test);
+    test.harness.holdEnd();
+    await test.chat.send(ROW_ID, LATER);
+    await flushRestart();
+    const queuedBefore = test.chat.sessions()[0].queued;
+    const [waiting] = queuedBefore;
+
+    const answered = await Promise.resolve(act(test.chat, waiting.id)).catch(
+      (error: unknown) => error,
+    );
+    await flushRestart();
+    const queuedAfter = test.chat.sessions()[0].queued;
+    const outcomesInTheSwap = [...outcomes];
+    test.harness.releaseEnd();
+    await flushRestart();
+
+    expect(answered).toEqual(answer);
+    expect(queuedAfter).toEqual(queuedBefore);
+    expect(outcomesInTheSwap).toEqual([]);
+    expect(outcomes).toEqual(['swapped']);
+    expect(
+      test.harness.processes.map(({ calls }) =>
+        calls.map(({ method }) => method),
+      ),
+    ).toEqual([['send', 'end'], ['send']]);
+    expect(sentTexts(test.harness.processes[1])).toEqual([
+      `${CARRIED_TEXT}\n\n${LATER.text}`,
+    ]);
+    expect(test.sentReturned()).toEqual([]);
+  });
+
+  it('historyRead_RunningAtTheSwap_StaysInTheRow', async () => {
+    const test = setUp();
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 0,
+      replay: () => undefined,
+    });
+    restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]);
+    await flush();
+    const read = Promise.withResolvers<ChatEntry[]>();
+    test.harness.history = () => read.promise;
+    const loading = test.chat.loadHistory(ROW_ID);
+    const outcomes = swapAtTheNextSend(test);
+    await test.chat.send(ROW_ID, LATER);
+    await flushRestart();
+    const callsInTheRead = [...attachedOf(test)[0].calls];
+    const startsInTheRead = startsOf(test).length;
+
+    read.resolve([
+      userEntry('history:u1', 'earlier message'),
+      assistant('history:a1', 'earlier reply'),
+    ]);
+    await loading;
+    await flushRestart();
+
+    expect(callsInTheRead).toEqual([]);
+    expect(startsInTheRead).toBe(0);
+    expect(outcomes).toEqual(['swapped']);
+    expect(
+      test.chat
+        .sessions()[0]
+        .entries.slice(0, 4)
+        .map((entry) =>
+          entry.kind === 'user' || entry.kind === 'assistant'
+            ? entry.text
+            : entry.kind,
+        ),
+    ).toEqual(['earlier message', 'earlier reply', 'restart', LATER.text]);
   });
 });

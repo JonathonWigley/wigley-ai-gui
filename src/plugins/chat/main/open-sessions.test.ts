@@ -57,6 +57,28 @@ const TWO_SESSIONS: SavedSessions = {
         { roundId: null, action: 'install', text: 'Approved: install' },
       ],
       noteTurn: { from: 7000 },
+      swap: {
+        from: 's-alpha',
+        to: 's-alpha-2',
+        fromProcessId: 'process-1',
+        toProcessId: 'process-2',
+        message: {
+          text: 'carry on',
+          images: [{ mediaType: 'image/png', data: 'c3dhcA==' }],
+          byUser: true,
+          approvals: [
+            { roundId: 'round-2', action: 'merge', text: 'Approved: merge' },
+          ],
+        },
+        mailIds: [41, 42],
+        pins: { held: ['rules v0'], launch: null, due: false },
+        path: '/data/carried/s-alpha.md',
+        line: {
+          beforeTokens: 210_000,
+          reason: 'large and cold',
+          startedAt: 6500,
+        },
+      },
     },
     {
       hostSessionId: 's-beta',
@@ -93,6 +115,7 @@ const TWO_SESSIONS: SavedSessions = {
       pastHostSessionIds: [],
       approvals: [],
       noteTurn: null,
+      swap: null,
     },
   ],
   selectedHostSessionId: 's-beta',
@@ -132,6 +155,7 @@ const ONE_SESSION: SavedSessions = {
       pastHostSessionIds: [],
       approvals: [],
       noteTurn: null,
+      swap: null,
     },
   ],
   selectedHostSessionId: null,
@@ -210,6 +234,7 @@ describe('createOpenSessions', () => {
             pastHostSessionIds: [],
             approvals: [],
             noteTurn: null,
+            swap: null,
           },
         ],
         selectedHostSessionId: null,
@@ -332,6 +357,14 @@ describe('createOpenSessions', () => {
       ]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], noteTurn: null }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without swap',
+      text: withSessions([{ ...TWO_SESSIONS.sessions[0], swap: undefined }]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], swap: null }],
         selectedHostSessionId: null,
       },
     },
@@ -502,6 +535,16 @@ describe('createOpenSessions', () => {
       field: 'noteTurn',
       stored: { noteTurn: { from: '7000' } },
       read: { noteTurn: null },
+    },
+    {
+      field: 'swap',
+      stored: {
+        swap: {
+          ...TWO_SESSIONS.sessions[0].swap,
+          line: { beforeTokens: null, reason: 'large and cold' },
+        },
+      },
+      read: { swap: null },
     },
     {
       field: 'message approvals',

@@ -64,6 +64,7 @@ import {
   type RestartGate,
   type SessionCloseReason,
   type SessionOrigin,
+  type SwapOutcome,
 } from '../contract';
 import { CARRIED_CONVERSATIONS_FILE } from './carried-conversations';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
@@ -1689,6 +1690,64 @@ describe('chat main part', () => {
 
     await expect(outcome).resolves.toBe('saved');
     expect(isPassed('row-1')).toBe(false);
+  });
+
+  it('swapConversation_Export_ReachesChat', async () => {
+    const chat = startChatPart({ data: createMemoryFiles() });
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: null,
+    });
+    chat.processSends.mockReturnValue('u1');
+    await chat.exports.send('row-1', { text: 'hi', images: [] });
+    await settle();
+    const [oldEvents] = chat.processEvents;
+    oldEvents.activity('working');
+    oldEvents.entry({
+      kind: 'user',
+      id: 'u1',
+      at: 5000,
+      text: 'hi',
+      images: [],
+      delivery: null,
+      raw: [],
+    });
+    oldEvents.activity('idle');
+    const outcomes: SwapOutcome[] = [];
+    chat.exports.addSendGate(() => ({
+      action: 'wait',
+      run: async () => {
+        outcomes.push(
+          await chat.exports.swapConversation('row-1', {
+            build: () =>
+              Promise.resolve({
+                text: 'the carried text',
+                path: '/carried/one.md',
+                approvals: [],
+              }),
+            reason: 'Restart',
+            beforeTokens: null,
+            goOnText: 'go on',
+          }),
+        );
+        return { action: 'taken' };
+      },
+    }));
+
+    await chat.exports.send('row-1', { text: 'later', images: [] });
+    await settle();
+    await settle();
+    chat.processEvents[1].agentEvent({ type: 'turnStarted', at: 5000 });
+    await settle();
+
+    expect(outcomes).toEqual(['swapped']);
+    expect(chat.starts.count).toBe(2);
+    expect(chat.processSends).toHaveBeenLastCalledWith({
+      text: 'the carried text\n\nlater',
+      images: [],
+    });
   });
 
   // Breaks if the export resolves before the fresh process reports its host

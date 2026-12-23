@@ -933,6 +933,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       addRestartGate: (gate) => consumer.track(chat.addRestartGate(gate)),
       restartFacts: (rowId) => chat.restartFacts(rowId),
       writeNote: (rowId, note) => chat.writeNote(rowId, note),
+      swapConversation: (rowId, swap) => chat.swapConversation(rowId, swap),
       compact: (sessionId, reason) => chat.compact(sessionId, reason),
       addResumeSection: (section) =>
         consumer.track(chat.addResumeSection(section)),
