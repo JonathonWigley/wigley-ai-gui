@@ -459,6 +459,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - the harness is taken by FAKE_HARNESS_ID and STAND_IN_NOTE_PROMPT is exported — the script needs both — costs nothing if wrong · group 19
 - review finding 7 (manager, round 1798060441-046a2a00): auto-compact is asked for a session the restart rules cannot act on because it is busy or a scheduled run; every other `none` stays final — keeps what sessions do today — correct the design line that says `none` is always final; test that a busy session compacts and a typed /restart below the size does not · main agent
 - review finding 8 (manager, same round): the restart code stays where it is; the backend redesign takes the move as a requirement (auri-engine/I340, held by the manager) — nothing misbehaves today — the plan and design docs say where the code is today · main agent
+- the re-review tags three findings as repeats; settled without a form — each fix reaches the cause or a path the first fix missed, inside chat, and the design of the restart code already went to the backend redesign — cost if wrong: one more patch in code that redesign replaces · main agent
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
@@ -499,6 +500,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - implementation review, 8 lanes · f34e1ac93 · NEEDS FIXES: 0 critical, 8 important, 21 minor, 1 pre-existing; no group escalated; 26 fixed, 2 left (a run saved before the change owes no reload; a reminder in flight named twice), 2 to the user (a final none with background work; where the swap code sits)
 - fix cycle 1, in progress · findings from f34e1ac93 · fixed: 1, 2 (2ec74f58b); 6, 18 for started rows, 20, 21, 22 (116c16f7e); 13, 14, 16, 23 (31409b2c6); 24-29 and the line of 17 (eb70a1b42) · running: 3, 9, 11, 12, then 7 with its doc lines · next in chat-sessions.ts: 4, 5, 10, 19, 30 and an attach event for 18 · left: 15, 17 · 8 to the backend redesign
 - fix cycle 1, all committed · 9c5d33dfc..263f97713 · tier High: message delivery, conversation identity and saved state in chat and own restart, reached by every session · 26 of 30 findings fixed (4, 5, 10, 19, 30 and the rest of 18 in 263f97713), 15 and 17 left, 7 and 8 settled by the manager · gets a correctness re-review
+- re-review 1, correctness, 2 lanes · 263f97713 · NEEDS FIXES: 0 critical, 1 important, 3 minor, none pre-existing; all 4 being fixed (fix cycle 2, the last): a recovered note turn ends at its own replayed turn end; send-now retries a given-up attach; the attached event waits for a recovery to end; the fake harness reads one turn kind
 ### Test gate
 
 ## Hand-off
