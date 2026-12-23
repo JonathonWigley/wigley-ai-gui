@@ -901,10 +901,11 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
       addIdleCompactThreshold: (read) =>
         consumer.track(chat.addIdleCompactThreshold(read)),
+      addCompactionDeadline: (read) =>
+        consumer.track(chat.addCompactionDeadline(read)),
       addRestartCompactGate: (gate) =>
         consumer.track(chat.addRestartCompactGate(gate)),
-      compact: (sessionId, reason, deadlineMs) =>
-        chat.compact(sessionId, reason, deadlineMs),
+      compact: (sessionId, reason) => chat.compact(sessionId, reason),
       addResumeSection: (section) =>
         consumer.track(chat.addResumeSection(section)),
       // Rows in a pool's clones regroup when a provider registers, says its

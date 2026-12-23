@@ -53,7 +53,6 @@ export function restartCompacts(
 export function sendGateVerdict(
   usage: UsageAgentEvent | null,
   minTokens: number,
-  deadlineMs: number | null,
   text: string,
   now: number,
 ): SendGateVerdict | null {
@@ -69,6 +68,5 @@ export function sendGateVerdict(
   return {
     action: 'compact',
     reason: `auto · cache cold · ${formatTokens(usage.contextTokens)}`,
-    deadlineMs,
   };
 }
