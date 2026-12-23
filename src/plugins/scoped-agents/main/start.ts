@@ -36,6 +36,9 @@ export const scopedAgentsMainPart: MainPart<typeof scopedAgentsManifest> = {
     api.events.on('chat.sessionOpened', (event) => service.opened(event));
     api.events.on('chat.sessionClosed', (event) => service.closed(event));
     api.events.on('chat.sessionCleared', (event) => service.cleared(event));
+    api.events.on('chat.conversationCarried', (event) =>
+      service.carried(event),
+    );
     channel.handle('ask', (owner, agentId, scope, text) =>
       service.ask(owner, agentId, scope, text),
     );

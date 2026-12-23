@@ -617,6 +617,31 @@ describe('scoped agent service', () => {
     ]);
   });
 
+  it.each([
+    { name: 'ByRowId', sessionId: 'row-1', from: 'host-3' },
+    { name: 'ByOldHostId', sessionId: 'row-7', from: 'host-1' },
+  ])('carried_$name_MovesTheStoredHostId', async ({ sessionId, from }) => {
+    const part = setUp({
+      records: {
+        s: { sessionId: 'row-1', hostSessionId: 'host-1' },
+        t: { sessionId: 'row-5', hostSessionId: 'host-5' },
+      },
+    });
+
+    part.service.carried({
+      sessionId,
+      fromHostSessionId: from,
+      toHostSessionId: 'host-9',
+    });
+
+    await vi.waitFor(() =>
+      expect([...part.store.records]).toEqual([
+        ['s', { sessionId, hostSessionId: 'host-9' }],
+        ['t', { sessionId: 'row-5', hostSessionId: 'host-5' }],
+      ]),
+    );
+  });
+
   it('cleared leaves a record an ask replaced after its entries read', async () => {
     const part = setUp({
       records: { s: { sessionId: 'row-0', hostSessionId: 'host-0' } },

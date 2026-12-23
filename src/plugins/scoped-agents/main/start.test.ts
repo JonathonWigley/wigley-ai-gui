@@ -118,6 +118,36 @@ describe('scoped-agents main part', () => {
     expect(assistant.writes).toEqual([]);
   });
 
+  it('conversationCarried_ReachesTheService', async () => {
+    const harness = startScopedAgents();
+    const interviewer = memoryStore();
+    await interviewer.store.write('s', {
+      sessionId: 'row-1',
+      hostSessionId: 'host-1',
+    });
+    harness
+      .exportsFor(createRegistrations())
+      .addScopedAgent(specOf('practice', 'interviewer', interviewer.store));
+
+    harness.emit('chat.conversationCarried', {
+      sessionId: 'row-1',
+      fromHostSessionId: 'host-1',
+      toHostSessionId: 'host-2',
+      projectDir: '/work/s',
+      profile: 'default',
+      titles: {},
+      sent: true,
+      at: 1,
+    });
+
+    await vi.waitFor(() =>
+      expect(interviewer.writes.at(-1)).toEqual({
+        scope: 's',
+        record: { sessionId: 'row-1', hostSessionId: 'host-2' },
+      }),
+    );
+  });
+
   it('a registration ends with its consumer', async () => {
     const harness = startScopedAgents();
     const consumer = createRegistrations();

@@ -28,11 +28,12 @@ export interface ScopedAgentServiceDeps {
 // of one (owner, agent id); `ask` and `sessionOf` reject `No scoped agent
 // <owner>/<agentId>.` for a pair with no live registration, as a disposed
 // handle's `ask` and `sessionOf` do, and its `scopeOf` resolves null. Asks for
-// one scope of one registration, and `cleared`'s host-id move on it, run one at
-// a time, and concurrent `sessionOf` calls for it share one resume. Disposing a
+// one scope of one registration, and `cleared`'s and `carried`'s host-id moves on
+// it, run one at a time, and concurrent `sessionOf` calls for it share one resume. Disposing a
 // registration launches and closes nothing, and an ask in flight runs to its
-// end. `opened`, `closed` and `cleared` hear chat's `sessionOpened`,
-// `sessionClosed` and `sessionCleared` for every registration.
+// end. `opened`, `closed`, `cleared` and `carried` hear chat's `sessionOpened`,
+// `sessionClosed`, `sessionCleared` and `conversationCarried` for every
+// registration.
 export interface ScopedAgentService {
   add(spec: ScopedAgentSpec): ScopedAgent;
   ask(
@@ -53,6 +54,11 @@ export interface ScopedAgentService {
   }): void;
   closed(event: { sessionId: string }): void;
   cleared(event: { sessionId: string; newHostSessionId: string }): void;
+  carried(event: {
+    sessionId: string;
+    fromHostSessionId: string;
+    toHostSessionId: string;
+  }): void;
 }
 
 // One `add`; the registry holds it while the registration is live, compared
@@ -294,30 +300,56 @@ export function createScopedAgentService(
     return found?.scope ?? null;
   };
 
-  // Stores `newHostSessionId` on the scope whose record is row `sessionId`,
-  // so a later resume brings back the cleared conversation. The write runs in
-  // the scope's turn, and only while its record still holds the row.
+  // Stores `newHostSessionId` on the scope whose record is row `sessionId`, or
+  // else holds `oldHostSessionId`, so a later resume brings back the row's
+  // present conversation. The write runs in the scope's turn, and only while its
+  // record still matches.
   const moveHostId = async (
     spec: ScopedAgentSpec,
     sessionId: string,
     newHostSessionId: string,
+    oldHostSessionId: string | null,
   ): Promise<void> => {
-    const found = (await spec.store.entries()).find(
-      ({ record }) => record.sessionId === sessionId,
-    );
+    const isOfRow = (record: ScopedAgentRecord) =>
+      record.sessionId === sessionId;
+    const isOfOldHost = (record: ScopedAgentRecord) =>
+      record.hostSessionId === oldHostSessionId;
+    const entries = await spec.store.entries();
+    const found =
+      entries.find(({ record }) => isOfRow(record)) ??
+      entries.find(({ record }) => isOfOldHost(record));
     if (found === undefined) {
       return;
     }
     const { scope } = found;
     await inTurn(turnKey(spec, scope), async () => {
       const record = await spec.store.read(scope);
-      if (record?.sessionId === sessionId) {
+      if (record !== null && (isOfRow(record) || isOfOldHost(record))) {
         await spec.store.write(scope, {
           sessionId,
           hostSessionId: newHostSessionId,
         });
       }
     });
+  };
+
+  const moveHostIds = (
+    sessionId: string,
+    newHostSessionId: string,
+    oldHostSessionId: string | null,
+  ): void => {
+    for (const { spec } of registrations.values()) {
+      void moveHostId(
+        spec,
+        sessionId,
+        newHostSessionId,
+        oldHostSessionId,
+      ).catch((error) =>
+        log(
+          `${spec.agentId} ${sessionId} host id not moved: ${errorText(error)}`,
+        ),
+      );
+    }
   };
 
   return {
@@ -370,14 +402,14 @@ export function createScopedAgentService(
       hostIds.delete(event.sessionId);
     },
     cleared(event) {
-      const { sessionId, newHostSessionId } = event;
-      for (const { spec } of registrations.values()) {
-        void moveHostId(spec, sessionId, newHostSessionId).catch((error) =>
-          log(
-            `${spec.agentId} ${sessionId} host id not moved: ${errorText(error)}`,
-          ),
-        );
-      }
+      moveHostIds(event.sessionId, event.newHostSessionId, null);
+    },
+    carried(event) {
+      moveHostIds(
+        event.sessionId,
+        event.toHostSessionId,
+        event.fromHostSessionId,
+      );
     },
   };
 }
