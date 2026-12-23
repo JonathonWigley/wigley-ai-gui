@@ -374,7 +374,9 @@ function startPart(options: StartOptions = {}) {
       until.then(() => calls.push('hold settled'));
     },
     offlineEnv: () => OFFLINE_ENV,
-    replayCalls(hostSessionId: string) {
+    replayCalls(
+      hostSessionId: string,
+    ): ReturnType<SessionsMainExports['replayCalls']> {
       note(`replayCalls ${hostSessionId}`);
       if (part.replayError !== null) {
         return Promise.reject(new Error(part.replayError));
@@ -389,7 +391,7 @@ function startPart(options: StartOptions = {}) {
       contributions.push({ tools, start, options: contributeOptions });
       return { dispose() {} };
     },
-  } as unknown as SessionsMainExports;
+  };
 
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(schedulingMainPart, {

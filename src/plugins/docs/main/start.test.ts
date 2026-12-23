@@ -29,15 +29,14 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
 import {
-  type ContributionsMainExports,
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
 import {
   type OwnedSession,
   type SessionInfo,
   sessionsMainKey,
-  type SessionsMainExports,
   sessionsRowsSlot,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
@@ -80,7 +79,7 @@ function fakeContributions(strategies: Strategy<DocsContribution>[] = []) {
   const listeners = new Set<(next: readonly Strategy<unknown>[]) => void>();
   const exports = {
     registerFeature: () => ({ dispose: () => undefined }),
-    strategies: () => current,
+    strategies: fakeStrategies(() => current),
     onChanged(
       _key: FeatureKey,
       listener: (next: readonly Strategy<unknown>[]) => void,
@@ -89,7 +88,7 @@ function fakeContributions(strategies: Strategy<DocsContribution>[] = []) {
       return { dispose: () => listeners.delete(listener) };
     },
     ready: Promise.resolve(),
-  } as unknown as ContributionsMainExports;
+  };
   return {
     exports,
     change(next: Strategy<DocsContribution>[]) {
@@ -932,23 +931,19 @@ describe('docs main part lifecycle', () => {
   it('stop_EndsEachSessionConnectSessionOpened', async () => {
     const ended: string[] = [];
     // Sessions faked as its consumer view files each session it opens.
-    const sessions = fakeDependency(
-      sessionsMainKey,
-      (consumer) =>
-        ({
-          activate: () => undefined,
-          open(info: SessionInfo): OwnedSession {
-            const id = `row-${String(info.sessionId)}`;
-            consumer.track({ dispose: () => ended.push(id) });
-            return {
-              session: { id, info },
-              end: () => ended.push(id),
-              setHostSessionId: () => undefined,
-              keep: () => undefined,
-            };
-          },
-        }) as unknown as SessionsMainExports,
-    );
+    const sessions = fakeDependency(sessionsMainKey, (consumer) => ({
+      activate: () => undefined,
+      open(info: SessionInfo): OwnedSession {
+        const id = `row-${String(info.sessionId)}`;
+        consumer.track({ dispose: () => ended.push(id) });
+        return {
+          session: { id, info },
+          end: () => ended.push(id),
+          setHostSessionId: () => undefined,
+          keep: () => undefined,
+        };
+      },
+    }));
     const harness = startMainPart(docsMainPart, {
       drive: true,
       dependencies: [

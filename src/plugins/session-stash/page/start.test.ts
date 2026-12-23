@@ -5,11 +5,7 @@ import {
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { installFocusFakeDom } from '../../../shared/page/test-dom';
-import {
-  type SessionsPageExports,
-  sessionsPageKey,
-  sessionsRowsSlot,
-} from '../../sessions/contract';
+import { sessionsPageKey, sessionsRowsSlot } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import { sessionStashPagePart } from './start';
 
@@ -19,14 +15,10 @@ const CONTEXT = {} as PageCommandContext;
 // session, a main that answers every invoke, and a row for `s1` published.
 function startStash() {
   installFocusFakeDom((name, value) => vi.stubGlobal(name, value));
-  const sessions = fakeDependency(
-    sessionsPageKey,
-    () =>
-      ({
-        shownSessionId: () => 's1',
-        closeSession: () => Promise.resolve(true),
-      }) as unknown as SessionsPageExports,
-  );
+  const sessions = fakeDependency(sessionsPageKey, () => ({
+    shownSessionId: () => 's1',
+    closeSession: () => Promise.resolve(true),
+  }));
   const harness = startPagePart(sessionStashPagePart, {
     dependencies: [sessions],
     invoke: () => Promise.resolve(undefined),

@@ -14,7 +14,6 @@ import {
 import {
   sessionsActiveSlot,
   sessionsRowsSlot,
-  type SessionsPageExports,
   sessionsPageKey,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
@@ -84,16 +83,12 @@ function startOnHarness(
   return startPagePart(part, {
     invoke,
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            activate(sessionId: string) {
-              activated.push(sessionId);
-            },
-            addRowPart: () => consumer.track({ dispose() {} }),
-          }) as unknown as SessionsPageExports,
-      ),
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        activate(sessionId: string) {
+          activated.push(sessionId);
+        },
+        addRowPart: () => consumer.track({ dispose() {} }),
+      })),
     ],
   });
 }

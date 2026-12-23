@@ -7,10 +7,7 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { chatMainKey, type PoolProvider } from '../../chat/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { unityPoolSnapshotSlot } from '../contract';
 import { unityPoolManifest } from '../manifest';
 import { DEMO_POOL } from './demo-steps';
@@ -56,10 +53,7 @@ function startOnHarness(
     services: { demoSteps },
     dependencies: [
       fakeDependency(chatMainKey, () => chat),
-      fakeDependency(
-        sessionsMainKey,
-        () => ({}) as unknown as SessionsMainExports,
-      ),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
   const enterDemoStep = () => {

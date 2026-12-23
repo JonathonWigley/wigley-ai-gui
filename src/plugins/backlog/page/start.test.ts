@@ -5,7 +5,7 @@ import {
   noCounts,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type DocsPageExports, docsPageKey } from '../../docs/contract';
+import { docsPageKey } from '../../docs/contract';
 import {
   type AgentPane,
   scopedAgentsPageKey,
@@ -16,10 +16,9 @@ import { backlogPagePart } from './start';
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
 import { fakeListPickerService } from '../../../shared/page/fake-list-picker-service.test-support';
 
-const fakeDocs = fakeDependency(
-  docsPageKey,
-  () => ({ openDoc: () => undefined }) as unknown as DocsPageExports,
-);
+const fakeDocs = fakeDependency(docsPageKey, () => ({
+  openDoc: () => undefined,
+}));
 
 // Every call Backlog made on the assistant's pane, across restarts.
 const paneCalls: string[] = [];

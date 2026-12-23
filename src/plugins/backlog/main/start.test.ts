@@ -22,10 +22,10 @@ import {
   type SessionCloseReason,
 } from '../../chat/contract';
 import {
-  type ContributionsMainExports,
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
 import {
   type DocsMainExports,
   docsMainKey,
@@ -40,7 +40,6 @@ import {
 } from '../../scoped-agents/contract';
 import {
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
   type ToolDefinition,
 } from '../../sessions/contract';
@@ -349,7 +348,7 @@ function startBacklog(
       return { dispose: () => strategyListeners.delete(listener) };
     },
     ready: options.ready ?? Promise.resolve(),
-  } as unknown as ContributionsMainExports;
+  };
   const featuresHomes: (FeaturesHomes | null)[] = [];
   const settingsListeners: ((next: BacklogSettings) => void)[] = [];
   const held = new Set<string>();
@@ -390,7 +389,7 @@ function startBacklog(
       contributedOptions.push(toolOptions);
       return { dispose: () => undefined };
     },
-  } as unknown as SessionsMainExports;
+  };
   const docs: DocsMainExports = {
     addSource: () => ({ dispose: () => undefined }),
     addSampleDocs: async () => ({
@@ -574,21 +573,17 @@ function settle(): Promise<void> {
 // contributions fake serving the user's strategy; a drive run when `drive`. `watched` lists each live watch's path.
 function startBacklogOnHarness({ drive = false } = {}) {
   const watched: string[] = [];
-  const docs = fakeDependency(
-    docsMainKey,
-    (consumer) =>
-      ({
-        machineIndex: async () => indexRead([entry('followup', FOLLOWUPS)]),
-        setFeaturesHomes: () => undefined,
-        readDoc: async () => FOLLOWUPS_TEXT,
-        watchDoc: async (path: string) => {
-          watched.push(path);
-          return consumer.track({
-            dispose: () => watched.splice(watched.indexOf(path), 1),
-          });
-        },
-      }) as unknown as DocsMainExports,
-  );
+  const docs = fakeDependency(docsMainKey, (consumer) => ({
+    machineIndex: async () => indexRead([entry('followup', FOLLOWUPS)]),
+    setFeaturesHomes: () => undefined,
+    readDoc: async () => FOLLOWUPS_TEXT,
+    watchDoc: async (path: string) => {
+      watched.push(path);
+      return consumer.track({
+        dispose: () => watched.splice(watched.indexOf(path), 1),
+      });
+    },
+  }));
   const chat = fakeDependency(chatMainKey, () => ({
     restored: async () => undefined,
     profileOf: () => null,
@@ -605,23 +600,15 @@ function startBacklogOnHarness({ drive = false } = {}) {
       }),
     }),
   );
-  const sessions = fakeDependency(
-    sessionsMainKey,
-    () =>
-      ({
-        contributeTools: () => ({ dispose: () => undefined }),
-      }) as unknown as SessionsMainExports,
-  );
-  const contributions = fakeDependency(
-    contributionsMainKey,
-    (consumer) =>
-      ({
-        registerFeature: () => consumer.track({ dispose: () => undefined }),
-        strategies: () => [USER_STRATEGY],
-        onChanged: () => consumer.track({ dispose: () => undefined }),
-        ready: Promise.resolve(),
-      }) as unknown as ContributionsMainExports,
-  );
+  const sessions = fakeDependency(sessionsMainKey, () => ({
+    contributeTools: () => ({ dispose: () => undefined }),
+  }));
+  const contributions = fakeDependency(contributionsMainKey, (consumer) => ({
+    registerFeature: () => consumer.track({ dispose: () => undefined }),
+    strategies: fakeStrategies(() => [USER_STRATEGY]),
+    onChanged: () => consumer.track({ dispose: () => undefined }),
+    ready: Promise.resolve(),
+  }));
   const harness = startMainPart(backlogMainPart, {
     dependencies: [docs, chat, scopedAgents, sessions, contributions],
     services: { git: fakeGit(), runMode: 'live' },

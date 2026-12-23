@@ -14,7 +14,6 @@ import {
 } from '../../chat/contract';
 import {
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
 } from '../../sessions/contract';
 import {
@@ -219,10 +218,7 @@ async function open(options: OpenOptions = {}) {
   const harness = startMainPart(workMainPart, {
     dependencies: [
       fakeDependency(chatMainKey, () => chat),
-      fakeDependency(
-        sessionsMainKey,
-        () => sessions as unknown as SessionsMainExports,
-      ),
+      fakeDependency(sessionsMainKey, () => sessions),
     ],
     services: {
       runMode: options.runMode ?? 'selfTest',
@@ -322,13 +318,9 @@ describe('workMainPart', () => {
     const harness = startMainPart(workMainPart, {
       dependencies: [
         fakeDependency(chatMainKey, () => ({})),
-        fakeDependency(
-          sessionsMainKey,
-          () =>
-            ({
-              contributeTools: () => ({ dispose() {} }),
-            }) as unknown as SessionsMainExports,
-        ),
+        fakeDependency(sessionsMainKey, () => ({
+          contributeTools: () => ({ dispose() {} }),
+        })),
       ],
       services: { alerts: { setOpenCount() {} } },
     });

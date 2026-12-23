@@ -18,7 +18,6 @@ import {
 import { chatRow } from '../../agent-form-fakes.test-support';
 import {
   type AppSlashCommand,
-  type ChatPageExports,
   type ChatSidePart,
   chatControlsSlot,
   chatPageKey,
@@ -31,7 +30,6 @@ import {
   type RowActivity,
   type RowTag,
   type SessionPart,
-  type SessionsPageExports,
   type SidebarSection,
   sessionsActivitySlot,
   sessionsPageKey,
@@ -39,10 +37,7 @@ import {
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import { usageSnapshotSlot } from '../../usage/contract';
-import {
-  type WorkflowPageExports,
-  workflowPageKey,
-} from '../../workflow/contract';
+import { workflowPageKey } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type Initiative,
@@ -160,75 +155,59 @@ function startOnHarness(
     },
     services: { picker: { create: () => picker } },
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        (consumer) =>
-          ({
-            addSection(section: SidebarSection) {
-              sections.push(section);
-              return consumer.track({ dispose() {} });
+      fakeDependency(sessionsPageKey, (consumer) => ({
+        addSection(section: SidebarSection) {
+          sections.push(section);
+          return consumer.track({ dispose() {} });
+        },
+        addRowPart(part: SessionPart) {
+          parts.set(part.id, part);
+          return consumer.track({ dispose() {} });
+        },
+        setRowTag(sessionId: string, sourceId: string, tag: RowTag | null) {
+          tags.set(`${sessionId}|${sourceId}`, tag);
+        },
+        orderRowTags(sourceIds: readonly string[]) {
+          tagOrders.push([...sourceIds]);
+        },
+        setActivity(
+          sessionId: string,
+          sourceId: string,
+          activity: RowActivity | null,
+        ) {
+          activities.set(`${sessionId}|${sourceId}`, activity);
+        },
+        rowInFocus: () => fake.focus,
+        showOnly: () => consumer.track({ dispose() {} }),
+        activate: () => undefined,
+        drawSlimParts: () => ({ dispose() {} }),
+      })),
+      fakeDependency(chatPageKey, (consumer) => ({
+        addSidePart(part: ChatSidePart) {
+          sideParts.set(part.id, part);
+          return consumer.track({ dispose() {} });
+        },
+        showHubForNow: () => consumer.track({ dispose() {} }),
+        addSlashCommand(command: AppSlashCommand) {
+          slashCommands.set(command.name, command);
+          return consumer.track({ dispose() {} });
+        },
+        addMessageTool(toolName: string) {
+          messageTools.add(toolName);
+          return consumer.track({
+            dispose() {
+              messageTools.delete(toolName);
             },
-            addRowPart(part: SessionPart) {
-              parts.set(part.id, part);
-              return consumer.track({ dispose() {} });
-            },
-            setRowTag(sessionId: string, sourceId: string, tag: RowTag | null) {
-              tags.set(`${sessionId}|${sourceId}`, tag);
-            },
-            orderRowTags(sourceIds: readonly string[]) {
-              tagOrders.push([...sourceIds]);
-            },
-            setActivity(
-              sessionId: string,
-              sourceId: string,
-              activity: RowActivity | null,
-            ) {
-              activities.set(`${sessionId}|${sourceId}`, activity);
-            },
-            rowInFocus: () => fake.focus,
-            showOnly: () => consumer.track({ dispose() {} }),
-            activate: () => undefined,
-            drawSlimParts: () => ({ dispose() {} }),
-          }) as unknown as SessionsPageExports,
-      ),
-      fakeDependency(
-        chatPageKey,
-        (consumer) =>
-          ({
-            addSidePart(part: ChatSidePart) {
-              sideParts.set(part.id, part);
-              return consumer.track({ dispose() {} });
-            },
-            showHubForNow: () => consumer.track({ dispose() {} }),
-            addSlashCommand(command: AppSlashCommand) {
-              slashCommands.set(command.name, command);
-              return consumer.track({ dispose() {} });
-            },
-            addMessageTool(toolName: string) {
-              messageTools.add(toolName);
-              return consumer.track({
-                dispose() {
-                  messageTools.delete(toolName);
-                },
-              });
-            },
-            setHeaderTag(
-              sessionId: string,
-              sourceId: string,
-              tag: RowTag | null,
-            ) {
-              headerTags.set(`${sessionId}|${sourceId}`, tag);
-            },
-            rowProfileName: () => fake.profile,
-          }) as unknown as ChatPageExports,
-      ),
-      fakeDependency(
-        workflowPageKey,
-        (consumer) =>
-          ({
-            showSample: () => consumer.track({ dispose() {} }),
-          }) as unknown as WorkflowPageExports,
-      ),
+          });
+        },
+        setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null) {
+          headerTags.set(`${sessionId}|${sourceId}`, tag);
+        },
+        rowProfileName: () => fake.profile,
+      })),
+      fakeDependency(workflowPageKey, (consumer) => ({
+        showSample: () => consumer.track({ dispose() {} }),
+      })),
     ],
   });
   const rows = harness.state.publish(sessionsRowsSlot);

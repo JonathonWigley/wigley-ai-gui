@@ -42,7 +42,7 @@ import {
   type ContributeToolsOptions,
   errorResult,
   type ProjectNamer,
-  type SessionsMainExports,
+  type SessionInfo,
   sessionsMainKey,
   sessionsSelectionSlot,
   type SessionTitles,
@@ -2645,36 +2645,32 @@ function startChatOnHarness() {
       } as never,
     },
     dependencies: [
-      fakeDependency(
-        sessionsMainKey,
-        (consumer) =>
-          ({
-            contributeTools: () => consumer.track({ dispose() {} }),
-            addToolCallGuard: () => consumer.track({ dispose() {} }),
-            addToolPreload: () => consumer.track({ dispose() {} }),
-            titleProblem: () => null,
-            holdConnects() {},
-            addProjectNamer: () =>
-              consumer.track({ changed() {}, dispose() {} }),
-            open: () => {
-              rows += 1;
-              const id = `row-${rows}`;
-              const owned = {
-                session: { id },
-                end() {
-                  ended.push(id);
-                  harness.emit('sessions.ended', { sessionId: id });
-                },
-                setHostSessionId() {},
-              };
-              consumer.track({ dispose: () => owned.end() });
-              return owned;
+      fakeDependency(sessionsMainKey, (consumer) => ({
+        contributeTools: () => consumer.track({ dispose() {} }),
+        addToolCallGuard: () => consumer.track({ dispose() {} }),
+        addToolPreload: () => consumer.track({ dispose() {} }),
+        titleProblem: () => null,
+        holdConnects() {},
+        addProjectNamer: () => consumer.track({ changed() {}, dispose() {} }),
+        open: (info: SessionInfo) => {
+          rows += 1;
+          const id = `row-${rows}`;
+          const owned = {
+            session: { id, info },
+            end() {
+              ended.push(id);
+              harness.emit('sessions.ended', { sessionId: id });
             },
-            activate() {},
-            setTitle() {},
-            titles: () => null,
-          }) as unknown as SessionsMainExports,
-      ),
+            setHostSessionId() {},
+            keep() {},
+          };
+          consumer.track({ dispose: () => owned.end() });
+          return owned;
+        },
+        activate() {},
+        setTitle() {},
+        titles: () => null,
+      })),
     ],
   });
   return { harness, ended, stops };

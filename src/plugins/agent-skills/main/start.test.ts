@@ -5,17 +5,14 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { chatMainKey } from '../../chat/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { agentSkillsMainPart } from './start';
 
 function startOnHarness() {
   return startMainPart(agentSkillsMainPart, {
     dependencies: [
       fakeDependency(chatMainKey, () => ({})),
-      fakeDependency(sessionsMainKey, () => ({}) as SessionsMainExports),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
 }

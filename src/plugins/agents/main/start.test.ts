@@ -11,6 +11,7 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { CHAT_PREVIEW_HOST_ID } from '../../chat/contract';
 import {
+  type SessionInfo,
   type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
@@ -523,21 +524,22 @@ function startOnHarness() {
   const rows = { ended: 0 };
   const harness = startMainPart(agentsMainPart, {
     dependencies: [
-      fakeDependency(
-        sessionsMainKey,
-        (consumer) =>
-          ({
-            open() {
-              consumer.track({
-                dispose() {
-                  rows.ended += 1;
-                },
-              });
-              return { session: { id: 'row-1' } };
+      fakeDependency(sessionsMainKey, (consumer) => ({
+        open(info: SessionInfo) {
+          consumer.track({
+            dispose() {
+              rows.ended += 1;
             },
-            activate() {},
-          }) as unknown as SessionsMainExports,
-      ),
+          });
+          return {
+            session: { id: 'row-1', info },
+            end() {},
+            setHostSessionId() {},
+            keep() {},
+          };
+        },
+        activate() {},
+      })),
     ],
   });
   return { harness, rows };

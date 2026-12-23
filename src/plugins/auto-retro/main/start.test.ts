@@ -32,16 +32,12 @@ import {
   type SessionOrigin,
 } from '../../chat/contract';
 import {
-  type ContributionsMainExports,
   contributionsMainKey,
   type FeatureReader,
   type Strategy,
 } from '../../contributions/contract';
-import {
-  type MailboxMainExports,
-  mailboxMainKey,
-  type RowMail,
-} from '../../mailbox/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
+import { mailboxMainKey, type RowMail } from '../../mailbox/contract';
 import {
   type ScheduledTaskView,
   type SchedulingState,
@@ -54,7 +50,6 @@ import {
 } from '../../managers/contract';
 import {
   type SessionRow,
-  type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
   type TitleSource,
@@ -371,56 +366,43 @@ function startPart(
           part.loadHistory(sessionId),
         profileOf: (sessionId: string) => profiles.get(sessionId) ?? null,
       })),
-      fakeDependency(
-        mailboxMainKey,
-        () =>
-          ({
-            messagesOf(rowId: string, untilMs: number) {
-              messageReads.push([rowId, untilMs]);
-              return part.answerMessages(rowId, untilMs);
+      fakeDependency(mailboxMainKey, () => ({
+        messagesOf(
+          rowId: string,
+          untilMs: number,
+        ): Promise<readonly RowMail[]> {
+          messageReads.push([rowId, untilMs]);
+          return part.answerMessages(rowId, untilMs);
+        },
+      })),
+      fakeDependency(sessionsMainKey, () => ({
+        setTitle(sessionId: string, source: TitleSource, title: string | null) {
+          titles.push([sessionId, source, title]);
+        },
+      })),
+      fakeDependency(contributionsMainKey, () => ({
+        registerFeature(key: FeatureKey, reader: FeatureReader<unknown>) {
+          features.set(key, reader);
+          return {
+            dispose() {
+              features.delete(key);
             },
-          }) as unknown as MailboxMainExports,
-      ),
-      fakeDependency(
-        sessionsMainKey,
-        () =>
-          ({
-            setTitle(
-              sessionId: string,
-              source: TitleSource,
-              title: string | null,
-            ) {
-              titles.push([sessionId, source, title]);
+          };
+        },
+        strategies: fakeStrategies(() => strategies),
+        onChanged(
+          _key: FeatureKey,
+          listener: (strategies: readonly Strategy<unknown>[]) => void,
+        ) {
+          strategyListeners.add(listener);
+          return {
+            dispose() {
+              strategyListeners.delete(listener);
             },
-          }) as unknown as SessionsMainExports,
-      ),
-      fakeDependency(
-        contributionsMainKey,
-        () =>
-          ({
-            registerFeature(key: FeatureKey, reader: FeatureReader<unknown>) {
-              features.set(key, reader);
-              return {
-                dispose() {
-                  features.delete(key);
-                },
-              };
-            },
-            strategies: () => strategies,
-            onChanged(
-              _key: FeatureKey,
-              listener: (strategies: readonly Strategy<unknown>[]) => void,
-            ) {
-              strategyListeners.add(listener);
-              return {
-                dispose() {
-                  strategyListeners.delete(listener);
-                },
-              };
-            },
-            ready: Promise.resolve(),
-          }) as unknown as ContributionsMainExports,
-      ),
+          };
+        },
+        ready: Promise.resolve(),
+      })),
     ],
   });
   const rows = harness.state.publish(sessionsRowsSlot);

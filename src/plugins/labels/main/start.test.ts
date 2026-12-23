@@ -18,6 +18,7 @@ import {
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
 import { type LabelsState, labelsStateSlot } from '../contract';
 import { labelsReader } from './labels-reader';
 import { labelsMainPart } from './start';
@@ -112,8 +113,7 @@ function startLabelsMain(setup: Setup = {}) {
             registered.push({ key, reader });
             return consumer.track({ dispose() {} });
           },
-          strategies: <V>() =>
-            (setup.strategies ?? []) as unknown as readonly Strategy<V>[],
+          strategies: fakeStrategies(() => setup.strategies ?? []),
           onChanged: (_key, listener) => {
             strategyListeners.push(() => listener([]));
             return consumer.track({ dispose() {} });

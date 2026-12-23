@@ -6,10 +6,7 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { chatMainKey, type ResumeSection } from '../../chat/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { sessionStashMainPart } from './start';
 import { STASHED_FILE } from './stash-store';
 
@@ -39,10 +36,7 @@ function startPart() {
           return consumer.track({ dispose: () => undefined });
         },
       })),
-      fakeDependency(
-        sessionsMainKey,
-        () => ({}) as unknown as SessionsMainExports,
-      ),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
   return { harness, sections };

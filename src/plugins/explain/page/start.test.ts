@@ -7,20 +7,14 @@ import {
   fakeDependency,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
-import {
-  type SessionsPageExports,
-  sessionsPageKey,
-} from '../../sessions/contract';
+import { sessionsPageKey } from '../../sessions/contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type { Layout } from '../layouts/layout';
 import { explainPagePart } from './start';
 
 // A sessions page whose `activate` does nothing.
 const SESSIONS = [
-  fakeDependency(
-    sessionsPageKey,
-    () => ({ activate: () => undefined }) as unknown as SessionsPageExports,
-  ),
+  fakeDependency(sessionsPageKey, () => ({ activate: () => undefined })),
 ];
 
 describe('explain page part', () => {

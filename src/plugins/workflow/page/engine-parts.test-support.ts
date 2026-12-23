@@ -10,19 +10,13 @@ import {
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
 import { installFakeDom } from '../../../shared/page/test-dom';
 import {
+  type FakeDependency,
   fakeDependency,
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatPageExports, chatPageKey } from '../../chat/contract';
-import {
-  type SessionsPageExports,
-  sessionsPageKey,
-} from '../../sessions/contract';
-import {
-  type WorkflowKit,
-  type WorkflowPageExports,
-  workflowPageKey,
-} from '../contract';
+import { chatPageKey } from '../../chat/contract';
+import { sessionsPageKey } from '../../sessions/contract';
+import { type WorkflowKit, workflowPageKey } from '../contract';
 import { workflowManifest } from '../manifest';
 import { createWorkflowKit } from './layout/workflow-kit';
 import { workflowPagePart } from './start';
@@ -34,28 +28,24 @@ export function startEnginePagePart() {
   const untracked = () => ({ dispose: () => undefined });
   const engine = startPagePart(workflowPagePart, {
     dependencies: [
-      fakeDependency(
-        sessionsPageKey,
-        () =>
-          ({
-            addRowPart: untracked,
-            addTab: untracked,
-          }) as unknown as SessionsPageExports,
-      ),
-      fakeDependency(
-        chatPageKey,
-        () =>
-          ({
-            addComposerPart: untracked,
-            addSidePart: untracked,
-          }) as unknown as ChatPageExports,
-      ),
+      fakeDependency(sessionsPageKey, () => ({
+        addRowPart: untracked,
+        addTab: () => ({
+          dispose: () => undefined,
+          select: () => undefined,
+          isVisible: () => false,
+        }),
+      })),
+      fakeDependency(chatPageKey, () => ({
+        addComposerPart: untracked,
+        addSidePart: untracked,
+      })),
     ],
   });
-  const dependency = fakeDependency(
-    workflowPageKey,
-    (consumer) => engine.started().exports?.(consumer) as WorkflowPageExports,
-  );
+  const dependency: FakeDependency<'page'> = {
+    key: workflowPageKey,
+    exports: (consumer) => engine.started().exports?.(consumer),
+  };
   return { engine, dependency };
 }
 

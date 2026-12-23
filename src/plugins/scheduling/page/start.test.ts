@@ -9,11 +9,7 @@ import {
   providerManifest,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import {
-  type SessionsPageExports,
-  type SidebarSection,
-  sessionsPageKey,
-} from '../../sessions/contract';
+import { type SidebarSection, sessionsPageKey } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import {
   type EditorChoices,
@@ -143,23 +139,22 @@ function startSchedulesPage(
               sessionsShows.push('showMode');
             },
           },
-          exports: () =>
-            ({
-              activate(sessionId: string) {
-                activated.push(sessionId);
-              },
-              addSection(section: SidebarSection) {
-                sections.push(section);
-                return {
-                  dispose() {
-                    if (options.sectionDisposeError !== undefined) {
-                      throw options.sectionDisposeError;
-                    }
-                  },
-                };
-              },
-              setActivity: () => undefined,
-            }) as unknown as SessionsPageExports,
+          exports: () => ({
+            activate(sessionId: string) {
+              activated.push(sessionId);
+            },
+            addSection(section: SidebarSection) {
+              sections.push(section);
+              return {
+                dispose() {
+                  if (options.sectionDisposeError !== undefined) {
+                    throw options.sectionDisposeError;
+                  }
+                },
+              };
+            },
+            setActivity: () => undefined,
+          }),
         }),
       },
     ],

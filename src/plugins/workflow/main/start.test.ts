@@ -2249,10 +2249,7 @@ describe('workflowMainPart', () => {
         FAKE_CHAT,
         FAKE_CONTRIBUTIONS,
         FAKE_MAILBOX,
-        fakeDependency(
-          formsMainKey,
-          () => ({ hasOpenForm: () => false }) as unknown as FormsMainExports,
-        ),
+        fakeDependency(formsMainKey, () => ({ hasOpenForm: () => false })),
       ],
     });
   }

@@ -18,7 +18,6 @@ import {
   type RowActivity,
   type SessionDrawerHandle,
   type SessionDrawerView,
-  type SessionsPageExports,
   sessionsPageKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
@@ -58,49 +57,45 @@ function fakeSessions() {
   const drawers = new Map<string, FakeDrawer>();
   const activities: [string, string, RowActivity | null][] = [];
   const state = { shown: 's1' as string | null };
-  const dependency = fakeDependency(
-    sessionsPageKey,
-    (consumer) =>
-      ({
-        addDrawer(sessionId: string, view: SessionDrawerView) {
-          const drawer: FakeDrawer = {
-            view,
-            opens: [],
-            closes: 0,
-            returnFocuses: 0,
-            isOpen: false,
-            disposed: false,
-          };
-          drawers.set(sessionId, drawer);
-          const handle: SessionDrawerHandle = {
-            open(options) {
-              drawer.opens.push(options);
-              drawer.isOpen = true;
-            },
-            close() {
-              drawer.closes += 1;
-              drawer.isOpen = false;
-            },
-            isOpen: () => drawer.isOpen,
-            returnFocus() {
-              drawer.returnFocuses += 1;
-            },
-            dispose() {
-              drawer.disposed = true;
-            },
-          };
-          return consumer.track(handle);
+  const dependency = fakeDependency(sessionsPageKey, (consumer) => ({
+    addDrawer(sessionId: string, view: SessionDrawerView) {
+      const drawer: FakeDrawer = {
+        view,
+        opens: [],
+        closes: 0,
+        returnFocuses: 0,
+        isOpen: false,
+        disposed: false,
+      };
+      drawers.set(sessionId, drawer);
+      const handle: SessionDrawerHandle = {
+        open(options) {
+          drawer.opens.push(options);
+          drawer.isOpen = true;
         },
-        shownSessionId: () => state.shown,
-        setActivity(
-          sessionId: string,
-          sourceId: string,
-          activity: RowActivity | null,
-        ) {
-          activities.push([sessionId, sourceId, activity]);
+        close() {
+          drawer.closes += 1;
+          drawer.isOpen = false;
         },
-      }) as unknown as SessionsPageExports,
-  );
+        isOpen: () => drawer.isOpen,
+        returnFocus() {
+          drawer.returnFocuses += 1;
+        },
+        dispose() {
+          drawer.disposed = true;
+        },
+      };
+      return consumer.track(handle);
+    },
+    shownSessionId: () => state.shown,
+    setActivity(
+      sessionId: string,
+      sourceId: string,
+      activity: RowActivity | null,
+    ) {
+      activities.push([sessionId, sourceId, activity]);
+    },
+  }));
   return { dependency, drawers, activities, state };
 }
 

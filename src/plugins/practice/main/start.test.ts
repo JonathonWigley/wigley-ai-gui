@@ -11,10 +11,7 @@ import {
   type ScopedAgentsMainExports,
   scopedAgentsMainKey,
 } from '../../scoped-agents/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import type {
   AgentSession,
   ContributeToolsOptions,
@@ -55,7 +52,7 @@ function startPractice() {
       contributed.push({ tools, start, options });
       return { dispose: () => undefined };
     },
-  } as unknown as SessionsMainExports;
+  };
   const scopedAgents: ScopedAgentsMainExports = {
     addScopedAgent(spec) {
       specs.push(spec);

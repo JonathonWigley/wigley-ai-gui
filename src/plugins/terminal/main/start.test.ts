@@ -21,7 +21,6 @@ import { createSlotStore } from '../../../shared/state/slot-store';
 import { chatMainKey } from '../../chat/contract';
 import {
   type SessionRow,
-  type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
 } from '../../sessions/contract';
@@ -136,7 +135,7 @@ function startOnHarness(options: StartOptions = {}) {
         },
         restored: () => Promise.resolve(),
       })),
-      fakeDependency(sessionsMainKey, () => ({}) as SessionsMainExports),
+      fakeDependency(sessionsMainKey, () => ({})),
     ],
   });
   const rows = harness.state.publish(sessionsRowsSlot);

@@ -27,11 +27,11 @@ import {
   type LaunchRequest,
 } from '../../chat/contract';
 import {
-  type ContributionsMainExports,
   contributionsMainKey,
   type FeatureReader,
   type Strategy,
 } from '../../contributions/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
 import {
   type RunHistoryEntry,
   type ScheduledTaskView,
@@ -42,7 +42,6 @@ import {
 import {
   type AgentSession,
   type ContributeToolsOptions,
-  type SessionsMainExports,
   sessionsMainKey,
   type ToolSession,
 } from '../../sessions/contract';
@@ -261,7 +260,9 @@ async function startPart(
     },
   };
   const features = new Map<FeatureKey, FeatureReader<unknown>>();
-  const strategyListeners = new Set<() => void>();
+  const strategyListeners = new Set<
+    (strategies: readonly Strategy<unknown>[]) => void
+  >();
   let strategies = options.strategies ?? [WIGLEY];
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const harness = startMainPart(factoryMainPart, {
@@ -287,34 +288,30 @@ async function startPart(
     },
     dependencies: [
       fakeDependency(chatMainKey, () => chat),
-      fakeDependency(
-        sessionsMainKey,
-        () => sessions as unknown as SessionsMainExports,
-      ),
-      fakeDependency(
-        contributionsMainKey,
-        () =>
-          ({
-            registerFeature(key: FeatureKey, reader: FeatureReader<unknown>) {
-              features.set(key, reader);
-              return {
-                dispose() {
-                  features.delete(key);
-                },
-              };
+      fakeDependency(sessionsMainKey, () => sessions),
+      fakeDependency(contributionsMainKey, () => ({
+        registerFeature(key: FeatureKey, reader: FeatureReader<unknown>) {
+          features.set(key, reader);
+          return {
+            dispose() {
+              features.delete(key);
             },
-            strategies: () => strategies,
-            onChanged(_key: FeatureKey, listener: () => void) {
-              strategyListeners.add(listener);
-              return {
-                dispose() {
-                  strategyListeners.delete(listener);
-                },
-              };
+          };
+        },
+        strategies: fakeStrategies(() => strategies),
+        onChanged(
+          _key: FeatureKey,
+          listener: (strategies: readonly Strategy<unknown>[]) => void,
+        ) {
+          strategyListeners.add(listener);
+          return {
+            dispose() {
+              strategyListeners.delete(listener);
             },
-            ready: Promise.resolve(),
-          }) as unknown as ContributionsMainExports,
-      ),
+          };
+        },
+        ready: Promise.resolve(),
+      })),
     ],
   });
   harness.processes.script(
@@ -385,7 +382,7 @@ async function startPart(
     setStrategies(next: FactoryStrategy[]) {
       strategies = next;
       for (const listener of strategyListeners) {
-        listener();
+        listener(next);
       }
     },
     refresh: () => harness.started().commands.refresh({ arg: undefined }),

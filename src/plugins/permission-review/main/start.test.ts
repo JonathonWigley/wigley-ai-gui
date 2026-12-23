@@ -27,7 +27,6 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import {
-  type FormsMainExports,
   formsConfirmsSlot,
   formsMainKey,
   type OpenConfirm,
@@ -180,8 +179,8 @@ function startReviewing(
   const harness = startMainPart(permissionReviewMainPart, {
     dependencies: [
       fakeDependency(chatMainKey, () => CHAT),
-      fakeDependency(formsMainKey, () => ({}) as FormsMainExports),
-      fakeDependency(sessionsMainKey, () => SESSIONS as SessionsMainExports),
+      fakeDependency(formsMainKey, () => ({})),
+      fakeDependency(sessionsMainKey, () => SESSIONS),
     ],
     services: { agentHarnesses: harnessRegistryOf([claude as AgentHarness]) },
     state: slots.state,

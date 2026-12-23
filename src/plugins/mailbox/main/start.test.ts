@@ -21,7 +21,6 @@ import {
 } from '../../managers/contract';
 import {
   type AgentSession,
-  type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
   type ToolSession,
@@ -88,22 +87,18 @@ function startMailbox(options: {
   }
   const harness = startMainPart(mailboxMainPart, {
     dependencies: [
-      fakeDependency(
-        sessionsMainKey,
-        () =>
-          ({
-            titles: () => null,
-            label: (rowId: string) => rowId,
-            project: () => 'app',
-            contributeTools: (
-              _tools: unknown,
-              startSession: (session: AgentSession) => ToolSession,
-            ) => {
-              startToolSession = startSession;
-              return { dispose() {} };
-            },
-          }) as unknown as SessionsMainExports,
-      ),
+      fakeDependency(sessionsMainKey, () => ({
+        titles: () => null,
+        label: (rowId: string) => rowId,
+        project: () => 'app',
+        contributeTools: (
+          _tools: unknown,
+          startSession: (session: AgentSession) => ToolSession,
+        ) => {
+          startToolSession = startSession;
+          return { dispose() {} };
+        },
+      })),
       fakeDependency(chatMainKey, () => ({
         profileOf: () => 'work',
         restored: () => options.restored ?? Promise.resolve(),

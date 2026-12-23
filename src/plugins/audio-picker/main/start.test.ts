@@ -16,7 +16,6 @@ import {
   toolSessionsFake,
 } from '../../agent-form-fakes.test-support';
 import {
-  type SessionsMainExports,
   sessionsMainKey,
   textResult,
   type ToolResult,
@@ -84,17 +83,13 @@ type Harness = ReturnType<typeof startWithSessions>;
 // Sessions whose tool calls are kept in `calls` and never answered.
 function recordingSessions() {
   const sessions = fakeSessions();
-  const dependency = fakeDependency(
-    sessionsMainKey,
-    (consumer) =>
-      ({
-        contributeTools: () => consumer.track({ dispose() {} }),
-        addCloseGuard: () => consumer.track({ dispose() {} }),
-        connect: sessions.connect,
-        presenterOf: () => null,
-        onPresenterChanged: () => consumer.track({ dispose() {} }),
-      }) as unknown as SessionsMainExports,
-  );
+  const dependency = fakeDependency(sessionsMainKey, (consumer) => ({
+    contributeTools: () => consumer.track({ dispose() {} }),
+    addCloseGuard: () => consumer.track({ dispose() {} }),
+    connect: sessions.connect,
+    presenterOf: () => null,
+    onPresenterChanged: () => consumer.track({ dispose() {} }),
+  }));
   return { calls: sessions.calls, dependency };
 }
 

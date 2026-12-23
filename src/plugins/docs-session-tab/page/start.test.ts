@@ -5,14 +5,12 @@ import {
   startPagePart,
 } from '../../../shared/plugin-part-harness.test-support';
 import {
-  type DocsPageExports,
   docsPageKey,
   type DocsViewHandle,
   sessionSourceId,
   UNSAVED_TEXT,
 } from '../../docs/contract';
 import {
-  type SessionsPageExports,
   sessionsPageKey,
   sessionsRowsSlot,
   type SessionTabHandle,
@@ -64,51 +62,43 @@ interface Seen {
 
 function fakeDocs(seen: Seen) {
   const throwFromDispose = disposeThrowingOn(seen.throwsNext, 'view');
-  return fakeDependency(
-    docsPageKey,
-    () =>
-      ({
-        addView(sourceId: string, options: { isVisible(): boolean }) {
-          seen.sources.push(sourceId);
-          seen.viewIsVisible.set(sourceId, () => options.isVisible());
-          const handle: DocsViewHandle = {
-            element: {} as HTMLElement,
-            shown: () => seen.shownViews.push(sourceId),
-            hasUnsavedEdits: () => seen.hasUnsavedEdits,
-            sourceReplaced: () => seen.replaced.push(sourceId),
-            dispose() {
-              seen.liveViews.delete(sourceId);
-              seen.disposed.push(`view ${sourceId}`);
-              throwFromDispose();
-            },
-          };
-          seen.liveViews.set(sourceId, handle);
-          return handle;
+  return fakeDependency(docsPageKey, () => ({
+    addView(sourceId: string, options: { isVisible(): boolean }) {
+      seen.sources.push(sourceId);
+      seen.viewIsVisible.set(sourceId, () => options.isVisible());
+      const handle: DocsViewHandle = {
+        element: {} as HTMLElement,
+        shown: () => seen.shownViews.push(sourceId),
+        hasUnsavedEdits: () => seen.hasUnsavedEdits,
+        sourceReplaced: () => seen.replaced.push(sourceId),
+        dispose() {
+          seen.liveViews.delete(sourceId);
+          seen.disposed.push(`view ${sourceId}`);
+          throwFromDispose();
         },
-      }) as unknown as DocsPageExports,
-  );
+      };
+      seen.liveViews.set(sourceId, handle);
+      return handle;
+    },
+  }));
 }
 
 function fakeSessions(seen: Seen) {
   const throwFromDispose = disposeThrowingOn(seen.throwsNext, 'tab');
-  return fakeDependency(
-    sessionsPageKey,
-    () =>
-      ({
-        addTab(sessionId: string, tab: SessionTabView) {
-          seen.tabs.push(tab);
-          seen.liveTabs.set(sessionId, tab);
-          return {
-            isVisible: () => seen.visibleTabs.has(sessionId),
-            dispose() {
-              seen.liveTabs.delete(sessionId);
-              seen.disposed.push(`tab ${sessionId}`);
-              throwFromDispose();
-            },
-          } as unknown as SessionTabHandle;
+  return fakeDependency(sessionsPageKey, () => ({
+    addTab(sessionId: string, tab: SessionTabView) {
+      seen.tabs.push(tab);
+      seen.liveTabs.set(sessionId, tab);
+      return {
+        isVisible: () => seen.visibleTabs.has(sessionId),
+        dispose() {
+          seen.liveTabs.delete(sessionId);
+          seen.disposed.push(`tab ${sessionId}`);
+          throwFromDispose();
         },
-      }) as unknown as SessionsPageExports,
-  );
+      } as unknown as SessionTabHandle;
+    },
+  }));
 }
 
 // The part on the harness with `sessionIds` rows published and the page ready.

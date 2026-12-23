@@ -6,10 +6,7 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { chatMainKey } from '../../chat/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
+import { sessionsMainKey } from '../../sessions/contract';
 import { SESSION_NOTE } from './session-note';
 import { explainMainPart } from './start';
 
@@ -45,10 +42,7 @@ function startOnHarness() {
         launch: async () => 'session',
         closeSessionsIn: async () => undefined,
       })),
-      fakeDependency(
-        sessionsMainKey,
-        () => ({ activate: () => undefined }) as unknown as SessionsMainExports,
-      ),
+      fakeDependency(sessionsMainKey, () => ({ activate: () => undefined })),
     ],
   });
   return { harness, notes, gitCalls };

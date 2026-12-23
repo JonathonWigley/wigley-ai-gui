@@ -2,6 +2,7 @@ import type { FeatureKey } from '../../../contracts/contributions';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import { harnessInfo } from '../../../shared/agent-harness-registry.test-support';
 import {
+  type FakeDependency,
   fakeDependency,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
@@ -12,7 +13,8 @@ import {
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
-import { type FormsMainExports, formsMainKey } from '../../forms/contract';
+import { fakeStrategies } from '../../contributions/contract.test-support';
+import { formsMainKey } from '../../forms/contract';
 import {
   type MailboxMainExports,
   mailboxMainKey,
@@ -20,27 +22,20 @@ import {
   type RowMail,
   type SendRequest,
 } from '../../mailbox/contract';
-import {
-  type SessionsMainExports,
-  sessionsMainKey,
-} from '../../sessions/contract';
-import { type WorkflowMainExports, workflowMainKey } from '../contract';
+import { sessionsMainKey } from '../../sessions/contract';
+import { workflowMainKey } from '../contract';
 import { workflowMainPart } from './start';
 
 // Sessions for a harness's parts: every contribution taken and disposable, and
 // no session presented by another.
-export const FAKE_SESSIONS = fakeDependency(
-  sessionsMainKey,
-  (consumer) =>
-    ({
-      contributeTools: () => consumer.track({ dispose: () => undefined }),
-      addHookHandler: () => consumer.track({ dispose: () => undefined }),
-      label: () => null,
-      turnRoleOf: () => 'work',
-      presenterOf: () => null,
-      onPresenterChanged: () => consumer.track({ dispose: () => undefined }),
-    }) as unknown as SessionsMainExports,
-);
+export const FAKE_SESSIONS = fakeDependency(sessionsMainKey, (consumer) => ({
+  contributeTools: () => consumer.track({ dispose: () => undefined }),
+  addHookHandler: () => consumer.track({ dispose: () => undefined }),
+  label: () => null,
+  turnRoleOf: () => 'work',
+  presenterOf: () => null,
+  onPresenterChanged: () => consumer.track({ dispose: () => undefined }),
+}));
 
 export function rowMail(id: number, receipts: readonly Receipt[] = []) {
   return { message: { id }, receipts } as RowMail;
@@ -107,7 +102,7 @@ export function fakeMailbox() {
 // The mailbox for a harness's parts: every send taken.
 export const FAKE_MAILBOX = fakeDependency(
   mailboxMainKey,
-  () => fakeMailbox().exports as MailboxMainExports,
+  () => fakeMailbox().exports,
 );
 
 // Contributions for a harness's parts: read, with no strategy of any feature.
@@ -130,10 +125,9 @@ export const FAKE_CHAT = fakeDependency(chatMainKey, (consumer) => ({
 }));
 
 // Forms for a harness's parts: no session holds an open form.
-export const FAKE_FORMS = fakeDependency(
-  formsMainKey,
-  () => ({ hasOpenForm: () => false }) as unknown as FormsMainExports,
-);
+export const FAKE_FORMS = fakeDependency(formsMainKey, () => ({
+  hasOpenForm: () => false,
+}));
 
 // The real engine main part over the fakes, with the one profile `personal`
 // registered under harness `claude`, and its exports as the dependency a
@@ -157,10 +151,10 @@ export function startEngineMainPart(options: { drive?: boolean } = {}) {
       FAKE_MAILBOX,
     ],
   });
-  const dependency = fakeDependency(
-    workflowMainKey,
-    (consumer) => engine.started().exports?.(consumer) as WorkflowMainExports,
-  );
+  const dependency: FakeDependency<'main'> = {
+    key: workflowMainKey,
+    exports: (consumer) => engine.started().exports?.(consumer),
+  };
   return { engine, dependency };
 }
 
@@ -184,8 +178,7 @@ export function fakeContributions() {
       registered.push(key);
       return { dispose: () => undefined };
     },
-    strategies: <V>(key: FeatureKey) =>
-      (strategies.get(key) ?? []) as readonly Strategy<V>[],
+    strategies: fakeStrategies((key) => strategies.get(key) ?? []),
     onChanged(key, listener) {
       const held = listeners.get(key) ?? new Set();
       listeners.set(key, held);
