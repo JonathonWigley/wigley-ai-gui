@@ -123,6 +123,8 @@ import {
   writeByRow,
 } from './initiatives-watch';
 import { installsDone } from './install-asks';
+import { createPlanFolders } from './plan-folders';
+import { createPlanLinks } from './plan-links';
 import { createLinkNotes } from './link-notes';
 import { forwardApproval } from './forward-approval';
 import { createManagerControls } from './manager-controls';
@@ -800,7 +802,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         const composed = composedRulesOf(stateOf(managerId), managerId);
         const rules = composed.text;
-        const linkedCards = workerCardsOf(rowId);
+        const linkedCards = cardsOfWorker(rowId);
         const workerCards = linkedCards.length > 0 ? linkedCards : cards;
         ensureDecisions(splitNodes(workerPackets.nodesOf(workerCards)));
         const packet = workerPackets.packetOf(workerCards);
@@ -961,7 +963,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       pinnedRules: () => pinned.workerOfManager,
       rulesOf: composedRulesOf,
       researchIndex: researchIndexOf,
-      packetOf: (workerId) => workerPackets.packetOf(workerCardsOf(workerId)),
+      packetOf: (workerId) => workerPackets.packetOf(cardsOfWorker(workerId)),
       log,
     });
 
@@ -1173,7 +1175,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       workerBriefs.ensure(allNodesOf(nodes));
     };
 
-    // A worker's cards changed: reads the decisions of each card node not read yet, and checks each running worker's
+    // A session's cards changed: reads the decisions of each card node not read yet, and checks each running worker's
     // note against its cards now.
     const followWorkerCards = (): void => {
       ensureDecisions(decisionNodes());
@@ -1271,7 +1273,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       paths: services.paths,
       timers: services.timers,
       log,
-      renamed: (renamed) => cardSync.rename(renamed),
+      renamed: (renamed) => {
+        cardSync.rename(renamed);
+        planLinks.rename(renamed);
+      },
       renamedSeq: {
         of: (ledger) => store.loadedRenamedSeq()[ledger] ?? null,
         set: (ledger, seq) => {
@@ -1346,8 +1351,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       followDomainStatus();
     });
     // The cards the row works on, when it is a real worker holding any; demo workers hold none.
-    const workerCardsOf = (rowId: string): readonly CardId[] =>
+    const cardsOfWorker = (rowId: string): readonly CardId[] =>
       Object.hasOwn(real.workers, rowId) ? cardSync.cardsOf(rowId) : [];
+
+    const closedRows = new Set<string>();
+    const movesItsCards = (rowId: string): boolean =>
+      Object.hasOwn(real.workers, rowId) ||
+      (!isRealManager(rowId) && !closedRows.has(rowId));
+
+    const cardsOfSession = (rowId: string): readonly CardId[] =>
+      movesItsCards(rowId) ? cardSync.cardsOf(rowId) : [];
 
     const isFormOpenWithUser = (rowId: string): boolean =>
       isFormWithUser(held.get(rowId), forms.hasOpenForm(rowId));
@@ -1360,7 +1373,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return flow !== undefined && isHeldForReview(flow);
     };
 
-    // The want `source` holds on `card` from every real worker linked to it but `exceptRow`, as each stands now.
+    // The want `source` holds on `card` from every session linked to it but `exceptRow`, a manager and a closed row, as
+    // each stands now.
     const workerWaitsOn = (
       source: WorkerWaitsSource,
       card: CardId,
@@ -1371,15 +1385,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         .some(
           (rowId) =>
             rowId !== exceptRow &&
-            Object.hasOwn(real.workers, rowId) &&
+            movesItsCards(rowId) &&
             isWaitingAs(source, rowId),
         );
       return isWaited ? WORKER_WAITS[source] : null;
     };
 
-    // Hands the card sync each change `event` makes on a real worker's cards: a want to set or end, or an event.
+    // Hands the card sync each change `event` makes on a linked session's cards: a want to set or end, or an event.
     const changeCards = (rowId: string, event: BoardEvent): void => {
-      for (const change of cardChangesOf(event, workerCardsOf(rowId))) {
+      for (const change of cardChangesOf(event, cardsOfSession(rowId))) {
         if (change.kind === 'wants') {
           cardSync.setWaits(
             change.source,
@@ -1811,6 +1825,45 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
 
+    const linkCards = (rowId: string, cards: readonly CardId[]): void => {
+      cardSync.link(rowId, cards);
+      followWorkerCards();
+      changeCards(rowId, { kind: 'turnStarted' });
+    };
+
+    const planLinks = createPlanLinks({
+      folders: createPlanFolders({
+        git: services.git,
+        files: services.files,
+        paths: services.paths,
+        log,
+      }),
+      wants: cardSync,
+      cards: () =>
+        listedInitiatives.ledgers.flatMap((ledger) => ledger.initiatives),
+      takesCards: (rowId) =>
+        !isRealManager(rowId) && !isDemoRow(rowId) && !closingRows.has(rowId),
+      link: linkCards,
+    });
+    const planSignalsHeard = workflow.observe({
+      folded({ sessionId, after, signal, origin }) {
+        const folder = after.plan?.reported === true ? after.plan.dir : null;
+        if (folder === null || origin === 'replay') {
+          return;
+        }
+        if (signal.type === 'planReported' && origin === 'live') {
+          planLinks.reported(sessionId, folder);
+        } else if (signal.type === 'planGone') {
+          planLinks.gone(sessionId);
+        } else if (signal.type === 'planChanged') {
+          planLinks.back(sessionId, folder);
+        }
+      },
+      opened: () => undefined,
+      closed: () => undefined,
+      replaying: () => undefined,
+    });
+
     // Links the cards a launch named to the launched row once it is its launcher's real worker, and starts them: the
     // launch's first message starts its first turn, which may begin before the row opens.
     const linkLaunchCards = (
@@ -1823,9 +1876,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`cards not linked: ${titleOf(rowId)} has no manager`);
         return;
       }
-      cardSync.link(rowId, cards);
-      followWorkerCards();
-      changeCards(rowId, { kind: 'turnStarted' });
+      linkCards(rowId, cards);
+      planLinks.linked(rowId, cards);
     };
 
     const linkLaunchedRow = (
@@ -1853,7 +1905,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return null;
       }
       const startedBy = real.workers[planRow];
-      const cards = workerCardsOf(planRow);
+      const cards = cardsOfWorker(planRow);
       return {
         startedBy,
         cards,
@@ -2013,6 +2065,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         tellManagersOfStoppedCards(rowId, title, line, managersAtClose);
         cardSync.forget(rowId, { session, stoppedOf: () => line });
         closingRows.delete(rowId);
+        closedRows.delete(rowId);
         if (rows.get(rowId) === undefined) {
           lastHostSessionIds.delete(rowId);
         }
@@ -2025,6 +2078,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // reading `managers.everyRow` still finds the link, and its cards hear the close before they are unlinked. A
     // manager's close records it as ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
+      planLinks.forget(sessionId);
       if (!closingRows.has(sessionId)) {
         closingRows.add(sessionId);
         void unlinkClosedRow(sessionId);
@@ -2036,6 +2090,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         decisionPins.forget(sessionId);
         agentGuard.forget(sessionId);
         changeCards(sessionId, { kind: 'closed' });
+        closedRows.add(sessionId);
         const ending =
           takenOver.delete(sessionId) || !isRealManager(sessionId)
             ? null
@@ -2140,6 +2195,24 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         capture.formNotes(manager, formNotesText(event), event.roundId);
       }
     });
+    const takeLedgerLinks = (
+      managerId: string,
+      cards: readonly Initiative[],
+    ): void => {
+      const heldBefore = Object.keys(real.workers).map(
+        (rowId): [string, readonly CardId[]] => [
+          rowId,
+          cardSync.cardsOf(rowId),
+        ],
+      );
+      cardSync.takeLedgerLinks(managerId, cards);
+      for (const [rowId, cardsBefore] of heldBefore) {
+        const taken = cardSync
+          .cardsOf(rowId)
+          .filter((card) => !cardsBefore.includes(card));
+        planLinks.linked(rowId, taken);
+      }
+    };
     // A fresh read of a real manager's own ledgers: their cards, root first, and each ledger the snapshot holds no
     // read of, unreadable or not listed. The card wants take in each open card's links to the manager's live workers.
     const readDomainLedgers = async (
@@ -2155,7 +2228,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         read: snapshot.ledgers.find((read) => read.ledger === ledger),
       }));
       const cards = reads.flatMap(({ read }) => read?.initiatives ?? []);
-      cardSync.takeLedgerLinks(managerId, cards);
+      takeLedgerLinks(managerId, cards);
       followWorkerCards();
       return {
         cards,
@@ -2492,13 +2565,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       setReal(state);
     });
 
-    // Sets or ends each real worker's form and held-review wants on its cards from what holds now, ends each worker want
-    // on a card no real worker holds, then reconciles the managers' form wants.
+    // Sets or ends each linked session's form and held-review wants on its cards from what holds now, ends each such
+    // want on a card only a manager or no open session holds, then reconciles the managers' form wants.
     const reconcileFormCardWaits = (): void => {
       const linked = new Set<CardId>();
-      for (const rowId of Object.keys(real.workers)) {
+      for (const rowId of rows.all().keys()) {
         for (const source of WORKER_WAITS_SOURCES) {
-          for (const card of cardSync.cardsOf(rowId)) {
+          for (const card of cardsOfSession(rowId)) {
             cardSync.setWaits(source, card, workerWaitsOn(source, card, null));
             linked.add(card);
           }
@@ -2726,6 +2799,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         heldHeard.dispose();
         activitiesHeard.dispose();
         flowReviewsHeard.dispose();
+        planSignalsHeard.dispose();
+        planLinks.dispose();
         formsCardsHeard.dispose();
         reports.dispose();
         resultHold.dispose();

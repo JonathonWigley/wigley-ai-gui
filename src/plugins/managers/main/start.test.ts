@@ -74,9 +74,12 @@ import {
   type DeclaredWorkflow,
   type FlowBase,
   MANAGER_WORKFLOW_ID,
+  type FoldEvent,
+  type PlanProgress,
   type SessionFlow,
   type StageReview,
   sampleFlow,
+  type WorkflowObserver,
   type LaunchLinkReader,
   workflowDeclaredSlot,
   workflowFlowsSlot,
@@ -551,6 +554,7 @@ async function startPart(options: PartOptions = {}) {
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
   const launchLinks: LaunchLinkReader[] = [];
+  const observers: WorkflowObserver[] = [];
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
@@ -583,6 +587,7 @@ async function startPart(options: PartOptions = {}) {
     drive: options.drive,
     services: {
       demoSteps,
+      git: { topLevel: async () => null } as never,
       agentEnvironment: options.environment ?? {},
       selfTest: options.selfTest === true ? { run: () => undefined } : null,
       appVersion: options.installedVersion ?? options.devVersion ?? '0.0.0',
@@ -743,7 +748,7 @@ async function startPart(options: PartOptions = {}) {
           },
         }),
       ),
-      fakeDependency(workflowMainKey, () => ({
+      fakeDependency(workflowMainKey, (consumer) => ({
         setBase(sessionId: string, base: FlowBase | null) {
           baseCalls.push([sessionId, base]);
         },
@@ -753,6 +758,14 @@ async function startPart(options: PartOptions = {}) {
         addLaunchLink(linkOf: LaunchLinkReader) {
           launchLinks.push(linkOf);
           return { dispose() {} };
+        },
+        observe(observer: WorkflowObserver) {
+          observers.push(observer);
+          return consumer.track({
+            dispose: () => {
+              observers.splice(observers.indexOf(observer), 1);
+            },
+          });
         },
         reviewerAtTurnEnd: () => null,
       })),
@@ -915,6 +928,24 @@ async function startPart(options: PartOptions = {}) {
     changes: () => changes,
     baseCalls: () => baseCalls,
     foldHolds: () => foldHolds,
+    foldPlan: async (
+      sessionId: string,
+      signal: FoldEvent['signal'],
+      origin: FoldEvent['origin'],
+    ) => {
+      const flow = { ...MAKING_FLOW, sessionId };
+      for (const observer of observers) {
+        observer.folded({
+          sessionId,
+          before: flow,
+          after: flow,
+          signal,
+          origin,
+          whole: true,
+        });
+      }
+      await settleRuns();
+    },
     launchLinkOf: (sessionId: string) => launchLinks.at(-1)?.(sessionId),
     toolOptions: (name: string) =>
       contributed.find(({ tools }) => tools.some((tool) => tool.name === name))
@@ -1035,6 +1066,14 @@ async function startPart(options: PartOptions = {}) {
 }
 
 type Part = Awaited<ReturnType<typeof startPart>>;
+
+function reportLogin(part: Part, rowId: string) {
+  return part.foldPlan(
+    rowId,
+    { type: 'planReported', planDir: PLAN_LOGIN },
+    'live',
+  );
+}
 
 // Publishes `chat.controls` and a `chat.session` for each row of `controlsOf`, resting unless `session` says otherwise;
 // returns the controls slot.
@@ -1649,6 +1688,15 @@ const startArgs = (id: string, seq: number | null = 0) => [
   'app',
   ...writeTail(seq),
 ];
+const planArgs = (id: string, folder: string | null) => [
+  'update',
+  'docs',
+  id,
+  `--plan=${folder ?? 'none'}`,
+  '--actor',
+  'app',
+  ...writeTail(0),
+];
 const waitsArgs = (id: string, kind: string, text?: string) => [
   'update',
   'docs',
@@ -1711,11 +1759,12 @@ const LARGE_WORKFLOW = {
   decl: { stages: [{ id: 'make', label: 'Make' }] },
   planFormat: null,
 } as unknown as DeclaredWorkflow;
+const PLAN_LOGIN = '/p/w/docs/plan-login';
 const MAKING_FLOW = sampleFlow('w', '/p/w', {
   workflow: 'p:large',
   stage: 'make',
   plan: {
-    dir: '/p/w/docs/plan-login',
+    dir: PLAN_LOGIN,
     reported: true,
     unreportedDir: null,
     progress: null,
@@ -7536,6 +7585,174 @@ describe('managersMainPart', () => {
           (args) => args.includes('--waits') || args.includes('--clear-waits'),
         ),
     ).toEqual(row.writes);
+  });
+
+  it.each<{
+    given: string;
+    act(part: Part): Promise<unknown>;
+    writes: unknown[][];
+  }>([
+    {
+      given: 'a session the user started',
+      act: (part) => reportLogin(part, 'n'),
+      writes: [linkArgs('I1', 'n'), startArgs('I1')],
+    },
+    {
+      given: 'a manager',
+      act: (part) => reportLogin(part, 'm'),
+      writes: [],
+    },
+    {
+      given: 'a replayed fold',
+      act: (part) =>
+        part.foldPlan(
+          'n',
+          { type: 'planReported', planDir: PLAN_LOGIN },
+          'replay',
+        ),
+      writes: [],
+    },
+    {
+      given: 'a session closing before the match ends',
+      act: async (part) => {
+        const report = reportLogin(part, 'n');
+        part.rows.delete('n');
+        await part.emit('sessions.closed', { sessionId: 'n' });
+        await report;
+      },
+      writes: [],
+    },
+    {
+      given: 'a folder deleted, then back, as the plan watch reads it',
+      act: async (part) => {
+        const card = { ...ledgerItem('I1', 'in progress'), rows: ['n'] };
+        await reportLogin(part, 'n');
+        await reshowDocs(part, [{ ...card, plan: PLAN_LOGIN }]);
+        await part.foldPlan('n', { type: 'planGone' }, 'observed');
+        await reshowDocs(part, [{ ...card, plan: null }]);
+        await part.foldPlan(
+          'n',
+          { type: 'planChanged', progress: {} as PlanProgress },
+          'observed',
+        );
+      },
+      writes: [
+        linkArgs('I1', 'n'),
+        startArgs('I1'),
+        planArgs('I1', null),
+        planArgs('I1', PLAN_LOGIN),
+      ],
+    },
+  ])('planSignal_LinksByFolder: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await part.harness.files.write(`${PLAN_LOGIN}/plan.md`, '');
+    for (const args of [
+      linkArgs('I1', 'n'),
+      startArgs('I1'),
+      planArgs('I1', null),
+      planArgs('I1', PLAN_LOGIN),
+    ]) {
+      scriptWrite(part, args, 'written');
+    }
+    await scriptDocsLedger(part, [
+      { ...ledgerItem('I1', 'routed'), plan: PLAN_LOGIN },
+    ]);
+    await settleRuns();
+    const writesBefore = part.intakeWrites().length;
+
+    await row.act(part);
+    await settleRuns();
+
+    expect(part.intakeWrites().slice(writesBefore)).toEqual(row.writes);
+  });
+
+  it.each<{
+    given: string;
+    rowId: string;
+    isOpenAtStart?: true;
+    end(part: Part): Promise<unknown>;
+    waits: unknown[][];
+  }>([
+    {
+      given: 'a session the user started, its form answered',
+      rowId: 'n',
+      end: async (part) => {
+        part.openForms.delete('n');
+        await part.emit('chat.agentEvent', toolFinished('n'));
+      },
+      waits: [waitsArgs('I1', 'answer'), clearArgs('I1', 'answer')],
+    },
+    {
+      given: 'a session the user started, its form open at the start',
+      rowId: 'n',
+      isOpenAtStart: true,
+      end: async () => undefined,
+      waits: [waitsArgs('I1', 'answer')],
+    },
+    {
+      given: 'a closed session heard again before its cards are unlinked',
+      rowId: 'n',
+      end: async (part) => {
+        part.harness.processes.script(
+          'intake',
+          ['show', 'docs', '--json'],
+          new Promise<ProcessResult>(() => undefined),
+        );
+        await part.emit('sessions.closed', { sessionId: 'n' });
+        await settleRuns();
+        await part.emit('chat.agentEvent', toolFinished('n'));
+      },
+      waits: [waitsArgs('I1', 'answer'), clearArgs('I1', 'answer')],
+    },
+    {
+      given: 'a manager',
+      rowId: 'm',
+      end: async () => undefined,
+      waits: [],
+    },
+  ])('formWaits_FollowALinkedSession: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ [row.rowId]: [CARD] }),
+      }),
+    });
+    for (const args of [waitsArgs('I1', 'answer'), clearArgs('I1', 'answer')]) {
+      scriptWrite(part, args, 'written');
+    }
+    if (row.isOpenAtStart === true) {
+      part.openForms.add(row.rowId);
+    }
+    const shownWaits =
+      row.isOpenAtStart === true
+        ? [{ kind: 'answer', text: 'Pick a name' }]
+        : [];
+    await scriptDocsLedger(part, [
+      { ...ledgerItem('I1', 'in progress', shownWaits), rows: [row.rowId] },
+    ]);
+    await settleRuns();
+
+    if (row.isOpenAtStart !== true) {
+      part.openForms.add(row.rowId);
+      await part.emit('chat.agentEvent', toolFinished(row.rowId));
+      await settleRuns();
+    }
+    await row.end(part);
+    await settleRuns();
+
+    expect(
+      part
+        .intakeWrites()
+        .filter(
+          (args) => args.includes('--waits') || args.includes('--clear-waits'),
+        ),
+    ).toEqual(row.waits);
   });
 
   // Breaks if the writer stops before the reset list or the watch, which may still hand it a write.
