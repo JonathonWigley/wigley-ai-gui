@@ -1,6 +1,6 @@
 # 04 — The quiet rule and the stuck test
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 2 · Depends on: 01
@@ -40,3 +40,5 @@ Done when: compiles; the tests above are written
 Commit:    one commit for the group
 
 ## Proof
+
+Commit aa8353401 · proof: diff read; typecheck passes · concerns: a task shell with no child compares its input with itself, so any socket there counts as the shell socket; lint fails until task 06 adds the waits manifest

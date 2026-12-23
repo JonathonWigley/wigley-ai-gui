@@ -1,6 +1,6 @@
 # 06 — The waits plugin: watch, stop, tell
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · joins async probes, timers and the session lifecycle, where a late answer could stop the wrong task
 Wave: 4 · Depends on: 02, 04, 05

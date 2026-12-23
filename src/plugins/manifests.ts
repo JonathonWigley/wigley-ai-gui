@@ -47,6 +47,7 @@ import { unityPoolManifest } from './unity-pool/manifest';
 import { usageManifest } from './usage/manifest';
 import { usageTabLineManifest } from './usage-tab-line/manifest';
 import { visualManifest } from './visual/manifest';
+import { waitsManifest } from './waits/manifest';
 import { windowManifest } from './window/manifest';
 import { workManifest } from './work/manifest';
 import { workBoardManifest } from './work-board/manifest';
@@ -83,6 +84,7 @@ export const builtInManifests = [
   liveViewManifest,
   checksManifest,
   mailboxManifest,
+  waitsManifest,
   boardManifest,
   keysManifest,
   docsManifest,

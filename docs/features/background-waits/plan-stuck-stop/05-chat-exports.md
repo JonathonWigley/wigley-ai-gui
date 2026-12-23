@@ -1,6 +1,6 @@
 # 05 — Chat passes the two task calls on
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 3 · Depends on: 03
@@ -24,3 +24,5 @@ Done when: compiles; the tests above are written
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 9fefc9e9a · proof: diff read; typecheck passes · concerns: the attaching test row relies on the attach not settling within one microtask

@@ -92,11 +92,11 @@ Critical path: 01 → 03 → 05 → 06 → 07 → 08
 - [x] [Mailbox kind](02-mailbox-kind.md)
 
 ### Wave 2
-- [ ] [Adapter tasks](03-adapter-tasks.md) — after 01
-- [ ] [Stuck test](04-stuck-test.md) — after 01
+- [x] [Adapter tasks](03-adapter-tasks.md) — after 01
+- [x] [Stuck test](04-stuck-test.md) — after 01
 
 ### Wave 3
-- [ ] [Chat exports](05-chat-exports.md) — after 03
+- [x] [Chat exports](05-chat-exports.md) — after 03
 
 ### Wave 4
 - [ ] [Waits plugin](06-waits-plugin.md) — after 02, 04, 05
@@ -112,12 +112,20 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 ### Groups
 - 01 · standard · c400f4201 · diff read; typecheck and layer check pass; the parser reads real sample output of cat, sleep and grep · concerns: sample also saves a file in /tmp per probe (fixed with -file /dev/stdout); ps loses quoting, so a quoted path with spaces splits
 - 02 · standard · 4907def2c · diff read; typecheck passes · concerns: docs/features/mailbox/design.md lists kinds and deliveries twice (lines 67 and 138): task 07 checks both
+- 03 · hard · 1a4ac8b63 · diff read; typecheck passes · concerns: the Monitor start line in the test is a guess, not a captured line; docs/features/agent-tower/design.md lines 68-69 lack background and taskBackgrounded (task 07)
+- 04 · standard · aa8353401 · diff read; typecheck passes · concerns: a task shell with no child compares its input with itself, so any socket there counts as the shell socket; lint fails until task 06 adds the waits manifest
+- 05 · standard · 9fefc9e9a · diff read; typecheck passes · concerns: the attaching test row relies on the attach not settling within one microtask
 ### Contract changes
+- taskShellOf(taskId, files): as planned → taskShellOf(taskId, files, processes) · why: picking the match whose parent does not match needs parent pids · consumers: none · group 03
 ### Rulings
 - an absolute grep word goes to find as printed, a relative one is joined and normalized — posixPaths does it, so the layer row adds src/shared/paths — a dir-symlink/.. searches another folder than grep does · group 01
 - ps, the cwd lsof and sample must exit 0 — any other answer is null, which means no stop — a usable answer from a failing run is lost · group 01
+- findTask answers null after end rather than throwing — the plan gives the throw only to stopTask — a caller gets null in place of an error · group 03
+- the opening case ends on its own advice and leaves out the reading advice — the design words it so — message text only · group 04
 ### Fixes in place
 - src/main/main.ts — the comment above offscreenRunServices left out the new parameter — it names processInspector · group 01
+- src/contracts/agent.ts above taskStarted — the comment said a task always runs apart from its turn, false for a foreground command — comment removed · group 03
+- src/main/process-inspector/mac-process-inspector.ts — sample left a file in /tmp per probe — -file /dev/stdout, commit 012d057ba · main agent
 ### Review depth
 ### Review rounds
 ### Test gate

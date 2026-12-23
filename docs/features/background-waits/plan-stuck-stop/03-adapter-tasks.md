@@ -1,6 +1,6 @@
 # 03 — Tasks in the harness contract and the Claude adapter
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the task seam 05 and 06 consume, across the decoder, the harness process and every fake
 Wave: 2 · Depends on: 01
@@ -35,3 +35,5 @@ Done when: compiles; the tests above are written; `grep -rn "type: 'taskStarted'
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 1a4ac8b63 · proof: diff read; typecheck passes · concerns: the Monitor start line in the test is a guess, not a captured line; docs/features/agent-tower/design.md lines 68-69 lack background and taskBackgrounded (task 07)
