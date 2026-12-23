@@ -249,6 +249,7 @@ function isSwapRecord(value: unknown): value is SwapRecord {
     Array.isArray(value.mailIds) &&
     value.mailIds.every((id) => typeof id === 'number') &&
     isRowPins(value.pins) &&
+    isOptionalStringRecord(value.controls) &&
     typeof value.path === 'string' &&
     isSwapLine(value.line)
   );

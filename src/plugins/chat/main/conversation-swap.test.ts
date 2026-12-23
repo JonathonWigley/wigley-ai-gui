@@ -124,8 +124,15 @@ const START: CarriedStart = {
 const REQUEST: SwapRequest = {
   build: () => Promise.resolve(START),
   reason: 'the context is large',
-  beforeTokens: 180_000,
-  goOnText: 'go on',
+  beforeTokens: () => 180_000,
+  goOnText: appNoteBlock('own-restart', 'go on'),
+};
+
+const REPORTED: Record<string, string> = {
+  mode: 'plan',
+  effort: 'high',
+  model: 'fake-large',
+  verbosity: 'full',
 };
 
 const ledByTheCarry = (text: string) => `${CARRIED_TEXT}\n\n${text}`;
@@ -133,6 +140,8 @@ const ledByTheCarry = (text: string) => `${CARRIED_TEXT}\n\n${text}`;
 type Emitted = {
   [K in keyof ChatMainEvents]: { event: K; data: ChatMainEvents[K] };
 }[keyof ChatMainEvents];
+
+type LostEnd = 'rejected' | 'host lost';
 
 type RowPredicate = (row: SavedSession) => boolean;
 
@@ -242,6 +251,7 @@ function openApp(disk: ReturnType<typeof emptyDisk>) {
   let startsToFail = 0;
   const silentIds = new Set<string>();
   const sendRefusingIds = new Set<string>();
+  const lostEnds = new Map<string, LostEnd>();
   let areNewIdsHeld = false;
 
   function traced(process: AgentProcess): AgentProcess {
@@ -267,6 +277,14 @@ function openApp(disk: ReturnType<typeof emptyDisk>) {
       },
       end(options) {
         steps.push('end');
+        const lostEnd = lostEnds.get(record.sessionId);
+        if (lostEnd === 'rejected') {
+          return Promise.reject(new Error('end refused'));
+        }
+        if (lostEnd === 'host lost') {
+          record.events.ended({ code: null, error: 'the session host exited' });
+          return Promise.resolve();
+        }
         const ended = process.end(options);
         void ended.then(() => steps.push('ended'));
         return ended;
@@ -455,6 +473,8 @@ function openApp(disk: ReturnType<typeof emptyDisk>) {
       startsToFail = count;
     },
     refuseSendsTo: (hostId: string) => sendRefusingIds.add(hostId),
+    loseEndOf: (hostId: string, lostEnd: LostEnd) =>
+      lostEnds.set(hostId, lostEnd),
     refuseHostId: (hostId: string) => refusedHostIds.add(hostId),
     silence: (hostId: string) => silentIds.add(hostId),
     holdNewIds() {
@@ -592,6 +612,14 @@ const restingOn = (host: string, returned: string[] = []) => ({
 function startTurn(process: FakeAgentProcessRecord) {
   process.events.agentEvent({ type: 'turnStarted', at: 1000 });
   process.events.activity('working');
+}
+
+function reportUnpickedValues(test: Test) {
+  test.processes[0].events.controls(
+    test
+      .row()
+      .controls.map((control) => ({ ...control, value: REPORTED[control.id] })),
+  );
 }
 
 function endByItself(process: FakeAgentProcessRecord) {
@@ -895,7 +923,7 @@ describe('swapConversation', () => {
 
         const outcomes = await sendIntoASwap(test);
         act?.(test);
-        await flush();
+        await flush(600);
 
         expect(outcomes).toEqual(['undone']);
         expect(textsTo(test, OLD_ID)).toEqual([
@@ -989,6 +1017,117 @@ describe('swapConversation', () => {
       expect(test.emittedOf('conversationCarried')).toHaveLength(
         expected.carriedCount,
       );
+    },
+  );
+
+  const passTheLimit = (test: Started) =>
+    test.timers.runAfter(SWAP_START_LIMIT_MS);
+
+  it.each<{
+    given: string;
+    host: string;
+    lostEnd: LostEnd;
+    act?: (test: Started) => void;
+    lostIndex: number;
+    hosts: string[];
+  }>([
+    {
+      given: "the old process's end rejected",
+      host: OLD_ID,
+      lostEnd: 'rejected',
+      lostIndex: 0,
+      hosts: [OLD_ID, OLD_ID],
+    },
+    {
+      given: "the host lost at the old process's end",
+      host: OLD_ID,
+      lostEnd: 'host lost',
+      lostIndex: 0,
+      hosts: [OLD_ID, OLD_ID],
+    },
+    {
+      given: "the host lost at the new process's end",
+      host: NEW_ID,
+      lostEnd: 'host lost',
+      act: passTheLimit,
+      lostIndex: 1,
+      hosts: [OLD_ID, NEW_ID, OLD_ID],
+    },
+  ])(
+    'swap_EndNotKnown_UndoneOnceTheHostEndsIt: $given',
+    async ({ host, lostEnd, act, lostIndex, hosts }) => {
+      const test = await startedAndSent();
+      test.silence(NEW_ID);
+      test.loseEndOf(host, lostEnd);
+      const startsAtTheHostedEnd: number[] = [];
+      test.atHostedEnd(() => startsAtTheHostedEnd.push(test.processes.length));
+
+      const outcomes = await sendIntoASwap(test);
+      act?.(test);
+      await flush(600);
+
+      expect(outcomes).toEqual(['undone']);
+      expect(test.endedHosted).toEqual([
+        test.processes[lostIndex].request.processId,
+      ]);
+      expect(startsAtTheHostedEnd).toEqual([hosts.length - 1]);
+      expect(test.processes.map(({ sessionId }) => sessionId)).toEqual(hosts);
+      expect(textsTo(test, OLD_ID)).toEqual(['earlier', 'work']);
+      expect(savedRow(test)).toEqual(restingOn(OLD_ID));
+    },
+  );
+
+  it.each<{
+    given: string;
+    host: string;
+    act?: (test: Started) => void;
+    lostIndex: number;
+    hosts: string[];
+  }>([
+    {
+      given: 'the old process',
+      host: OLD_ID,
+      lostIndex: 0,
+      hosts: [OLD_ID],
+    },
+    {
+      given: 'the new process',
+      host: NEW_ID,
+      act: passTheLimit,
+      lostIndex: 1,
+      hosts: [OLD_ID, NEW_ID],
+    },
+  ])(
+    'swap_HostCannotEnd_RestsAndTheNextSendAsksFirst: $given',
+    async ({ host, act, lostIndex, hosts }) => {
+      const test = await startedAndSent();
+      test.silence(NEW_ID);
+      test.loseEndOf(host, 'host lost');
+      test.atHostedEnd(() => {
+        throw new Error('no session host');
+      });
+      const hostIds = () => test.processes.map(({ sessionId }) => sessionId);
+
+      const outcomes = await sendIntoASwap(test);
+      act?.(test);
+      await flush(600);
+
+      expect(outcomes).toEqual(['undone']);
+      expect(hostIds()).toEqual(hosts);
+      expect(test.row().running).toBe(false);
+      expect(savedRow(test)).toEqual(restingOn(OLD_ID, ['work']));
+
+      await expect(test.chat.send(ROW_ID, LATER)).rejects.toThrow();
+      expect(hostIds()).toEqual(hosts);
+
+      test.atHostedEnd(() => undefined);
+      await test.chat.send(ROW_ID, LATER);
+      await flush();
+
+      const { processId } = test.processes[lostIndex].request;
+      expect(test.endedHosted).toEqual([processId, processId, processId]);
+      expect(hostIds()).toEqual([...hosts, OLD_ID]);
+      expect(textsTo(test, OLD_ID)).toEqual(['earlier', 'later']);
     },
   );
 
@@ -1669,6 +1808,82 @@ describe('swapConversation', () => {
     },
   );
 
+  it.each<{
+    given: string;
+    arrange?: (test: Started) => void;
+    act?: (test: Started) => void | Promise<void>;
+    host: string;
+    resume: boolean;
+    controls: Record<string, string>;
+  }>([
+    {
+      given: 'the carried start',
+      host: NEW_ID,
+      resume: false,
+      controls: REPORTED,
+    },
+    {
+      given: 'the carried start, a pick made while the old process ends',
+      arrange: (test) => test.harness.holdEnd(),
+      act: (test) => {
+        test.chat.setControl(ROW_ID, 'model', 'fake-small');
+        test.harness.releaseEnd();
+      },
+      host: NEW_ID,
+      resume: false,
+      controls: { ...REPORTED, model: 'fake-small' },
+    },
+    {
+      given: 'the resume of an undo',
+      arrange: (test) => test.failStarts(1),
+      host: OLD_ID,
+      resume: true,
+      controls: REPORTED,
+    },
+    {
+      given: 'the next resume when the one of an undo failed',
+      arrange: (test) => test.failStarts(2),
+      act: (test) => test.chat.send(ROW_ID, LATER),
+      host: OLD_ID,
+      resume: true,
+      controls: REPORTED,
+    },
+    {
+      given: 'only the mode to a start after one that succeeded',
+      act: async (test) => {
+        endByItself(test.processes[1]);
+        await test.chat.send(ROW_ID, LATER);
+      },
+      host: NEW_ID,
+      resume: true,
+      controls: { mode: 'plan' },
+    },
+    {
+      given: 'only the mode to a clear after a failed undo',
+      arrange: (test) => test.failStarts(2),
+      act: (test) => test.chat.clear(ROW_ID),
+      host: NEW_ID,
+      resume: false,
+      controls: { mode: 'plan' },
+    },
+  ])(
+    'swap_UnpickedValues_PassedOnce: $given',
+    async ({ arrange, act, host, resume, controls }) => {
+      const test = await startedAndSent();
+      reportUnpickedValues(test);
+      arrange?.(test);
+
+      await sendIntoASwap(test);
+      await act?.(test);
+      await flush();
+
+      const last = test.processes.at(-1);
+      expect(last?.sessionId).toBe(host);
+      expect(last?.request).toMatchObject({ resume });
+      expect(last?.request.controls).toEqual(controls);
+    },
+  );
+
   it('swap_OldUsage_NeverUnderTheNewId', async () => {
     const test = await startedAndSent();
     test.silence(NEW_ID);
@@ -1699,7 +1914,14 @@ describe('swapConversation', () => {
   it('swap_AfterTokens_CompletedByTheFirstUsage', async () => {
     const test = await startedAndSent();
     test.silence(NEW_ID);
-    await sendIntoASwap(test);
+    let beforeTokens: number | null = null;
+    await sendIntoASwap(test, {
+      build: () => {
+        beforeTokens = 202_000;
+        return Promise.resolve(START);
+      },
+      beforeTokens: () => beforeTokens,
+    });
     const { events } = test.processes[1];
     const lines = () =>
       test.row().entries.filter((entry) => entry.kind === 'restart');
@@ -1728,7 +1950,7 @@ describe('swapConversation', () => {
         kind: 'restart',
         id: `restart:${NEW_ID}`,
         at: 4000,
-        beforeTokens: REQUEST.beforeTokens,
+        beforeTokens: 202_000,
         afterTokens: 50_000,
         reason: REQUEST.reason,
         durationMs: 3000,
@@ -2270,6 +2492,20 @@ describe('recover', () => {
     expect(attachesBeforeTheSend).toBe(UNHELD_ATTACH_LIMIT);
     expect(attaches()).toBe(UNHELD_ATTACH_LIMIT + 1);
     expect(textsTo(app, OLD_ID)).toEqual(['work', 'later']);
+  });
+
+  it('recover_UnpickedValues_PassedToTheResume', async () => {
+    const first = await quitInASwap(holdOldEnd, (test) => {
+      reportUnpickedValues(test);
+      sendWork(test);
+    });
+
+    const app = await startAgain(first, {});
+
+    expect(app.processes.map(({ request }) => request)).toMatchObject([
+      { sessionId: OLD_ID, resume: true },
+    ]);
+    expect(app.processes[0].request.controls).toEqual(REPORTED);
   });
 
   it('recover_PinsMovedBeforeTheSetBack_NotesTheOldConversation', async () => {

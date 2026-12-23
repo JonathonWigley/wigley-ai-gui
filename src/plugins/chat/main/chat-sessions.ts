@@ -939,10 +939,15 @@ interface SwapState {
   firstUsage: UsageAgentEvent | null;
   isUndoing: boolean;
   isStopped: boolean;
-  oldEnd: Promise<void> | null;
+  oldEnd: Promise<boolean> | null;
   newProcessStart: number | null;
   newEnd: ProcessExit | null;
   tellSessionEnded: (() => void) | null;
+}
+
+interface ReplacedProcess {
+  processStart: number;
+  exit: ProcessExit | null;
 }
 
 interface LoadedHarness {
@@ -1059,6 +1064,7 @@ interface HeldSession {
   // The `processStarts` number of the last process a restart or a swap ended:
   // its `sessionEnded` reaches no listener.
   restartedProcessStart: number | null;
+  replaced: ReplacedProcess | null;
   // The row's `/restart` from its call until its compaction ends; null when
   // none waits or runs.
   restart: RestartRun | null;
@@ -1075,8 +1081,9 @@ interface HeldSession {
   interruptsNextTurn: boolean;
   // Control id → the value the user picked in this row that a report confirmed,
   // until a report holds no value for that control. A start passes these and no
-  // other model or effort. Saved with the row.
+  // other model or effort, unless `nextControls` stands in. Saved with the row.
   confirmedPicks: Map<string, string>;
+  nextControls: Record<string, string> | null;
   // Control id → the value the user picked that the running process has not
   // reported yet.
   pendingPicks: Map<string, string>;
@@ -1145,7 +1152,8 @@ interface HeldSession {
   // A process the host may still run for this row while chat holds no process
   // object for it.
   unheldProcessId: string | null;
-  // The running guard step for `unheldProcessId`.
+  unendedIds: readonly string[];
+  // The running guard step for `unheldProcessId` or `unendedIds`.
   unheldSettling: Promise<void> | null;
   // A saved turn whose end chat has not heard: 'elsewhere' when its process was
   // last seen in another app version's host, 'quit' otherwise. Saved as `busy`
@@ -1271,6 +1279,11 @@ const OLDER_HOST_NOTICE_TEXT =
 const OLDER_HOST_REFUSAL_TEXT =
   'This session is still finishing in another app version. Send again once it ends.';
 
+const NOT_ENDED_TEXT = 'an earlier process of this session may still run';
+
+const NOT_ENDED_REFUSAL_TEXT =
+  'An earlier process of this session may still run. Send again once it ends.';
+
 const STOPPED_TEXT = 'Session stopped. Your next message resumes this session.';
 
 const NO_NOTE: NoteRequest = {
@@ -1380,6 +1393,22 @@ function controlValuesOf(
         : confirmedPicks.get(control.id);
     if (value !== null && value !== undefined) {
       values[control.id] = value;
+    }
+  }
+  return values;
+}
+
+function isExitKnown(exit: ProcessExit | null): boolean {
+  return exit === null || exit.code !== null || exit.error === null;
+}
+
+function heldControlValuesOf(
+  controls: readonly SessionControl[],
+): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const { id, value } of controls) {
+    if (value !== null) {
+      values[id] = value;
     }
   }
   return values;
@@ -3678,6 +3707,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (session.processStarts === processStart) {
           session.exit = { code, error };
         }
+        if (session.replaced?.processStart === processStart) {
+          session.replaced.exit = { code, error };
+        }
         if (started.process !== null) {
           running.delete(started.process);
         }
@@ -4040,6 +4072,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       replayedCrossings: 0,
       processStarts: 0,
       restartedProcessStart: null,
+      replaced: null,
       restart: null,
       sendWait: null,
       noteTurn: null,
@@ -4053,6 +4086,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       asksGatesAtIdle: false,
       interruptsNextTurn: false,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
+      nextControls: null,
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
       wroteSinceIdle: false,
@@ -4077,6 +4111,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       replay: { isReplaying: false },
       isStopRequested: false,
       unheldProcessId: null,
+      unendedIds: [],
       unheldTurn: null,
       attachRejections: 0,
       untoldAttachStart: null,
@@ -4481,9 +4516,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.isOnlyAppCompaction = false;
   }
 
-  // Starts the session's process with the held mode and the confirmed picks,
-  // and records the folder unless the row came from a project; a throw from
-  // the harness leaves the session resting. The process id starts with the
+  // Starts the session's process with the held mode and the confirmed picks, or
+  // with every value a swap found when `nextControls` holds them, which a fresh
+  // start and a clear drop and a start that did not throw uses up. Records the
+  // folder unless the row came from a project; a throw from the harness leaves
+  // the session resting. The process id starts with the
   // conversation's host id when the start names one, so a later resume finds
   // the process, and with the row id for a new conversation.
   function startProcess(
@@ -4504,10 +4541,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const hostId = isNewConversation ? null : session.hostId;
     const idPrefix = hostId ?? session.sessionId;
     session.processId = `${idPrefix}-${session.processStarts}-${deps.clock.now()}`;
-    session.launchControls = controlValuesOf(
-      session.slots.controls(),
-      session.confirmedPicks,
-    );
+    if (start === 'fresh' || session.pendingClear !== null) {
+      session.nextControls = null;
+    }
+    session.launchControls =
+      session.nextControls ??
+      controlValuesOf(session.slots.controls(), session.confirmedPicks);
     session.launchResume = isResume;
     session.launchHeadless = session.headless;
     session.returnedDrops.clear();
@@ -4540,6 +4579,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
     started.process = process;
     session.process = process;
+    session.nextControls = null;
     session.pins = pinsAtStart(session.pins, instructions, isResume);
     session.exit = null;
     running.add(process);
@@ -4736,6 +4776,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           } else {
             replay.isReplaying = false;
             session.attachRejections = 0;
+            session.nextControls = null;
             endUnheldTurn(session);
             holdAttached(session, process, started);
           }
@@ -5394,6 +5435,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return { readsHistory: true, refusal: attachError, runsElsewhere: false };
   }
 
+  async function endUnended(session: HeldSession): Promise<UnheldSettled> {
+    const areEnded = await endEachHosted(session, session.unendedIds);
+    if (areEnded) {
+      session.unendedIds = [];
+    }
+    return {
+      readsHistory: areEnded,
+      refusal: areEnded ? null : NOT_ENDED_REFUSAL_TEXT,
+      runsElsewhere: false,
+    };
+  }
+
   function removeOlderHostNotice(session: HeldSession) {
     const entries = session.slots.entries();
     const kept = entries.filter(
@@ -5406,8 +5459,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.replaceEntries(kept);
   }
 
-  // Runs the guard on the row's unheld process, listed through `list`; a call
-  // while a step runs awaits that step, then checks again.
+  // Ends the processes a failed swap left unended, or else runs the guard on the
+  // row's unheld process, listed through `list`; a call while a step runs awaits
+  // that step, then checks again.
   async function settleUnheld(
     session: HeldSession,
     harness: AgentHarness,
@@ -5418,10 +5472,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       await session.unheldSettling;
     }
     const unheldId = session.unheldProcessId;
-    if (unheldId === null) {
+    let step: Promise<UnheldSettled>;
+    if (session.unendedIds.length > 0) {
+      step = endUnended(session);
+    } else if (unheldId !== null) {
+      step = runUnheldStep(session, harness, profile, unheldId, list);
+    } else {
       return { readsHistory: true, refusal: null, runsElsewhere: false };
     }
-    const step = runUnheldStep(session, harness, profile, unheldId, list);
     const clearSettling = () => {
       session.unheldSettling = null;
     };
@@ -5430,7 +5488,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   function isUnheld(session: HeldSession): boolean {
-    return session.unheldProcessId !== null || session.unheldSettling !== null;
+    return (
+      session.unheldProcessId !== null ||
+      session.unendedIds.length > 0 ||
+      session.unheldSettling !== null
+    );
   }
 
   // `label` names the session in the refusal: its host id, or its folder for a
@@ -6440,13 +6502,21 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (hasWorkOutsideTurn(session)) {
       throw new Error('background work or a permission card');
     }
+    swap.record = {
+      ...swap.record,
+      controls: heldControlValuesOf(session.slots.controls()),
+    };
     swap.oldEnd = endForRestart(session, { termAfterMs: SWAP_TERM_AFTER_MS });
-    await swap.oldEnd;
+    const isOldEnded = await swap.oldEnd;
     if (!isSwapOn(session, swap)) {
       return;
     }
+    if (!isOldEnded) {
+      throw new Error('its old process may still run');
+    }
     swap.stage = 'starting';
     session.isCarriedStart = true;
+    session.nextControls = swap.record.controls ?? null;
     startProcess(session, harness, profile, 'carried');
     swap.newProcessStart = session.processStarts;
   }
@@ -6472,8 +6542,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       message: row === null || isMail ? null : userMessageOf(row),
       mailIds: row?.mail?.map(({ id }) => id) ?? [],
       pins: session.pins,
+      controls: heldControlValuesOf(session.slots.controls()),
       path: textPath,
-      line: { beforeTokens, reason, startedAt },
+      line: { beforeTokens: beforeTokens(), reason, startedAt },
     };
   }
 
@@ -6767,13 +6838,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ) {
     const wasWritten = swap.stage === 'written';
     session.isCarriedStart = false;
-    const newEnd = session.process === null ? null : endReplaced(session);
-    await Promise.all([swap.oldEnd, newEnd]);
+    const { processId: latestProcessId } = session;
+    const [isOldEnded, isNewEnded] = await Promise.all([
+      swap.oldEnd,
+      session.process === null
+        ? isExitKnown(swap.newEnd)
+        : endReplaced(session),
+    ]);
+    const unendedIds = [
+      ...(isOldEnded === false ? [record.fromProcessId] : []),
+      ...(isNewEnded || latestProcessId === null ? [] : [latestProcessId]),
+    ];
+    const areEnded = await endEachHosted(session, unendedIds);
     const isTaken =
       wasWritten && (await firstMessageOf(session, record.to)) !== null;
     if (!isSwapHere(session, swap)) {
       return;
     }
+    session.unendedIds = areEnded ? [] : unendedIds;
     if (isTaken) {
       restOnNewConversation(session, swap, record, why);
       return;
@@ -6785,6 +6867,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     session.processId = record.fromProcessId;
     session.pins = record.pins;
+    session.nextControls = swap.record?.controls ?? null;
     swap.record = null;
     await saveOrThrow().catch((error: unknown) =>
       log(`undone swap of ${session.sessionId} not saved: ${errorText(error)}`),
@@ -6795,6 +6878,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (swap.isStopped) {
       session.isStopRequested = true;
       restAfterSwap(session, swap, 'stopped', { code: null, error: null });
+      return;
+    }
+    if (!areEnded) {
+      restAfterSwap(session, swap, 'undone', {
+        code: null,
+        error: NOT_ENDED_TEXT,
+      });
       return;
     }
     const harness = harnessOfRow(session);
@@ -7170,6 +7260,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (session.process === null) {
       session.processId = record.fromProcessId;
+      session.nextControls = swap.record?.controls ?? null;
     }
     const isDue = record.pins.due || session.pins.due;
     session.pins = { ...record.pins, due: isDue };
@@ -9205,6 +9296,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       session.unheldProcessId = null;
     }
+    session.unendedIds = [];
     session.unheldTurn = null;
     updateUnheldCheck();
     stopNoteTurn(session);
@@ -9508,7 +9600,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function endForRestart(
     session: HeldSession,
     options?: { termAfterMs: number },
-  ): Promise<void> {
+  ): Promise<boolean> {
     letGoForRestart(session);
     return endReplaced(session, options);
   }
@@ -9516,8 +9608,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   async function endReplaced(
     session: HeldSession,
     options?: { termAfterMs: number },
-  ) {
+  ): Promise<boolean> {
     const { sessionId, process } = session;
+    const replaced: ReplacedProcess = {
+      processStart: session.processStarts,
+      exit: null,
+    };
+    session.replaced = replaced;
     session.pending.clear();
     session.restartedProcessStart = session.processStarts;
     session.processStarts += 1;
@@ -9525,8 +9622,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ pid: null });
     try {
       await process?.end(options);
+      return isExitKnown(replaced.exit);
     } catch (error) {
       log(`session ${sessionId} end failed: ${errorText(error)}`);
+      return false;
     }
   }
 
@@ -9857,6 +9956,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
     if (control.role !== CONTROL_ROLES.permissionMode) {
       session.confirmedPicks.set(controlId, value);
+    }
+    if (session.nextControls !== null) {
+      session.nextControls = { ...session.nextControls, [controlId]: value };
+    }
+    const { swap } = session;
+    if (swap?.record?.controls !== undefined) {
+      swap.record = {
+        ...swap.record,
+        controls: { ...swap.record.controls, [controlId]: value },
+      };
     }
     save();
   }

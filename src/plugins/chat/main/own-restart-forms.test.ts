@@ -226,7 +226,7 @@ function addRestartGate(chat: ChatMainExports) {
           approvals: [],
         }),
       reason: 'the context is large',
-      beforeTokens: 180_000,
+      beforeTokens: () => 180_000,
       goOnText: GO_ON,
     });
     outcomes.push({ rowId, outcome });

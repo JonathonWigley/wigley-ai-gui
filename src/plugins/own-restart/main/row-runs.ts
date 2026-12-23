@@ -1,5 +1,6 @@
 import type { Clock, Timers } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
+import { appNoteBlock } from '../../../shared/app-note';
 import { errorText } from '../../../shared/error-text';
 import { formatTokens } from '../../../shared/format-tokens';
 import type {
@@ -26,7 +27,10 @@ import {
 } from './facts';
 import type { NoteStates } from './note-state';
 
-export const GO_ON_TEXT = 'Go on with the work from where the text above ends.';
+export const GO_ON_TEXT = appNoteBlock(
+  'own-restart',
+  'Go on with the work from where the text above ends.',
+);
 
 const LEAST_TIMER_MS = 1_000;
 
@@ -368,7 +372,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
           return start;
         },
         reason,
-        beforeTokens: deps.contextTokensOf(run.hostSessionId),
+        beforeTokens: () => deps.contextTokensOf(run.hostSessionId),
         goOnText: GO_ON_TEXT,
       });
       settleSwap(run, notes, outcome, hasBuildFailed);

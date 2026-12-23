@@ -1310,7 +1310,7 @@ export interface ChatMainExports {
     swap: {
       build: () => Promise<CarriedStart | null>;
       reason: string;
-      beforeTokens: number | null;
+      beforeTokens: () => number | null;
       goOnText: string;
     },
   ): Promise<SwapOutcome>;

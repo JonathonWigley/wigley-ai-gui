@@ -1794,7 +1794,7 @@ describe('chat main part', () => {
                 approvals: [],
               }),
             reason: 'Restart',
-            beforeTokens: null,
+            beforeTokens: () => null,
             goOnText: 'go on',
           }),
         );

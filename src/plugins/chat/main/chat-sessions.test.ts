@@ -20402,7 +20402,7 @@ describe('createChatSessions swap', () => {
                 approvals: [],
               }),
             reason: 'Restart',
-            beforeTokens: 180_000,
+            beforeTokens: () => 180_000,
             goOnText: 'go on',
           }),
         );

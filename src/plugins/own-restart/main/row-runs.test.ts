@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UsageAgentEvent } from '../../../contracts/agent';
+import { readAppNotes } from '../../../shared/app-note';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
@@ -226,10 +227,10 @@ async function setUp(saved: Partial<NoteState> | null = null) {
       },
       swapConversation(rowId, { build, ...ask }) {
         calls.push('swap');
-        swaps.push({ rowId, ...ask });
         return replies.swap(async () => {
           const start = await build();
           builtStarts.push(start);
+          swaps.push({ rowId, ...ask, beforeTokens: ask.beforeTokens() });
           return start;
         });
       },
@@ -480,6 +481,11 @@ describe('the gates', () => {
     },
   ])('readyNote_Message_SwapsOrPasses: $given', async (row) => {
     const test = await setUp({ isReady: true });
+    test.row.usage = null;
+    test.replies.build = () => {
+      test.row.usage = USAGE;
+      return Promise.resolve(BUILT);
+    };
 
     await expect(row.ask(test)).resolves.toEqual(row.answer);
 
@@ -495,6 +501,13 @@ describe('the gates', () => {
     expect(test.builtStarts).toEqual(
       Array.from({ length: row.swaps }, () => CARRIED),
     );
+  });
+
+  it('goOnText_ReadByChat_OneNote', () => {
+    const { notes, rest } = readAppNotes(GO_ON_TEXT);
+
+    expect(notes.map(({ plugin }) => plugin)).toEqual(['own-restart']);
+    expect(rest).toBe('');
   });
 });
 

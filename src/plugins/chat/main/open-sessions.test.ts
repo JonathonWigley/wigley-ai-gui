@@ -72,6 +72,7 @@ const TWO_SESSIONS: SavedSessions = {
         },
         mailIds: [41, 42],
         pins: { held: ['rules v0'], launch: null, due: false },
+        controls: { model: 'opus', effort: 'high' },
         path: '/data/carried/s-alpha.md',
         line: {
           beforeTokens: 210_000,
@@ -511,6 +512,24 @@ describe('createOpenSessions', () => {
         selectedHostSessionId: null,
       },
     },
+    {
+      file: 'a swap record of an older build, with no controls',
+      text: withSessions([
+        {
+          ...TWO_SESSIONS.sessions[0],
+          swap: { ...TWO_SESSIONS.sessions[0].swap, controls: undefined },
+        },
+      ]),
+      expected: {
+        sessions: [
+          {
+            ...TWO_SESSIONS.sessions[0],
+            swap: { ...TWO_SESSIONS.sessions[0].swap, controls: undefined },
+          },
+        ],
+        selectedHostSessionId: null,
+      },
+    },
   ])('load_FileShape_ReadsOrRejects: $file → snapshot', async (row) => {
     const test = setUp();
     if (row.text !== null) {
@@ -543,6 +562,13 @@ describe('createOpenSessions', () => {
           ...TWO_SESSIONS.sessions[0].swap,
           line: { beforeTokens: null, reason: 'large and cold' },
         },
+      },
+      read: { swap: null },
+    },
+    {
+      field: 'swap',
+      stored: {
+        swap: { ...TWO_SESSIONS.sessions[0].swap, controls: { model: 7 } },
       },
       read: { swap: null },
     },

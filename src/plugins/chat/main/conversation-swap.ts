@@ -20,7 +20,7 @@ export const SWAP_TERM_AFTER_MS = 15_000;
 export interface SwapRequest {
   build: () => Promise<CarriedStart | null>;
   reason: string;
-  beforeTokens: number | null;
+  beforeTokens: () => number | null;
   goOnText: string;
 }
 
@@ -32,6 +32,7 @@ export interface SwapRecord {
   message: OutgoingMessage | null;
   mailIds: readonly number[];
   pins: RowPins;
+  controls?: Record<string, string>;
   path: string;
   line: { beforeTokens: number | null; reason: string; startedAt: number };
 }

@@ -93,9 +93,11 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
    normally: its input closes, its `SessionEnd` hooks finish, and it exits, all before step 5 starts the new one, since
    the Unity clone handover needs the old conversation's `SessionEnd` before the new one's `SessionStart`. The adapter's
    ordinary end sends SIGTERM after 3 seconds and SIGKILL after 6, so a swap passes a longer wait, 15 seconds before
-   SIGTERM. Each signal is logged with the row and the conversation id.
-5. Start a process with no resume and no conversation id. When the harness reports the new id, set it as carried and
-   save the row: the new id, the past ids and the record's new process id go in one write.
+   SIGTERM. Each signal is logged with the row and the conversation id. When the end is not known, because it failed or
+   the link to the session host was lost, step 5 does not run and the swap is undone.
+5. Start a process with no resume and no conversation id, with every control value the old process last reported, so a
+   model or effort the user set by a command goes on. When the harness reports the new id, set it as carried and save
+   the row: the new id, the past ids and the record's new process id go in one write.
 6. When that write has landed, send the first message. The new conversation has to start its turn within 120
    seconds (`SWAP_START_LIMIT_MS`) of the record's save in step 3, the old process's end included, else the swap is
    undone.
@@ -103,9 +105,11 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
    one for this conversation; emit `conversationCarried`; clear the slot; let the queue go; remove the record last. An app
    that quits in between repeats the event at the next start, and loses nothing.
 
-The **swap record** holds the waiting message itself (text, images, whether the user sent it), or the mailbox ids when it
-is mail; the old and new conversation ids; the old and new process ids; the pinned blocks the old conversation holds,
-which an undo puts back; the carried text's path; and the line's fields.
+The **swap record** holds the waiting message itself (text, images, whether the user sent it), or the mailbox ids when
+it is mail; the old and new conversation ids; the old and new process ids; the pinned blocks the old conversation holds,
+which an undo puts back; the control values the old process reported, which an undo's or a recovery's resume passes, and
+no later start; the carried text's path; and the line's fields. The size before the swap is read after the build, since
+a conversation resumed at an app start reports its size a little later.
 The row itself keeps its approvals.
 
 A failure before the old process is ended gives the swap up, with nothing to undo.
@@ -142,11 +146,13 @@ message, the row rests and the gate is not asked again.
 ## Undo
 
 A failed start arrives as the process's end, or as a throw, or as an id another row holds. The swap handles each before
-chat's ordinary end of a process, so `running` never turns false, no `processEnded` goes out, and no message returns to the
-box. When the new conversation's history shows it took the first message in, chat rests the row on the new conversation
-instead. Undo ends the new process, sets the old id back as carried, resumes the old conversation and sends the message
-to it. An undone swap counts as a failed note, so a new process that never starts ends in a compaction rather than a
-note and a failed swap at every trigger.
+chat's ordinary end of a process, so `running` never turns false, no `processEnded` goes out, and no message returns to
+the box. When the new conversation's history shows it took the first message in, chat rests the row on the new
+conversation instead. Undo ends the new process, sets the old id back as carried, resumes the old conversation and sends
+the message to it. The old conversation resumes only once no process of the swap runs: one whose end is not known is
+ended through the session host first. When the host cannot say so either, nothing starts: the row rests, the message
+goes to the box, and the next send asks the host again before it starts a process. An undone swap counts as a failed
+note, so a new process that never starts ends in a compaction rather than a note and a failed swap at every trigger.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
 step 3 on the swap finishes, then the new turn stops.
@@ -186,8 +192,8 @@ A row owns a form when both hold:
 ## The first message
 
 In order: the carried text, the approval lines, each send prefix, the marked message. All of it is written at step 6;
-nothing waits for the turn to start. With no waiting message, as after a `/restart`, the message is
-`Go on with the work from where the text above ends.`
+nothing waits for the turn to start. With no waiting message, as after a `/restart`, the message is an app note of
+`own-restart`, which chat draws as a note: `Go on with the work from where the text above ends.`
 
 - The first message carries no pinned instruction and no decision: the new conversation's system prompt is written at its
   start with the current ones, a manager's standing instructions and pinned and open decisions included. An undo resumes
