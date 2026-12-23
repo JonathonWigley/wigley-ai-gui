@@ -1,6 +1,6 @@
 # 01 — The restart line in Chat
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the entry kind, the carried-text rule and the trigger that 05, 06, 08, 09, 15 and 18 build on
 Wave: 1 · Depends on: none

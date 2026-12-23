@@ -1,6 +1,6 @@
 # 02 — Input, a private file and the program name
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds two members to seams that 14 and 17 consume, and handles a stream that can close early
 Wave: 1 · Depends on: none
@@ -92,3 +92,5 @@ Done when: `npm run typecheck` exits 0; `npm test -- src/main/processes src/main
 Commit: one commit, by pathspec
 
 ## Proof
+
+Commit 2dbb93e11 · proof: typecheck clean; tests of src/main/processes, files, system-stats, screen-capture pass · concerns: comment lines extended in memory-files.ts, fake-processes.ts and scoped-files.ts run longer than their neighbours; the closed-stdin test waits 200 ms and is unseen on Windows; input through a Windows .cmd shim is untested

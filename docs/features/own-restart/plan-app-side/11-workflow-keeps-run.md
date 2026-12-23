@@ -1,6 +1,6 @@
 # 11 — Workflow keeps its run
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes the saved flow, and a skill load must be told from a reload
 Wave: 2 · Depends on: 03

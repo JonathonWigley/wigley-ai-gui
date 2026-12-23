@@ -286,9 +286,9 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 
 ### Wave 1
 - [ ] [The restart line in Chat](01-restart-line.md)
-- [ ] [Input, a private file and the program name](02-process-seams.md)
-- [ ] [A carried conversation id in sessions](03-carried-id.md)
-- [ ] [The shared usage fold](04-usage-fold.md)
+- [x] [Input, a private file and the program name](02-process-seams.md)
+- [x] [A carried conversation id in sessions](03-carried-id.md)
+- [x] [The shared usage fold](04-usage-fold.md)
 
 ### Wave 2
 - [ ] [What the harness must tell](05-harness-facts.md) — after 01
@@ -324,12 +324,19 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 
 ## Run log
 
-Review base:
+Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 
 ### Groups
+- 02 · hard · 2dbb93e11 · typecheck clean; tests of src/main/processes, files, system-stats, screen-capture pass · concerns: comment lines extended in memory-files.ts, fake-processes.ts and scoped-files.ts run longer than their neighbours; the closed-stdin test waits 200 ms and is unseen on Windows; input through a Windows .cmd shim is untested
+- 03 · hard · f99db9596 · typecheck clean; 1089 tests of src/plugins/sessions pass; relay (121, 3 skipped) and checklist (7) Python tests pass · concerns: AGENTS.md describes addToolPreload and has no line on addStopPass; one comment line above OwnedSession in contract.ts runs past its neighbours; no test covers a kept row adopted under a new host id with no list given
+- 04 · standard · e6d955a67 · typecheck clean; tests of src/shared and src/plugins/auto-compact pass · concerns: auto-compact/page/demo-steps.ts lists send-gate.ts and start.ts for auto-compact.compact, not src/shared/latest-usage.ts
 ### Contract changes
 ### Rulings
+- Contract docs at ai own-restart 2bcfc0aa2 checked against tasks 08, 13, 14, 15, 17, 19 and design.md: the carried line keeps event, sessionId, oldHostSessionId, newHostSessionId, at, with projectDir, profile, titles, sent as additions; live approvals hold roundId and action; only 19 changed (build exits 1 for a bad live JSON) — manager amend 12550 — nothing · main agent
+- A kept row adopted under a new host id with no past list gets [], by the table - the given list is what wins over the table - an owner that adopts under a new id without its list loses the past ids · group 03
+- The no-change table holds an extra interrupted row and the new table is named withAgentEvent_Change_FoldsUsage - it covers a kind the old switch named - nothing · group 04
 ### Fixes in place
+- src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 ### Review depth
 ### Review rounds
 ### Test gate

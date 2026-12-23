@@ -1,6 +1,6 @@
 # 04 — The shared usage fold
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
@@ -49,3 +49,5 @@ Done when: `grep -rnE "withAgentEvent|LatestUsage" src --include='*.ts'` shows t
 Commit: one commit, by pathspec
 
 ## Proof
+
+Commit e6d955a67 · proof: typecheck clean; tests of src/shared and src/plugins/auto-compact pass · concerns: auto-compact/page/demo-steps.ts lists send-gate.ts and start.ts for auto-compact.compact, not src/shared/latest-usage.ts

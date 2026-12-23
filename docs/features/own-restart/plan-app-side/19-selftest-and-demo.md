@@ -60,7 +60,8 @@ drive action `own-restart.prepare`, args `{ failNextStart?: boolean }`
 
 - `build`'s text is the marker line `[carry-over v1 row <row> number <n>]`, a heading, one bullet for each open form's
   heading in the live JSON, and the line `[end of the carried text]`. `approvals` and `unread` are empty.
-- A version other than 1, or an unknown call, exits 2 with one line on stderr.
+- A version other than 1, or an unknown call, exits 2 with one line on stderr. `build` exits 1 for a bad live
+  JSON, as the real program does.
 
 **The switch in the self-test**
 - `SelfTestScript.settings` reaches the page's config alone. So the script turns `own-restart.on` on as forms' script changes

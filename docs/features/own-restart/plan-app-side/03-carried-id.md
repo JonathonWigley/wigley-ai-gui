@@ -1,6 +1,6 @@
 # 03 — A carried conversation id in sessions
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the past ids, the carried event and `addStopPass` that 07, 08, 09, 11, 12 and 15 consume
 Wave: 1 · Depends on: none
@@ -137,3 +137,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit f99db9596 · proof: typecheck clean; 1089 tests of src/plugins/sessions pass; relay (121, 3 skipped) and checklist (7) Python tests pass · concerns: AGENTS.md describes addToolPreload and has no line on addStopPass; one comment line above OwnedSession in contract.ts runs past its neighbours; no test covers a kept row adopted under a new host id with no list given
