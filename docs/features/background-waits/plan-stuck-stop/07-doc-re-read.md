@@ -1,6 +1,6 @@
 # 07 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 5 · Depends on: 01 (reads its code), 02 (reads its code), 03 (reads its code), 04 (reads its code), 05 (reads its code), 06 (reads its code)
@@ -16,3 +16,5 @@ Done when: `grep -rn "plan-stuck-stop" AGENTS.md docs --include='*.md' --exclude
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 9bb387c77 · proof: diff read against the code; the plan-stuck-stop grep prints nothing · concerns: none

@@ -102,7 +102,7 @@ Critical path: 01 → 03 → 05 → 06 → 07 → 08
 - [x] [Waits plugin](06-waits-plugin.md) — after 02, 04, 05
 
 ### Wave 5
-- [ ] [Doc re-read](07-doc-re-read.md) — after 01, 02, 03, 04, 05, 06
+- [x] [Doc re-read](07-doc-re-read.md) — after 01, 02, 03, 04, 05, 06
 - [ ] [Final verification](08-final-verification.md) — after 07
 
 ## Run log
@@ -116,6 +116,7 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - 04 · standard · aa8353401 · diff read; typecheck passes · concerns: a task shell with no child compares its input with itself, so any socket there counts as the shell socket; lint fails until task 06 adds the waits manifest
 - 05 · standard · 9fefc9e9a · diff read; typecheck passes · concerns: the attaching test row relies on the attach not settling within one microtask
 - 06 · deep · 47b6158b5 · diff read, npm run typecheck passed · concerns: a stop pending when the app quits is never told; the last sample must match CPU times read before the probe, so a sample that charges CPU to its target would stop nothing (live check confirms)
+- 07 · standard · 9bb387c77 · diff read against the code; the plan-stuck-stop grep prints nothing · concerns: none
 ### Contract changes
 - taskShellOf(taskId, files): as planned → taskShellOf(taskId, files, processes) · why: picking the match whose parent does not match needs parent pids · consumers: none · group 03
 ### Rulings
@@ -131,7 +132,15 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - src/contracts/agent.ts above taskStarted — the comment said a task always runs apart from its turn, false for a foreground command — comment removed · group 03
 - src/main/process-inspector/mac-process-inspector.ts — sample left a file in /tmp per probe — -file /dev/stdout, commit 012d057ba · main agent
 ### Review depth
+- 01 · depth Full · shared contract (ProcessInspector, MainServices) · cites: +  processInspector: ProcessInspector | null;
+- 02 · depth Full · shared contract and stored message format · cites: +  'background-command',
+- 03 · depth Full · shared contract (AgentEvent, AgentProcess) · cites: +  | { type: 'taskBackgrounded'; at: number; taskId: string; agentId: string }
+- 04 · depth Standard · over 5 files and 200 lines, no Always Full rule · cites: +  const isOnShellSocket =
+- 05 · depth Full · shared contract (ChatMainExports) · cites: +  stopTask(sessionId: string, taskId: string): boolean;
+- 06 · depth Full · rung deep · cites: +    stopStuckTask(task, cause);
+- 07 · depth Full · doc re-read task · cites: +- The stuck watch: built.
 ### Review rounds
+- check step · 75fb8df88 · clean; whole npm test, lint and typecheck pass at 75fb8df88
 ### Test gate
 
 ## Hand-off
