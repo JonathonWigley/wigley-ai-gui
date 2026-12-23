@@ -142,6 +142,9 @@ const fooByMain: RosterSkill = {
   ownerName: 'main',
 };
 
+const skillStartedBar: AgentEvent = { ...skillStartedFoo, skill: 'bar' };
+const barByMain: RosterSkill = { ...fooByMain, skill: 'bar' };
+
 // A roster holding these agents, tasks and skills.
 function roster(
   agents: RosterAgent[],
@@ -399,6 +402,59 @@ describe('agentsMainPart', () => {
 
     expect(agents.notices).toEqual(notices);
     expect(agents.rosters()).toEqual(rosters);
+  });
+
+  it.each<{
+    name: string;
+    held: boolean;
+    steps: { host: string; event: AgentEvent }[];
+    expected: Record<string, Roster> | 'sample';
+  }>([
+    {
+      name: "both hosts listed keeps only the new one's agents and skills",
+      held: false,
+      steps: [
+        { host: 'h1', event: spawned },
+        { host: 'h1', event: skillStartedFoo },
+        { host: 'h2', event: spawnedB },
+        { host: 'h2', event: skillStartedBar },
+      ],
+      expected: { s1: roster([runningB], [], [barByMain]) },
+    },
+    {
+      name: 'only the old host listed drops the key',
+      held: false,
+      steps: [
+        { host: 'h1', event: spawned },
+        { host: 'h1', event: skillStartedFoo },
+      ],
+      expected: {},
+    },
+    {
+      name: 'a held sample stays',
+      held: true,
+      steps: [{ host: 'h1', event: spawned }],
+      expected: 'sample',
+    },
+  ])('conversationCarried_$name', async ({ held, steps, expected }) => {
+    const agents = startAgentsPart();
+    if (held) {
+      await agents.enterRosterStep();
+    }
+    const sample = agents.rosters().s1;
+    for (const { host, event } of steps) {
+      agents.agentEvent(event, host);
+    }
+
+    agents.emit('chat.conversationCarried', {
+      sessionId: 's1',
+      fromHostSessionId: 'h1',
+      toHostSessionId: 'h2',
+    });
+
+    expect(agents.rosters()).toEqual(
+      expected === 'sample' ? { s1: sample } : expected,
+    );
   });
 
   it('logs each event under its host session id', async () => {

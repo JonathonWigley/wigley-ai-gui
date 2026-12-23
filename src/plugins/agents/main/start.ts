@@ -54,7 +54,8 @@ function rowRoster(hosts: ReadonlyMap<string, Roster>): Roster {
 // each row whose roster changed: every host id's subagents, tasks and skills in
 // the row, each list in fold order. A row the roster demo step holds keeps its
 // sample roster in the slot until the hold's dispose. A host id's roster is dropped once it lists no
-// agent, task or skill, and a row's rosters and its key when it closes or ends.
+// agent, task or skill, or once chat carries its conversation on under a new one,
+// and a row's rosters and its key when it closes or ends.
 // Holds agents' sample session, whose roster sits in the slot beside the live
 // ones; a stop deletes an open preview's key. A start deletes every key an earlier
 // stop left, since the rosters that key was folded from are gone. Registers no
@@ -81,8 +82,9 @@ export const agentsMainPart: MainPart<typeof agentsManifest> = {
     // Row id → host session id → that process's roster. A clear leaves the
     // old process ending under the same row, so its `sessionEnded` must end
     // only its own subagents and tasks; its skills stay listed until the row
-    // ends. An app restart empties the map, and the replayed log of the process
-    // that re-attaches lists that process's skills again.
+    // ends. A carried conversation's roster is dropped whole. An app restart
+    // empties the map, and the replayed log of the process that re-attaches lists
+    // that process's skills again.
     const rosters = new Map<string, Map<string, Roster>>();
     // The rows whose `agents.rosters` key a demo step holds at its sample.
     const heldSamples = new Set<string>();
@@ -98,6 +100,21 @@ export const agentsMainPart: MainPart<typeof agentsManifest> = {
         return { dispose: () => heldSamples.delete(sessionId) };
       },
     });
+
+    const writeRow = (sessionId: string, hosts: Map<string, Roster>) => {
+      const isHeld = heldSamples.has(sessionId);
+      if (hosts.size === 0) {
+        rosters.delete(sessionId);
+        if (!isHeld) {
+          rowRosters.delete(sessionId);
+        }
+      } else {
+        rosters.set(sessionId, hosts);
+        if (!isHeld) {
+          rowRosters.set(sessionId, rowRoster(hosts));
+        }
+      }
+    };
 
     api.events.on(
       'chat.agentEvent',
@@ -126,17 +143,15 @@ export const agentsMainPart: MainPart<typeof agentsManifest> = {
         } else {
           hosts.set(hostSessionId, after);
         }
-        const isHeld = heldSamples.has(sessionId);
-        if (hosts.size === 0) {
-          rosters.delete(sessionId);
-          if (!isHeld) {
-            rowRosters.delete(sessionId);
-          }
-        } else {
-          rosters.set(sessionId, hosts);
-          if (!isHeld) {
-            rowRosters.set(sessionId, rowRoster(hosts));
-          }
+        writeRow(sessionId, hosts);
+      },
+    );
+    api.events.on(
+      'chat.conversationCarried',
+      ({ sessionId, fromHostSessionId }) => {
+        const hosts = rosters.get(sessionId);
+        if (hosts?.delete(fromHostSessionId)) {
+          writeRow(sessionId, hosts);
         }
       },
     );
