@@ -33,6 +33,7 @@ import {
   CHECKLIST_DECLARED,
   type ChecklistItem,
   type DeclaredWorkflow,
+  type LaunchLinkReader,
   type FlowBase,
   type FoldEvent,
   isClaimed,
@@ -636,6 +637,24 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       waitsForReview: (flow) => isDemoRunning() && reviewSpecOf(flow) !== null,
       isStopped: () => isStopped,
     });
+    const launchLinks = new Set<LaunchLinkReader>();
+    const addLaunchLink = (linkOf: LaunchLinkReader): Disposable => {
+      launchLinks.add(linkOf);
+      return {
+        dispose() {
+          launchLinks.delete(linkOf);
+        },
+      };
+    };
+    const launchLinkOf: LaunchLinkReader = (sessionId) => {
+      for (const linkOf of launchLinks) {
+        const link = linkOf(sessionId);
+        if (link !== null) {
+          return link;
+        }
+      }
+      return null;
+    };
     const actions = createDeclaredActions({
       chat,
       log,
@@ -643,6 +662,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       flowOf: (sessionId) => store.get(sessionId),
       signal: (sessionId, signal) => apply(sessionId, signal, 'live'),
       cancelCountdown: (sessionId) => autoStart.cancel(sessionId),
+      launchLinkOf,
       reviewActed: (sessionId, callerSessionId) =>
         reviews.acted(sessionId, callerSessionId),
       isStopped: () => isStopped,
@@ -1375,6 +1395,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           holds.push(until);
         },
         addWorkflow: (workflow) => consumer.track(addWorkflow(workflow)),
+        addLaunchLink: (linkOf) => consumer.track(addLaunchLink(linkOf)),
         observe: (observer) => consumer.track(observe(observer)),
         layoutTypes,
         selfTestHooks: services.selfTest === null ? null : selfTestHooks,

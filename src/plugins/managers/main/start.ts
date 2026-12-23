@@ -1767,6 +1767,41 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       changeCards(rowId, { kind: 'turnStarted' });
     };
 
+    const linkLaunchedRow = (
+      rowId: string,
+      startedBy: string,
+      cards: readonly CardId[],
+    ): void => {
+      const outcome = launched(real, rowId, startedBy);
+      if (outcome.kind === 'changed') {
+        applied(
+          outcome,
+          [
+            `worker linked at launch: ${titleOf(rowId)} → ${titleOf(startedBy)}`,
+          ],
+          rowId,
+        );
+      }
+      if (cards.length > 0) {
+        linkLaunchCards(rowId, startedBy, cards);
+      }
+    };
+
+    workflow.addLaunchLink((planRow) => {
+      if (!Object.hasOwn(real.workers, planRow)) {
+        return null;
+      }
+      const startedBy = real.workers[planRow];
+      const cards = workerCardsOf(planRow);
+      return {
+        startedBy,
+        cards,
+        launched(rowId) {
+          void queued(() => linkLaunchedRow(rowId, startedBy, cards));
+        },
+      };
+    });
+
     // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row
     // and the cards it names.
     api.events.on('chat.sessionOpened', (opened) => {
@@ -1784,19 +1819,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (startedBy === undefined) {
           return;
         }
-        const outcome = launched(real, sessionId, startedBy);
-        if (outcome.kind === 'changed') {
-          applied(
-            outcome,
-            [
-              `worker linked at launch: ${titleOf(sessionId)} → ${titleOf(startedBy)}`,
-            ],
-            sessionId,
-          );
-        }
-        if (cards !== undefined && cards.length > 0) {
-          linkLaunchCards(sessionId, startedBy, cards);
-        }
+        linkLaunchedRow(sessionId, startedBy, cards ?? []);
       });
     });
 

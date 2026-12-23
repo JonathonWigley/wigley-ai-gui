@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- Make in new session keeps the plan session's manager and cards: the build session is linked to both before the plan session can close.
+- The System Stats panel fits its box in a narrow window: the process columns stay inside the panel, and a long Network or Disk value wraps between its two rates instead of breaking the label.
+
 ## 1.129.0 — 2026-12-23
 
 ### Changed

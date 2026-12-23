@@ -76,6 +76,7 @@ import {
   type SessionFlow,
   type StageReview,
   sampleFlow,
+  type LaunchLinkReader,
   workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
@@ -539,6 +540,7 @@ async function startPart(options: PartOptions = {}) {
   let changes = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
+  const launchLinks: LaunchLinkReader[] = [];
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
@@ -733,6 +735,10 @@ async function startPart(options: PartOptions = {}) {
         holdFoldsUntil(until: Promise<unknown>) {
           foldHolds.push(until);
         },
+        addLaunchLink(linkOf: LaunchLinkReader) {
+          launchLinks.push(linkOf);
+          return { dispose() {} };
+        },
         reviewerAtTurnEnd: () => null,
       })),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
@@ -891,6 +897,7 @@ async function startPart(options: PartOptions = {}) {
     changes: () => changes,
     baseCalls: () => baseCalls,
     foldHolds: () => foldHolds,
+    launchLinkOf: (sessionId: string) => launchLinks.at(-1)?.(sessionId),
     toolOptions: (name: string) =>
       contributed.find(({ tools }) => tools.some((tool) => tool.name === name))
         ?.options,
@@ -2151,6 +2158,20 @@ describe('managersMainPart', () => {
       released: { events: [], messages: [] },
     });
     expect(await part.fileAfterStop()).toBe(text);
+  });
+
+  it.each([
+    { row: 'w', startedBy: 'm' },
+    { row: 'm', startedBy: undefined },
+    { row: 'n', startedBy: undefined },
+  ])('launchLink_NamesARealWorkersManager: $row', async (given) => {
+    const part = await startPart({
+      rows: ['m', 'w', 'n'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+
+    expect(part.launchLinkOf(given.row)?.startedBy).toBe(given.startedBy);
   });
 
   // Breaks if a change lands on the empty state before the load and is lost to it.
@@ -5912,6 +5933,21 @@ describe('managersMainPart', () => {
           openedEvent('n', { startedBy: 'm', cards: ['docs/I2'] }),
         ),
       writes: [linkArgs('I2', 'n'), startArgs('I2')],
+    },
+    {
+      given:
+        'a build session launched from a worker that closes before the build row opens',
+      items: [CARD_OF_W],
+      act: async (part) => {
+        part.launchLinkOf('w')?.launched('n');
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+        await part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: [CARD] }),
+        );
+      },
+      writes: [linkArgs('I1', 'n'), startArgs('I1'), unlinkArgs('I1', 'w')],
     },
     {
       given: 'a launch whose link the read still lacks',

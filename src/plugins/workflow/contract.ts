@@ -743,8 +743,17 @@ export interface WorkflowChannel extends ChannelShape {
   messages: Record<never, never>;
 }
 
+export interface LaunchLink {
+  startedBy: string;
+  cards: readonly string[];
+  launched(rowId: string): void;
+}
+
+export type LaunchLinkReader = (sessionId: string) => LaunchLink | null;
+
 export interface WorkflowMainExports {
   addWorkflow(workflow: MainWorkflow): Disposable;
+  addLaunchLink(linkOf: LaunchLinkReader): Disposable;
   // The load of flows.json, the first declared workflows and every hold taken
   // before that load settled.
   ready: Promise<void>;

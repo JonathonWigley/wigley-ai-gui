@@ -95,7 +95,9 @@ Running means the flow is busy: a turn or a subagent at any depth runs. A permis
 - **Clear & make** clears the session (the row and its tabs stay, a new conversation starts) and sends
   `/wigley:make <plan folder>`. It is disabled while the session is busy: a turn or a subagent runs.
 - **Make in new session** starts a background session in the same folder with `/wigley:make <plan folder>` through
-  chat's `launch`, hands the plan to it, and returns this session to idle. One plan shows in one session.
+  chat's `launch`, hands the plan to it, and returns this session to idle. One plan shows in one session. A plugin
+  that ties a session to others adds a reader with `addLaunchLink`: the launch carries the starter and cards the reader
+  gives for the plan session, and the reader hears the new row's id as soon as the row exists.
 - **Resume make** shows when the plan has open boxes, and is enabled only when the session is not busy, as after a
   relaunch or a crash. It clears and sends make again; make reads its own Run log back.
 - **Open plan** opens `plan.md` in Docs mode (`openDoc`).

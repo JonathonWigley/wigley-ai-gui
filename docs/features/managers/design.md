@@ -86,7 +86,9 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   logged and leaves the rules out.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
-  links the new row when the starter is a manager. A row action attaches any other row to a manager, or detaches it.
+  links the new row when the starter is a manager. A build session a worker starts with Make in new session is linked to
+  the worker's manager and cards (workflow's `addLaunchLink`) as soon as its row exists, so the plan session's close
+  comes after the link. A row action attaches any other row to a manager, or detaches it.
   A manager cannot be a worker, and a worker has one manager: a session a manager starts with the manager role is
   not linked, and carries no worker note.
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
