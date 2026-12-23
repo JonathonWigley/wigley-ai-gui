@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BEYOND_STANDING, PASSED_DOWN_BEYOND_STANDING } from './decision-pins';
+import {
+  BEYOND_STANDING,
+  PASSED_DOWN_BEYOND_STANDING,
+} from './decisions-beyond-standing';
 import type { DomainBlockSource } from './domain-blocks';
 import {
   PASSED_DOWN_INSTRUCTIONS,
@@ -42,8 +45,8 @@ describe('standingBlock', () => {
 
 describe('decision sources', () => {
   // Breaks if an ancestor is read without `--passed-down`, an owned node without `--own`, a standing read takes other
-  // kinds or a beyond read takes `process` ones (so a record shows twice), ids lose their domain, or a source heads its
-  // block wrongly.
+  // kinds or a beyond read takes `process` ones (so a record shows twice), ids lose their domain, a source counts no
+  // unpinned records, or a source heads its block wrongly.
   it.each<{
     case: string;
     source: DomainBlockSource;
@@ -91,7 +94,7 @@ describe('decision sources', () => {
         '--brief',
         '--qualified',
       ],
-      heading: 'Decisions in force',
+      heading: 'Pinned and open decisions',
     },
     {
       case: 'beyond standing, passed down',
@@ -106,16 +109,18 @@ describe('decision sources', () => {
         '--brief',
         '--qualified',
       ],
-      heading: 'Decisions in force',
+      heading: 'Pinned and open decisions',
     },
   ])('sources_ArgsAndHeading ($case)', ({ source, args, heading }) => {
     expect({
       program: source.program,
       args: source.args('managers'),
+      everyRecordFlag: source.everyRecordFlag,
       block: source.block('managers', `${PUSH_LINE}\n`),
     }).toEqual({
       program: 'decision',
       args,
+      everyRecordFlag: '--unpinned',
       block: `${heading} (managers)\n${PUSH_LINE}`,
     });
   });

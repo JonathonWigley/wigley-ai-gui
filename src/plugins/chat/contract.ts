@@ -934,6 +934,13 @@ export interface ChatMainEvents extends EventShape {
   };
 }
 
+export interface UnreadPins {
+  unread: string;
+  text: string | null;
+}
+
+export type PinnedBlock = string | UnreadPins;
+
 // The main part's exports.
 export interface ChatMainExports {
   // Starts a session and sends `message` as its first message; leaves the
@@ -1126,8 +1133,10 @@ export interface ChatMainExports {
   addInstructions(text: string): Disposable;
   // Asked at each of a row's process starts — a launch, a resume or relaunch, a `/clear` and a Clear & make
   // included — for text that row carries to its harness, after the global `addInstructions` texts and before
-  // the row's own: one block, or a list of separate blocks. It is also asked with `start` false when a resumed
-  // or compacted row's changed-pins note is read, which compares the blocks one by one; such a read must change
+  // the row's own: one block, or a list of separate blocks, an `UnreadPins` standing for those it could not read:
+  // a start passes its `text`, and a changed-pins read keeps the held blocks whose first line starts with `unread`,
+  // or takes `text` when none is held. It is also asked with `start` false when a resumed
+  // or compacted row's changed-pins note is read, which compares their lines; such a read must change
   // no record of what the row was given. Undefined means what the reader pins is not read yet: the note waits
   // for it, and a start counts it as none. `startedBy` is the launching row during a launch's first start, else
   // null. `cards` is the launch's named cards during its first start, `[]` once the row has opened. A reader that
@@ -1139,8 +1148,12 @@ export interface ChatMainExports {
       startedBy: string | null;
       cards: readonly string[];
       start: boolean;
-    }) => string | readonly string[] | null | undefined,
+    }) => string | readonly PinnedBlock[] | null | undefined,
   ): Disposable;
+  // What a reader pins on the row may have changed: the row's next turn compares its pinned blocks with those its
+  // conversation holds, and leads with the lines that differ. It starts no turn, and does nothing for a session chat
+  // does not hold.
+  pinsMoved(sessionId: string): void;
   // Hears each `addInstructions` and `addRowInstructions` registration and
   // each disposal of one, so a prepared run can be prepared again with the
   // texts a live start would get. A listener that throws is logged and breaks
@@ -1184,7 +1197,7 @@ export interface ChatMainExports {
   addCompactionDeadline(read: () => number | null): Disposable;
   // A restart compacts its row once the new process is idle when any gate
   // still registered returns true for it; otherwise it compacts nothing, and
-  // the row's next turn carries the pinned blocks that changed since its
+  // the row's next turn carries what changed in its pinned blocks since its
   // conversation's system prompt was written. A gate that throws is logged
   // and counts as false. Disposing the handle removes the gate.
   addRestartCompactGate(
@@ -1219,9 +1232,6 @@ export interface ChatMainExports {
   roleOf(rowId: string): string | null;
   // The `defaultRole` setting: the role a session takes when nothing picks one.
   defaultRole(): string;
-  // The role's `rules.md` text, its frontmatter stripped, read again from disk;
-  // null for a role with no rules and a role the roles folder lacks.
-  roleRules(role: string): Promise<string | null>;
   // Hears each `setRole` that changed a row's role. A listener that throws is
   // logged and breaks no other.
   onRoleChanged(

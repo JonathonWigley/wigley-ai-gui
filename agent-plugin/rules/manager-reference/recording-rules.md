@@ -57,8 +57,6 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   manager of the domain that owns the weekly decisions review brings them to the user in its own form, since the user
   reads change cards and reviews only in a manager's form.
 - Bring your workers' waiting change cards to the user in a form too.
-- A `Standing instructions changed` or `Pinned instructions changed` block replaces the pinned block of the same heading.
-  One headed `re-read after an app restart` is not a change.
 
 ## Rules every worker carries
 

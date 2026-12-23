@@ -122,6 +122,9 @@ function setUp(
           throw options.closeFails;
         }
       },
+      pinsMoved: (sessionId) => {
+        calls.push(['pinsMoved', sessionId]);
+      },
     },
     sessions: {
       setTitle: (sessionId, source, title) => {
@@ -134,11 +137,6 @@ function setUp(
         }
       },
     },
-    linkNotes: {
-      changed: (before, after, quietRowId) => {
-        calls.push(['notes', before, after, quietRowId]);
-      },
-    },
     log: (line) => lines.push(line),
   };
   return { calls, lines, takeOver: createTakeOver(deps) };
@@ -149,8 +147,8 @@ function kinds(calls: unknown[][]): unknown[] {
 }
 
 describe('takeOver', () => {
-  // Breaks if the close runs before the links move or unmarked, the title changes before the close, the notes go out
-  // before the title, or the reply line is not logged.
+  // Breaks if the close runs before the links move or unmarked, the title changes before the close, or the reply line
+  // is not logged.
   it('takeOver_RunsInOrder', async () => {
     const { calls, lines, takeOver } = setUp();
 
@@ -162,7 +160,7 @@ describe('takeOver', () => {
         ['mark', 'm1'],
         ['close', 'm1', 'user'],
         ['setTitle', 'm2', 'user', 'Work Harness'],
-        ['notes', STATE, MOVED, null],
+        ['pinsMoved', 'w1'],
       ],
       reply: replyLine('1 worker (w1)', 'Work Harness'),
     });
@@ -250,21 +248,20 @@ describe('takeOver', () => {
     expect({ calls, lines }).toEqual({ calls: [], lines: [error] });
   });
 
-  // Breaks if a failed close keeps the taken-over mark, skips the moved workers' notes, still sets the title, or
-  // resolves.
-  it('takeOver_CloseFails_UnmarksNotesWorkersAndRejects', async () => {
+  // Breaks if a failed close keeps the taken-over mark, still sets the title, or resolves.
+  it('takeOver_CloseFails_UnmarksAndRejects', async () => {
     const { calls, lines, takeOver } = setUp({ closeFails: new Error('gone') });
     const error = 'managers.takeOver: closing row m1 failed: gone';
 
     await expect(takeOver(RUN)).rejects.toThrow(error);
 
     expect({ calls: kinds(calls), lines }).toEqual({
-      calls: ['commit', 'mark', 'close', 'unmark', 'notes'],
+      calls: ['commit', 'mark', 'close', 'unmark', 'pinsMoved'],
       lines: [error],
     });
   });
 
-  // Breaks if a title that did not take skips the notes, logs the reply line, or resolves.
+  // Breaks if a title that did not take logs the reply line, or resolves.
   it.each<{ given: string; setTitle: 'throws' | 'ignored'; error: string }>([
     {
       given: 'setTitle throws',
@@ -278,21 +275,18 @@ describe('takeOver', () => {
       error:
         'managers.takeOver: setting the title of row m2 to "Work Harness" failed: title unchanged',
     },
-  ])(
-    'takeOver_TitleNotSet_NotesWorkersAndRejects: $given',
-    async ({ setTitle, error }) => {
-      const { calls, lines, takeOver } = setUp({ setTitle });
+  ])('takeOver_TitleNotSet_Rejects: $given', async ({ setTitle, error }) => {
+    const { calls, lines, takeOver } = setUp({ setTitle });
 
-      await expect(takeOver(RUN)).rejects.toThrow(error);
+    await expect(takeOver(RUN)).rejects.toThrow(error);
 
-      expect({ calls: kinds(calls), lines }).toEqual({
-        calls: ['commit', 'mark', 'close', 'setTitle', 'notes'],
-        lines: [error],
-      });
-    },
-  );
+    expect({ calls: kinds(calls), lines }).toEqual({
+      calls: ['commit', 'mark', 'close', 'setTitle', 'pinsMoved'],
+      lines: [error],
+    });
+  });
 
-  // Breaks if a takeover with nothing to move skips the close or the title, or commits and notes a change it has not.
+  // Breaks if a takeover with nothing to move skips the close or the title, or commits a change it has not.
   it('takeOver_NothingToMove_StillClosesAndRetitles', async () => {
     const { calls, lines, takeOver } = setUp({ state: NOTHING_TO_MOVE });
 
@@ -319,7 +313,7 @@ describe('takeOver', () => {
       calls: [
         ['commit', ENDED_TAKEN],
         ['setTitle', 'm2', 'user', 'Old Harness'],
-        ['notes', WITH_ENDED, ENDED_TAKEN, null],
+        ['pinsMoved', 'w1'],
       ],
       reply:
         'Took over from ended "Old Harness" (row e): re-linked 1 worker (w1), skipped w4 (a manager), w3 (linked to "New manager"), gone (closed), copied the answers switch, this row is now "Old Harness".',

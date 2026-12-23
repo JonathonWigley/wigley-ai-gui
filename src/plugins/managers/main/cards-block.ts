@@ -8,13 +8,7 @@ export type CardDetail = Pick<
   'id' | 'title' | 'text' | 'goal' | 'doneWhen' | 'plan'
 >;
 
-export function cardsBlockOf(cards: readonly CardDetail[]): string | null {
-  return cards.length === 0
-    ? null
-    : `Your cards in full:\n${cards.map(entryOf).join('\n\n')}`;
-}
-
-function entryOf({
+export function cardBlockOf({
   id,
   title,
   text,
@@ -28,7 +22,8 @@ function entryOf({
       `- ${line}${met === null ? '' : ' (met)'}: ${claim}`,
   );
   return [
-    title === null ? id : `${id} — ${title}`,
+    `Your card ${id}:`,
+    ...(title === null ? [] : [`Title: ${title}`]),
     ...(text === '' ? [] : [`Request: ${requestOf(id, text)}`]),
     ...(goal === null ? [] : [`Goal: ${goal}`]),
     ...(doneLines.length === 0 ? [] : ['Done when:', ...doneLines]),

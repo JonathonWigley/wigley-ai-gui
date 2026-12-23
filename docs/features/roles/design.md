@@ -68,8 +68,9 @@ Chat settings:
 - A role folder that vanished, or a role name no longer in the folder, starts the session with no role and logs it.
 - A role change on a live row (`chat.setRole`) is saved at once and applies at the row's next process start. A
   resumed conversation keeps the system prompt of its first request until it compacts (`agent-chat/design.md`, the
-  instructions paragraph), so the plugin that changes a role also sends the new role's rules as a message at the
-  row's next turn start, as the managers plugin's link notes do.
+  instructions paragraph), so the plugin that changes a role calls chat's
+  `pinsMoved`, and the row's next turn leads with the new rules in the changed-pins note, as the managers plugin does at
+  a tag or untag.
 
 ## Managers
 

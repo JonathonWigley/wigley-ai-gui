@@ -19,8 +19,9 @@ The hand-off's Decisions lines are cut short: read a whole record with `decision
    the flaw or recommends fixing it.
 2. Run the settle test (`auri:forms` § The settle test) on every item (Researching each item).
 3. Check each recommendation and mock against the findings, the user's goals and every decision on the item's subject,
-   not only the ones its Research line cites. An item that breaks one goes back, the note naming the decision. Judge a
-   mock the worker drew yourself: the critic compares a render with its reference only.
+   not only the ones its Research line cites. An item that breaks one goes back, the note naming the decision, unless it
+   challenges the decision with evidence. Judge a mock the worker drew yourself: the critic compares a render with its
+   reference only.
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. End the review:
    - Any item `send_back`: `send_back_round`, its `note` naming what to research, settle or re-ask. A form heading takes

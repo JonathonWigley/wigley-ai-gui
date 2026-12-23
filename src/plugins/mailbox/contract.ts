@@ -25,9 +25,6 @@ export const EVENT_KINDS = [
   'form-handoff',
   'review-reminder',
   'role-changed',
-  'link-changed',
-  'standing-changed',
-  'decisions-pinned',
   'domain-pending',
   'build-finished',
   'question-unanswered',
@@ -158,9 +155,6 @@ export type EventData =
       }[];
     }
   | { kind: 'role-changed'; role: string | null; isManager: boolean }
-  | { kind: 'link-changed'; managerRowId: string | null; managerTitle: string }
-  | { kind: 'standing-changed'; nodes: readonly string[] }
-  | { kind: 'decisions-pinned'; domains: readonly string[] }
   | { kind: 'domain-pending'; title: string }
   | {
       kind: 'build-finished';

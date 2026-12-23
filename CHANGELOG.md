@@ -9,7 +9,7 @@ changes for the user.
 ### Changed
 
 - The app follows the Build and Spike workflows. A session saved on Small, Medium or Large moves to the plain checklist once the plugin drops them.
-- The text a manager reads when it starts a worker or answers its escalation now names the Build workflow and skill.
+- The text a manager reads when it starts a worker or answers its escalation no longer names the old workflow sizes.
 
 ### Added
 
@@ -18,6 +18,28 @@ changes for the user.
 ### Fixed
 
 - Features that read an installed plugin's settings have them from the start instead of a moment later.
+
+## 1.136.0 — 2026-12-23
+
+### Changed
+
+- Instructions that change while a manager or worker runs now reach it once, at its next turn, as only the lines that changed.
+- Managers and workers now start with their domains' pinned and open decisions, and a count of the other decisions in force.
+
+### Fixed
+
+- After an app restart, a manager is no longer reminded to tell you about a worker's result it took in before the restart.
+
+## 1.135.0 — 2026-12-23
+
+### Changed
+
+- Agents now put a past decision of yours back to you, with the evidence, when current practice or evidence contradicts it, and follow it until you answer.
+- A manager with the Answers forms switch off may now answer a form itself when its remaining items are small forked ones the settle test leaves to its judgement.
+
+### Fixed
+
+- The mailbox skill now says a manager may write to sessions with no manager, as the app already allows.
 
 ## 1.134.0 — 2026-12-23
 

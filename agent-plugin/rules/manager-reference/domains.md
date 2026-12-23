@@ -17,8 +17,8 @@
   `session`. The command acts on the caller's own row. The row gets the Manager flow and moves to the Managers
   section at the top of the side bar. Run it again to untag: the row takes the default role, and the untag releases
   every worker to its project group. A tag or untag mid-session reaches the session once, as a `role-changed` message
-  from `app:managers` at the head of its next turn. These rules and the role's settings apply in full from the row's next
-  process start.
+  at the head of its next turn. These rules come in the pinned instructions note, in that turn or a later one, or are
+  listed there as no longer in force. The role's settings apply from the row's next process start.
 - The Answers forms switch is the user's: run `managers.toggleAnswers` through `run_command` only when the user says to
   answer forms, or to stop.
 

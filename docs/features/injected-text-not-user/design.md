@@ -25,7 +25,7 @@ Only text the user typed or submitted draws as the user's message. Everything el
 session carries a mark in the text, so the page knows it on a history read too.
 
 The agent receives every text, as a user-role message. A system prompt swap is ruled out: a resumed Claude Code process
-keeps the system prompt of its first start (research R36.1), and resumes are when the pins note is due.
+keeps the system prompt of its first start (research R36.1), so changed pinned text reaches it as the pins note.
 
 ### Marks
 
@@ -62,7 +62,7 @@ The `byUser` and `mail` fields never reach stdin.
 
 | # | Path | Writer | Mark |
 |---|---|---|---|
-| 1 | Chat's pins prefix, `pinsPrefixOf` in chat-sessions.ts, text from `pinsChangedNote` in row-pins.ts; due after a resume, restart or compaction | app | app note |
+| 1 | Chat's pins prefix, `pinsPrefixOf` in chat-sessions.ts, text from `pinsChangedNote` in row-pins.ts; due after a resume, restart, compaction or `pinsMoved` | app | app note |
 | 2 | Managers hold note, `createHeldPrefix` in hold-note.ts | app | app note |
 | 3 | Mailbox lead prefix, `addLead` in chat-transport.ts | agents, app events | mail |
 | 4 | Mailbox direct delivery, `sendForReview` in chat-transport.ts (stage reviews, board, builds, managers events, form hand-offs, agent `send_message`) | agents, app events | mail |

@@ -130,7 +130,7 @@ function isMainCallReachingUser(
 
 // A stop of a real manager's mail-only turn that took in a worker's done or blocked result and reached the user by no
 // tool that finished ok. Mail counts as taken in by the row's receipt that `takenInTurn` places in one of the turn's
-// numbers: a `delivered` one by its own turn, a `read` one made since the turn started. A `messagesOf` that rejects
+// numbers and that was made since the turn started. A `messagesOf` that rejects
 // is logged and reminds of nothing.
 async function isReminderDue(
   deps: CompletionCheckDeps,
@@ -171,8 +171,11 @@ function endsWork({ kind, body }: MailMessage): boolean {
 }
 
 function isTakenInTurn(receipt: Receipt, turn: SessionTurn): boolean {
-  // A receipt made before the turn started belongs to an earlier turn.
-  const latestTurn = receipt.at >= turn.startedAt ? turn.latestTurn : null;
-  const takenTurn = takenInTurn(receipt, latestTurn)?.turn ?? null;
+  // A receipt made before the turn started belongs to an earlier turn, whatever its number: a row's turn numbers begin
+  // again with each app run, and receipts outlast it.
+  if (receipt.at < turn.startedAt) {
+    return false;
+  }
+  const takenTurn = takenInTurn(receipt, turn.latestTurn)?.turn ?? null;
   return takenTurn !== null && turn.turnNumbers.has(takenTurn);
 }

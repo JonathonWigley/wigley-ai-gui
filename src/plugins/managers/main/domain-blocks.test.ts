@@ -30,6 +30,7 @@ const MERGE_LINE =
   'D33 [merge] Merge feature branches with --no-ff — why: keeps the history — user 2026-12-02 (until 2026-12-31)';
 const TWO_LINES = `${PUSH_LINE}\n${MERGE_LINE}\n`;
 const HARNESS_BLOCK = `Standing instructions (harness)\n${PUSH_LINE}\n${MERGE_LINE}`;
+const FOUR_LINES = `${TWO_LINES}${TWO_LINES}`;
 const TWO_RECORDS = 'standing instructions harness: 2 records';
 
 const REPORT_LINES =
@@ -101,6 +102,17 @@ function startBlocks(
     runs: () => processes.runs.map(({ args }) => args.join(' ')),
     aborted: () => signals.some((signal) => signal.aborted),
   };
+}
+
+function scriptShow(
+  started: ReturnType<typeof startBlocks>,
+  domain: string,
+  shown: ProcessResult | Error | Promise<ProcessResult>,
+  every = shown,
+): void {
+  const args = showArgs(domain);
+  started.processes.script('decision', args, shown);
+  started.processes.script('decision', [...args, '--unpinned'], every);
 }
 
 describe('createDomainBlocks', () => {
@@ -227,7 +239,8 @@ describe('createDomainBlocks', () => {
     },
   ])('refresh_Outcomes ($case)', async ({ source, reads, text, logs }) => {
     const started = startBlocks(source);
-    const { program, args } = source ?? STANDING_INSTRUCTIONS;
+    const { program, args, everyRecordFlag } = source ?? STANDING_INSTRUCTIONS;
+    const flags = everyRecordFlag === undefined ? [] : [everyRecordFlag];
 
     for (const read of reads) {
       if (read === null) {
@@ -238,6 +251,7 @@ describe('createDomainBlocks', () => {
           args: [],
         });
         started.processes.script(program, [...args('harness')], read);
+        started.processes.script(program, [...args('harness'), ...flags], read);
       }
       started.blocks.refresh(['harness']);
       await settled();
@@ -259,12 +273,8 @@ describe('createDomainBlocks', () => {
   // Breaks if a domain a manager no longer has keeps pinning its old block.
   it('refresh_ForgetsUnlistedDomains', async () => {
     const started = startBlocks();
-    started.processes.script('decision', showArgs('harness'), ok(TWO_LINES));
-    started.processes.script(
-      'decision',
-      showArgs('docs'),
-      ok(`${PUSH_LINE}\n`),
-    );
+    scriptShow(started, 'harness', ok(TWO_LINES));
+    scriptShow(started, 'docs', ok(`${PUSH_LINE}\n`));
     started.blocks.refresh(['harness', 'docs']);
     await settled();
 
@@ -280,12 +290,8 @@ describe('createDomainBlocks', () => {
   // Breaks if every row change reruns domains already read, or misses a domain new to the list.
   it('ensure_RunsOnlyUnreadDomains', async () => {
     const started = startBlocks();
-    started.processes.script('decision', showArgs('harness'), ok(TWO_LINES));
-    started.processes.script(
-      'decision',
-      showArgs('docs'),
-      ok(`${PUSH_LINE}\n`),
-    );
+    scriptShow(started, 'harness', ok(TWO_LINES));
+    scriptShow(started, 'docs', ok(`${PUSH_LINE}\n`));
     started.blocks.refresh(['harness']);
     await settled();
     started.processes.runs.length = 0;
@@ -295,6 +301,7 @@ describe('createDomainBlocks', () => {
 
     expect(started.runs()).toEqual([
       'show docs --own --kind process --brief --qualified',
+      'show docs --own --kind process --brief --qualified --unpinned',
     ]);
   });
 
@@ -308,19 +315,19 @@ describe('createDomainBlocks', () => {
     {
       case: 'exit 1 retried',
       first: exited(1, 'ValueError: bad line\n'),
-      runs: 2,
+      runs: 3,
       text: HARNESS_BLOCK,
     },
     {
       case: 'a timeout retried',
       first: TIMED_OUT,
-      runs: 2,
+      runs: 3,
       text: HARNESS_BLOCK,
     },
     {
       case: 'a failed run retried',
       first: new Error('spawn failed'),
-      runs: 2,
+      runs: 3,
       text: HARNESS_BLOCK,
     },
     {
@@ -331,10 +338,10 @@ describe('createDomainBlocks', () => {
     },
   ])('ensure_FailedFirstRead ($case)', async ({ first, runs, text }) => {
     const started = startBlocks();
-    started.processes.script('decision', showArgs('harness'), first);
+    scriptShow(started, 'harness', first);
     started.blocks.ensure(['harness']);
     await settled();
-    started.processes.script('decision', showArgs('harness'), ok(TWO_LINES));
+    scriptShow(started, 'harness', ok(TWO_LINES));
 
     started.blocks.ensure(['harness']);
     await settled();
@@ -349,12 +356,12 @@ describe('createDomainBlocks', () => {
   it('refresh_DuringARun_RunsOnceMoreAfter', async () => {
     const started = startBlocks();
     const held = deferred<ProcessResult>();
-    started.processes.script('decision', showArgs('harness'), held.promise);
+    scriptShow(started, 'harness', held.promise);
     started.blocks.refresh(['harness']);
     started.blocks.refresh(['harness']);
     started.blocks.refresh(['harness']);
     await settled();
-    started.processes.script('decision', showArgs('harness'), ok(TWO_LINES));
+    scriptShow(started, 'harness', ok(TWO_LINES));
 
     held.resolve(ok(`${PUSH_LINE}\n`));
     await settled();
@@ -365,7 +372,9 @@ describe('createDomainBlocks', () => {
     }).toEqual({
       runs: [
         'show harness --own --kind process --brief --qualified',
+        'show harness --own --kind process --brief --qualified --unpinned',
         'show harness --own --kind process --brief --qualified',
+        'show harness --own --kind process --brief --qualified --unpinned',
       ],
       text: HARNESS_BLOCK,
     });
@@ -375,7 +384,7 @@ describe('createDomainBlocks', () => {
   it('dispose_DropsLateResults', async () => {
     const started = startBlocks();
     const held = deferred<ProcessResult>();
-    started.processes.script('decision', showArgs('harness'), held.promise);
+    scriptShow(started, 'harness', held.promise);
     started.blocks.refresh(['harness']);
     await settled();
 
@@ -393,7 +402,7 @@ describe('createDomainBlocks', () => {
   // Breaks if the count includes the heading, or an unchanged read logs again.
   it('refresh_LogsTheRecordCountOnChange', async () => {
     const started = startBlocks();
-    started.processes.script('decision', showArgs('harness'), ok(TWO_LINES));
+    scriptShow(started, 'harness', ok(TWO_LINES));
 
     started.blocks.refresh(['harness']);
     await settled();
@@ -403,7 +412,7 @@ describe('createDomainBlocks', () => {
     expect(started.logs).toEqual([TWO_RECORDS]);
   });
 
-  // Breaks if a failure tells `changed`, a move from no program to an empty read tells none, a real change or a first read tells none, or it fires after `dispose`.
+  // Breaks if a failure or a change of the count alone tells `changed`, a move from no program to an empty read tells none, a real change or a first read tells none, or it fires after `dispose`.
   it.each<{ case: string; steps: Step[]; calls: ChangedCall[] }>([
     {
       case: 'first read',
@@ -440,6 +449,11 @@ describe('createDomainBlocks', () => {
       case: 'unknown-domain exit after an unknown-domain exit',
       steps: [UNKNOWN_DOMAIN, UNKNOWN_DOMAIN],
       calls: [['harness', null, null]],
+    },
+    {
+      case: 'the same block with more left out',
+      steps: [ok(TWO_LINES), { shown: ok(TWO_LINES), every: ok(FOUR_LINES) }],
+      calls: [['harness', null, HARNESS_BLOCK]],
     },
     { case: 'a kept failure', steps: [BAD_LINE], calls: [] },
     {
@@ -485,15 +499,11 @@ describe('createDomainBlocks', () => {
       throw new Error('boom');
     });
     const held = deferred<ProcessResult>();
-    started.processes.script('decision', showArgs('harness'), held.promise);
+    scriptShow(started, 'harness', held.promise);
     started.blocks.refresh(['harness']);
     started.blocks.refresh(['harness']);
     await settled();
-    started.processes.script(
-      'decision',
-      showArgs('harness'),
-      ok(`${PUSH_LINE}\n`),
-    );
+    scriptShow(started, 'harness', ok(`${PUSH_LINE}\n`));
 
     held.resolve(ok(TWO_LINES));
     await settled();
@@ -503,7 +513,7 @@ describe('createDomainBlocks', () => {
       text: started.blocks.textOf('harness'),
       logs: started.logs,
     }).toEqual({
-      runs: 2,
+      runs: 4,
       text: PUSH_BLOCK,
       logs: [
         TWO_RECORDS,
@@ -513,84 +523,101 @@ describe('createDomainBlocks', () => {
     });
   });
 
-  // Breaks if a domain counts as read before it holds a value, after a failed first read, or once forgotten; counts
-  // as empty when its read held records, the source knew no such domain, or it was forgotten; or counts as settled
-  // before its first run ends or once forgotten.
+  // Breaks if a domain counts as read before it holds a value, after a first read either of whose runs failed, or once
+  // forgotten; if the count of records left out misses a later read, or changes on a read whose count run failed; or if
+  // a domain counts as settled before its first read ends or once forgotten.
   it.each<{
     case: string;
     steps: Step[];
     isRead: boolean;
-    isEmpty: boolean;
+    notShown: number;
     isSettled: boolean;
   }>([
     {
       case: 'before a read',
       steps: [],
       isRead: false,
-      isEmpty: false,
+      notShown: 0,
       isSettled: false,
     },
     {
-      case: 'after a read',
+      case: 'after a read that shows every record',
       steps: [ok(TWO_LINES)],
       isRead: true,
-      isEmpty: false,
+      notShown: 0,
       isSettled: true,
     },
     {
-      case: 'after an empty read',
-      steps: [ok('')],
+      case: 'after a read that leaves two of four out',
+      steps: [{ shown: ok(TWO_LINES), every: ok(FOUR_LINES) }],
       isRead: true,
-      isEmpty: true,
+      notShown: 2,
       isSettled: true,
     },
     {
-      case: 'after a read once empty',
-      steps: [ok(''), ok(TWO_LINES)],
+      case: 'after a read that shows none of four',
+      steps: [{ shown: ok(''), every: ok(FOUR_LINES) }],
       isRead: true,
-      isEmpty: false,
+      notShown: 4,
       isSettled: true,
     },
     {
-      case: 'after an empty read then a kept failure',
-      steps: [ok(''), BAD_LINE],
+      case: 'after a read whose count alone moved',
+      steps: [ok(TWO_LINES), { shown: ok(TWO_LINES), every: ok(FOUR_LINES) }],
       isRead: true,
-      isEmpty: true,
+      notShown: 2,
       isSettled: true,
     },
     {
-      case: 'after a dropped',
-      steps: [ok(''), UNKNOWN_DOMAIN],
+      case: 'after a count then a failed count run',
+      steps: [
+        { shown: ok(TWO_LINES), every: ok(FOUR_LINES) },
+        { shown: ok(''), every: BAD_LINE },
+      ],
       isRead: true,
-      isEmpty: false,
+      notShown: 2,
+      isSettled: true,
+    },
+    {
+      case: 'after an unknown domain',
+      steps: [{ shown: ok(''), every: ok(FOUR_LINES) }, UNKNOWN_DOMAIN],
+      isRead: true,
+      notShown: 0,
       isSettled: true,
     },
     {
       case: 'after a first kept failure',
       steps: [BAD_LINE],
       isRead: false,
-      isEmpty: false,
+      notShown: 0,
+      isSettled: true,
+    },
+    {
+      case: 'after a first read whose count run failed',
+      steps: [{ shown: ok(TWO_LINES), every: BAD_LINE }],
+      isRead: false,
+      notShown: 0,
       isSettled: true,
     },
     {
       case: 'after a refresh that forgets it',
-      steps: [ok(''), 'away'],
+      steps: [{ shown: ok(''), every: ok(FOUR_LINES) }, 'away'],
       isRead: false,
-      isEmpty: false,
+      notShown: 0,
       isSettled: false,
     },
   ])(
-    'isReadAndIsEmpty_FollowTheHeldValue ($case)',
-    async ({ steps, isRead, isEmpty, isSettled }) => {
+    'isReadAndNotShownOf_FollowTheHeldValue ($case)',
+    async ({ steps, isRead, notShown, isSettled }) => {
       const started = startBlocks();
 
       await runSteps(started, steps);
 
       expect({
         isRead: started.blocks.isRead('harness'),
-        isEmpty: started.blocks.isEmpty('harness'),
+        notShown: started.blocks.notShownOf('harness'),
         isSettled: started.blocks.isSettled('harness'),
-      }).toEqual({ isRead, isEmpty, isSettled });
+      }).toEqual({ isRead, notShown, isSettled });
     },
   );
 });
@@ -613,10 +640,15 @@ describe('recordCount', () => {
   );
 });
 
-// One `refresh(['harness'])` answered by a result; `away`, a `refresh([])` that forgets it; `disposedMidRun`, a
+// One `refresh(['harness'])` answered by a result, or by one for each of its two runs; `away`, a `refresh([])` that forgets it; `disposedMidRun`, a
 // `refresh(['harness'])` whose run settles with a block after `dispose`; `noProgram`, a `refresh(['harness'])` with no
 // decision program.
-type Step = ProcessResult | 'away' | 'disposedMidRun' | 'noProgram';
+type Step =
+  | ProcessResult
+  | { shown: ProcessResult; every: ProcessResult }
+  | 'away'
+  | 'disposedMidRun'
+  | 'noProgram';
 
 async function runSteps(
   started: ReturnType<typeof startBlocks>,
@@ -627,7 +659,7 @@ async function runSteps(
       started.blocks.refresh([]);
     } else if (step === 'disposedMidRun') {
       const held = deferred<ProcessResult>();
-      started.processes.script('decision', showArgs('harness'), held.promise);
+      scriptShow(started, 'harness', held.promise);
       started.blocks.refresh(['harness']);
       await settled();
       started.blocks.dispose();
@@ -640,7 +672,9 @@ async function runSteps(
         command: 'decision',
         args: [],
       });
-      started.processes.script('decision', showArgs('harness'), step);
+      const { shown, every } =
+        'shown' in step ? step : { shown: step, every: step };
+      scriptShow(started, 'harness', shown, every);
       started.blocks.refresh(['harness']);
     }
     await settled();

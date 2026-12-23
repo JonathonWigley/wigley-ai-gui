@@ -22,11 +22,7 @@ import {
   type SessionCommit,
   type SessionCommits,
 } from '../../checks/contract';
-import {
-  type CompactionTrigger,
-  MAIN_AGENT_ID,
-  type SessionControl,
-} from '../../../contracts/agent';
+import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
 import {
   agentCommandsMainKey,
   type AgentCommandsMainExports,
@@ -42,6 +38,7 @@ import {
   chatSessionSlot,
   type LaunchCheck,
   type LaunchCheckInput,
+  type PinnedBlock,
   type SendPrefix,
 } from '../../chat/contract';
 import { appNoteBlock } from '../../../shared/app-note';
@@ -111,13 +108,12 @@ import {
   LAUNCH_REFUSAL,
 } from './domain-status';
 import { MANAGERS_FILE } from './managers-store';
-import { taggedNote, UNTAGGED_NOTE } from './role-notes';
-import { standingChangedNote, standingRereadNote } from './standing-notes';
+import { TAGGED_NOTE, UNTAGGED_NOTE } from './role-notes';
 import { COALESCE_QUIET_MS } from './coalesced';
 import { ROUTE_GATE_HOOK } from './route-gate';
 import { managersMainPart } from './start';
 import { SILENT_STOP_LINE, STOP_GATE_HOOK } from './stop-gate';
-import { releaseLine, workerNote, workerRereadNote } from './worker-note';
+import { workerNote } from './worker-note';
 
 // The board modules whose `dispose` the stop runs, each recorded by name as it is disposed.
 const disposals = vi.hoisted(() => [] as string[]);
@@ -325,9 +321,6 @@ type ChatOnlyReader = Parameters<ChatMainExports['addChatOnly']>[0];
 
 type RoleListener = Parameters<ChatMainExports['onRoleChanged']>[0];
 
-// The fake chat's rules of the `manager` role.
-const MANAGER_RULES = 'Review every worker form.';
-
 // The app's pinned rules files under the harness's app folder, and the text `pinnedRules` writes to each.
 const PINNED_MANAGER_PATH = '/app/agent-plugin/rules/manager.md';
 const PINNED_WORKER_PATH = '/app/agent-plugin/rules/worker-of-manager.md';
@@ -480,14 +473,14 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // whose `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
 // reason winning. Both `changed()` counts start at 0 after a restart. The fake chat keeps each row's role, records each
 // `setRole` call in `setRoles` and tells the role listeners of a change, as `setRole` does for a change another path
-// makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
+// makes, unless `rolesUnheard`, defaults to `defaultRole`, and records each `pinsMoved` row in `pinsMoved`. The
 // fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the
 // row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
 // The fake sessions keeps each hook handler for `askHook`, the fake chat's `notice` records each call in `notices` and
 // its `isMailOnlyTurn` is true for every row, the fake forms' `hasOpenForm` reads `openForms`, and the fake mailbox's
 // `messagesOf` lists one `result` message from the app, `RESULT_MAIL_ID`, delivered to `m` in turn 1, for every row
 // but `neverReadsMailOf`, whose read never settles, until `setMail`, and records each send's `data` by its row in
-// `sentData` and each important send in `importantSent`.
+// `sentData`.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
 // `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
@@ -518,8 +511,6 @@ async function startPart(options: PartOptions = {}) {
   const mailbox: MailboxCall[] = [];
   // Each send's `data`, as [to, data].
   const sentData: [string, unknown][] = [];
-  // Each send marked important, as [to, kind].
-  const importantSent: [string, MailKind][] = [];
   // The live `holdResults` tests, oldest first, and each `releaseMessage` call, as [id, suffix].
   const holdTests: ((message: MailMessage) => boolean)[] = [];
   const releasedMessages: [number, MessageSuffix | null][] = [];
@@ -569,6 +560,7 @@ async function startPart(options: PartOptions = {}) {
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   // Each chat `notice` call, as [session id, text, tone].
   const notices: [string, string, string][] = [];
+  const pinsMoved: string[] = [];
   const openForms = new Set<string>();
   const openWork = new Set(options.openWork ?? []);
   let mail: readonly RowMail[] = [
@@ -693,6 +685,9 @@ async function startPart(options: PartOptions = {}) {
             throw new Error('the row is waiting on its harness');
           }
         },
+        pinsMoved: (sessionId: string) => {
+          pinsMoved.push(sessionId);
+        },
         isMailOnlyTurn: () => true,
         addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
           sendPrefixReaders.push(read);
@@ -735,8 +730,6 @@ async function startPart(options: PartOptions = {}) {
         },
         roleOf: (rowId: string) => roles.get(rowId) ?? null,
         defaultRole: () => options.defaultRole ?? 'worker',
-        roleRules: async (role: string) =>
-          role === 'manager' ? MANAGER_RULES : null,
         onRoleChanged(listener: RoleListener) {
           roleListeners.push(listener);
           return consumer.track({
@@ -794,9 +787,6 @@ async function startPart(options: PartOptions = {}) {
         send: async (request: SendRequest) => {
           mailbox.push(['send', request.to[0], request.kind, request.body]);
           sentData.push([request.to[0], request.data]);
-          if (request.important) {
-            importantSent.push([request.to[0], request.kind]);
-          }
           return {
             ok: true,
             id: mailbox.length,
@@ -880,7 +870,7 @@ async function startPart(options: PartOptions = {}) {
     intoTurn,
     mailbox,
     sentData,
-    importantSent,
+    pinsMoved,
     // Whether the latest `holdResults` test holds `message` back, as the mailbox asks it at a send.
     holdsBack: (message: MailMessage) => holdTests.at(-1)?.(message) ?? false,
     // How many `holdResults` registrations are live.
@@ -921,6 +911,9 @@ async function startPart(options: PartOptions = {}) {
       await flush();
     },
     roleOf: (rowId: string) => roles.get(rowId) ?? null,
+    setRoleUnheard: (rowId: string, role: string) => {
+      roles.set(rowId, role);
+    },
     exemptions,
     riskyReason: (run: RiskyRun): string | null => {
       for (const exemption of exemptions) {
@@ -984,23 +977,20 @@ async function startPart(options: PartOptions = {}) {
       }
       return null;
     },
-    // Every live row reader's text for the row, joined as chat joins them; null when none gives one. A process start
-    // then fires `chat.processStarted`, as chat does once the instructions are built; an attach to a process already
-    // running (`attached`) fires none. `cards` are the cards the row's launch named, none by default.
-    rowNote: (
-      row: { rowId: string; startedBy: string | null; cards?: string[] },
-      { attached = false }: { attached?: boolean } = {},
-    ) => {
+    // Every live row reader's text for the row, joined as chat joins them; null when none gives one. `cards` are the
+    // cards the row's launch named, none by default.
+    rowNote: (row: {
+      rowId: string;
+      startedBy: string | null;
+      cards?: string[];
+    }) => {
       if (readers.length === 0) {
         throw new Error('managers added no row instructions');
       }
       const texts = readers
         .map((read) => read({ cards: [], ...row, start: true }))
         .filter((text) => text !== null && text !== undefined)
-        .flatMap((text) => (typeof text === 'string' ? [text] : text));
-      if (!attached) {
-        harness.emit('chat.processStarted', { sessionId: row.rowId });
-      }
+        .flatMap(sentTexts);
       return texts.length === 0 ? null : texts.join('\n\n');
     },
     // Each live row reader's value for the row as chat's changed-pins read asks it.
@@ -1060,8 +1050,7 @@ async function startPart(options: PartOptions = {}) {
             !message.startsWith('decision ') &&
             !message.startsWith('standing instructions ') &&
             !message.startsWith('research ') &&
-            !message.startsWith('decisions in force ') &&
-            !message.startsWith('decisions pinned: ') &&
+            !message.startsWith('pinned and open decisions ') &&
             !message.startsWith('pinned rules ') &&
             !message.startsWith('model and effort wait for the controls'),
         ),
@@ -1080,6 +1069,24 @@ async function startPart(options: PartOptions = {}) {
 }
 
 type Part = Awaited<ReturnType<typeof startPart>>;
+
+function noteText(part: Part, rowId: string): string {
+  return part
+    .noteRead(rowId)
+    .flatMap((text) => sentTexts(text ?? []))
+    .join('\n\n');
+}
+
+function sentTexts(text: string | readonly PinnedBlock[]): string[] {
+  const blocks = typeof text === 'string' ? [text] : text;
+  return blocks
+    .map((block) => (typeof block === 'string' ? block : block.text))
+    .filter((block) => block !== null);
+}
+
+function asSent(blocks: readonly PinnedBlock[]): string {
+  return sentTexts(blocks).join('\n\n');
+}
 
 function reportLogin(part: Part, rowId: string) {
   return part.foldPlan(
@@ -1234,6 +1241,8 @@ const passedDownBeyondArgs = (node: string) => [
   '--qualified',
 ];
 
+const bothRuns = (args: string[]) => [args, [...args, '--unpinned']];
+
 const STANDING_ARGS = ownArgs('harness');
 
 // A node's `decision worker-rules` args.
@@ -1242,6 +1251,16 @@ const workerRulesArgs = (node: string) => ['worker-rules', node, '--show'];
 // A run that exits 0 printing `stdout`.
 function exitedZero(stdout: string): ProcessResult {
   return { code: 0, stdout, stderr: '', timedOut: false };
+}
+
+function scriptShow(
+  processes: Part['harness']['processes'],
+  args: readonly string[],
+  shown: ProcessResult | Promise<ProcessResult>,
+  every = shown,
+): void {
+  processes.script('decision', [...args], shown);
+  processes.script('decision', [...args, '--unpinned'], every);
 }
 
 // Scripts `intake` to list `ledgers` in the order given, each a domain ledger holding no item under `/domains`, with
@@ -1299,7 +1318,7 @@ async function settleRuns() {
   }
 }
 
-// Settles the runs, then the coalesced standing and worker-rules checks they requested, then the notes those send.
+// Settles the runs, then the coalesced pin check they requested.
 async function settleChecks(part: Part) {
   await settleRuns();
   part.harness.advance(COALESCE_QUIET_MS);
@@ -1318,28 +1337,12 @@ const OWN_NG = 'D1 [ng] NG Framework record';
 // Scripts `decision` for the nodes of the tree fixtures, each with one record.
 function scriptTreeDecisions(part: Part) {
   const { processes } = part.harness;
-  processes.script('decision', ownArgs('managers'), exitedZero(`${OWN_M}\n`));
-  processes.script(
-    'decision',
-    passedDownArgs('managers'),
-    exitedZero(`${DOWN_M}\n`),
-  );
-  processes.script(
-    'decision',
-    passedDownBeyondArgs('managers'),
-    exitedZero(''),
-  );
-  processes.script('decision', ownArgs('tiki-smash'), exitedZero(`${OWN_T}\n`));
-  processes.script(
-    'decision',
-    ownArgs('auri-engine'),
-    exitedZero(`${OWN_A}\n`),
-  );
-  processes.script(
-    'decision',
-    ownArgs('ng-framework'),
-    exitedZero(`${OWN_NG}\n`),
-  );
+  scriptShow(processes, ownArgs('managers'), exitedZero(`${OWN_M}\n`));
+  scriptShow(processes, passedDownArgs('managers'), exitedZero(`${DOWN_M}\n`));
+  scriptShow(processes, passedDownBeyondArgs('managers'), exitedZero(''));
+  scriptShow(processes, ownArgs('tiki-smash'), exitedZero(`${OWN_T}\n`));
+  scriptShow(processes, ownArgs('auri-engine'), exitedZero(`${OWN_A}\n`));
+  scriptShow(processes, ownArgs('ng-framework'), exitedZero(`${OWN_NG}\n`));
 }
 
 // Scripts `decision worker-rules` for the nodes of the tree fixtures, each with one rule.
@@ -1366,15 +1369,15 @@ function scriptTreeWorkerRules(part: Part) {
 function scriptNoDecisionsInForce(part: Part, domains: readonly string[]) {
   const { processes } = part.harness;
   for (const domain of domains) {
-    processes.script('decision', beyondArgs(domain), exitedZero(''));
-    processes.script('decision', passedDownBeyondArgs(domain), exitedZero(''));
+    scriptShow(processes, beyondArgs(domain), exitedZero(''));
+    scriptShow(processes, passedDownBeyondArgs(domain), exitedZero(''));
   }
 }
 
 // Scripts every `decision` read of `docs`, the domain of Docs (`m`), to print nothing.
 function scriptDocsManagerReads(part: Part) {
   const { processes } = part.harness;
-  processes.script('decision', ownArgs('docs'), exitedZero(''));
+  scriptShow(processes, ownArgs('docs'), exitedZero(''));
   processes.script('decision', workerRulesArgs('docs'), exitedZero(''));
   scriptNoDecisionsInForce(part, ['docs']);
 }
@@ -1387,38 +1390,42 @@ const OTHER_CARD = { ...ledgerItem('I4', 'captured'), title: 'Port the guide' };
 const OTHER_RECORD =
   'other/D3 [guide.port] Port every guide — why: one source — user 2026-12-04';
 
-// The note of a worker of `Docs` (`m`) on `other/I4`, its decisions blocks `decisions`, with no rules, as sent.
 function otherCardNote(decisions: readonly string[]): string {
-  return workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null, {
-    cards: 'Your cards: other/I4 — Port the guide',
-    details:
-      'Your cards in full:\nother/I4 — Port the guide\nRequest: Write the guide',
-    decisions,
-  }).join('\n\n');
+  return asSent(
+    workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
+      areCardsRead: true,
+      cards: 'Your cards: other/I4 — Port the guide',
+      details: [
+        'Your card other/I4:\nTitle: Port the guide\nRequest: Write the guide',
+      ],
+      decisions: decisions.map((text) => ({ block: text, loud: text })),
+    }),
+  );
 }
+
+const FAILED_RUN: ProcessResult = {
+  code: 1,
+  stdout: '',
+  stderr: 'boom',
+  timedOut: false,
+};
+
+const UNLISTED_DECISIONS: PinnedBlock = {
+  unread: 'Pinned and open decisions (',
+  text: 'Pinned and open decisions (your nodes)\nNot read: no domain ledger could be listed. Run decision show <node> --own --brief for a node you know.',
+};
 
 // Scripts `other`'s standing-instructions read, owned, to print nothing, and holds its decisions beyond them open on
 // `beyond`.
 function scriptOtherCardReads(part: Part, beyond: Promise<ProcessResult>) {
   const { processes } = part.harness;
-  processes.script('decision', ownArgs('other'), exitedZero(''));
-  processes.script('decision', beyondArgs('other'), beyond);
-}
-
-// Each link note the fake mailbox took, as [to, body].
-function linkNotesMailed(part: Part): [string, string][] {
-  return part
-    .mailed()
-    .flatMap(([to, kind, body]) =>
-      kind === 'link-changed' ? [[to, body] as [string, string]] : [],
-    );
+  scriptShow(processes, ownArgs('other'), exitedZero(''));
+  scriptShow(processes, beyondArgs('other'), beyond);
 }
 
 // The note of `Docs` (`m`) carrying `rules`, with no pinned rules and no research index, as sent.
-function docsNote(rules: string): string {
-  return workerNote({ title: 'Docs', rowId: 'm', rules }, null, null).join(
-    '\n\n',
-  );
+function docsNote(...rules: string[]): string {
+  return asSent(workerNote({ title: 'Docs', rowId: 'm', rules }, null, []));
 }
 
 // Managers `m` (Docs) with worker `w`, and `p` (Plain).
@@ -1444,31 +1451,6 @@ const REPORT_LINES =
   'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\nR10 2026-11-30 Look critic';
 const ROOT_REPORT_LINE = 'R13 2026-12-05 Manager domains';
 
-// Each standing note the fake mailbox took, as [to, body].
-function standingNotesMailed(part: Part): [string, string][] {
-  return part
-    .mailed()
-    .flatMap(([to, kind, body]) =>
-      kind === 'standing-changed' ? [[to, body] as [string, string]] : [],
-    );
-}
-
-// Each decisions pin the fake mailbox took, as [to, body].
-function decisionPinsMailed(part: Part): [string, string][] {
-  return part
-    .mailed()
-    .flatMap(([to, kind, body]) =>
-      kind === 'decisions-pinned' ? [[to, body] as [string, string]] : [],
-    );
-}
-
-// Each row a decisions pin was sent to as important.
-function importantPins(part: Part): string[] {
-  return part.importantSent.flatMap(([to, kind]) =>
-    kind === 'decisions-pinned' ? [to] : [],
-  );
-}
-
 // A part whose real managers `m` and `p` own their domains, `m` owning `tiki-smash`, whose `decision show` reads
 // `OWN_T` as its decision in force; `m` and its worker `w` run.
 async function startPinnedManager(): Promise<Part> {
@@ -1479,8 +1461,8 @@ async function startPinnedManager(): Promise<Part> {
   });
   await flush();
   scriptTreeDecisions(part);
-  part.harness.processes.script(
-    'decision',
+  scriptShow(
+    part.harness.processes,
     beyondArgs('tiki-smash'),
     exitedZero(`${OWN_T}\n`),
   );
@@ -1489,28 +1471,6 @@ async function startPinnedManager(): Promise<Part> {
     part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
   }
   return part;
-}
-
-// Emits the row's `compactionEnded` with `trigger` and `outcome`, live unless `replayed`.
-function emitCompactionEnded(
-  part: Part,
-  rowId: string,
-  trigger: CompactionTrigger,
-  outcome: 'done' | 'failed' | 'interrupted' = 'done',
-  replayed = false,
-): Promise<void> {
-  return part.emit('chat.agentEvent', {
-    sessionId: rowId,
-    event: {
-      type: 'compactionEnded',
-      at: 0,
-      trigger,
-      outcome,
-      beforeTokens: null,
-      durationMs: null,
-    },
-    replayed,
-  });
 }
 
 // The agent guard's replies to `count` lookups of the row, in order.
@@ -1527,11 +1487,6 @@ async function lookupReplies(
   }
   return replies;
 }
-
-// The pin body naming `tiki-smash`'s decision in force.
-const PINNED_TIKI = expect.stringContaining(
-  `Decisions in force (tiki-smash)\n${OWN_T}`,
-);
 
 // The replies to seven lookups of one turn at the default `lookupNudgeAfter` of 6: the seventh alone nudges.
 const NUDGED_AT_SEVENTH = [
@@ -3886,28 +3841,28 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if the restore keeps the entry of a row holding another role, drops a manager saved before roles or its
-  // workers, misses a row whose role is the setting's, owes a reconciled row a role note, or leaves a running worker
-  // whose manager lost its entry untold of the release.
+  // workers, misses a row whose role is the setting's, owes a reconciled row a role note, or leaves the pins of a
+  // running worker whose manager lost its entry unmarked.
   it.each<{
     given: string;
     roles: Record<string, string>;
     state: ManagersState;
     roleOfM: string;
-    mailed: [string, MailKind, string][];
+    moved: string[];
   }>([
     {
       given: 'a manager saved with role worker loses its entry',
       roles: { m: 'worker' },
       state: EMPTY_MANAGERS_STATE,
       roleOfM: 'worker',
-      mailed: [['w', 'link-changed', releaseLine('Docs')]],
+      moved: ['m', 'w'],
     },
     {
       given: 'a manager saved with no role takes the role and keeps its worker',
       roles: {},
       state: LINKED,
       roleOfM: 'manager',
-      mailed: [],
+      moved: [],
     },
     {
       given: 'a row whose role is manager and has no entry gets one',
@@ -3921,7 +3876,7 @@ describe('managersMainPart', () => {
         ended: {},
       },
       roleOfM: 'manager',
-      mailed: [],
+      moved: [],
     },
   ])('restore_ReconcilesEachRowWithItsRole: $given', async (test) => {
     const part = await startPart({
@@ -3943,10 +3898,12 @@ describe('managersMainPart', () => {
       slot: part.slot(),
       roleOfM: part.roleOf('m'),
       mailed: part.mailed(),
+      moved: part.pinsMoved,
     }).toEqual({
       slot: test.state,
       roleOfM: test.roleOfM,
-      mailed: test.mailed,
+      mailed: [],
+      moved: test.moved,
     });
   });
 
@@ -3983,7 +3940,7 @@ describe('managersMainPart', () => {
       running: true,
       mailed: [
         ['m', 'role-changed', UNTAGGED_NOTE],
-        ['p', 'role-changed', taggedNote(null, PINNED_MANAGER_READ)],
+        ['p', 'role-changed', TAGGED_NOTE],
       ],
     },
   ])('roleSetting_ChangeReconcilesEveryRow: $given', async (test) => {
@@ -4085,8 +4042,8 @@ describe('managersMainPart', () => {
     },
   );
 
-  // Breaks if a tag's note does not reach the mailbox with the role's rules and the pinned manager rules, or a resting
-  // row, whose next process start carries the manager rules, is sent them.
+  // Breaks if a tag's note does not reach the mailbox, or a resting row, whose next process start carries the manager
+  // rules, is sent it.
   it.each<{
     given: string;
     running: boolean;
@@ -4095,9 +4052,7 @@ describe('managersMainPart', () => {
     {
       given: 'an idle row with its process up',
       running: true,
-      mailed: [
-        ['p', 'role-changed', taggedNote(MANAGER_RULES, PINNED_MANAGER_READ)],
-      ],
+      mailed: [['p', 'role-changed', TAGGED_NOTE]],
     },
     { given: 'a resting row', running: false, mailed: [] },
   ])('roleNote_TaggedRow: $given', async (test) => {
@@ -4110,27 +4065,17 @@ describe('managersMainPart', () => {
     expect(part.mailed()).toEqual(test.mailed);
   });
 
-  // Breaks if a process end heard on `chat.session` does not reach the role and link notes' forget, so a tag's note
-  // still reading its rules goes to a row whose next process start carries its role.
-  it.each<{
-    given: string;
-    processEnds: boolean;
-    mailed: [string, MailKind, string][];
-  }>([
-    {
-      given: 'the process runs on',
-      processEnds: false,
-      mailed: [
-        ['p', 'role-changed', taggedNote(MANAGER_RULES, PINNED_MANAGER_READ)],
-      ],
-    },
-    { given: 'the process ends', processEnds: true, mailed: [] },
-  ])('processEnd_ForgetsANoteStillReadingRules: $given', async (test) => {
+  it('tag_RunningRow_MarksItsPinsOnceTheManagerRulesAreRead', async () => {
     const part = await startPart({
       rows: ROWS,
       pinnedRules: true,
       running: ['p'],
     });
+    await flush();
+    scriptShow(part.harness.processes, STANDING_ARGS, exitedZero(''));
+    scriptNoDecisionsInForce(part, ['harness']);
+    await scriptLedger(part, 'harness', 'Plain', []);
+    await settleChecks(part);
     const pinnedHeld = deferred<void>();
     const realRead = part.harness.files.read.bind(part.harness.files);
     vi.spyOn(part.harness.files, 'read').mockImplementation(async (path) => {
@@ -4139,16 +4084,31 @@ describe('managersMainPart', () => {
       }
       return realRead(path);
     });
+    await part.harness.files.write(PINNED_MANAGER_PATH, 'Edited rules.\n');
 
     await part.call('toggleManager', 'p');
-    await flush();
-    if (test.processEnds) {
-      part.chatSessions.set('p', RESTING);
-    }
+    await settleChecks(part);
+    const whileReading = {
+      mailed: part.mailed(),
+      moved: [...part.pinsMoved],
+      waits: part.noteRead('p').includes(undefined),
+    };
     pinnedHeld.resolve();
     await flush();
 
-    expect(part.mailed()).toEqual(test.mailed);
+    expect({
+      whileReading,
+      moved: part.pinsMoved,
+      note: noteText(part, 'p'),
+    }).toEqual({
+      whileReading: {
+        mailed: [['p', 'role-changed', TAGGED_NOTE]],
+        moved: [],
+        waits: true,
+      },
+      moved: ['p'],
+      note: expect.stringContaining(`Edited rules.${folderLine}`),
+    });
   });
 
   // Breaks if the reader misses a linked worker, its manager's worker rules or the app's pinned worker rules, misses a
@@ -4197,13 +4157,15 @@ describe('managersMainPart', () => {
         workerRulesArgs('harness'),
         exitedZero(`${HARNESS_RULES}\n`),
       );
+      scriptShow(part.harness.processes, STANDING_ARGS, exitedZero(''));
+      scriptNoDecisionsInForce(part, ['harness']);
       await scriptLedger(part, 'harness', 'Docs', []);
       await settleRuns();
       const expected = {
         worker: workerNote(
-          { title: 'Docs', rowId: 'm', rules: HARNESS_RULES_BLOCK },
+          { title: 'Docs', rowId: 'm', rules: [HARNESS_RULES_BLOCK] },
           PINNED_WORKER,
-          null,
+          [],
         ).join('\n\n'),
         'manager rules': PINNED_MANAGER_READ,
         'pending manager rules': `${PINNED_MANAGER_READ}\n\n${domainPendingNote('New work')}`,
@@ -4230,11 +4192,8 @@ describe('managersMainPart', () => {
       workerRulesArgs('harness'),
       exitedZero(`${HARNESS_RULES}\n`),
     );
-    processes.script(
-      'decision',
-      STANDING_ARGS,
-      exitedZero(`${STANDING_LINES}\n`),
-    );
+    scriptShow(processes, STANDING_ARGS, exitedZero(`${STANDING_LINES}\n`));
+    scriptNoDecisionsInForce(part, ['harness']);
     await scriptLedger(part, 'harness', 'Docs', []);
     await settleRuns();
     const reads = () => ({
@@ -4253,17 +4212,17 @@ describe('managersMainPart', () => {
       before: {
         ...before,
         workerStart: workerNote(
-          { title: 'Docs', rowId: 'm', rules: HARNESS_RULES_BLOCK },
+          { title: 'Docs', rowId: 'm', rules: [HARNESS_RULES_BLOCK] },
           PINNED_WORKER,
-          null,
+          [],
         ).join('\n\n'),
         managerStart: `${PINNED_MANAGER_READ}\n\nStanding instructions (harness)\n${STANDING_LINES}`,
       },
       during: before,
       demoWorker: workerNote(
-        { title: 'Auri Build Master', rowId: 'd1', rules: '' },
+        { title: 'Auri Build Master', rowId: 'd1', rules: [] },
         PINNED_WORKER,
-        null,
+        [],
       ).join('\n\n'),
     });
   });
@@ -4281,7 +4240,7 @@ describe('managersMainPart', () => {
     await scriptTree(part, TIKI_TREE);
 
     expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
-      docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`),
+      docsNote(MANAGERS_BLOCK, TIKI_BLOCK),
     );
   });
 
@@ -4304,7 +4263,9 @@ describe('managersMainPart', () => {
 
     expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
       docsNote(
-        `${MANAGERS_BLOCK}\n\nBrief from managers:\n${MANAGERS_BRIEF}\n\n${TIKI_BLOCK}`,
+        MANAGERS_BLOCK,
+        `Brief from managers:\n${MANAGERS_BRIEF}`,
+        TIKI_BLOCK,
       ),
     );
   });
@@ -4312,7 +4273,7 @@ describe('managersMainPart', () => {
   // Breaks if a launch does not start its card domain's decisions read, its first start drops the cards line or the
   // Not read line of a read still in flight, or the decisions that read brings never reach the worker once its cards
   // link.
-  it('rowInstructions_WorkerNote_LaunchCardDomainReadLandsInALinkNote', async () => {
+  it('rowInstructions_WorkerNote_LaunchCardDomainReadMarksTheWorker', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
@@ -4350,13 +4311,15 @@ describe('managersMainPart', () => {
     expect({
       isReadAtLaunch,
       first,
-      mailed: linkNotesMailed(part).filter(([to]) => to === 'n'),
+      moved: part.pinsMoved.includes('n'),
+      later: noteText(part, 'n'),
     }).toEqual({
       isReadAtLaunch: true,
-      first: otherCardNote(['Not read: run decision show other --own --brief']),
-      mailed: [
-        ['n', otherCardNote([`Decisions in force (other):\n${OTHER_RECORD}`])],
-      ],
+      first: otherCardNote([]),
+      moved: true,
+      later: otherCardNote([
+        `Pinned and open decisions (other)\n${OTHER_RECORD}`,
+      ]),
     });
   });
 
@@ -4394,9 +4357,9 @@ describe('managersMainPart', () => {
     }).toEqual({ whileReading: true, afterRead: false });
   });
 
-  // Breaks if a rebind that moves a manager's domains, with no worker-rules file changing, leaves its running worker on
-  // the old rules.
-  it('workerRules_ManagerDomainsChange_WorkersHearTheNewRules', async () => {
+  // Breaks if a rebind that moves a manager's domains, with no worker-rules file changing, leaves its running worker's
+  // pins unmarked.
+  it('workerRules_ManagerDomainsChange_MarksItsWorkers', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -4406,7 +4369,9 @@ describe('managersMainPart', () => {
     scriptTreeWorkerRules(part);
     await scriptTree(part, TIKI_TREE);
     part.chatSessions.set('w', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'w', startedBy: null });
+    part.harness.advance(60_000);
+    await settleChecks(part);
+    part.pinsMoved.length = 0;
 
     await scriptTree(part, [
       { ledger: 'managers', managerSession: 'Work Harness', parent: null },
@@ -4418,13 +4383,14 @@ describe('managersMainPart', () => {
     await part.harness.files.write('/domains/ng-framework/domain.json', '{}\n');
     await settleChecks(part);
 
-    expect(linkNotesMailed(part)).toEqual([
-      ['w', docsNote(`${MANAGERS_BLOCK}\n\n${NG_BLOCK}`)],
-    ]);
+    expect({
+      moved: part.pinsMoved,
+      note: noteText(part, 'w'),
+    }).toEqual({ moved: ['w'], note: docsNote(MANAGERS_BLOCK, NG_BLOCK) });
   });
 
-  // Breaks if a manager whose rebind leaves it with no domain leaves its running worker on the old domain's rules.
-  it('workerRules_ManagerLosesItsLastDomain_WorkersHearNoRules', async () => {
+  // Breaks if a manager whose rebind leaves it with no domain leaves its running worker's pins unmarked.
+  it('workerRules_ManagerLosesItsLastDomain_MarksItsWorkers', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -4434,7 +4400,9 @@ describe('managersMainPart', () => {
     scriptTreeWorkerRules(part);
     await scriptTree(part, TIKI_TREE);
     part.chatSessions.set('w', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'w', startedBy: null });
+    part.harness.advance(60_000);
+    await settleChecks(part);
+    part.pinsMoved.length = 0;
 
     await scriptTree(part, [
       { ledger: 'managers', managerSession: 'Work Harness', parent: null },
@@ -4445,12 +4413,15 @@ describe('managersMainPart', () => {
     await part.harness.files.write('/domains/tiki-smash/domain.json', '{}\n');
     await settleChecks(part);
 
-    expect(linkNotesMailed(part)).toEqual([['w', docsNote('')]]);
+    expect({
+      moved: part.pinsMoved,
+      note: noteText(part, 'w'),
+    }).toEqual({ moved: ['w'], note: docsNote() });
   });
 
-  // Breaks if a worker whose process started before a node's first read never hears its rules, hears them twice, or
-  // one started after the read, whose note carried them, hears them again.
-  it('workerRules_FirstReadAfterStart_WorkerHearsItOnce', async () => {
+  // Breaks if a worker whose process started before a node's first read is not marked once it lands, is marked before
+  // it, or is marked again by a change of a node its manager does not hold.
+  it('workerRules_FirstReadAfterStart_MarksTheWorkerOnce', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -4467,20 +4438,21 @@ describe('managersMainPart', () => {
     await scriptTree(part, TIKI_TREE);
     part.chatSessions.set('w', { running: true } as ChatSessionInfo);
     const startedBefore = part.rowNote({ rowId: 'w', startedBy: null });
+    await settleChecks(part);
+    const movedBefore = [...part.pinsMoved];
 
     tikiRead.resolve(exitedZero(`${TIKI_RULES}\n`));
     await settleChecks(part);
-    part.chatSessions.set('n', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'n', startedBy: null });
     await part.harness.files.write(
       '/domains/ng-framework/decisions.jsonl',
       '{}\n',
     );
     await settleChecks(part);
 
-    expect({ startedBefore, mailed: linkNotesMailed(part) }).toEqual({
+    expect({ startedBefore, movedBefore, moved: part.pinsMoved }).toEqual({
       startedBefore: docsNote(MANAGERS_BLOCK),
-      mailed: [['w', docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`)]],
+      movedBefore: [],
+      moved: ['w'],
     });
   });
 
@@ -4611,9 +4583,9 @@ describe('managersMainPart', () => {
       pinnedRules: true,
       output: `${STANDING_LINES}\n`,
       text: workerNote(
-        { title: 'Docs', rowId: 'm', rules: '' },
+        { title: 'Docs', rowId: 'm', rules: [] },
         PINNED_WORKER,
-        null,
+        [],
       ).join('\n\n'),
     },
   ])('managerRules_AppendTheStandingInstructions: $given', async (test) => {
@@ -4624,12 +4596,13 @@ describe('managersMainPart', () => {
       pinnedRules: test.pinnedRules,
     });
     await flush();
-    part.harness.processes.script('decision', STANDING_ARGS, {
+    scriptShow(part.harness.processes, STANDING_ARGS, {
       code: 0,
       stdout: test.output,
       stderr: '',
       timedOut: false,
     });
+    scriptNoDecisionsInForce(part, ['harness']);
 
     await scriptLedger(part, 'harness', 'Docs', []);
     await flush();
@@ -4675,75 +4648,171 @@ describe('managersMainPart', () => {
     });
     await flush();
     scriptTreeDecisions(part);
+    scriptNoDecisionsInForce(part, ['managers', 'tiki-smash', 'auri-engine']);
 
     await scriptTree(part, test.ledgers);
 
     expect(part.rowNote({ rowId: 'm', startedBy: null })).toBe(test.text);
   });
 
-  // Breaks if a running manager misses a changed block on its chain, or a resting one is sent it.
-  it('standingNotes_RunningManagerHearsAChangedNodeBlock', async () => {
-    const part = await startPart({
-      rows: ROWS,
-      roles: { m: 'manager', p: 'manager' },
-      file: JSON.stringify(TWO_MANAGERS),
-    });
-    await flush();
-    scriptTreeDecisions(part);
-    await scriptTree(part, TIKI_TREE);
-    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'm', startedBy: null });
+  it('managerStart_HoldsItsNodesPinnedDecisions', async () => {
+    const part = await startPinnedManager();
 
-    part.harness.processes.script(
-      'decision',
+    expect(part.rowNote({ rowId: 'm', startedBy: null })).toBe(
+      [
+        `Standing instructions (managers)\n${DOWN_M}`,
+        `Standing instructions (tiki-smash)\n${OWN_T}`,
+        `Pinned and open decisions (tiki-smash)\n${OWN_T}`,
+      ].join('\n\n'),
+    );
+  });
+
+  it.each<{
+    given: string;
+    every: ProcessResult;
+    end: string;
+  }>([
+    {
+      given: 'none of 12 shown',
+      every: exitedZero('D1 A record\n'.repeat(12)),
+      end: 'Pinned and open decisions (tiki-smash)\nNot shown: 12 more in force. Find one with `decision search tiki-smash "<words>"`, or list them all with `decision show tiki-smash --not-kind process`.',
+    },
+    {
+      given: 'none in force',
+      every: exitedZero(''),
+      end: `Standing instructions (tiki-smash)\n${OWN_T}`,
+    },
+    {
+      given: 'the count run failed',
+      every: { code: 1, stdout: '', stderr: 'boom', timedOut: false },
+      end: 'Pinned and open decisions (tiki-smash)\nNot read: run decision show tiki-smash --own --brief',
+    },
+  ])(
+    'managerStart_NoPinnedDecision_SaysWhatIsInForce: $given',
+    async (test) => {
+      const part = await startPart({
+        rows: ROWS,
+        roles: { m: 'manager', p: 'manager' },
+        file: JSON.stringify(TWO_MANAGERS),
+      });
+      await flush();
+      scriptTreeDecisions(part);
+      scriptShow(
+        part.harness.processes,
+        beyondArgs('tiki-smash'),
+        exitedZero(''),
+        test.every,
+      );
+      await scriptTree(part, TIKI_TREE);
+
+      const note = part.rowNote({ rowId: 'm', startedBy: null });
+
+      expect(note?.endsWith(test.end) ? test.end : note).toBe(test.end);
+    },
+  );
+
+  it('pins_LedgerChangesWithinTheQuietTime_MarkTheManagerOnce', async () => {
+    const part = await startPinnedManager();
+    await part.harness.files.write('/domains/managers/decisions.jsonl', '{}\n');
+    await settleChecks(part);
+    part.pinsMoved.length = 0;
+    const { processes } = part.harness;
+
+    scriptShow(
+      processes,
       passedDownArgs('managers'),
       exitedZero(`${DOWN_M}\n${DOWN_M2}\n`),
     );
-    await part.harness.files.write('/domains/managers/decisions.jsonl', '{}\n');
+    await part.harness.files.write('/domains/managers/decisions.jsonl', '1\n');
+    await settleRuns();
+    scriptShow(processes, beyondArgs('tiki-smash'), exitedZero(''));
+    await part.harness.files.write(
+      '/domains/tiki-smash/decisions.jsonl',
+      '1\n',
+    );
+    await settleRuns();
+    const withinQuiet = [...part.pinsMoved];
     await settleChecks(part);
 
-    expect(standingNotesMailed(part)).toEqual([
-      [
-        'm',
-        standingChangedNote(
-          'managers',
-          `Standing instructions (managers)\n${DOWN_M}\n${DOWN_M2}`,
-        ),
-      ],
-    ]);
+    expect({
+      withinQuiet,
+      moved: part.pinsMoved,
+      mailed: part.mailed(),
+    }).toEqual({ withinQuiet: [], moved: ['m'], mailed: [] });
   });
 
-  // Breaks if a rename that gives a running manager a node already read for another manager waits for a ledger change
-  // before the manager hears that node's block, or the manager is never told the node it left stopped applying.
-  it('standingNotes_RenameOntoAReadNode_ManagerHearsItAtOnce', async () => {
-    const part = await startPart({
-      rows: ROWS,
-      roles: { m: 'manager', p: 'manager' },
-      file: JSON.stringify(TWO_MANAGERS),
-    });
-    await flush();
-    scriptTreeDecisions(part);
-    await scriptTree(part, TIKI_TREE);
-    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'm', startedBy: null });
+  it('pins_RenameOntoAReadNode_MarksTheManagerAndItsWorker', async () => {
+    const part = await startPinnedManager();
+    await part.harness.files.write('/domains/managers/decisions.jsonl', '{}\n');
+    await settleChecks(part);
+    part.pinsMoved.length = 0;
 
     part.rows.set('m', sessionRow('m', 'Plain'));
     await settleChecks(part);
 
-    expect(standingNotesMailed(part)).toEqual([
-      [
-        'm',
-        `${standingChangedNote(
-          'ng-framework',
-          `Standing instructions (ng-framework)\n${OWN_NG}`,
-        )}\n\n${standingChangedNote('tiki-smash', null)}`,
-      ],
-    ]);
+    expect(part.pinsMoved.toSorted()).toEqual(['m', 'w']);
   });
 
-  // Breaks if a manager whose process started before its node's first read never hears the block, or one started
-  // after the read, whose pin carried it, hears it again.
-  it('standingNotes_FirstReadAfterStart_ManagerHearsIt', async () => {
+  it('pins_FailedFirstList_MarksAtTheFailureAndAtTheGoodList', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+      running: ['m', 'w'],
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash']);
+    part.harness.processes.script('intake', ['ledgers', '--json'], {
+      code: 1,
+      stdout: '',
+      stderr: 'TreeError: bad domain.json\n',
+      timedOut: false,
+    });
+    part.restored.resolve();
+    part.harness.advance(60_000);
+    await settleChecks(part);
+    const afterFailure = part.pinsMoved.splice(0).toSorted();
+    const failedManager = part.noteRead('m').flat();
+    const failedWorker = part.noteRead('w').flat();
+
+    await scriptTree(part, TIKI_TREE);
+    await settleChecks(part);
+
+    expect({
+      afterFailure,
+      failedManager,
+      failedWorker,
+      moved: part.pinsMoved.toSorted(),
+    }).toEqual({
+      afterFailure: ['m', 'w'],
+      failedManager: [
+        null,
+        { unread: '# Manager rules', text: null },
+        { unread: 'Standing instructions (', text: null },
+        UNLISTED_DECISIONS,
+        { unread: 'This session is a manager with no domain', text: null },
+      ],
+      failedWorker: [
+        ...workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
+          areCardsRead: false,
+          cards: null,
+          details: [],
+          decisions: [],
+        }),
+        { unread: 'Your card ', text: null },
+        { unread: 'Research index (', text: null },
+        { unread: 'Rules from ', text: null },
+        { unread: 'Brief from ', text: null },
+        UNLISTED_DECISIONS,
+        null,
+      ],
+      moved: ['m', 'w'],
+    });
+  });
+
+  it('noteRead_NodeReadsFailed_StandAsUnread', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -4751,40 +4820,515 @@ describe('managersMainPart', () => {
     });
     await flush();
     scriptTreeDecisions(part);
-    const tikiRead = deferred<ProcessResult>();
-    part.harness.processes.script(
-      'decision',
-      ownArgs('tiki-smash'),
-      tikiRead.promise,
-    );
+    scriptTreeWorkerRules(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash']);
+    const { processes } = part.harness;
+    scriptShow(processes, ownArgs('tiki-smash'), FAILED_RUN);
+    processes.script('decision', workerRulesArgs('tiki-smash'), FAILED_RUN);
     await scriptTree(part, TIKI_TREE);
-    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'm', startedBy: null });
 
-    tikiRead.resolve(exitedZero(`${OWN_T}\n`));
-    await settleChecks(part);
-    part.chatSessions.set('p', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'p', startedBy: null });
-    await part.harness.files.write(
-      '/domains/ng-framework/decisions.jsonl',
+    expect({
+      manager: part.noteRead('m').flat(),
+      worker: part.noteRead('w').flat(),
+    }).toEqual({
+      manager: [
+        null,
+        { unread: '# Manager rules', text: null },
+        `Standing instructions (managers)\n${DOWN_M}`,
+        {
+          unread: 'Standing instructions (tiki-smash)',
+          text: 'Standing instructions (tiki-smash)\nNot read: run decision show tiki-smash --own --brief',
+        },
+      ],
+      worker: [
+        ...workerNote(
+          { title: 'Docs', rowId: 'm', rules: [MANAGERS_BLOCK] },
+          null,
+          [{ unread: 'Research index (tiki-smash)', text: null }],
+        ),
+        { unread: 'Rules from tiki-smash:', text: null },
+        null,
+      ],
+    });
+  });
+
+  it('noteRead_NodeTurnsOwnedAndBack_StandsAsUnreadThenAsPassedDown', async () => {
+    const part = await startPinnedManager();
+    const { processes } = part.harness;
+    const standingManagers = () =>
+      part
+        .noteRead('m')
+        .flat()
+        .filter((block) =>
+          (typeof block === 'string' ? block : block?.unread)?.startsWith(
+            'Standing instructions (managers)',
+          ),
+        );
+    const relist = async (tree: typeof TIKI_TREE, text: string) => {
+      await scriptTree(part, tree);
+      await part.harness.files.write('/domains/managers/domain.json', text);
+      await settleChecks(part);
+      return standingManagers();
+    };
+    scriptShow(processes, ownArgs('managers'), FAILED_RUN);
+
+    const owned = await relist(
+      [{ ...TIKI_TREE[0], managerSession: 'Docs' }, ...TIKI_TREE.slice(1)],
       '{}\n',
     );
+    const passedDown = await relist(TIKI_TREE, '{ }\n');
+
+    expect({ owned, passedDown }).toEqual({
+      owned: [
+        expect.objectContaining({ unread: 'Standing instructions (managers)' }),
+      ],
+      passedDown: [`Standing instructions (managers)\n${DOWN_M}`],
+    });
+  });
+
+  it('pins_FirstReadEndsWithNoValue_MarksTheRowsHoldingIt', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+      running: ['m', 'w'],
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash']);
+    const { processes } = part.harness;
+    const standingRead = deferred<ProcessResult>();
+    const rulesRead = deferred<ProcessResult>();
+    scriptShow(processes, ownArgs('tiki-smash'), standingRead.promise);
+    processes.script(
+      'decision',
+      workerRulesArgs('tiki-smash'),
+      rulesRead.promise,
+    );
+    await scriptTree(part, TIKI_TREE);
+    await settleChecks(part);
+    const whileReading = part.pinsMoved.splice(0);
+
+    standingRead.resolve(FAILED_RUN);
+    await settleChecks(part);
+    const standingFailed = part.pinsMoved.splice(0);
+    rulesRead.resolve(FAILED_RUN);
     await settleChecks(part);
 
-    expect(standingNotesMailed(part)).toEqual([
-      [
-        'm',
-        standingChangedNote(
-          'tiki-smash',
-          `Standing instructions (tiki-smash)\n${OWN_T}`,
-        ),
-      ],
+    expect({
+      whileReading,
+      standingFailed,
+      rulesFailed: part.pinsMoved,
+    }).toEqual({ whileReading: [], standingFailed: ['m'], rulesFailed: ['w'] });
+  });
+
+  it('pins_CardLineOrDecisionChangesOnAWorkerSeen_MarksItEachTime', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ w: ['other/I4'] }),
+      }),
+      running: ['m', 'w'],
+    });
+    await flush();
+    const list = (title: string) =>
+      scriptLedgers(part, [
+        { ledger: 'docs', managerSession: 'Docs', items: [] },
+        {
+          ledger: 'other',
+          managerSession: 'Elsewhere',
+          items: [{ ...OTHER_CARD, title }],
+        },
+      ]);
+    scriptDocsManagerReads(part);
+    scriptOtherCardReads(part, Promise.resolve(exitedZero('')));
+    await list('Port the guide');
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    await list('Port every guide');
+    await part.harness.files.write('/domains/other/intake.jsonl', '1\n');
+    await settleChecks(part);
+    const cardMoved = part.pinsMoved.splice(0);
+    scriptOtherCardReads(
+      part,
+      Promise.resolve(exitedZero(`${OTHER_RECORD}\n`)),
+    );
+    await part.harness.files.write('/domains/other/decisions.jsonl', '1\n');
+    await settleChecks(part);
+
+    expect({ firstMoved, cardMoved, decisionMoved: part.pinsMoved }).toEqual({
+      firstMoved: ['m', 'w'],
+      cardMoved: ['w'],
+      decisionMoved: ['w'],
+    });
+  });
+
+  it('pins_LinkMovedWhileARulesReadFailed_MarksTheWorker', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+      running: ['w'],
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.script('decision', workerRulesArgs('docs'), exitedZero(''));
+    processes.script('decision', workerRulesArgs('harness'), FAILED_RUN);
+    await scriptLedgers(part, [
+      { ledger: 'docs', managerSession: 'Docs', items: [] },
+      { ledger: 'harness', managerSession: 'Plain', items: [] },
     ]);
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0);
+
+    await part.call('attach', 'w', 'p');
+    await settleChecks(part);
+
+    expect({ firstMoved, moved: part.pinsMoved }).toEqual({
+      firstMoved: ['w'],
+      moved: ['w'],
+    });
+  });
+
+  it('pinnedRules_LaterReadFails_KeepsTheLastGoodText', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      pinnedRules: true,
+    });
+    await flush();
+    await part.harness.files.remove(PINNED_MANAGER_PATH);
+    await part.harness.files.remove(PINNED_WORKER_PATH);
+
+    await part.call('toggleManager', 'p');
+    await flush();
+
+    expect({
+      manager: part.rowNote({ rowId: 'm', startedBy: null }),
+      worker: part.rowNote({ rowId: 'w', startedBy: null }),
+    }).toEqual({
+      manager: PINNED_MANAGER_READ,
+      worker: asSent(
+        workerNote({ title: 'Docs', rowId: 'm', rules: [] }, PINNED_WORKER, []),
+      ),
+    });
+  });
+
+  it('pins_FailedNodeReadThenAnEmptyGoodOne_MarksTheRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+      running: ['m', 'w'],
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash']);
+    const { processes } = part.harness;
+    scriptShow(processes, ownArgs('tiki-smash'), FAILED_RUN);
+    processes.script('decision', workerRulesArgs('tiki-smash'), FAILED_RUN);
+    await scriptTree(part, TIKI_TREE);
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    scriptShow(processes, ownArgs('tiki-smash'), exitedZero(''));
+    processes.script('decision', workerRulesArgs('tiki-smash'), exitedZero(''));
+    await part.harness.files.write('/domains/tiki-smash/decisions.jsonl', '\n');
+    await settleChecks(part);
+
+    expect({ firstMoved, moved: part.pinsMoved.toSorted() }).toEqual({
+      firstMoved: ['m', 'w'],
+      moved: ['m', 'w'],
+    });
+  });
+
+  it('pins_FailedListThenAGoodOneWithNoDomainForThem_MarksTheRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      running: ['m', 'w'],
+    });
+    await flush();
+    part.harness.processes.script('intake', ['ledgers', '--json'], FAILED_RUN);
+    part.restored.resolve();
+    part.harness.advance(60_000);
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    await scriptTree(part, [
+      { ledger: 'managers', managerSession: 'Work Harness', parent: null },
+    ]);
+    await settleChecks(part);
+
+    expect({ firstMoved, moved: part.pinsMoved.toSorted() }).toEqual({
+      firstMoved: ['m', 'w'],
+      moved: ['m', 'w'],
+    });
+  });
+
+  it('managerStart_RoleNotTaggedYet_HoldsTheBlocksOfItsTitlesDomain', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptNoDecisionsInForce(part, ['tiki-smash', 'auri-engine']);
+    await scriptTree(part, [
+      ...TIKI_TREE.slice(0, 2),
+      { ledger: 'auri-engine', managerSession: 'Engine', parent: 'managers' },
+    ]);
+    part.rows.set('n', sessionRow('n', 'Engine'));
+    part.setRoleUnheard('n', 'manager');
+
+    const first = part.rowNote({ rowId: 'n', startedBy: 'm' });
+    await settleRuns();
+    const afterRead = noteText(part, 'n');
+
+    expect({ first, afterRead }).toEqual({
+      first: `Standing instructions (managers)\n${DOWN_M}`,
+      afterRead: `Standing instructions (managers)\n${DOWN_M}\n\nStanding instructions (auri-engine)\n${OWN_A}`,
+    });
+  });
+
+  it.each<{ given: string; rows: string[]; renamed: boolean }>([
+    { given: 'a manager before it', rows: ['m', 'n'], renamed: false },
+    { given: 'a manager after it', rows: ['n', 'm'], renamed: false },
+    { given: 'a manager moving it', rows: ['m', 'n'], renamed: true },
+  ])(
+    'managerStart_RoleNotTaggedYet_TakesNoDomainOf: $given',
+    async ({ rows, renamed }) => {
+      const part = await startPart({
+        rows,
+        roles: { m: 'manager' },
+        file: JSON.stringify({ ...LINKED, workers: {} }),
+      });
+      await flush();
+      scriptTreeDecisions(part);
+      scriptNoDecisionsInForce(part, ['tiki-smash']);
+      await scriptTree(part, TIKI_TREE);
+      if (renamed) {
+        part.harness.processes.script(
+          'decision',
+          ['rebind', 'tiki-smash', '--manager', 'Docs two'],
+          deferred<ProcessResult>().promise,
+        );
+        part.rows.set('m', sessionRow('m', 'Docs two'));
+        await settleRuns();
+      }
+      part.rows.set('n', sessionRow('n', 'Docs'));
+      part.setRoleUnheard('n', 'manager');
+
+      expect({
+        untagged: part.rowNote({ rowId: 'n', startedBy: 'm' }),
+        manager: part.rowNote({ rowId: 'm', startedBy: null })?.includes(OWN_T),
+      }).toEqual({ untagged: null, manager: true });
+    },
+  );
+
+  it('noteRead_LinkedCardNotRead_HeadUnreadAndLabelsNotLoud', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ w: ['other/I4', 'third/I1'] }),
+      }),
+      running: ['m', 'w'],
+    });
+    await flush();
+    scriptDocsManagerReads(part);
+    scriptNoDecisionsInForce(part, ['other', 'third']);
+    for (const node of ['other', 'third']) {
+      scriptShow(part.harness.processes, ownArgs(node), exitedZero(''));
+    }
+    const list = async (title: string, third: ScriptedShow) => {
+      await scriptLedgers(part, [
+        { ledger: 'docs', managerSession: 'Docs', items: [] },
+        {
+          ledger: 'other',
+          managerSession: 'Elsewhere',
+          items: [{ ...OTHER_CARD, title }],
+        },
+        { ledger: 'third', managerSession: 'Third', items: third },
+      ]);
+      for (const ledger of ['other', 'third']) {
+        await part.harness.files.write(
+          `/domains/${ledger}/intake.jsonl`,
+          `${title}\n`,
+        );
+      }
+      await settleChecks(part);
+      return part.pinsMoved.splice(0).toSorted();
+    };
+    const head = () =>
+      part
+        .noteRead('w')
+        .flat()
+        .find((block) =>
+          (typeof block === 'string' ? block : block?.unread)?.startsWith(
+            'You are a worker',
+          ),
+        );
+
+    const first = await list('Port the guide', 'unreadable');
+    const unreadHead = head();
+    const labelMoved = await list('Port every guide', 'unreadable');
+    const readMoved = await list('Port every guide!', [
+      { ...ledgerItem('I1', 'captured'), title: 'Third card' },
+    ]);
+
+    expect({
+      first,
+      unreadHead,
+      labelMoved,
+      readMoved,
+      readHead: head(),
+    }).toEqual({
+      first: ['m', 'w'],
+      unreadHead: expect.objectContaining({
+        unread: 'You are a worker of the manager session "Docs" (row m)',
+      }),
+      labelMoved: [],
+      readMoved: ['w'],
+      readHead: expect.stringContaining(
+        'Your cards: other/I4 — Port every guide!; third/I1 — Third card',
+      ),
+    });
+  });
+
+  it('noteRead_BeforeTheLoad_WaitsForWorkersAndPlainRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      holdsRead: true,
+    });
+    await flush();
+    const reads = () => ({
+      worker: part.noteRead('w').includes(undefined),
+      plain: part.noteRead('p'),
+      start: part.rowNote({ rowId: 'p', startedBy: null }),
+    });
+
+    const before = reads();
+    part.heldRead.resolve();
+    await scriptTree(part, TIKI_TREE);
+    const after = reads();
+
+    expect({ before, after }).toEqual({
+      before: { worker: true, plain: [undefined, null], start: null },
+      after: { worker: false, plain: [null, null], start: null },
+    });
+  });
+
+  it.each<{ given: string; file?: string; worker: null | undefined }>([
+    { given: 'no managers.json', worker: null },
+    { given: 'a managers.json not read', file: '[]', worker: undefined },
+  ])('noteRead_PlainRowAfterTheLoad: $given', async ({ file, worker }) => {
+    const part = await startPart({ rows: ROWS, file });
+    await settleRuns();
+    await part.call('toggleManager', 'm');
+    await settleRuns();
+
+    expect(part.noteRead('p')).toEqual([worker, null]);
+  });
+
+  it('pins_RuleFilesFirstReadLater_MarksTheRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      running: ['m', 'w'],
+    });
+    await flush();
+    await scriptTree(part, [TIKI_TREE[0]]);
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    await part.harness.files.write(PINNED_MANAGER_PATH, `${PINNED_MANAGER}\n`);
+    await part.harness.files.write(PINNED_WORKER_PATH, `${PINNED_WORKER}\n`);
+    await part.call('toggleManager', 'p');
+    await settleChecks(part);
+
+    expect({ firstMoved, moved: part.pinsMoved.toSorted() }).toEqual({
+      firstMoved: ['m', 'w'],
+      moved: ['m', 'w'],
+    });
+  });
+
+  it('pins_CardsBlockIndexOrCountAloneChanges_MarksNoRow', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ w: ['other/I4'] }),
+      }),
+      running: ['m', 'w'],
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.scriptProgram('research', { command: 'research', args: [] });
+    const scriptQuiet = (index: string, every: string) => {
+      processes.script(
+        'research',
+        ['cards', '--domain', 'docs'],
+        exitedZero(`${index}\n`),
+      );
+      for (const args of [beyondArgs('docs'), beyondArgs('other')]) {
+        scriptShow(processes, args, exitedZero(''), exitedZero(every));
+      }
+    };
+    const list = (request: string) =>
+      scriptLedgers(part, [
+        { ledger: 'docs', managerSession: 'Docs', items: [] },
+        {
+          ledger: 'other',
+          managerSession: 'Elsewhere',
+          items: [{ ...OTHER_CARD, request }],
+        },
+      ]);
+    scriptDocsManagerReads(part);
+    scriptShow(processes, ownArgs('other'), exitedZero(''));
+    scriptQuiet('R1 First', 'D1 One\n');
+    await list('Write the guide');
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    scriptQuiet('R2 Second', 'D1 One\nD2 Two\n');
+    await list('Write the longer guide');
+    await part.harness.files.write('/domains/docs/decisions.jsonl', '1\n');
+    await part.harness.files.write('/domains/other/intake.jsonl', '1\n');
+    await settleChecks(part);
+
+    const note = noteText(part, 'w');
+    expect({
+      firstMoved,
+      moved: part.pinsMoved,
+      index: note.includes('R2 Second'),
+      request: note.includes('Write the longer guide'),
+      count: note.includes('Not shown: 2 more in force.'),
+    }).toEqual({
+      firstMoved: ['m', 'w'],
+      moved: [],
+      index: true,
+      request: true,
+      count: true,
+    });
   });
 
   // Breaks if a changed-pins read gives a manager's blocks before its node's first read ends, so the note names the
-  // standing block gone, or records them as given, so the manager never hears the block that read brings.
-  it('rowInstructions_NoteRead_WaitsForTheFirstReadAndRecordsNothing', async () => {
+  // standing block gone, or the read that then lands does not mark the manager's pins.
+  it('rowInstructions_NoteRead_WaitsForTheFirstReadThenMarks', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -4793,11 +5337,7 @@ describe('managersMainPart', () => {
     await flush();
     scriptTreeDecisions(part);
     const tikiRead = deferred<ProcessResult>();
-    part.harness.processes.script(
-      'decision',
-      ownArgs('tiki-smash'),
-      tikiRead.promise,
-    );
+    scriptShow(part.harness.processes, ownArgs('tiki-smash'), tikiRead.promise);
     await scriptTree(part, TIKI_TREE);
     part.chatSessions.set('m', { running: true } as ChatSessionInfo);
     part.rowNote({ rowId: 'm', startedBy: null });
@@ -4815,170 +5355,9 @@ describe('managersMainPart', () => {
           Array.isArray(value) &&
           value.includes(`Standing instructions (tiki-smash)\n${OWN_T}`),
       ),
-      mailed: standingNotesMailed(part).map(([to]) => to),
-    }).toEqual({ beforeRead: true, afterRead: true, mailed: ['m'] });
+      moved: part.pinsMoved,
+    }).toEqual({ beforeRead: true, afterRead: true, moved: ['m'] });
   });
-
-  // Breaks if a manager's finished compaction goes without its domains' decisions in force, read through their own
-  // source, or a failed, interrupted or replayed compaction, or a worker's, sends them; or if the turn events miss the
-  // pins, so a compaction other than the app's inside a turn is not sent important, or one after the turn finished is.
-  it.each<{
-    case: string;
-    rowId: string;
-    outcome: 'done' | 'failed' | 'interrupted';
-    replayed: boolean;
-    trigger?: CompactionTrigger;
-    turn?: 'started' | 'finished';
-    mailed: [string, unknown][];
-    important?: string[];
-  }>([
-    {
-      case: 'done on a manager',
-      rowId: 'm',
-      outcome: 'done',
-      replayed: false,
-      mailed: [['m', PINNED_TIKI]],
-    },
-    {
-      case: 'a harness compaction inside a turn',
-      rowId: 'm',
-      outcome: 'done',
-      replayed: false,
-      trigger: 'harness',
-      turn: 'started',
-      mailed: [['m', PINNED_TIKI]],
-      important: ['m'],
-    },
-    {
-      case: 'a harness compaction after the turn finished',
-      rowId: 'm',
-      outcome: 'done',
-      replayed: false,
-      trigger: 'harness',
-      turn: 'finished',
-      mailed: [['m', PINNED_TIKI]],
-    },
-    {
-      case: 'failed',
-      rowId: 'm',
-      outcome: 'failed',
-      replayed: false,
-      mailed: [],
-    },
-    {
-      case: 'interrupted',
-      rowId: 'm',
-      outcome: 'interrupted',
-      replayed: false,
-      mailed: [],
-    },
-    {
-      case: 'replayed',
-      rowId: 'm',
-      outcome: 'done',
-      replayed: true,
-      mailed: [],
-    },
-    {
-      case: 'a worker',
-      rowId: 'w',
-      outcome: 'done',
-      replayed: false,
-      mailed: [],
-    },
-  ])(
-    'decisionPins_CompactionEnded_PinsAManagersDecisions ($case)',
-    async (test) => {
-      const part = await startPinnedManager();
-      if (test.turn !== undefined) {
-        await part.emit('chat.turnStarted', { sessionId: test.rowId, turn: 2 });
-      }
-      if (test.turn === 'finished') {
-        await part.emit('chat.turnFinished', {
-          sessionId: test.rowId,
-          how: 'idle',
-          turn: 2,
-          stopped: false,
-        });
-      }
-
-      await emitCompactionEnded(
-        part,
-        test.rowId,
-        test.trigger ?? 'app',
-        test.outcome,
-        test.replayed,
-      );
-
-      expect({
-        mailed: decisionPinsMailed(part),
-        important: importantPins(part),
-      }).toEqual({ mailed: test.mailed, important: test.important ?? [] });
-    },
-  );
-
-  // Breaks if the pin sends an ancestor's node through the own-only read in place of the passed-down one, or leaves
-  // out the lead line, a node's block or the root-first order.
-  it('decisionPins_CompactionEnded_ReadsAnAncestorPassedDownAndPinsRootFirst', async () => {
-    const part = await startPinnedManager();
-    const { processes } = part.harness;
-    const ownBeyondManagers =
-      'managers/D8 [wrong] Read through the own-only read';
-    const passedDownBeyondManagers =
-      'managers/D9 [down] Read through the passed-down read';
-    processes.script(
-      'decision',
-      beyondArgs('managers'),
-      exitedZero(`${ownBeyondManagers}\n`),
-    );
-    processes.script(
-      'decision',
-      passedDownBeyondArgs('managers'),
-      exitedZero(`${passedDownBeyondManagers}\n`),
-    );
-    await part.harness.files.write(
-      '/domains/tiki-smash/decisions.jsonl',
-      '{}\n',
-    );
-    await settleRuns();
-
-    await emitCompactionEnded(part, 'm', 'app');
-
-    expect(decisionPinsMailed(part)).toEqual([
-      [
-        'm',
-        [
-          'Decisions in force after the compaction, beyond the standing instructions your system prompt pins, as `decision show <node> --own --not-kind process --brief` prints them now, with `--passed-down` for a node you do not own:',
-          `Decisions in force (managers)\n${passedDownBeyondManagers}`,
-          `Decisions in force (tiki-smash)\n${OWN_T}`,
-        ].join('\n\n'),
-      ],
-    ]);
-  });
-
-  // Breaks if a restart that loaded no rules by a compaction leaves a manager without its decisions in force, or one
-  // that compacted, or a worker's, sends them again.
-  it.each([
-    {
-      case: 'a manager, no compaction',
-      rowId: 'm',
-      compacted: false,
-      to: ['m'],
-    },
-    { case: 'a manager, compacted', rowId: 'm', compacted: true, to: [] },
-    { case: 'a worker', rowId: 'w', compacted: false, to: [] },
-  ])(
-    'decisionPins_SessionRestarted_PinsWhenNotCompacted ($case)',
-    async ({ rowId, compacted, to }) => {
-      const part = await startPinnedManager();
-
-      await part.emit('chat.sessionRestarted', { sessionId: rowId, compacted });
-
-      expect(decisionPinsMailed(part).map(([recipient]) => recipient)).toEqual(
-        to,
-      );
-    },
-  );
 
   // Breaks if a manager's turn start leaves its lookup count, so no later turn's lookups nudge it.
   it('agentGuard_TurnStarted_ResetsTheLookupCount', async () => {
@@ -5020,9 +5399,9 @@ describe('managersMainPart', () => {
     ]);
   });
 
-  // Breaks if a manager's process end leaves its turn state: the next process's first compaction outside a turn is sent
-  // important, or its lookups never nudge because the ended process's turn was nudged.
-  it('processEnd_ForgetsPinTurnAndLookupCount', async () => {
+  // Breaks if a manager's process end leaves its turn state, so the next process's lookups never nudge because the ended
+  // process's turn was nudged.
+  it('processEnd_ForgetsTheLookupCount', async () => {
     const part = await startPinnedManager();
     await part.emit('chat.turnStarted', { sessionId: 'm', turn: 2 });
     await lookupReplies(part, 'm', 7);
@@ -5031,105 +5410,13 @@ describe('managersMainPart', () => {
     await flush();
     part.chatSessions.set('m', { running: true } as ChatSessionInfo);
     await flush();
-    await emitCompactionEnded(part, 'm', 'harness');
-    const lookups = await lookupReplies(part, 'm', 7);
 
-    expect({
-      mailed: decisionPinsMailed(part),
-      important: importantPins(part),
-      lookups,
-    }).toEqual({
-      mailed: [['m', PINNED_TIKI]],
-      important: [],
-      lookups: NUDGED_AT_SEVENTH,
-    });
-  });
-
-  // Breaks if the notes' wiring counts a row attached to a process no `chat.processStarted` announced as a process this
-  // app run started, so its first read after an app restart is worded as a change.
-  it('notes_AttachedProcess_FirstReadIsWordedAsAReread', async () => {
-    const part = await startPart({
-      rows: ROWS,
-      roles: { m: 'manager', p: 'manager' },
-      file: JSON.stringify({ ...TWO_MANAGERS, workers: { w: 'm' } }),
-    });
-    await flush();
-    scriptTreeDecisions(part);
-    scriptTreeWorkerRules(part);
-    const tikiRead = deferred<ProcessResult>();
-    part.harness.processes.script(
-      'decision',
-      ownArgs('tiki-smash'),
-      tikiRead.promise,
-    );
-    const tikiRulesRead = deferred<ProcessResult>();
-    part.harness.processes.script(
-      'decision',
-      workerRulesArgs('tiki-smash'),
-      tikiRulesRead.promise,
-    );
-    await scriptTree(part, TIKI_TREE);
-    for (const rowId of ['m', 'w']) {
-      part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
-      part.rowNote({ rowId, startedBy: null }, { attached: true });
-    }
-
-    tikiRead.resolve(exitedZero(`${OWN_T}\n`));
-    tikiRulesRead.resolve(exitedZero(`${TIKI_RULES}\n`));
-    await settleChecks(part);
-
-    expect({
-      standing: standingNotesMailed(part),
-      link: linkNotesMailed(part),
-    }).toEqual({
-      standing: [
-        [
-          'm',
-          standingRereadNote(
-            'tiki-smash',
-            `Standing instructions (tiki-smash)\n${OWN_T}`,
-          ),
-        ],
-      ],
-      link: [
-        ['w', workerRereadNote(docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`))],
-      ],
-    });
-  });
-
-  // Breaks if a failed `intake ledgers` list settles the first-read gate, leaving an attached worker's pin settled as
-  // no rules, so its first good read goes out worded as a change.
-  it('notes_AttachedProcessFirstListFails_FirstGoodReadIsWordedAsAReread', async () => {
-    const part = await startPart({
-      rows: ROWS,
-      roles: { m: 'manager', p: 'manager' },
-      file: JSON.stringify({ ...TWO_MANAGERS, workers: { w: 'm' } }),
-    });
-    await flush();
-    scriptTreeWorkerRules(part);
-    part.harness.processes.script('intake', ['ledgers', '--json'], {
-      code: 1,
-      stdout: '',
-      stderr: 'TreeError: bad domain.json\n',
-      timedOut: false,
-    });
-    part.restored.resolve();
-    part.harness.advance(60_000);
-    await settleChecks(part);
-    part.chatSessions.set('w', { running: true } as ChatSessionInfo);
-    part.rowNote({ rowId: 'w', startedBy: null }, { attached: true });
-
-    await scriptTree(part, TIKI_TREE);
-    await settleChecks(part);
-
-    expect(linkNotesMailed(part)).toEqual([
-      ['w', workerRereadNote(docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`))],
-    ]);
+    expect(await lookupReplies(part, 'm', 7)).toEqual(NUDGED_AT_SEVENTH);
   });
 
   // Breaks if a failed `intake ledgers` list after a good one is read as every manager holding no domain, so each
-  // running manager hears its nodes removed and each running worker hears no rules, then both hear them back.
-  it('initiativesWatch_FailedListThenRecovery_MailsNothing', async () => {
+  // running row's pins are marked as its nodes go, then again as they come back.
+  it('initiativesWatch_FailedListThenRecovery_MarksNothing', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -5143,6 +5430,9 @@ describe('managersMainPart', () => {
       part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
       part.rowNote({ rowId, startedBy: null });
     }
+    await part.harness.files.write('/domains/tiki-smash/domain.json', '{}\n');
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).length;
 
     part.harness.processes.script('intake', ['ledgers', '--json'], {
       code: 2,
@@ -5151,16 +5441,19 @@ describe('managersMainPart', () => {
       timedOut: false,
     });
     await part.harness.files.write('/domains/tiki-smash/domain.json', '{\n');
-    await settleRuns();
+    await settleChecks(part);
     const failed = part.harness.logs.some(({ message }) =>
       message.startsWith('intake ledgers exited 2'),
     );
     await scriptTree(part, TIKI_TREE);
+    await settleChecks(part);
 
-    expect({ failed, mailed: part.mailed() }).toEqual({
-      failed: true,
-      mailed: [],
-    });
+    expect({
+      firstMoved,
+      failed,
+      mailed: part.mailed(),
+      moved: part.pinsMoved,
+    }).toEqual({ firstMoved: 3, failed: true, mailed: [], moved: [] });
   });
 
   // Breaks if a node one manager owns and another inherits is read through one source for both, or read once per
@@ -5173,6 +5466,7 @@ describe('managersMainPart', () => {
     });
     await flush();
     scriptTreeDecisions(part);
+    scriptNoDecisionsInForce(part, ['managers', 'tiki-smash']);
     await scriptTree(part, [
       { ledger: 'managers', managerSession: 'Docs', parent: null },
       { ledger: 'tiki-smash', managerSession: 'Plain', parent: 'managers' },
@@ -5193,12 +5487,12 @@ describe('managersMainPart', () => {
         .toSorted(),
     ).toEqual(
       [
-        ownArgs('managers'),
-        passedDownArgs('managers'),
-        ownArgs('tiki-smash'),
-        beyondArgs('managers'),
-        passedDownBeyondArgs('managers'),
-        beyondArgs('tiki-smash'),
+        ...bothRuns(ownArgs('managers')),
+        ...bothRuns(passedDownArgs('managers')),
+        ...bothRuns(ownArgs('tiki-smash')),
+        ...bothRuns(beyondArgs('managers')),
+        ...bothRuns(passedDownBeyondArgs('managers')),
+        ...bothRuns(beyondArgs('tiki-smash')),
         workerRulesArgs('managers'),
         workerRulesArgs('tiki-smash'),
       ]
@@ -5216,12 +5510,12 @@ describe('managersMainPart', () => {
       managerSession: string;
       parent: string | null;
     }[];
-    index: string;
+    indexes: string[];
   }>([
     {
       given: 'one domain',
       ledgers: [{ ledger: 'harness', managerSession: 'Docs', parent: null }],
-      index: `Research index (harness)\n${REPORT_LINES}`,
+      indexes: [`Research index (harness)\n${REPORT_LINES}`],
     },
     {
       given: 'two domains, listed child first',
@@ -5229,7 +5523,10 @@ describe('managersMainPart', () => {
         { ledger: 'auri-engine', managerSession: 'Docs', parent: 'managers' },
         { ledger: 'managers', managerSession: 'Docs', parent: null },
       ],
-      index: `Research index (managers)\n${ROOT_REPORT_LINE}\n\nResearch index (auri-engine)\n${REPORT_LINES}`,
+      indexes: [
+        `Research index (managers)\n${ROOT_REPORT_LINE}`,
+        `Research index (auri-engine)\n${REPORT_LINES}`,
+      ],
     },
   ])(
     'rowInstructions_WorkerNote_CarriesTheResearchIndex: $given',
@@ -5258,9 +5555,9 @@ describe('managersMainPart', () => {
 
       expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
         workerNote(
-          { title: 'Docs', rowId: 'm', rules: '' },
+          { title: 'Docs', rowId: 'm', rules: [] },
           PINNED_WORKER,
-          test.index,
+          test.indexes,
         ).join('\n\n'),
       );
     },
@@ -5300,11 +5597,9 @@ describe('managersMainPart', () => {
     await flush();
 
     expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
-      workerNote(
-        { title: 'Docs', rowId: 'm', rules: '' },
-        PINNED_WORKER,
+      workerNote({ title: 'Docs', rowId: 'm', rules: [] }, PINNED_WORKER, [
         `Research index (harness)\n${newReportLine}\n${reportLines}`,
-      ).join('\n\n'),
+      ]).join('\n\n'),
     );
   });
 
@@ -5318,13 +5613,13 @@ describe('managersMainPart', () => {
     });
     await flush();
     const { processes } = part.harness;
-    processes.script('decision', STANDING_ARGS, {
+    scriptShow(processes, STANDING_ARGS, {
       code: 0,
       stdout: `${STANDING_LINES}\n`,
       stderr: '',
       timedOut: false,
     });
-    processes.script('decision', beyondArgs('harness'), exitedZero(''));
+    scriptShow(processes, beyondArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -5346,6 +5641,8 @@ describe('managersMainPart', () => {
       STANDING_ARGS,
       beyondArgs('harness'),
       workerRulesArgs('harness'),
+      [...STANDING_ARGS, '--unpinned'],
+      [...beyondArgs('harness'), '--unpinned'],
     ]);
   });
 
@@ -5355,13 +5652,13 @@ describe('managersMainPart', () => {
     const part = await startPart({ rows: ROWS });
     await flush();
     const { processes } = part.harness;
-    processes.script('decision', STANDING_ARGS, {
+    scriptShow(processes, STANDING_ARGS, {
       code: 0,
       stdout: `${STANDING_LINES}\n`,
       stderr: '',
       timedOut: false,
     });
-    processes.script('decision', beyondArgs('harness'), exitedZero(''));
+    scriptShow(processes, beyondArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -5380,6 +5677,8 @@ describe('managersMainPart', () => {
       STANDING_ARGS,
       beyondArgs('harness'),
       workerRulesArgs('harness'),
+      [...STANDING_ARGS, '--unpinned'],
+      [...beyondArgs('harness'), '--unpinned'],
     ]);
   });
 
@@ -6019,7 +6318,8 @@ describe('managersMainPart', () => {
       pinnedRules: true,
     });
     await flush();
-    part.harness.processes.script('decision', ownArgs('docs'), exitedZero(''));
+    scriptShow(part.harness.processes, ownArgs('docs'), exitedZero(''));
+    scriptNoDecisionsInForce(part, ['docs']);
 
     await scriptLedger(part, 'docs', test.managerSession, []);
     await flush();
@@ -8973,100 +9273,66 @@ describe('managersMainPart', () => {
     },
   );
 
-  // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, a
-  // changed worker-rules file misses a running worker, an idle worker is not sent its note, or a closed worker, running
-  // or idle, is sent a release line.
-  it('linkNotes_WorkersHearAttachRulesAndDetachNotTheLaunchLinkOrTheirClose', async () => {
-    const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({
-      layout: 'default',
-      model: '',
-      effort: '',
-      stallMinutes: 30,
-      flaggedWakeStreak: 3,
-      lookupNudgeAfter: 6,
-      staleCardHours: 24,
-      role: 'manager',
-      cardFreeRoles: ['artifact-publisher'],
-    });
-    const { chatSessions } = part;
-    const { processes } = part.harness;
-    for (const rowId of ['w', 'n']) {
-      chatSessions.set(rowId, { running: true } as ChatSessionInfo);
-    }
-    const idle = { running: true, activity: 'idle' } as ChatSessionInfo;
-    chatSessions.set('p', idle);
-    processes.script('decision', workerRulesArgs('harness'), exitedZero(''));
-    await scriptLedger(part, 'harness', 'Docs', []);
-
-    await part.call('toggleManager', 'm');
-    await settleRuns();
-    // `n`'s first process start, which carries its note.
-    part.rowNote({ rowId: 'n', startedBy: 'm' });
-    await part.emit('chat.sessionOpened', openedEvent('n', { startedBy: 'm' }));
-    await part.call('attach', 'w', 'm');
-    processes.script(
-      'decision',
-      workerRulesArgs('harness'),
-      exitedZero(`${HARNESS_RULES}\n`),
-    );
-    await part.harness.files.write('/domains/harness/worker-rules.md', 'x\n');
-    await settleRuns();
-    await part.call('attach', 'p', 'm');
-    // `p` is idle, sent a release line, then closes; `n` runs and closes.
-    await part.call('attach', 'p', null);
-    await part.emit('sessions.closed', { sessionId: 'p' });
-    await part.emit('sessions.closed', { sessionId: 'n' });
-    await flush();
-
-    expect(part.mailed()).toEqual([
-      ['w', 'link-changed', docsNote('')],
-      ['n', 'link-changed', docsNote(HARNESS_RULES_BLOCK)],
-      ['w', 'link-changed', docsNote(HARNESS_RULES_BLOCK)],
-      ['p', 'link-changed', docsNote(HARNESS_RULES_BLOCK)],
-      ['p', 'link-changed', releaseLine('Docs')],
-    ]);
-  });
-
-  // Breaks if the link notes' wiring drops the research index of the manager's domain from a rules note.
-  it('linkNotes_NoteCarriesTheResearchIndex', async () => {
-    const reportLines =
-      'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases';
+  it('pins_WorkerLinkedMovedReleasedOrRulesChanged_MarksItAndNoClosedRow', async () => {
     const part = await startPart({
       rows: ROWS,
-      running: ['w'],
-      file: JSON.stringify(LINKED),
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify({ ...TWO_MANAGERS, workers: {} }),
+      running: ['w', 'n'],
     });
     await flush();
     const { processes } = part.harness;
-    processes.scriptProgram('research', { command: 'research', args: [] });
-    processes.script('research', ['cards', '--domain', 'harness'], {
-      code: 0,
-      stdout: `${reportLines}\n`,
-      stderr: '',
-      timedOut: false,
-    });
-    await scriptLedger(part, 'harness', 'Docs', []);
+    for (const domain of ['docs', 'harness']) {
+      processes.script('decision', workerRulesArgs(domain), exitedZero(''));
+    }
+    await scriptLedgers(part, [
+      { ledger: 'docs', managerSession: 'Docs', items: [] },
+      { ledger: 'harness', managerSession: 'Plain', items: [] },
+    ]);
     await settleChecks(part);
-    part.rowNote({ rowId: 'w', startedBy: null });
+    const taken = () => part.pinsMoved.splice(0);
+    const unlinked = taken();
 
+    await part.call('attach', 'w', 'm');
+    const linked = taken();
+    await part.call('attach', 'w', 'p');
+    const moved = taken();
+    await part.call('attach', 'w', null);
+    const released = taken();
+    await part.emit('chat.sessionOpened', openedEvent('n', { startedBy: 'm' }));
+    const launched = taken();
     processes.script(
       'decision',
-      workerRulesArgs('harness'),
+      workerRulesArgs('docs'),
       exitedZero(`${HARNESS_RULES}\n`),
     );
-    await part.harness.files.write('/domains/harness/worker-rules.md', 'x\n');
+    await part.harness.files.write('/domains/docs/worker-rules.md', 'x\n');
     await settleChecks(part);
+    const rulesChanged = taken();
+    part.chatSessions.delete('n');
+    await part.emit('sessions.closed', { sessionId: 'n' });
+    await settleChecks(part);
+    const closed = taken();
 
-    expect(part.mailed().at(-1)).toEqual([
-      'w',
-      'link-changed',
-      workerNote(
-        { title: 'Docs', rowId: 'm', rules: HARNESS_RULES_BLOCK },
-        null,
-        `Research index (harness)\n${reportLines}`,
-      ).join('\n\n'),
-    ]);
+    expect({
+      unlinked,
+      linked,
+      moved,
+      released,
+      launched,
+      rulesChanged,
+      closed,
+      mailed: part.mailed(),
+    }).toEqual({
+      unlinked: [],
+      linked: ['w'],
+      moved: ['w'],
+      released: ['w'],
+      launched: ['n'],
+      rulesChanged: ['n'],
+      closed: [],
+      mailed: [],
+    });
   });
 
   // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.
