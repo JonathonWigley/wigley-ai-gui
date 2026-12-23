@@ -16,6 +16,8 @@ import type { ChecksMainExports } from '../contract';
 import { checksManifest } from '../manifest';
 import { createCheckRuns } from './check-runs';
 import { checksReader, mergedChecks } from './checks-reader';
+import { unpushedCommits } from './commit-push-state';
+import { createOwnCommits } from './own-commits';
 import { createSessionFacts } from './session-facts';
 
 type ChecksApi = MainApi<
@@ -28,10 +30,12 @@ type ChecksApi = MainApi<
 
 // Registers the `checks` reader with `contributions` and merges every
 // strategy's checks; records each session's check runs and roots from chat's
-// agent events and entries, its folder from `chat.sessionOpened`; forgets a
-// session on `sessions.closed`, `sessions.ended` and `chat.sessionClosed`, and
-// on `chat.sessionCleared`, after which its folder's clone joins again; and
-// exports `factsOf`.
+// agent events and entries, its folder from `chat.sessionOpened`, and the
+// commits its Bash calls make, kept in the plugin's data folder; forgets a
+// session's runs and roots, never its commits, on `sessions.closed`,
+// `sessions.ended` and `chat.sessionClosed`, and on `chat.sessionCleared`,
+// after which its folder's clone joins again; and exports `factsOf` and
+// `pushStateOf`.
 export const checksMainPart: MainPart<typeof checksManifest> = {
   manifest: checksManifest,
   start(api: ChecksApi) {
@@ -48,6 +52,14 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
     contributions.onChanged('checks', applyStrategies);
     void contributions.ready.then(applyStrategies);
 
+    const ownCommits = createOwnCommits({
+      git: services.git,
+      data: api.data,
+      paths: services.paths,
+      homeDir: services.homeDir,
+      now: () => services.clock.now(),
+      log: services.log,
+    });
     const runs = createCheckRuns({
       git: services.git,
       files: services.files,
@@ -57,6 +69,7 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
       now: () => services.clock.now(),
       log: services.log,
       commands: () => checks.commands,
+      onBashCall: (sessionId, call) => ownCommits.bashCall(sessionId, call),
     });
     const facts = createSessionFacts({
       git: services.git,
@@ -86,9 +99,22 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
 
     return {
       commands: {},
-      exports: (): ChecksMainExports => facts,
+      exports: (): ChecksMainExports => ({
+        ...facts,
+        async pushStateOf(sessionId, named) {
+          const recorded = await ownCommits.commitsOf(sessionId);
+          const { roots } = await runs.recorded(sessionId);
+          return unpushedCommits(
+            { git: services.git, files: services.files },
+            recorded,
+            named,
+            roots,
+          );
+        },
+      }),
       async dispose() {
         await runs.settled();
+        await ownCommits.settled();
       },
     };
   },

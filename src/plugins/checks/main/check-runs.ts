@@ -78,6 +78,18 @@ export interface CheckRunsDeps {
   log: PluginLog;
   // The installed plugins' check commands, read on each settled call.
   commands(): readonly CheckCommand[];
+  // Hears each settled live Bash call that has a command and a result.
+  onBashCall?(sessionId: string, call: SettledBashCall): void;
+}
+
+// A live Bash call that got its result: its command, the result's text, the
+// time of its `toolStarted`, and the session's folder and roots as it settled.
+export interface SettledBashCall {
+  command: string;
+  output: string;
+  startedAt: number;
+  folder: string | null;
+  roots: readonly Pick<SessionRoot, 'root' | 'mainClone'>[];
 }
 
 // Feeds chat's agent events and sessions' folders in; the runs hear
@@ -111,7 +123,7 @@ interface RootRecord {
   liveRead: Promise<void>;
 }
 
-// `liveCalls` had a live `toolStarted` and wait for their result; `doneCalls`
+// `liveCalls` had a live `toolStarted`, at the time mapped, and wait for their result; `doneCalls`
 // acted or were dropped, and never act again. `pending` holds each recording
 // still reading git.
 interface SessionRecord {
@@ -123,7 +135,7 @@ interface SessionRecord {
     readonly order: number;
   }[];
   readonly pending: Set<Promise<void>>;
-  readonly liveCalls: Set<string>;
+  readonly liveCalls: Map<string, number>;
   readonly doneCalls: Set<string>;
   nextOrder: number;
 }
@@ -180,7 +192,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
         runs: [],
         uncounted: [],
         pending: new Set(),
-        liveCalls: new Set(),
+        liveCalls: new Map(),
         doneCalls: new Set(),
         nextOrder: 0,
       };
@@ -229,6 +241,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     sessionId: string,
     record: SessionRecord,
     { toolUseId, input, result }: ToolEntry,
+    startedAt: number,
   ): void => {
     record.liveCalls.delete(toolUseId);
     record.doneCalls.add(toolUseId);
@@ -241,6 +254,16 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     if (command === null || result === null) {
       return;
     }
+    deps.onBashCall?.(sessionId, {
+      command,
+      output: result.text,
+      startedAt,
+      folder: record.folder,
+      roots: [...record.roots.values()].map(({ root, mainClone }) => ({
+        root,
+        mainClone,
+      })),
+    });
     const commands = deps.commands();
     const linePassed = !result.isError;
     const isBackgroundCall = isBackgrounded(input);
@@ -321,8 +344,9 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       return;
     }
     const record = sessions.get(sessionId);
-    if (record?.liveCalls.has(item.toolUseId) === true) {
-      settle(sessionId, record, item);
+    const startedAt = record?.liveCalls.get(item.toolUseId);
+    if (record !== undefined && startedAt !== undefined) {
+      settle(sessionId, record, item, startedAt);
     }
   });
 
@@ -355,10 +379,10 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
             item.kind === 'tool' && item.toolUseId === event.toolUseId,
         );
       if (entry !== undefined && entry.result !== null) {
-        settle(sessionId, record, entry);
+        settle(sessionId, record, entry, event.at);
         return;
       }
-      record.liveCalls.add(event.toolUseId);
+      record.liveCalls.set(event.toolUseId, event.at);
     },
     sessionOpened(sessionId, folder) {
       const record = recordOf(sessionId);
@@ -491,7 +515,7 @@ function readLiveState(
 
 // True only when nothing is at `root`; a stat that fails tells nothing. A git
 // exit code cannot tell: git exits 128 for a missing folder and other faults.
-async function isFolderGone(
+export async function isFolderGone(
   files: CheckRunsDeps['files'],
   root: string,
 ): Promise<boolean> {
@@ -560,7 +584,7 @@ async function cloneOf(
 
 // `path` as a full path: `~` from the home folder, a relative path from the
 // session's folder; null for a relative path when that folder is unknown.
-function fullPathOf(
+export function fullPathOf(
   path: string,
   sessionFolder: string | null,
   deps: Pick<CheckRunsDeps, 'paths' | 'homeDir'>,

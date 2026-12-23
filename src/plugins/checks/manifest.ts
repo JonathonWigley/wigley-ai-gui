@@ -4,8 +4,10 @@ import { definePlugin } from '../../shared/define-plugin';
 // through `contributions`, records each live Bash call of a session (its subagents' included) that matches a check
 // command, with its kind, root and the root's content id, from chat's agent events and entries, and joins the roots a
 // session may change: its own folder's clone from chat's `sessionOpened`, each written file's and each run's. It
-// answers `factsOf` with each root's branch, base, diff, deleted and skipped tests and commits, and each required
-// check kind's state, and forgets a session on `sessions.closed`, `sessions.ended`, `chat.sessionClosed` and
+// also records the commits each session's own Bash calls make, kept 30 days in its data folder. It answers `factsOf`
+// with each root's branch, base, diff, deleted and skipped tests and commits, and each required check kind's state,
+// and `pushStateOf` with the session's commits, and any named to it, that no remote holds. It forgets a session's
+// runs and roots, never its commits, on `sessions.closed`, `sessions.ended`, `chat.sessionClosed` and
 // `chat.sessionCleared`, after which a cleared session's folder joins again.
 export const checksManifest = definePlugin({
   id: 'checks',

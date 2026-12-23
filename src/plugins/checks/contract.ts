@@ -60,7 +60,22 @@ export interface SessionFacts {
   checks: CheckState[];
 }
 
+// A commit of the session, or one named to `pushStateOf`, that no remote holds. `sha` is the commit to look for: its local copy when it was rewritten.
+export interface UnpushedCommit {
+  sha: string;
+  subject: string | null; // null when the commit could not be read
+  branch: string | null; // the branch it was made on; null when unknown
+  // `unpushed`: only local refs hold it or its copy. `lost`: no ref holds it or a copy. `unknown`: a named sha no known clone holds.
+  reason: 'unpushed' | 'lost' | 'unknown';
+}
+
 export interface ChecksMainExports {
+  // Waits for the session's commits still being recorded. `named`: full or short shas. Rejects when git cannot be read.
+  // [] when everything reached a remote, or there is nothing to judge.
+  pushStateOf(
+    sessionId: string,
+    named: readonly string[],
+  ): Promise<UnpushedCommit[]>;
   // `since`: root → the HEAD the caller last saw; commits are read from there
   // (from `base` for a root it lacks). Waits for the session's check runs
   // still being recorded; never rejects.
