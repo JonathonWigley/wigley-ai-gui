@@ -88,6 +88,8 @@ registrations.
 - **`/clear`.** The plugin hears chat's `sessionOpened`, `sessionClosed` and `sessionCleared` once, for every
   registration. A clear moves the row to a new host id; the registration whose `entries()` holds the row writes the
   new host id in the scope's turn, and only while the scope's record still holds the row, so a later resume brings back the cleared conversation.
+- **Carried conversation.** The plugin also hears chat's `conversationCarried` and moves the record, found by the old
+  host id or the row id, to the new host id.
 - **`scopeOf(session)`** names the first scope in `entries()` whose record holds the session's row id or host id, and
   null for any other session.
 

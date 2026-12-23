@@ -392,7 +392,8 @@ interview on 2026-10-23; this file is the record of both.
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
     own, registers a reader through `addSendPrefix` (the mailbox's `next-turn` mail). At each write
     that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a
-    held row's release after a compaction — chat asks every reader for the row's `SendPrefix`, in registration order,
+    held row's release after a compaction, a swap's first message (carried text, approval lines, send prefix, message) —
+    chat asks every reader for the row's `SendPrefix`, in registration order,
     and writes their texts joined by a blank line, then a blank line, then the message's text. Slash text takes no prefix, and the
     texts stay owed for the next write. Writes into a running turn (send now, `sendIntoTurn`) and a launch's first
     message ask no reader. Once the agent takes the message in, chat calls each text's `delivered` with the number of the turn that took it in (Turn numbers, below); a write that throws calls each text's `returned`.
@@ -422,7 +423,7 @@ interview on 2026-10-23; this file is the record of both.
       reads `from <title>`. A chat-only row leaves app notes out of its entries and draws briefs.
     - **Titles**: a row's first-message title and a saved session's title read the message through `titleText`
       (`src/shared/title-text.ts`): without app notes or the written-by mark, or the first mail's body when the
-      message opens on mail.
+      message opens on mail. A restart's carried text is cut from them.
   - **Mail**: the mailbox (`docs/features/mailbox/design.md`) is chat's only sender of app and agent mail, through
     its chat transport (§ Delivery, The transport seam). Every message an agent or the app sends a session reaches
     chat that way; chat has no send of its own between sessions. A message that carries mail lists each mail message
@@ -460,9 +461,11 @@ interview on 2026-10-23; this file is the record of both.
       front of its queue (the mailbox owns requeueing, so chat holds no mail across an interrupt). A drop chat holds
       no record of returns the rest of the message to the box and leaves the mail to the mailbox's own logs.
     - **Taken in late.** A let-go a replay can undo settles each written message's call null, so the mailbox owes
-      its mail again. When that replay shows the process received such a message after all, chat emits
-      `mailTakenInLate { sessionId, ids, turn }` once for it, with the ids of the mail its text holds and the row's
-      turn, and the mailbox counts that mail delivered.
+      its mail again. Chat emits `mailTakenInLate { sessionId, ids, turn }`, with the ids of the mail the text holds and
+      the
+      row's turn then, and the mailbox counts that mail delivered. It fires when that replay shows the process received
+      such a message after all, when a recovered swap finds its first message taken in, and for each later message or
+      prefix that brings mail such a swap took in, which is then not written. One id can come more than once.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),
@@ -487,6 +490,9 @@ interview on 2026-10-23; this file is the record of both.
     return every queued message, sent rows included, and every written message not yet taken in, in the order written
     (a row counts from when it was queued, a message with no row from its write), so nothing is
     written to a process started later without the user sending it again. Each also settles every waiting `sendIntoTurn` call false and every `sendForReview` call null.
+  - A send gate's `wait` verdict (`docs/features/own-restart/design.md` § The send gate) holds the message in the queue
+    until its promise settles, with the outcome send, next, compact or taken. The queue also waits behind a wait, a note
+    turn, a swap and a recovery.
   - App slash commands run at once, working or not, and never queue; the agent's slash commands queue like any
     message.
 - **Saved sessions**: every session chat runs — started, resumed, or launched by another plugin — is saved in
@@ -498,7 +504,9 @@ interview on 2026-10-23; this file is the record of both.
   id (none while a clear's fresh process has not reported its session id), the controls and resume flag that process launched with, the controls the row holds and the values the user
   picked, the entry ids of the messages that process dropped which already went back to the box, and its unsent queued
   messages and the returned messages the page has not placed, with their images (a file without any of these reads as none), its `activeMs` (`docs/features/session-clock/design.md`; a file without it reads as 0), whether it was launched `unattended` (a file without it reads as false), the `permissions` it launched with (`'default'` or `'auto'`; a file without it reads as `'default'`), the `role` it runs as (a file without it reads as null, which starts as `defaultRole`), whether it is `headless` (a file without it reads as false), its own `instructions` and its `owner` (a file without them reads as none and null), the texts the user sent from its composer by key or click, `typed` (the newest 50, each at most 2000 characters, kept across a clear; never a send an agent's command run starts or chat refuses; a file without it reads as none, and a malformed one makes the file unreadable, as any other bad field does), in row order, with the selected
-  row (null when it names no row chat still holds), whether a message was ever sent, and whether a turn was running. A
+  row (null when it names no row chat still holds), whether a message was ever sent, and whether a turn was running. It
+  also holds `pastHostSessionIds`, `approvals`, a `swap` record and a `noteTurn` mark, and a restore that finds either
+  of the last two recovers (`docs/features/own-restart/design.md` § Quit and recovery). A
   new, resumed or launched session is saved only after its process starts, and a new or launched one only once its
   harness reports its host session id, so a start that fails leaves no record. A
   close of its row removes its record — the user's, a failed start's, `closeSessionsIn`'s, or chat main's `close`; quit, `install-app`, a process exit and a chat plugin reload keep it.
@@ -622,7 +630,8 @@ interview on 2026-10-23; this file is the record of both.
 - **Clear**: `/clear` and each harness's clear aliases (registered by the page's `clear-commands.ts` from `core.agentHarnesses`; an alias clears any session, whatever its harness), each calling chat's `clear`
   channel call) end the row's process and start a fresh one at once in the same row, as a new conversation whose host
   session id the harness reports, and with the row's mode and the model and effort the user picked (§ Saved sessions), so the harness loads its plugins,
-  skills, MCP servers and settings again (`/restart`, § Restart, does the same and keeps the conversation). A running turn is interrupted first; waiting permission calls are cancelled
+  skills, MCP servers and settings again (`/restart`, § Restart, does the same and the work goes on). A running turn is
+  interrupted first; waiting permission calls are cancelled
   and written messages not yet taken in, then queued messages, are pulled back into the box, as on an exit; no exit notice shows for the old process and no
   turn-finished mark fires. The old process's later events are no longer live: none reaches the chat, but its
   `agentEvent`s that do emit keep the old host id, and its `sessionEnded` still emits; the agents roster folds each host
@@ -643,7 +652,8 @@ interview on 2026-10-23; this file is the record of both.
   the new id. A clear for an unknown session, or after chat stops, logs `clear for unknown session <id> ignored` or
   `clear for session <id> ignored: chat is stopping` and does nothing. The app clears rather than passing `/clear` to
   Claude: Claude's own clear (measured on 2.1.314) keeps the same process, so its plugins and settings stay as loaded,
-  and it moves the conversation to a new session id the row would not follow.
+  and it moves the conversation to a new session id the row would not follow. A clear also empties the row's past
+  conversation ids and ends a note turn or a send gate's wait; it is refused during a swap or its recovery.
 - **Restart**: `/restart` (registered by the page's `restart-command.ts`, calling chat's `restart` channel call) starts
   the row's process again on the same conversation, so the session loads the current role settings, plugins,
   skills, MCP servers and settings, and the current pinned rules (`addRowInstructions`) reach it by a compaction or
@@ -651,6 +661,9 @@ interview on 2026-10-23; this file is the record of both.
   `prompt_snapshot` Claude Code stores in the transcript; a compaction on the resumed process takes the new text,
   and over stream-json the same process follows it from then on (R36.1, R36.2, R36.4). Only the user runs it: it has
   no palette command, menu item or agent tool. It works on every row, a manager's or a worker's.
+  The restart gates are asked first, and a gate's `wait` can replace the process restart with a swap to a fresh
+  conversation that carries the work on (`docs/features/own-restart/design.md`); the `taken` outcome forgets the
+  restart. The rest of this item is the restart that keeps the conversation.
 - **Changed pins**: each row keeps the pinned blocks its conversation holds (`row-pins.ts`, saved with the row): a
   start on a new conversation holds what it passed; a resumed start keeps what the conversation held and marks the
   row due; a finished compaction holds what the running process started with and marks it due. A plugin whose pinned
@@ -834,7 +847,10 @@ interview on 2026-10-23; this file is the record of both.
   that was left running unheld when its row closed, or that was never saved before a crash, is not found, and the
   resume starts a second process on the conversation. `x` archives the entry under the
   cursor or restores an archived one; `.` shows or hides archived entries. When the transcript cannot be read, the
-  chat shows one notice and the session still resumes. Archived ids live in chat's plugin data; Claude's
+  chat shows one notice and the session still resumes. A session that restarted itself has
+  one entry: the list leaves out the conversations it was carried from and takes the title of the oldest, resume opens
+  the newest with the history of all of them and the others as the row's past ids, and adopting one of the older ids
+  follows it to the newest. Archived ids live in chat's plugin data; Claude's
   transcript files stay as Claude keeps them.
 - **Self-test**: the self-test host takes the scripts each plugin hands it (one plugin may hand several) and runs them in plugin start order, so chat's
   steps live in chat's own script over the fake adapter. The give-back rule is pinned by the tabs unit tests; the

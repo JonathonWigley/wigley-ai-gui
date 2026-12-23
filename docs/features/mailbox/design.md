@@ -232,8 +232,8 @@ was started again hundreds of times over one message.
 - **One copy in the conversation**: a refused message stays in the conversation, so each retry sent whole would add a
   copy. Chat's `mailKept` names the ids a refused turn left there, and the next batch names those in one line,
   `[#1569 above still to act on]`, with new mail whole under its envelope. Mail goes whole again after a clear, a
-  compaction or a new conversation (`contextReset`), after an app restart, and when its message never reached the
-  conversation (a drop, a process that closed before it answered).
+  compaction or a new conversation, a restart into a fresh one included (`contextReset`), after an app restart, and when
+  its message never reached the conversation (a drop, a process that closed before it answered).
 
 ### The envelope
 
@@ -428,6 +428,8 @@ A demo stage uses an in-memory store, so nothing of a demo reaches the files.
   feed.
 - `hold(rowId)`, `release(rowId)`, `heldCount(rowId)` (the count waiting while held, null while not).
 - `holdResults`, `releaseMessage` — the per-message result hold (The stop hold).
+- `dropOwed(rowId, kind)` — drops the row's owed messages of that kind as superseded, one in flight included when it
+  returns; queued until the mailbox has restored. Managers call it for `review-reminder`.
 - Event `mailbox.receipt`; slot `mailbox.views` (what the Messages section draws).
 
 ## Guards

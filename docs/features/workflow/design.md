@@ -278,6 +278,7 @@ Main folds these, for owned sessions only:
 | turn started | `chat.agentEvent` `turnStarted` (every turn, a subagent's result turn included) | `turnStarted` with the turn's start time `at`, kept as `turnStartedAt` |
 | subagent started, finished | `chat.agentEvent` `agentSpawned` of any agent, a subagent's own included, and `agentFinished` | the agent id |
 | cleared | `sessions.hostSessionChanged` | — (the flow is rekeyed to the new host session id; a process restart with no conversation clear starts no run) |
+| carried | `sessions.hostSessionChanged` with `carried: true` | — (the flow is rekeyed and keeps its run and stage, and starts no run; each claimed skill may load once more as a reload, none after an undo) |
 | conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & make's clear) | — (`conversationCleared`: a run switch labelled `clear` unless the flow has a base (The run switch, below), and `checklistReported` unsets: the new conversation never saw the old list) |
 | run written | main, once its `intake task run` write for `flow.runStart` succeeds | `runWritten` with the run's `seq`, which marks `runStart.written` (The run switch) |
 | step reported | the `set_workflow_step` tool | the stage the step names |
@@ -379,6 +380,7 @@ earlier run's unticked tasks in the task ledger.
 | conversation cleared | a `/clear`, or Clear & make's clear, with no base | yes, labelled `clear` | the clear's time |
 | conversation cleared | the flow has a base (`flow.base` set: a manager row) | no | — |
 | cleared | `hostSessionChanged` alone: a process restart with no conversation clear | no | — |
+| carried | `hostSessionChanged` with `carried: true`: the same work in a fresh conversation | no | — |
 
 A claim and resumed work switch a base row's run as any session's: only a `/clear` leaves a base row's run as it is.
 

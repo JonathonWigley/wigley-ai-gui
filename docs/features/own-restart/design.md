@@ -1,8 +1,5 @@
 # Own restart: design
 
-> **Planned, not built.** No session restarts itself this way until the plan beside this file is made. File facts are
-> from `main` at `75b79f360` (auri 1.130.0).
-
 **Contents**
 
 - **Intent** — what the user gets, and what a good restart is.
@@ -39,17 +36,19 @@ holds the queue, and starts and ends processes. With `own-restart.on` off, every
 | Module | Owns |
 |---|---|
 | `src/plugins/chat/main/note-turn.ts` | the note turn: what is hidden, its end, its text |
-| `src/plugins/chat/main/conversation-swap.ts` | the swap's steps, its record, undo and recovery |
+| `src/plugins/chat/main/conversation-swap.ts` | the swap's types and pure helpers: the choice of recovery, the carried lead, the start limit. `chat-sessions.ts` runs the steps, undo and recovery |
 | `src/plugins/chat/main/carried-conversations.ts` | the lasting record of each finished swap and each note turn's time span, by conversation id |
 | `src/plugins/own-restart/` (main part, no page state) | facts for `carry-over`, one timer per row, the four calls, the note-ready state |
 | `src/shared/agent-forms/` | the ownership rule |
 | `src/plugins/claude-code/` | the tier and size of a model, the cache lifetime, the end of a message |
 
-`own-restart` depends on chat and drives it through two exports: `writeNote` and `swapConversation`. How a conversation
-starts stays behind the second, so a fork can replace a fresh start later. Both hold the row for as long as their promise
-is open, the script call they are handed included, so no message slips between the note turn and the swap. Chat finishes
-or undoes a swap by itself after an app start, from its own record; `own-restart` is not asked. The note-ready state and
-the count of failed notes are `own-restart`'s own, saved in its data folder with the conversation id they belong to.
+`own-restart` depends on chat. It drives it through `writeNote`, `swapConversation` and, after failed notes, `compact`,
+and also uses `addSendGate`, `addRestartGate` and `restartFacts`. How a conversation
+starts stays behind `swapConversation`, so a fork can replace a fresh start later. Both hold the row for as long as
+their promise is open, the script call they are handed included, so no message slips between the note turn and the swap.
+Chat finishes or undoes a swap by itself after an app start, from its own record; `own-restart` is not asked. The
+note-ready state and the count of failed notes are `own-restart`'s own, saved in its data folder with the conversation
+id they belong to.
 
 The `/restart` command asks a **restart gate**, chosen by the same rule as the send gate: `own-restart` first, then
 today's compaction gate when the script failed or the switch is off.
@@ -62,7 +61,8 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 
 - `own-restart`'s verdict comes first in code, whatever order the plugins start in. `none` is final. A failed script
   asks `auto-compact`'s gate.
-- While a row waits, a later send queues behind it, and `/restart` and `/clear` see a busy row.
+- While a row waits, a later send queues behind it and `/restart` sees a busy row. `/clear` is not refused: it drops the
+  wait.
 - After the wait, chat checks that the row, its process start and its conversation are the same ones.
 - After a note turn at rest, the first waiting message is written through the path that asks the gates. The queue's
   ordinary drain between turns asks none, as before.
@@ -79,7 +79,7 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
   interrupt within five seconds kills the process, so one guard covers the hook and the user's stop.
 - A tool call before that point fails the note.
 - `createHookRoutes.answer` (`src/plugins/sessions/main/relay/hook-routes.ts`) answers `{}` to every `stop` request of a
-  row in a note turn, before its handler runs, so all seven Stop hooks pass and none records anything.
+  row in a note turn, before its handler runs (`addStopPass`), so every `Stop` hook passes and none records anything.
 - Its entries are left out live, and from history by its saved time span.
 
 ## The swap
@@ -94,7 +94,8 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
    SIGTERM. Each signal is logged with the row and the conversation id.
 5. Start a process with no resume and no conversation id. When the harness reports the new id, set it as carried and
    save the row: the new id, the past ids and the record's new process id go in one write.
-6. When that write has landed, send the first message.
+6. When that write has landed, send the first message. The new conversation has 120 seconds
+   (`SWAP_START_LIMIT_MS`) to start its turn, else the swap is undone.
 7. At the agent's own turn start in the new conversation, the swap is done: add the line, unless the row has
    one for this conversation; emit `conversationCarried`; clear the slot; let the queue go; remove the record last. An app
    that quits in between repeats the event at the next start, and loses nothing.
@@ -103,6 +104,8 @@ The **swap record** holds the waiting message itself (text, images, whether the 
 is mail; the old and new conversation ids; the old and new process ids; the pinned blocks the old conversation holds,
 which an undo puts back; the carried text's path; and the line's fields.
 The row itself keeps its approvals.
+
+A failure before the old process is ended gives the swap up, with nothing to undo.
 
 A waiting message that is a slash command is never swapped: behind the carried text it would not run as a command. It goes to
 the present conversation, and the next plain message restarts the row.
@@ -128,15 +131,17 @@ its transcript does not show yet.
 | after 6, the process has ended | the transcript holds the marker line | finishes the swap |
 | after 6, the process has ended | no marker line | sets the old id back, then as after 4 |
 
-Each row of this table has a test. In each, the message is delivered once and one conversation is left.
+Each row of this table has a test. In each, the message is delivered once and one conversation is left. With no waiting
+message, the row rests and the gate is not asked again.
 
 ## Undo
 
 A failed start arrives as the process's end, or as a throw, or as an id another row holds. The swap handles each before
 chat's ordinary end of a process, so `running` never turns false, no `processEnded` goes out, and no message returns to the
-box. Undo ends the new process, sets the old id back as carried, resumes the old conversation and sends the message to it.
-An undone swap counts as a failed note, so a new process that never starts ends in a compaction rather than a note and a
-failed swap at every trigger.
+box. When the new conversation's history shows it took the first message in, chat rests the row on the new conversation
+instead. Undo ends the new process, sets the old id back as carried, resumes the old conversation and sends the message
+to it. An undone swap counts as a failed note, so a new process that never starts ends in a compaction rather than a
+note and a failed swap at every trigger.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
 step 3 on the swap finishes, then the new turn stops.
@@ -175,7 +180,8 @@ A row owns a form when both hold:
 ## The first message
 
 In order: the carried text, the approval lines, each send prefix, the marked message. All of it is written at step 6;
-nothing waits for the turn to start.
+nothing waits for the turn to start. With no waiting message, as after a `/restart`, the message is
+`Go on with the work from where the text above ends.`
 
 - The first message carries no pinned instruction and no decision: the new conversation's system prompt is written at its
   start with the current ones, a manager's standing instructions and pinned and open decisions included. An undo resumes
@@ -233,7 +239,7 @@ a conversation is found by following its items back. No script reads it: the ses
 
 A session that restarted itself has one entry, in Recently closed and in the folder's saved sessions alike. It opens where
 the session ended, with all of its earlier chat above, and its row takes the chain as its past ids, so its open forms come
-back with it. The user picked this in a form on 2026-12-23.
+back with it.
 
 - Chat leaves out each conversation the carried record names as an old one. Both lists pass through chat, so the rule is in
   one place.
@@ -243,8 +249,10 @@ back with it. The user picked this in a form on 2026-12-23.
 
 ## Settings
 
-- `own-restart.on`, default off. It goes on only on Software Factory's word, after two things: its free proof on past
-  sessions meets its bar, and its change to the other scripts that match one conversation id has landed.
+- `own-restart.on`, default off.
 - `claude-code.restartSizes`: a size per model tier (weakest 100,000, weak 150,000, strong 200,000, strongest 200,000,
-  unplaced 150,000), read at each call. A size at or above the tier's compaction window is refused and logged.
+  unplaced 150,000), read at each call. A size not above 0, or at or above the tier's compaction window, is refused and
+  logged.
 - `auto-compact.minTokens` is sent as the size under which a cold send never restarts.
+- Own restart also needs the harness's `restartPlan` and the `carry-over` program; with the program missing it stays off
+  until the app restarts. An ephemeral row never restarts.
