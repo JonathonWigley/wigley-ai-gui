@@ -6,7 +6,7 @@ import {
   needsYou,
   UNROUTED_WAITS,
 } from '../contract';
-import { intakeOpen } from '../contract.test-support';
+import { initiativeOf } from '../contract.test-support';
 import {
   initiativesModel,
   localMidnightOf,
@@ -20,30 +20,13 @@ function initiative(
   owner: string | null = null,
   waits: readonly InitiativeWaitsKind[] = ['answer'],
 ): Initiative {
-  return {
+  return initiativeOf({
     id,
     text: `ask ${id}`,
-    title: null,
     state,
-    open: intakeOpen(state),
     owner,
     waits: waiting(...waits),
-    updated: '2026-12-02T10:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
-  };
+  });
 }
 
 // Card `managers/<name>` waiting on nothing, with `fields` over it.

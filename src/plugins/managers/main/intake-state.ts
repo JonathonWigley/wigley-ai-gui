@@ -1,8 +1,10 @@
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   cardIdOf,
+  type DoneLine,
   INITIATIVE_WAITS_KINDS,
   type Initiative,
+  type InitiativeAsk,
   type InitiativeOrigin,
   type InitiativeVerdict,
   isVerdictKind,
@@ -93,15 +95,18 @@ export function readLedgers(stdout: string): LedgersRead {
 
 // Reads `intake show <ledger> --json`, version 3 only: each item in the tool's order, closed ones included, its card id
 // `<ledger>/<id>`, its `request` as the text, an empty or missing `owner`, `title` or `route` as null, a `rank` that is
-// missing or no positive whole number as null, a missing or null `waits` as none, a missing or empty waits text as null,
-// missing `rows` and a missing or null `decisions` as none, and a missing or null `until`, `origin`, `closed` or
-// `verdict` as null. The waits entries read back in `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word and
-// a second entry of one kind dropped. An item with an unknown state word, an `open` that is no boolean, a request that
-// is no string, an owner, title or route that is neither null nor a string, a `waits` that is neither null nor a list of
-// objects of a string kind and a string or null text, `rows` or `decisions` that are no array of strings, an `until`
-// other than `reset`, an `origin` that is no object of string `ledger`, `id` and `words`, a `closed` that is no time, a
-// `verdict` that is no object of a known `kind`, string `measured` and `source` and an `at` time, or an id or update time that
-// is no string is skipped.
+// missing or no positive whole number as null, a missing or null `waits` as none, a missing or empty waits text as
+// null, missing `rows` and a missing or null `decisions`, `done_when` or `for` as none, and a missing or null `until`,
+// `origin`, `closed`, `verdict`, `note`, `goal`, `plan` or `ask` as null. Each `for` id reads with a null name. The
+// waits entries read back in `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word and a second entry of one
+// kind dropped. An item with an unknown state word, an `open` that is no boolean, a request that is no string, an
+// owner, title or route that is neither null nor a string, a `waits` that is neither null nor a list of objects of a
+// string kind and a string or null text, `rows`, `decisions` or `for` that are no array of strings, a `note`, `goal` or
+// `plan` that is neither null nor a string, a `done_when` that is no list of lines of string `line` and `text` with a
+// `met` of a string `evidence` and a `dropped` of a string `why`, each or null, an `ask` that is no object of string
+// `kind` and `target`, an `until` other than `reset`, an `origin` that is no object of string `ledger`, `id` and
+// `words`, a `closed` that is no time, a `verdict` that is no object of a known `kind`, string `measured` and `source`
+// and an `at` time, or an id or update time that is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
   const output = readVersion(stdout, 3);
   if (output.kind !== 'read') {
@@ -288,6 +293,28 @@ function readItem(
   if (typeof verdict === 'string') {
     return verdict;
   }
+  const { note, goal, plan } = value;
+  if (note !== undefined && note !== null && typeof note !== 'string') {
+    return unread(note, `${at}.note`, 'a string or null');
+  }
+  if (goal !== undefined && goal !== null && typeof goal !== 'string') {
+    return unread(goal, `${at}.goal`, 'a string or null');
+  }
+  if (plan !== undefined && plan !== null && typeof plan !== 'string') {
+    return unread(plan, `${at}.plan`, 'a string or null');
+  }
+  const doneWhen = readDoneWhen(value.done_when, `${at}.done_when`);
+  if (typeof doneWhen === 'string') {
+    return doneWhen;
+  }
+  const ask = readAsk(value.ask, `${at}.ask`);
+  if (typeof ask === 'string') {
+    return ask;
+  }
+  const askedFor = readStrings(value.for ?? [], `${at}.for`);
+  if (typeof askedFor === 'string') {
+    return askedFor;
+  }
   return {
     id: cardIdOf(ledger, id),
     text: request,
@@ -308,10 +335,88 @@ function readItem(
     when: typeof when === 'string' ? when : null,
     due: typeof due === 'string' ? due : null,
     verdict,
-    note: null,
-    ask: null,
-    for: [],
+    note: typeof note === 'string' ? note : null,
+    goal: typeof goal === 'string' ? goal : null,
+    doneWhen,
+    plan: typeof plan === 'string' ? plan : null,
+    ask,
+    for: askedFor.map((card) => ({ id: card, name: null })),
   };
+}
+
+function readDoneWhen(value: unknown, at: string): DoneLine[] | string {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    return unread(value, at, 'a list or null');
+  }
+  const lines: DoneLine[] = [];
+  for (const [index, entry] of value.entries()) {
+    const line = readDoneLine(entry, `${at}.${index}`);
+    if (typeof line === 'string') {
+      return line;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function readDoneLine(value: unknown, at: string): DoneLine | string {
+  if (!isJsonObject(value)) {
+    return unread(value, at, 'an object');
+  }
+  const { line, text } = value;
+  if (typeof line !== 'string') {
+    return unread(line, `${at}.line`, 'a string');
+  }
+  if (typeof text !== 'string') {
+    return unread(text, `${at}.text`, 'a string');
+  }
+  const met = readMark(value.met, 'evidence', `${at}.met`);
+  if (typeof met === 'string') {
+    return met;
+  }
+  const dropped = readMark(value.dropped, 'why', `${at}.dropped`);
+  if (typeof dropped === 'string') {
+    return dropped;
+  }
+  return { line, text, met, dropped };
+}
+
+function readMark<Key extends string>(
+  value: unknown,
+  key: Key,
+  at: string,
+): Record<Key, string> | null | string {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isJsonObject(value)) {
+    return unread(value, at, 'an object or null');
+  }
+  const member = value[key];
+  if (typeof member !== 'string') {
+    return unread(member, `${at}.${key}`, 'a string');
+  }
+  return { [key]: member } as Record<Key, string>;
+}
+
+function readAsk(value: unknown, at: string): InitiativeAsk | null | string {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isJsonObject(value)) {
+    return unread(value, at, 'an object or null');
+  }
+  const { kind, target } = value;
+  if (typeof kind !== 'string') {
+    return unread(kind, `${at}.kind`, 'a string');
+  }
+  if (typeof target !== 'string') {
+    return unread(target, `${at}.target`, 'a string');
+  }
+  return { kind, target };
 }
 
 // The item's last verdict, null when missing or null, or the reason the item is skipped.

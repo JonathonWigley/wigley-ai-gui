@@ -8,6 +8,7 @@ import {
   type Initiative,
   UNROUTED_WAITS,
 } from '../contract';
+import { initiativeOf } from '../contract.test-support';
 import type { WaitsSource } from './card-wants';
 import { createRouteGate, type RouteGateDeps } from './route-gate';
 
@@ -21,31 +22,14 @@ const BLOCKED_2 = 'Stop blocked 2 of 2 by the route gate.';
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
 function card(id: string, overrides: Partial<Initiative> = {}): Initiative {
-  return {
+  return initiativeOf({
     id: `managers/${id}`,
     text: 'fix the dock',
-    title: null,
     state: 'captured',
     open: false,
-    owner: null,
-    waits: [],
     updated: '2026-12-14T10:00:00.000Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
     ...overrides,
-  };
+  });
 }
 
 const I31 = card('I31');

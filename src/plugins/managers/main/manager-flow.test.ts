@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type FlowBase, MANAGER_WORKFLOW_ID } from '../../workflow/contract';
 import type { Initiative } from '../contract';
-import { intakeOpen } from '../contract.test-support';
+import { initiativeOf } from '../contract.test-support';
 import { type ManagerBaseInput, managerBase } from './manager-flow';
 
 function initiative(
@@ -9,30 +9,12 @@ function initiative(
   state: Initiative['state'],
   waits: Initiative['waits'] = [],
 ): Initiative {
-  return {
+  return initiativeOf({
     id: `managers/${id}`,
-    title: null,
     text: `ask ${id}`,
     state,
-    open: intakeOpen(state),
-    owner: null,
     waits,
-    updated: '2026-12-02T10:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
-  };
+  });
 }
 
 const ANSWER: Initiative['waits'] = [{ kind: 'answer', text: null }];

@@ -90,7 +90,7 @@ import {
   managersEveryRowSlot,
   managersStateSlot,
 } from '../contract';
-import { intakeOpen } from '../contract.test-support';
+import { initiativeOf, intakeOpen } from '../contract.test-support';
 import { AGENT_GUARD_HOOK } from './agent-guard';
 import { COMPLETION_CHECK_HOOK } from './completion-check';
 import {
@@ -7997,30 +7997,12 @@ describe('managersMainPart', () => {
         [
           'm',
           [
-            {
+            initiativeOf({
               id: 'docs/I1',
               text: 'Write the guide',
-              title: null,
               state: 'in progress',
-              open: true,
               owner: 'Fix login',
-              waits: [],
-              updated: '2026-12-02T10:00:00Z',
-              rows: [],
-              decisions: [],
-              until: null,
-              origin: null,
-              closed: null,
-              unrouted: false,
-              route: null,
-              rank: null,
-              when: null,
-              due: null,
-              verdict: null,
-              note: null,
-              ask: null,
-              for: [],
-            },
+            }),
           ],
         ],
       ],

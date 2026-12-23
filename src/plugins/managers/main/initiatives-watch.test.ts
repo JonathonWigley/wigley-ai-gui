@@ -15,6 +15,7 @@ import {
   type ManagersState,
   managersInitiativesSlot,
 } from '../contract';
+import { initiativeOf as builtInitiative } from '../contract.test-support';
 import {
   createInitiativesWatch,
   initiativeOf,
@@ -783,6 +784,60 @@ describe('createInitiativesWatch', () => {
     });
   });
 
+  it('names the cards an ask is for, across ledgers', async () => {
+    const show = (ledger: string, items: Record<string, unknown>[]) =>
+      ok(
+        JSON.stringify({
+          version: 3,
+          ledger,
+          manager_session: null,
+          items: items.map((fields) => ({
+            owner: null,
+            state: 'routed',
+            open: true,
+            updated: '2026-12-02T10:00:00Z',
+            ...fields,
+          })),
+        }),
+      );
+    const processes = new FakeProcesses();
+    processes.script(
+      'intake',
+      LEDGERS,
+      ledgersResult(
+        ledgerEntry('harness'),
+        ledgerEntry('factory', 'domain', null, ['old-factory']),
+      ),
+    );
+    scriptShow(
+      processes,
+      'harness',
+      show('harness', [
+        {
+          id: 'I1',
+          request: 'Install it',
+          for: ['factory/I1', 'old-factory/I2', 'gone/I9'],
+        },
+      ]),
+    );
+    scriptShow(
+      processes,
+      'factory',
+      show('factory', [
+        { id: 'I1', request: 'Add shop sounds', title: 'Shop sounds' },
+        { id: 'I2', request: 'Add shop music' },
+      ]),
+    );
+    const { watch } = startWatch(processes);
+    await settled();
+
+    expect(initiativeOf(watch.snapshot(), 'harness/I1')?.for).toEqual([
+      { id: 'factory/I1', name: 'Shop sounds' },
+      { id: 'old-factory/I2', name: 'Add shop music' },
+      { id: 'gone/I9', name: null },
+    ]);
+  });
+
   // Breaks if an alias is lost, shadows a listed ledger's own name, goes to the second of two ledgers that claim it, or
   // comes from a non-domain ledger.
   it.each<{
@@ -1143,30 +1198,7 @@ function row(sessionId: string, user: string | null): SessionRow {
 
 // The routed initiative of card `card`.
 function initiative(card: CardId): Initiative {
-  return {
-    id: card,
-    text: `Request ${card}`,
-    title: null,
-    state: 'routed',
-    open: true,
-    owner: null,
-    waits: [],
-    updated: '2026-12-02T10:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
-  };
+  return builtInitiative({ id: card, text: `Request ${card}`, open: true });
 }
 
 const SNAPSHOT: InitiativesSnapshot = {

@@ -6,6 +6,7 @@ import type {
   MessageSuffix,
 } from '../../mailbox/contract';
 import type { Initiative, ManagersState } from '../contract';
+import { initiativeOf } from '../contract.test-support';
 import {
   type CardsRead,
   createResultHold,
@@ -49,31 +50,15 @@ function managerSuffix(
 
 // Card `id` (`<ledger>/I<n>`), a new follow-up with no rank and no row, `fields` over it.
 function card(id: string, fields: Partial<Initiative> = {}): Initiative {
-  return {
+  return initiativeOf({
     id,
     text: `Request ${id}`,
-    title: null,
     route: 'follow-up',
-    rank: null,
     state: 'new',
     open: true,
-    owner: null,
-    waits: [],
     updated: '2026-12-16T09:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
     ...fields,
-  };
+  });
 }
 
 // A worker card quiet for `hours`, `fields` over it.
@@ -697,6 +682,18 @@ describe('staleCards', () => {
       listed: ['managers/I1'],
     },
     {
+      given: 'an ask card, a ranked follow-up',
+      cards: [
+        quietCard('managers/I1', 30, {
+          route: 'follow-up',
+          state: 'routed',
+          rank: 1,
+          ask: { kind: 'install', target: 'Auri 1.2.3' },
+        }),
+      ],
+      listed: [],
+    },
+    {
       given: 'closed',
       cards: [quietCard('managers/I1', 30, { state: 'done', open: false })],
       listed: [],
@@ -757,6 +754,11 @@ describe('unstartedFollowUps', () => {
         card('managers/I7', { state: 'routed', rank: 1, rows: ['row-w'] }),
         card('managers/I8', { state: 'parked', rank: 1 }),
         card('managers/I9', { state: 'routed', route: 'worker' }),
+        card('managers/I10', {
+          state: 'routed',
+          rank: 1,
+          ask: { kind: 'install', target: 'Auri 1.2.3' },
+        }),
       ],
       listed: ['managers/I3', 'managers/I5'],
     },

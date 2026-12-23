@@ -6,6 +6,7 @@ import { createSlotStore } from '../../../shared/state/slot-store';
 import type { EventData, SendResult } from '../../mailbox/contract';
 import { type ProfilePlan, usageSnapshotSlot } from '../../usage/contract';
 import type { CardId, Initiative } from '../contract';
+import { initiativeOf } from '../contract.test-support';
 import type { ResetsRecord } from './managers-store';
 import { createResetList, resetListText } from './reset-list';
 
@@ -20,31 +21,17 @@ const T = new Date(2026, 11, 14, 4, 0).getTime();
 const TITLES: Record<string, string> = { m: 'Boss', n: 'Docs' };
 
 function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
-  return {
+  return initiativeOf({
     id,
     text: `Request ${id}`,
     title: `Title ${id}`,
     state: 'parked',
     open: false,
     owner: 'Boss',
-    waits: [],
     updated: '2026-12-13T09:00:00.000Z',
-    rows: [],
-    decisions: [],
     until: 'reset',
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
     ...fields,
-  };
+  });
 }
 
 const I3 = card('managers/I3', { title: 'Retro digest' });

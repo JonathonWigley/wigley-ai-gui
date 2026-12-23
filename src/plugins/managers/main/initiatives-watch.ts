@@ -163,13 +163,16 @@ export function createInitiativesWatch(deps: {
   let showRuns = 0;
   let refreshes: PendingRefresh[] = [];
 
-  const snapshot = (): InitiativesSnapshot => ({
-    ledgers: ledgers.flatMap((entry) => {
+  const shownLedgers = (): LedgerInitiatives[] =>
+    ledgers.flatMap((entry) => {
       const read = shown.get(entry.ledger);
       return isDomain(entry) && read !== undefined
         ? [{ ledger: entry.ledger, kind: entry.kind, ...read }]
         : [];
-    }),
+    });
+
+  const snapshot = (): InitiativesSnapshot => ({
+    ledgers: withCardNames(shownLedgers(), aliasesOf(ledgers)),
     parents: Object.fromEntries(
       ledgers.filter(isDomain).map((entry) => [entry.ledger, entry.parent]),
     ),
@@ -756,6 +759,38 @@ function aliasesOf(ledgers: readonly IntakeLedger[]): Record<string, string> {
     }
   }
   return Object.fromEntries(byAlias);
+}
+
+function withCardNames(
+  read: readonly LedgerInitiatives[],
+  aliases: Readonly<Record<string, string>>,
+): LedgerInitiatives[] {
+  const names = new Map(
+    read.flatMap(({ initiatives }) =>
+      initiatives.map((each) => [each.id, each.title ?? each.text] as const),
+    ),
+  );
+  const nameOf = (card: CardId): string | null => {
+    const ref = cardRefOf(card);
+    if (ref === null) {
+      return null;
+    }
+    const ledger = Object.hasOwn(aliases, ref.ledger)
+      ? aliases[ref.ledger]
+      : ref.ledger;
+    return names.get(cardIdOf(ledger, ref.id)) ?? null;
+  };
+  return read.map((entry) => ({
+    ...entry,
+    initiatives: entry.initiatives.map((each) =>
+      each.for.length === 0
+        ? each
+        : {
+            ...each,
+            for: each.for.map(({ id }) => ({ id, name: nameOf(id) })),
+          },
+    ),
+  }));
 }
 
 // Each distinct folder holding a domain ledger's folder, in the ledgers' order.

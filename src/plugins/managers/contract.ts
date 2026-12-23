@@ -180,6 +180,18 @@ export function isOpenState(state: Initiative['state']): boolean {
   );
 }
 
+export interface DoneLine {
+  line: string;
+  text: string;
+  met: { evidence: string } | null;
+  dropped: { why: string } | null;
+}
+
+export interface CardName {
+  id: CardId;
+  name: string | null;
+}
+
 // One ask a manager took on from the user: an item of the intake tool's ledger, `id` its card id, `text` being the
 // item's request, `title` its few-word name and `owner` the session title of who has it, each null when the ledger
 // gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` holds one entry
@@ -220,8 +232,11 @@ export interface Initiative {
   due: string | null;
   verdict: InitiativeVerdict | null;
   note: string | null;
+  goal: string | null;
+  doneWhen: readonly DoneLine[];
+  plan: string | null;
   ask: InitiativeAsk | null;
-  for: readonly string[];
+  for: readonly CardName[];
 }
 
 // What an ask card asks of the user: `kind` as the ledger words it, and `target` what is owed.

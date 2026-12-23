@@ -8,6 +8,7 @@ import {
   type HeldWaitsKind,
   type Initiative,
 } from '../contract';
+import { initiativeOf } from '../contract.test-support';
 import type { WriteOutcome } from './board-writer';
 import {
   type CardEvent,
@@ -226,31 +227,14 @@ function shown(
   card: CardId,
   fields: Partial<Pick<Initiative, 'rows' | 'waits' | 'updated'>> = {},
 ): Initiative {
-  return {
+  return initiativeOf({
     id: card,
     text: 'Fix the link',
-    title: null,
     state: 'in progress',
     open: true,
-    owner: null,
-    waits: [],
     updated: '2026-12-15T09:00:00.000Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
     ...fields,
-  };
+  });
 }
 
 function refusal(

@@ -70,6 +70,9 @@ function sampleInitiative(
     due: null,
     verdict: null,
     note: null,
+    goal: null,
+    doneWhen: [],
+    plan: null,
     ask: null,
     for: [],
     ...fields,
@@ -111,13 +114,16 @@ function sampleInitiatives(
       route: 'follow-up',
       waits: [{ kind: 'install', text: 'Auri 1.131.0' }],
       ask: { kind: 'install', target: 'Auri 1.131.0' },
-      for: ['Faster app start', 'Session search'],
+      for: [
+        { id: cardIdOf(SAMPLE_LEDGER, 'I70'), name: 'Faster app start' },
+        { id: cardIdOf(SAMPLE_LEDGER, 'I71'), name: 'Session search' },
+      ],
     }),
     sampleInitiative('I61', 'Send the audio brief', 'routed', {
       route: 'follow-up',
       waits: [{ kind: 'owed', text: 'The audio brief to the sound team' }],
       ask: { kind: 'send', target: 'The audio brief to the sound team' },
-      for: ['Shop sounds'],
+      for: [{ id: cardIdOf(SAMPLE_LEDGER, 'I72'), name: 'Shop sounds' }],
     }),
     sampleInitiative('I48', 'Worker status fix', 'in progress', {
       route: 'worker',

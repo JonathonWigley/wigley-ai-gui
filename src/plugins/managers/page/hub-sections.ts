@@ -208,9 +208,10 @@ function nextCardOf(initiative: Initiative): NextCardInput {
 
 // The titles of the cards an ask card is for, as its one line; null for none.
 function waitingCardsOf(initiative: Initiative): string | null {
-  return initiative.for.length === 0
-    ? null
-    : `For: ${initiative.for.join(', ')}`;
+  const names = initiative.for.flatMap(({ name }) =>
+    name === null ? [] : [name],
+  );
+  return names.length === 0 ? null : `For: ${names.join(', ')}`;
 }
 
 // Draws the manager hub's sections, logging a manager's counts when they change and each fold toggle.

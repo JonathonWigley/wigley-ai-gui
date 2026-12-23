@@ -17,7 +17,7 @@ import {
   type InitiativeWaits,
   UNROUTED_WAITS,
 } from '../contract';
-import { intakeOpen } from '../contract.test-support';
+import { initiativeOf } from '../contract.test-support';
 import defaultLayout from '../layouts/default/layout.js';
 import type { CompleteLayout, Layout } from '../layouts/layout';
 import { managersManifest } from '../manifest';
@@ -38,31 +38,12 @@ function initiative(
   state: Initiative['state'],
   fields: Partial<Initiative> = {},
 ): Initiative {
-  return {
+  return initiativeOf({
     id: `managers/${name}`,
     text: `ask ${name}`,
-    title: null,
     state,
-    open: intakeOpen(state),
-    owner: null,
-    waits: [],
-    updated: '2026-12-02T10:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
     ...fields,
-  };
+  });
 }
 
 function waiting(
@@ -472,11 +453,16 @@ describe('createHubSections', () => {
               initiative('I1', 'routed', {
                 ...waiting('owed', 'the brief'),
                 ask: { kind: 'send', target: 'the brief' },
-                for: ['Shop sounds', 'Shop music'],
+                for: [
+                  { id: 'managers/I7', name: 'Shop sounds' },
+                  { id: 'gone/I1', name: null },
+                  { id: 'managers/I8', name: 'Shop music' },
+                ],
               }),
               initiative('I2', 'routed', {
                 ...waiting('install', 'Auri 1.2.3'),
                 ask: { kind: 'install', target: 'Auri 1.2.3' },
+                for: [{ id: 'gone/I2', name: null }],
               }),
               initiative('I3', 'routed', {
                 route: 'worker',

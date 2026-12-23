@@ -48,7 +48,7 @@ import {
   managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
-import { intakeOpen } from '../contract.test-support';
+import { initiativeOf } from '../contract.test-support';
 import { managersPagePart } from './start';
 
 // The literal the part marks a worker with while its form waits on the manager.
@@ -92,31 +92,14 @@ function initiative(
   waits: readonly InitiativeWaits[] = [],
   fields: Partial<Initiative> = {},
 ): Initiative {
-  return {
+  return initiativeOf({
     id: `managers/${name}`,
     text: `ask ${name}`,
-    title: null,
     state,
-    open: intakeOpen(state),
     owner,
     waits,
-    updated: '2026-12-02T10:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    route: null,
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
-    note: null,
-    ask: null,
-    for: [],
     ...fields,
-  };
+  });
 }
 
 const REVIEW: readonly InitiativeWaits[] = [{ kind: 'review', text: null }];

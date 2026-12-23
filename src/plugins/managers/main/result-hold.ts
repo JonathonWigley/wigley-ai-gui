@@ -27,15 +27,16 @@ export type CardsRead =
   | { cards: readonly Initiative[] }
   | { unavailable: string };
 
-// Every follow-up card not started: on the `follow-up` route, new or routed, with no worker row; by rank, unranked
-// last, then by id number, then in `cards`' order, which is the ledgers' root-first order.
+// Every follow-up card not started: on the `follow-up` route, new or routed, with no worker row and no `ask`; by rank,
+// unranked last, then by id number, then in `cards`' order, which is the ledgers' root-first order.
 export function unstartedFollowUps(cards: readonly Initiative[]): Initiative[] {
   return cards
     .filter(
       (card) =>
         card.route === 'follow-up' &&
         (card.state === 'new' || card.state === 'routed') &&
-        card.rows.length === 0,
+        card.rows.length === 0 &&
+        card.ask === null,
     )
     .toSorted(
       (a, b) => rankOrder(a) - rankOrder(b) || idNumberOf(a) - idNumberOf(b),
@@ -51,9 +52,9 @@ function idNumberOf(card: Initiative): number {
   return ref === null ? Number.POSITIVE_INFINITY : Number(ref.id.slice(1));
 }
 
-// Every open card with no event for `hours` that nobody is waiting on: not parked or captured, no `waits`, no `when`,
-// a `due` that has come or none, and not a follow-up not started; oldest `updated` first, then by id number. A `due`
-// or `updated` that does not parse leaves the card out. `hours` of 0 or below lists none.
+// Every open card with no event for `hours` that nobody is waiting on: not parked or captured, no `ask`, no `waits`, no
+// `when`, a `due` that has come or none, and not a follow-up not started; oldest `updated` first, then by id number. A
+// `due` or `updated` that does not parse leaves the card out. `hours` of 0 or below lists none.
 export function staleCards(
   cards: readonly Initiative[],
   now: number,
@@ -75,7 +76,7 @@ export function staleCards(
 function isStale(card: Initiative, now: number, hours: number): boolean {
   const isLive =
     card.open && card.state !== 'parked' && card.state !== 'captured';
-  const waitsOnNobody = card.waits.length === 0;
+  const waitsOnNobody = card.ask === null && card.waits.length === 0;
   const isDue =
     card.when === null && (card.due === null || Date.parse(card.due) <= now);
   const isQuiet = now - Date.parse(card.updated) >= hours * HOUR_MS;
