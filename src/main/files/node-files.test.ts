@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   type FSWatcher,
   lstatSync,
@@ -8,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -187,7 +189,7 @@ describe('createNodeFiles', () => {
   // Breaks on no retry, a retry on any code, an off-by-one in the try count,
   // or the temp file left after the last failure.
   it.each<{
-    method: 'write' | 'writeBytes';
+    method: 'write' | 'writePrivate' | 'writeBytes';
     code: string;
     times: number;
     result: string;
@@ -203,6 +205,15 @@ describe('createNodeFiles', () => {
       rejects: false,
       expected: 'new',
       waits: [10, 20],
+    },
+    {
+      method: 'writePrivate',
+      code: 'EBUSY',
+      times: 3,
+      result: 'writes the new text',
+      rejects: false,
+      expected: 'new',
+      waits: [10, 20, 40],
     },
     {
       method: 'writeBytes',
@@ -249,11 +260,12 @@ describe('createNodeFiles', () => {
         await actual.rename(from, to);
       };
 
-      const written =
-        method === 'write'
-          ? files.write(file, 'new')
-          : files.writeBytes(file, new Uint8Array([1, 2]));
-      const error = await written.then(
+      const writes = {
+        write: () => files.write(file, 'new'),
+        writePrivate: () => files.writePrivate(file, 'new'),
+        writeBytes: () => files.writeBytes(file, new Uint8Array([1, 2])),
+      };
+      const error = await writes[method]().then(
         () => null,
         (caught: unknown) => caught,
       );
@@ -266,6 +278,36 @@ describe('createNodeFiles', () => {
       expect(stored).toEqual(expected);
       expect(await files.list(root)).toEqual([{ path: 'z.txt', kind: 'file' }]);
       expect(delays).toEqual(waits);
+    },
+  );
+
+  it.skipIf(process.platform === 'win32').each([
+    { target: 'a new file', modeBefore: null },
+    { target: 'a file of mode 0644', modeBefore: 0o644 },
+  ])(
+    'writePrivate to $target is 0600 before and after the rename',
+    async ({ modeBefore }) => {
+      const file = path.join(root, 'z.txt');
+      if (modeBefore !== null) {
+        writeFileSync(file, 'old');
+        chmodSync(file, modeBefore);
+      }
+      const modeOf = (target: string) => statSync(target).mode & 0o777;
+      const actual =
+        await vi.importActual<typeof import('node:fs/promises')>(
+          'node:fs/promises',
+        );
+      const tempModes: number[] = [];
+      renameStandIn.current = async (from, to) => {
+        tempModes.push(modeOf(from));
+        await actual.rename(from, to);
+      };
+
+      await files.writePrivate(file, 'new');
+
+      expect(tempModes).toEqual([0o600]);
+      expect(modeOf(file)).toBe(0o600);
+      expect(await files.read(file)).toBe('new');
     },
   );
 

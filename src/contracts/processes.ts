@@ -26,6 +26,7 @@ export interface ProcessRunOptions {
   // Names set for this run, after `unsetEnv` is applied, so a name in both is
   // set; every other variable passes through.
   setEnv?: Readonly<Record<string, string>>;
+  input?: string;
 }
 
 // How one `ProcessRunner.startDetached` starts its program.

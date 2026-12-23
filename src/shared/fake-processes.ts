@@ -19,6 +19,7 @@ export interface FakeRun {
   timeoutMs: number | undefined;
   unsetEnv: readonly string[] | undefined;
   setEnv: Readonly<Record<string, string>> | undefined;
+  input: string | undefined;
 }
 
 // One call `FakeProcesses.startDetached` received.
@@ -83,8 +84,9 @@ type ScriptedResult = ProcessResult | Error | Promise<ProcessResult>;
 // resolves, or rejects with the error `failDetachedStarts` set. A spawn is
 // recorded as a `FakeSpawn` the test drives; nothing is scripted for it.
 // `resolveProgram` answers what `scriptProgram` set; unscripted, `python` is
-// `python3`, `claude` is `claude`, `unity` is `unity`, `intake` is `intake` and
-// `decision` is `decision`, each with no args, and `shell` is `/bin/zsh -l`.
+// `python3`, `claude` is `claude`, `unity` is `unity`, `intake` is `intake`,
+// `decision` is `decision` and `carry-over` is `carry-over`, each with no args,
+// and `shell` is `/bin/zsh -l`.
 export class FakeProcesses implements ProcessRunner {
   // Every run, in call order.
   readonly runs: FakeRun[] = [];
@@ -101,6 +103,7 @@ export class FakeProcesses implements ProcessRunner {
     ['intake', { command: 'intake', args: [] }],
     ['shell', { command: '/bin/zsh', args: ['-l'] }],
     ['decision', { command: 'decision', args: [] }],
+    ['carry-over', { command: 'carry-over', args: [] }],
   ]);
 
   // What each later `resolveProgram(name)` answers; null finds none.
@@ -163,6 +166,7 @@ export class FakeProcesses implements ProcessRunner {
       timeoutMs: options?.timeoutMs,
       unsetEnv: options?.unsetEnv,
       setEnv: options?.setEnv,
+      input: options?.input,
     });
     const signal = options?.signal;
     if (signal?.aborted) {

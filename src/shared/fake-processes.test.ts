@@ -30,6 +30,24 @@ describe('FakeProcesses', () => {
     expect(processes.runs.map((held) => held.command)).toEqual(['python3']);
   });
 
+  it('run_Input_RecordsItAndUndefinedWithoutOne', async () => {
+    const processes = new FakeProcesses();
+    processes.script('carry-over', ['build'], {
+      code: 0,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+    });
+
+    await processes.run('carry-over', ['build'], { input: 'facts' });
+    await processes.run('carry-over', ['build']);
+
+    expect(processes.runs.map((run) => run.input)).toEqual([
+      'facts',
+      undefined,
+    ]);
+  });
+
   it('resolveProgram_Unscripted_AnswersTheDefaults', async () => {
     const processes = new FakeProcesses();
 

@@ -7,8 +7,8 @@ import {
 } from '../contracts/files';
 import { relativeSegments } from './scoped-files';
 
-// `Files` held in memory, the double plugin tests use. `write`, `writeBytes`,
-// `append`, `makeFolder`, `rename`, `copy`, `trash`, `deleteFile`,
+// `Files` held in memory, the double plugin tests use. `write`,
+// `writePrivate`, `writeBytes`, `append`, `makeFolder`, `rename`, `copy`, `trash`, `deleteFile`,
 // `removeFolder` and `remove` report each changed file's and folder's path to
 // the watches over it at once, with no debounce, so a test drives a save by
 // writing; a rename reports each moved file's and folder's old path and its
@@ -37,8 +37,8 @@ interface MemoryWatch {
 // folder lies under it; the top folder always exists. A path's leading `/` is
 // optional: `/a/b` and `a/b` name one file. Each call that meets a file where a
 // folder must be, or a folder where a file must be, rejects with the code
-// Node's fs gives. Each `write`, `writeBytes`, `append` and `copy` stamps the
-// file's `modified` time with `clock.now()`, or `0` with no clock; `rename`
+// Node's fs gives. Each `write`, `writePrivate`, `writeBytes`, `append` and
+// `copy` stamps the file's `modified` time with `clock.now()`, or `0` with no clock; `rename`
 // carries a file's stamp to its new path.
 export function createMemoryFiles(clock?: Clock): MemoryFiles {
   const contents = new Map<string, string | Uint8Array>();
@@ -170,8 +170,8 @@ export function createMemoryFiles(clock?: Clock): MemoryFiles {
       : new TextDecoder('utf-8').decode(content);
   };
 
-  // Stores `content` at `path` and reports it, as `write`, `writeBytes`,
-  // `append` and `copy` all do.
+  // Stores `content` at `path` and reports it, as `write`, `writePrivate`,
+  // `writeBytes`, `append` and `copy` all do.
   const store = (path: string, content: string | Uint8Array) => {
     const file = keyOf(path);
     requireFolderCanBeMade(parentOf(file), parentOf(file));
@@ -204,6 +204,7 @@ export function createMemoryFiles(clock?: Clock): MemoryFiles {
       );
     },
     write: async (path, text) => store(path, text),
+    writePrivate: async (path, text) => store(path, text),
     // A copy, so the caller may reuse its buffer.
     writeBytes: async (path, bytes) => store(path, bytes.slice()),
     append: async (path, text) => {

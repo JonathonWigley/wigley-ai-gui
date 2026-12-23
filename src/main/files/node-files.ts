@@ -47,6 +47,9 @@ const TEMP_FILE = /^\.(.+)\.[0-9a-f]{8}\.tmp$/;
 const RENAME_RETRY_DELAYS_MS = [10, 20, 40, 80];
 const HELD_FILE = new Set(['EPERM', 'EBUSY']);
 
+const DEFAULT_FILE_MODE = 0o666;
+const OWNER_ONLY_FILE_MODE = 0o600;
+
 // Every macOS watch the process holds open. Node watches each folder through
 // one FSEvents stream per process, rebuilt whenever a watch opens or closes,
 // and the rebuild drops the events the old stream had not yet delivered.
@@ -74,8 +77,11 @@ export function createNodeFiles(options: NodeFilesOptions): Files {
     modified: async (file) => Math.trunc((await stat(file)).mtimeMs),
     readStart: readFirstBytes,
     readEnd: readLastBytes,
-    write: writeAtomically,
-    writeBytes: writeAtomically,
+    write: (file, text) => writeAtomically(file, text, DEFAULT_FILE_MODE),
+    writePrivate: (file, text) =>
+      writeAtomically(file, text, OWNER_ONLY_FILE_MODE),
+    writeBytes: (file, bytes) =>
+      writeAtomically(file, bytes, DEFAULT_FILE_MODE),
     append: async (file, text) => {
       await mkdir(path.dirname(file), { recursive: true });
       await appendFile(file, text, 'utf8');
@@ -274,11 +280,12 @@ async function lstatOrNull(file: string): Promise<Stats | null> {
 async function writeAtomically(
   file: string,
   content: string | Uint8Array,
+  mode: number,
 ): Promise<void> {
   const temp = tempFileBeside(file);
   await mkdir(path.dirname(file), { recursive: true });
   try {
-    await writeFile(temp, content, 'utf8');
+    await writeFile(temp, content, { encoding: 'utf8', mode });
     await renameRetryingHeld(temp, file);
   } catch (error) {
     await rm(temp, { force: true });

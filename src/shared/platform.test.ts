@@ -66,6 +66,10 @@ describe('platformFor', () => {
       { command: 'research', args: [] },
       { command: '~/.local/bin/research', args: [] },
     ],
+    'carry-over': [
+      { command: 'carry-over', args: [] },
+      { command: '~/.local/bin/carry-over', args: [] },
+    ],
   };
 
   // The order decides which Python runs.
@@ -94,6 +98,7 @@ describe('platformFor', () => {
         intake: [{ command: 'intake', args: [] }],
         decision: [{ command: 'decision', args: [] }],
         research: [{ command: 'research', args: [] }],
+        'carry-over': [{ command: 'carry-over', args: [] }],
       },
     },
     { os: 'linux', programs: posixPrograms },

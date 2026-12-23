@@ -56,6 +56,7 @@ export interface Files {
   // process holds open, as on Windows) again, up to 4 more times, 10, 20, 40
   // and 80 ms apart, then rejects with the last error.
   write(path: string, text: string): Promise<void>;
+  writePrivate(path: string, text: string): Promise<void>;
   // `write` for bytes: atomic through the same temp file, its rename tried
   // again as `write`'s is, creating missing parent folders first.
   writeBytes(path: string, bytes: Uint8Array): Promise<void>;

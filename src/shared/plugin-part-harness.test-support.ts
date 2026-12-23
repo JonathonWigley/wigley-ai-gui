@@ -916,6 +916,7 @@ function countingWatches(files: Files, counts: PartCounts): Files {
     readStart: (...args) => files.readStart(...args),
     readEnd: (...args) => files.readEnd(...args),
     write: (...args) => files.write(...args),
+    writePrivate: (...args) => files.writePrivate(...args),
     writeBytes: (...args) => files.writeBytes(...args),
     append: (...args) => files.append(...args),
     readBytes: (...args) => files.readBytes(...args),

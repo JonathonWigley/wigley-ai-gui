@@ -43,6 +43,11 @@ describe('scopedFiles', () => {
         scoped.writeBytes('../x.png', new Uint8Array([1])),
     },
     {
+      method: 'writePrivate',
+      path: '../p.txt',
+      call: (scoped: Files) => scoped.writePrivate('../p.txt', 'text'),
+    },
+    {
       method: 'watch',
       path: 'layouts/../..',
       call: (scoped: Files) => scoped.watch('layouts/../..', () => {}),
@@ -242,6 +247,10 @@ function recordingCalls(calls: string[]): MemoryFiles {
     write: async (path, text) => {
       calls.push(path);
       return inner.write(path, text);
+    },
+    writePrivate: async (path, text) => {
+      calls.push(path);
+      return inner.writePrivate(path, text);
     },
     writeBytes: async (path, bytes) => {
       calls.push(path);

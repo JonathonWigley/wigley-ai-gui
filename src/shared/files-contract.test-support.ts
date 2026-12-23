@@ -34,6 +34,26 @@ export function describeFilesContract(current: () => FilesUnderTest): void {
       expect(await files.read(at('x/y/z.txt'))).toBe('hello');
     });
 
+    it.each([
+      { target: 'a file whose folders are missing', before: null },
+      { target: 'an existing file', before: 'a longer old text' },
+    ])(
+      'writePrivate to $target leaves the text and no other file',
+      async ({ before }) => {
+        const { files, at } = current();
+        if (before !== null) {
+          await files.write(at('x/y/z.txt'), before);
+        }
+
+        await files.writePrivate(at('x/y/z.txt'), 'héllo');
+
+        expect(await files.read(at('x/y/z.txt'))).toBe('héllo');
+        expect(await files.list(at('x/y'))).toEqual([
+          { path: 'z.txt', kind: 'file' },
+        ]);
+      },
+    );
+
     it('writeBytes_BinaryBytes_ReadBackTheSameBytes', async () => {
       const { files, at } = current();
 

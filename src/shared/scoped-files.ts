@@ -30,7 +30,7 @@ export function relativeSegments(path: string): string[] | null {
 // onto `root` by `paths` (`root` itself for an empty path). A path
 // `relativeSegments` refuses fails with `<path> is outside <root>` before any
 // I/O: `read`, `modified`, `readStart`, `readEnd`, `readBytes`, `write`,
-// `writeBytes`, `append`, `list`, `stat`, `realPath`, `makeFolder`, `rename`
+// `writePrivate`, `writeBytes`, `append`, `list`, `stat`, `realPath`, `makeFolder`, `rename`
 // (either path), `copy` (either path), `trash`, `deleteFile` and
 // `removeFolder` reject, and `watch` throws. `trash`, `deleteFile` and
 // `removeFolder` also reject before any I/O for a path that folds to `root`
@@ -61,6 +61,7 @@ export function scopedFiles(files: Files, root: string, paths: Paths): Files {
     readEnd: async (path, maxBytes) => files.readEnd(inside(path), maxBytes),
     readBytes: async (path) => files.readBytes(inside(path)),
     write: async (path, text) => files.write(inside(path), text),
+    writePrivate: async (path, text) => files.writePrivate(inside(path), text),
     writeBytes: async (path, bytes) => files.writeBytes(inside(path), bytes),
     append: async (path, text) => files.append(inside(path), text),
     list: async (folder, options) => files.list(inside(folder), options),

@@ -7,7 +7,7 @@ import {
 } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 import type { Files } from '../../contracts/files';
 import type { Paths } from '../../contracts/paths';
 import type {
@@ -62,6 +62,8 @@ type Environment = Readonly<Record<string, string | undefined>>;
 interface Launch extends ProgramLaunch {
   cacheKey: string | null;
 }
+
+type RunChild = ChildProcessByStdio<Writable | null, Readable, Readable>;
 
 // Turns a command into what Node starts.
 interface Launcher {
@@ -386,18 +388,22 @@ function runToEnd(
         reject(new Error(`Stopped ${command}`));
         return;
       }
-      let child: ChildProcessByStdio<null, Readable, Readable>;
+      let child: RunChild;
       try {
         // stdout and stderr are pipes, so both streams are there.
         child = start(launch.file, launch.args, {
           cwd: options?.cwd,
           env,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: [
+            options?.input === undefined ? 'ignore' : 'pipe',
+            'pipe',
+            'pipe',
+          ],
           // Off Windows the flag does nothing; on it, no console window
           // flashes.
           windowsHide: true,
           windowsVerbatimArguments: launch.windowsVerbatimArguments,
-        }) as ChildProcessByStdio<null, Readable, Readable>;
+        }) as RunChild;
       } catch (error) {
         // A spawn that throws (EINVAL, or EAGAIN on fork) rather than
         // emitting `error`.
@@ -423,7 +429,7 @@ function runToEnd(
 // Collects a started run's output until it ends, is killed past `timeoutMs`,
 // or `signal` aborts; `startFailed` hears a failure to start.
 function collectToEnd(
-  child: ChildProcessByStdio<null, Readable, Readable>,
+  child: RunChild,
   command: string,
   options: ProcessRunOptions | undefined,
   resolve: (result: ProcessResult) => void,
@@ -440,6 +446,7 @@ function collectToEnd(
     child.kill('SIGKILL');
     // Releases the pipe handles and stops a surviving grandchild's output
     // from growing the buffers.
+    child.stdin?.destroy();
     child.stdout.destroy();
     child.stderr.destroy();
   };
@@ -461,6 +468,10 @@ function collectToEnd(
     signal?.removeEventListener('abort', stop);
   };
   signal?.addEventListener('abort', stop);
+  if (options?.input !== undefined) {
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(options.input, 'utf8');
+  }
   child.stdout.on('data', (chunk: Buffer) => keep(stdout, chunk, cap));
   child.stderr.on('data', (chunk: Buffer) => keep(stderr, chunk, cap));
   child.on('error', (error: NodeJS.ErrnoException) => {

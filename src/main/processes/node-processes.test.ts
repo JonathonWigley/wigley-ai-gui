@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -8,7 +8,6 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,6 +27,8 @@ import { createNodeProcesses, type StartProgram } from './node-processes';
 import { hostNodeProcesses } from './node-processes.test-support';
 
 const processes = hostNodeProcesses();
+
+const INPUT_LARGER_THAN_A_PIPE = 'x'.repeat(5_000_000);
 
 // Runs `script` in the Node that runs the tests.
 function runScript(script: string, options?: ProcessRunOptions) {
@@ -219,11 +220,99 @@ describe('createNodeProcesses', () => {
     });
   });
 
-  it('run_MissingProgram_RejectsNamingIt', async () => {
-    await expect(processes.run('wigley-no-such-program', [])).rejects.toThrow(
-      'wigley-no-such-program',
-    );
+  it.each([{ input: undefined }, { input: 'text' }])(
+    'run_MissingProgram_RejectsNamingIt (input $input)',
+    async ({ input }) => {
+      await expect(
+        processes.run('wigley-no-such-program', [], { input }),
+      ).rejects.toThrow('Could not run wigley-no-such-program: spawn');
+    },
+  );
+
+  it.each([
+    { input: 'héllo → 日本 😀\n', expected: 'héllo → 日本 😀\n' },
+    { input: '', expected: '' },
+    { input: undefined, expected: '' },
+  ])(
+    'run_ProgramPrintsItsStdin_ReturnsTheInput ($input)',
+    async ({ input, expected }) => {
+      const result = await runScript('process.stdin.pipe(process.stdout)', {
+        input,
+      });
+
+      expect(result).toEqual({
+        code: 0,
+        stdout: expected,
+        stderr: '',
+        timedOut: false,
+      });
+    },
+  );
+
+  it.each([
+    {
+      case: 'ends without reading',
+      script: 'process.stdout.write("out"); process.exit(3)',
+    },
+    {
+      case: 'closes stdin, then goes on',
+      script:
+        'require("node:fs").closeSync(0); setTimeout(() => { process.stdout.write("out"); process.exit(3); }, 200)',
+    },
+  ])('run_InputNobodyReads_ResolvesWithTheCode ($case)', async ({ script }) => {
+    const result = await runScript(script, {
+      input: INPUT_LARGER_THAN_A_PIPE,
+    });
+
+    expect(result).toEqual({
+      code: 3,
+      stdout: 'out',
+      stderr: '',
+      timedOut: false,
+    });
   });
+
+  it.each([
+    {
+      end: 'timeout',
+      timeoutMs: 500,
+      expected: { code: -1, stdout: '', stderr: '', timedOut: true },
+    },
+    {
+      end: 'abort',
+      timeoutMs: undefined,
+      expected: `Stopped ${process.execPath}`,
+    },
+  ])(
+    'run_InputNobodyReads_ReleasesStdinAtThe $end',
+    { timeout: 10000 },
+    async ({ end, timeoutMs, expected }) => {
+      const children: ChildProcess[] = [];
+      const runner = hostNodeProcesses({
+        start: (file, args, options) => {
+          const child = spawn(file, args, options);
+          children.push(child);
+          return child;
+        },
+      });
+      const controller = new AbortController();
+
+      const outcome = runner
+        .run(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+          input: INPUT_LARGER_THAN_A_PIPE,
+          timeoutMs,
+          signal: controller.signal,
+        })
+        .catch((error: Error) => error.message);
+      await vi.waitFor(() => expect(children).toHaveLength(1));
+      if (end === 'abort') {
+        controller.abort();
+      }
+
+      expect(await outcome).toEqual(expected);
+      expect(children[0].stdin?.destroyed).toBe(true);
+    },
+  );
 
   it('run_MissingCwd_RejectsNamingTheFolder', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'wigley-node-processes-'));
@@ -434,6 +523,7 @@ describe('resolveProgram', () => {
           intake: [],
           decision: [],
           research: [],
+          'carry-over': [],
         },
         programSetting: (name) => (name === 'python' ? setting : ''),
       });

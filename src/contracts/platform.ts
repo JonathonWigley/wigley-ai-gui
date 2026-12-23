@@ -32,6 +32,7 @@ export interface PlatformPrograms {
   readonly intake: readonly ProgramCandidate[];
   readonly decision: readonly ProgramCandidate[];
   readonly research: readonly ProgramCandidate[];
+  readonly 'carry-over': readonly ProgramCandidate[];
 }
 
 export type ProgramName = keyof PlatformPrograms;
