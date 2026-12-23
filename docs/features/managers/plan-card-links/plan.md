@@ -259,5 +259,6 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - fix range 4 · c3c8d7703 · tier Medium: ordering of card writes against ledger reads, one module · hard · re-review: correctness, that commit only
 - re-review 4 · c3c8d7703 · PASS (1 minor, older: a verdict sent under an alias does not guard the card under its folder id; fixed in the last fix pass)
 - last fix pass · tier Low: the answer guards compare folder ids, one module, three new table rows · no re-review per the last fix pass rule
+- merge 2 · 66b7fbcf2 · origin/main 1.132.1; conflicts in CHANGELOG.md (both kept) and rules/manager.md (theirs)
 
 ### Test gate
