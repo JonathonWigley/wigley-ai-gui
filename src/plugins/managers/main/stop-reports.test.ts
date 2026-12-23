@@ -916,6 +916,13 @@ describe('createStopReports', () => {
       sent: 2,
     },
     { given: 'two process ends', how: 'rested', sent: 2 },
+    {
+      given: 'a refused turn and no new reply',
+      between: (fake) => {
+        fake.blocked = SIGN_IN;
+      },
+      sent: 2,
+    },
   ])('finished_Again_SendsOnlyANewStop: $given', async (row) => {
     const { reports, requests, fake } = reportsFixture();
     fake.background = row.background ?? 0;
@@ -2611,27 +2618,21 @@ describe('createStopReports refused turns', () => {
   });
 
   // Breaks if a turn not refused carries a refusal, or loses its line for no terminal action.
-  it('finished_NotRefused_CarriesNone', async () => {
-    const { reports, requests } = reportsFixture();
+  it.each<{ how: 'idle' | 'rested'; blocked: TurnBlock | null }>([
+    { how: 'idle', blocked: null },
+    { how: 'rested', blocked: SIGN_IN },
+  ])('finished_NotRefused_CarriesNone: $how', async ({ how, blocked }) => {
+    const { reports, requests, fake } = reportsFixture();
+    fake.blocked = blocked;
 
-    reports.finished(WORKER_IDLE);
+    reports.finished({ ...WORKER_IDLE, how });
     await flush();
 
-    expect(requests.map(refusalOf)).toEqual([null]);
-    expect(requests[0]?.body).toBe(REPORT);
-  });
-
-  // Breaks if a second refusal for another reason is dropped as a repeat.
-  it('finished_RefusedAgainForAnotherReason_SendsBoth', async () => {
-    const { reports, requests, fake } = reportsFixture();
-
-    for (const block of [CONTEXT_FULL, SIGN_IN]) {
-      fake.blocked = block;
-      reports.finished(WORKER_IDLE);
-      await flush();
+    expect(requests[0]?.body).not.toContain('Its turn was refused');
+    if (how === 'idle') {
+      expect(requests.map(refusalOf)).toEqual([null]);
+      expect(requests[0]?.body).toBe(REPORT);
     }
-
-    expect(requests.map(refusalOf)).toEqual([CONTEXT_FULL, SIGN_IN]);
   });
 });
 

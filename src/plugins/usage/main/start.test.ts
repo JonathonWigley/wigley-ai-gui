@@ -300,35 +300,48 @@ describe('usageMainPart', () => {
     {
       case: 'SignedOutProfile',
       signedOut: ['~/.claude-personal'],
+      event: { type: 'turnEnded' as const, at: 2_000 },
       replayed: false,
       armed: [300_000, 60_000],
     },
     {
       case: 'Replayed',
       signedOut: ['~/.claude-personal'],
+      event: { type: 'turnEnded' as const, at: 2_000 },
       replayed: true,
       armed: [300_000],
     },
     {
       case: 'WorkingProfile',
       signedOut: ['~/.claude'],
+      event: { type: 'turnEnded' as const, at: 2_000 },
       replayed: false,
       armed: [300_000],
     },
-  ])('usageMainPart_TurnEnd_$case', async ({ signedOut, replayed, armed }) => {
-    const usage = startUsagePart([pollingHarness], signedOut);
-    await settled();
+    {
+      case: 'OtherEvent',
+      signedOut: ['~/.claude-personal'],
+      event: usageEvent('main'),
+      replayed: false,
+      armed: [300_000],
+    },
+  ])(
+    'usageMainPart_TurnEnd_$case',
+    async ({ signedOut, event, replayed, armed }) => {
+      const usage = startUsagePart([pollingHarness], signedOut);
+      await settled();
 
-    usage.emit('chat.agentEvent', {
-      sessionId: 's1',
-      profileDir: '~/.claude-personal',
-      hostSessionId: 'h1',
-      event: { type: 'turnEnded', at: 2_000 },
-      replayed,
-    });
+      usage.emit('chat.agentEvent', {
+        sessionId: 's1',
+        profileDir: '~/.claude-personal',
+        hostSessionId: 'h1',
+        event,
+        replayed,
+      });
 
-    expect(usage.armed).toEqual(armed);
-  });
+      expect(usage.armed).toEqual(armed);
+    },
+  );
 
   it('usageMainPart_SessionOpened_RecordsProfileBeforeTheFirstTurn', async () => {
     const usage = startUsagePart([pollingHarness]);
