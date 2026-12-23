@@ -196,6 +196,7 @@ describe('createConflictSender', () => {
     const feed = {
       refresh: async () => undefined,
       rows: () => [],
+      locks: () => [],
       noteTouched: () => undefined,
       uncommittedByOthers: () => [],
       projectOfClone: async () => 'app',

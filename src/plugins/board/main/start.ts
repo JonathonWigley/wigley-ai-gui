@@ -53,6 +53,7 @@ import {
 } from './claims';
 import { type ConflictSender, createConflictSender } from './conflicts';
 import { createHookHandlers } from './hook-handlers';
+import { createLockReads } from './lock-reads';
 
 type BoardApi = MainApi<
   typeof boardManifest,
@@ -72,6 +73,8 @@ interface SessionSource {
 
 const READ_DRIVE_DESCRIPTION =
   "Reads the board as read_board does: refreshes it, then returns project's rows (every project's when left out) in attention order, as BoardRow objects.";
+const LOCKS_DRIVE_DESCRIPTION =
+  'Refreshes the board, then returns every lock a live process holds, as BoardLock objects.';
 const CLAIM_DRIVE_DESCRIPTION =
   "Claims as the main agent of session row row, as its claim tool does, and sends the same claim-conflict events. Throws with the refusal. Returns { id, overlaps }, overlaps being the overlapping claims' ids.";
 
@@ -117,6 +120,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
     const workers = (): Readonly<Record<string, string>> =>
       (managersSlot.get() ?? EMPTY_MANAGERS_STATE).workers;
 
+    const lockReads = createLockReads({ processes: services.processes, log });
     const feed = createBoardFeed({
       git: services.git,
       files: services.files,
@@ -142,6 +146,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
       pools: () => poolSlot.get() ?? null,
       workers,
       claims: () => claims.live(null),
+      lockRecord: () => lockReads.read(),
       onAgentEvent: (listener) => api.events.on('chat.agentEvent', listener),
       onRowChanged(listener) {
         const turns = api.events.on('chat.turnFinished', ({ sessionId }) =>
@@ -230,6 +235,14 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
                   optionalString(argsObject(rawArgs), 'project') ?? null;
                 await feed.refresh(project);
                 return feed.rows(project);
+              },
+            }),
+            api.drive.add('locks', {
+              description: LOCKS_DRIVE_DESCRIPTION,
+              args: '{}',
+              async run() {
+                await feed.refresh(null);
+                return feed.locks();
               },
             }),
             api.drive.add('claim', {
@@ -322,12 +335,14 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
       commands: {},
       exports: (): BoardMainExports => ({
         rows: (project) => feed.rows(project),
+        locks: () => feed.locks(),
       }),
       async dispose() {
         driveActions.forEach((action) => action.dispose());
         hookHandlers.forEach((handler) => handler.dispose());
         contribution.dispose();
         feed.stop();
+        lockReads.stop();
         await Promise.all([feed.settled(), ...endings, ...sending]);
         await fileStore.settled();
       },

@@ -2,6 +2,7 @@ import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { Clock } from '../../../contracts/ambient';
 import type { Git } from '../../../contracts/git';
 import type { Paths } from '../../../contracts/paths';
+import { capitalised } from '../../../shared/capitalised';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   type AgentSession,
@@ -12,7 +13,13 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
-import type { BoardClone, BoardRow, Claim, ClaimTarget } from '../contract';
+import type {
+  BoardClone,
+  BoardLock,
+  BoardRow,
+  Claim,
+  ClaimTarget,
+} from '../contract';
 import type { BoardFeed } from './board-feed';
 import { claimTargetText, parseClaimTarget } from './claim-targets';
 import { type ClaimResult, type Claims, minutesLeft } from './claims';
@@ -25,10 +32,14 @@ export const RELEASE_CLAIM_TOOL = 'release_claim';
 
 const NO_PROJECT = 'no project';
 
+const SECOND_MS = 1_000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+
 const READ_BOARD_DEFINITION: ToolDefinition = {
   name: READ_BOARD_TOOL,
   description:
-    'Reads the board the app keeps of every live session, in attention order: its state and workflow step, folder, branch, pool clone and its holder, manager, uncommitted files with the session that wrote each, unpushed files, and live claims. project narrows it to one project. Read it before asking another session anything it shows; it can lag, so check what you rely on.',
+    'Reads the board the app keeps: which session holds the ledger writer lock, for how long and the command it runs, then every live session, in attention order: its state and workflow step, folder, branch, pool clone and its holder, manager, uncommitted files with the session that wrote each, unpushed files, and live claims. project narrows it to one project. Read it before asking another session anything it shows; it can lag, so check what you rely on.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -99,7 +110,10 @@ const CLONE_HOLDERS: Readonly<Record<BoardClone['holder'], string>> = {
 // a call.
 export interface BoardToolsDeps {
   readonly claims: Pick<Claims, 'claim' | 'release'>;
-  readonly feed: Pick<BoardFeed, 'refresh' | 'rows' | 'projectOfClone'>;
+  readonly feed: Pick<
+    BoardFeed,
+    'refresh' | 'rows' | 'locks' | 'projectOfClone'
+  >;
   readonly conflicts: ConflictSender;
   readonly git: Pick<Git, 'topLevel'>;
   readonly files: RealPathDeps['files'];
@@ -280,7 +294,34 @@ function listText(items: readonly string[], more: number): string {
   return [...items, ...(more > 0 ? [`… and ${more} more`] : [])].join(', ');
 }
 
-function rowText(row: BoardRow, now: number): string {
+function heldTimeText(ms: number): string {
+  if (ms < MINUTE_MS) {
+    return `${Math.max(0, Math.floor(ms / SECOND_MS))} s`;
+  }
+  const minutes = Math.floor((ms % HOUR_MS) / MINUTE_MS);
+  return ms < HOUR_MS
+    ? `${minutes} min`
+    : `${Math.floor(ms / HOUR_MS)} h ${minutes} min`;
+}
+
+function lockUseText({ since, command }: BoardLock, now: number): string {
+  const time = since === null ? '' : ` for ${heldTimeText(now - since)}`;
+  const running = command === null ? '' : `, running \`${command}\``;
+  return `${time}${running}`;
+}
+
+function lockText(lock: BoardLock, now: number): string {
+  const session = lock.owner === null ? '' : ` (session ${lock.owner})`;
+  const holder =
+    lock.holderRowId === null ? `${lock.holder}${session}` : `"${lock.holder}"`;
+  return `${capitalised(lock.resource)}: held by ${holder}${lockUseText(lock, now)}`;
+}
+
+function rowText(
+  row: BoardRow,
+  locks: readonly BoardLock[],
+  now: number,
+): string {
   const step = row.step === null ? '' : ` · ${row.step}`;
   const lines = [
     `"${row.title}" (${row.project ?? NO_PROJECT}) — ${row.state}${step}`,
@@ -314,12 +355,17 @@ function rowText(row: BoardRow, now: number): string {
       `  claim ${claim.id} ${claimTargetText(claim.target)} — ${claim.reason}, ${minutesLeft(claim.expiresAt, now)} min left`,
     );
   }
+  for (const lock of locks) {
+    if (lock.holderRowId === row.rowId) {
+      lines.push(`  holds the ${lock.resource}${lockUseText(lock, now)}`);
+    }
+  }
   return lines.join('\n');
 }
 
-// The board as `read_board` answers it.
-export function boardText(
+function rowsText(
   rows: readonly BoardRow[],
+  locks: readonly BoardLock[],
   project: string | null,
   now: number,
 ): string {
@@ -328,7 +374,20 @@ export function boardText(
       ? 'No live sessions.'
       : `No live sessions in ${project}.`;
   }
-  return rows.map((row) => rowText(row, now)).join('\n\n');
+  return rows.map((row) => rowText(row, locks, now)).join('\n\n');
+}
+
+// The board as `read_board` answers it.
+export function boardText(
+  rows: readonly BoardRow[],
+  locks: readonly BoardLock[],
+  project: string | null,
+  now: number,
+): string {
+  const board = rowsText(rows, locks, project, now);
+  return locks.length === 0
+    ? board
+    : `${locks.map((lock) => lockText(lock, now)).join('\n')}\n\n${board}`;
 }
 
 function claimedText(
@@ -369,7 +428,12 @@ export function createBoardTools(deps: BoardToolsDeps): {
     }
     await deps.feed.refresh(project);
     return textResult(
-      boardText(deps.feed.rows(project), project, deps.clock.now()),
+      boardText(
+        deps.feed.rows(project),
+        deps.feed.locks(),
+        project,
+        deps.clock.now(),
+      ),
     );
   };
 

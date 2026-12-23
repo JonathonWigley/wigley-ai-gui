@@ -13,6 +13,7 @@ import {
   GIT_READ_WINDOW_MS,
 } from './board-feed';
 import type { PathMatch } from './claims';
+import type { LockRecord } from './lock-reads';
 
 // Row id → [project, folder].
 const ROWS: Record<string, [string, string]> = {
@@ -38,6 +39,8 @@ let failingRoots: Set<string>;
 let heldRead: Promise<void> | null;
 let heldTopLevel: Promise<void> | null;
 let pools: PoolSnapshot | null;
+let hostSessionIds: Record<string, string>;
+let foundLock: LockRecord | null;
 let gitReads: { root: string; at: number }[];
 let logs: string[];
 let agentEvents: Listeners<ChatAgentEvent>;
@@ -116,9 +119,9 @@ function createFeed(): BoardFeed {
     log: (line) => logs.push(line),
     title: (rowId) => `title ${rowId}`,
     project: (rowId) => ROWS[rowId]?.[0] ?? null,
-    facts: () => ({
+    facts: (rowId) => ({
       harness: 'claude',
-      hostSessionId: null,
+      hostSessionId: hostSessionIds[rowId] ?? null,
       marked: false,
       closed: false,
     }),
@@ -129,9 +132,14 @@ function createFeed(): BoardFeed {
     pools: () => pools,
     workers: () => ({}),
     claims: async () => [],
+    lockRecord: async () => foundLock,
     onAgentEvent: (listener) => agentEvents.add(listener),
     onRowChanged: (listener) => rowChanges.add(listener),
   });
+}
+
+function heldBy(holder: Pick<LockRecord, 'row' | 'owner'>): LockRecord {
+  return { ...holder, since: 5, pid: 71, command: 'decision decide a' };
 }
 
 async function trackAll(feed: BoardFeed, rowIds: string[]): Promise<void> {
@@ -182,6 +190,8 @@ beforeEach(() => {
   heldRead = null;
   heldTopLevel = null;
   pools = null;
+  hostSessionIds = {};
+  foundLock = null;
   gitReads = [];
   logs = [];
   agentEvents = createListeners<ChatAgentEvent>();
@@ -446,6 +456,93 @@ describe('createBoardFeed', () => {
     expect(rowOf(feed.rows('a'), 'rB').uncommitted).toEqual([
       { path: 'src/a.ts', byRowId: null, by: null },
     ]);
+  });
+
+  it.each<{
+    name: string;
+    row: string | null;
+    owner: string | null;
+    holderRowId: string | null;
+    holder: string;
+  }>([
+    {
+      name: "a tracked row, over another row's session id",
+      row: 'rA',
+      owner: 'host-c',
+      holderRowId: 'rA',
+      holder: 'title rA',
+    },
+    {
+      name: 'no row, the session id of a tracked row',
+      row: null,
+      owner: 'host-c',
+      holderRowId: 'rC',
+      holder: 'title rC',
+    },
+    {
+      name: 'an ended row, the session id of a tracked row',
+      row: 'rGone',
+      owner: 'host-c',
+      holderRowId: 'rC',
+      holder: 'title rC',
+    },
+    {
+      name: 'an ended row',
+      row: 'rGone',
+      owner: 'host-gone',
+      holderRowId: null,
+      holder: 'an ended session',
+    },
+    {
+      name: 'no row, a session id no row has',
+      row: null,
+      owner: 'host-elsewhere',
+      holderRowId: null,
+      holder: 'a session outside the app',
+    },
+    {
+      name: 'no row and no session id, beside a row with none',
+      row: null,
+      owner: null,
+      holderRowId: null,
+      holder: 'a session outside the app',
+    },
+  ])(
+    'locks_NameTheHolder: $name',
+    async ({ row, owner, holderRowId, holder }) => {
+      hostSessionIds = { rC: 'host-c' };
+      foundLock = heldBy({ row, owner });
+      const feed = createFeed();
+      await trackAll(feed, ['rA', 'rC']);
+      await advance(10_000);
+
+      await feed.refresh(null);
+
+      expect(feed.locks()).toEqual([
+        {
+          resource: 'ledger writer lock',
+          holderRowId,
+          holder,
+          owner,
+          since: 5,
+          pid: 71,
+          command: 'decision decide a',
+        },
+      ]);
+    },
+  );
+
+  it('refresh_FindsNoLock_ClearsTheLastOne', async () => {
+    foundLock = heldBy({ row: 'rB', owner: null });
+    const feed = createFeed();
+    await feed.refresh(null);
+    const held = feed.locks().length;
+
+    foundLock = null;
+    await feed.refresh(null);
+
+    expect(held).toBe(1);
+    expect(feed.locks()).toEqual([]);
   });
 
   it('refresh_GitRejects_LogsAndResolves', async () => {
