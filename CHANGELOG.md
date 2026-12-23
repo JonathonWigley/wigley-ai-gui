@@ -12,7 +12,7 @@ changes for the user.
 
 ### Fixed
 
-- A plan revised just as the app quits is held for the manager again, where its review used to be dropped.
+- A plan revised just as the app quits, or while its workflow is turned off, is held for the manager again, where its review used to be dropped.
 - A workflow added after a worker reached its reviewed stage now holds that stage for the manager.
 - The Unity pool panel marks only the clones a claim cannot take as blocking the queue: a stranded clone whose session ended, or a free clone with uncommitted changes, no longer counts.
 - The Unity pool panel reads a clone whose branch switch failed, where such a clone used to make the whole pool unreadable.
