@@ -1,8 +1,6 @@
 import { matchesGlob } from '../../../shared/path-glob';
-import type { ClaimTarget } from '../contract';
+import { BRANCH_PREFIX, type ClaimTarget, RESOURCE_PREFIX } from '../contract';
 
-const BRANCH_PREFIX = 'branch:';
-const RESOURCE_PREFIX = 'resource:';
 const DRIVE_LETTER = /^[A-Za-z]:/;
 const WILDCARD = /[*?]/;
 
@@ -23,17 +21,6 @@ export function parseClaimTarget(text: string): ClaimTarget | null {
   }
   const path = normalizedPath(trimmed);
   return path === null ? null : { path };
-}
-
-// The text `parseClaimTarget` reads back as `target`.
-export function claimTargetText(target: ClaimTarget): string {
-  if ('branch' in target) {
-    return `${BRANCH_PREFIX}${target.branch}`;
-  }
-  if ('resource' in target) {
-    return `${RESOURCE_PREFIX}${target.resource}`;
-  }
-  return target.path;
 }
 
 // Two paths overlap when a file may fall under both. A literal names itself and

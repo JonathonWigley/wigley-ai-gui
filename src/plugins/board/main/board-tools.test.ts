@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import type { AgentSession, ToolResult } from '../../sessions/contract';
-import type { BoardLock, BoardRow, ClaimTarget } from '../contract';
+import {
+  type BoardLock,
+  type BoardRow,
+  type ClaimTarget,
+  claimTargetText,
+} from '../contract';
 import {
   type BoardToolsDeps,
   CLAIM_TOOL,
@@ -10,7 +15,6 @@ import {
   READ_BOARD_TOOL,
   RELEASE_CLAIM_TOOL,
 } from './board-tools';
-import { claimTargetText } from './claim-targets';
 import { type Claims, createClaims, createMemoryClaimStore } from './claims';
 import type { ConflictSource } from './conflicts';
 

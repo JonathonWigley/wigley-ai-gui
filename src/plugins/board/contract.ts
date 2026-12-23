@@ -38,6 +38,19 @@ export type ClaimTarget =
   | { readonly branch: string }
   | { readonly resource: string };
 
+export const BRANCH_PREFIX = 'branch:';
+export const RESOURCE_PREFIX = 'resource:';
+
+export function claimTargetText(target: ClaimTarget): string {
+  if ('branch' in target) {
+    return `${BRANCH_PREFIX}${target.branch}`;
+  }
+  if ('resource' in target) {
+    return `${RESOURCE_PREFIX}${target.resource}`;
+  }
+  return target.path;
+}
+
 // The session row and the agent that claimed; `agentId` null for the main
 // agent.
 export interface ClaimHolder {

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ClaimTarget } from '../contract';
+import { type ClaimTarget, claimTargetText } from '../contract';
 import {
   claimCoversPath,
   claimTargetsOverlap,
-  claimTargetText,
   parseClaimTarget,
 } from './claim-targets';
 

@@ -13,15 +13,16 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
-import type {
-  BoardClone,
-  BoardLock,
-  BoardRow,
-  Claim,
-  ClaimTarget,
+import {
+  type BoardClone,
+  type BoardLock,
+  type BoardRow,
+  type Claim,
+  type ClaimTarget,
+  claimTargetText,
 } from '../contract';
 import type { BoardFeed } from './board-feed';
-import { claimTargetText, parseClaimTarget } from './claim-targets';
+import { parseClaimTarget } from './claim-targets';
 import { type ClaimResult, type Claims, minutesLeft } from './claims';
 import type { ConflictSender } from './conflicts';
 import { folderHolding, type RealPathDeps, realPathOf } from './real-paths';

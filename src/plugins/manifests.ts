@@ -32,6 +32,7 @@ import { mailboxManifest } from './mailbox/manifest';
 import { managersManifest } from './managers/manifest';
 import { markdownBlocksManifest } from './markdown-blocks/manifest';
 import { notesManifest } from './notes/manifest';
+import { ownRestartManifest } from './own-restart/manifest';
 import { permissionReviewManifest } from './permission-review/manifest';
 import { practiceManifest } from './practice/manifest';
 import { primerManifest } from './primer/manifest';
@@ -72,6 +73,7 @@ export const builtInManifests = [
   audioPickerManifest,
   chatManifest,
   autoCompactManifest,
+  ownRestartManifest,
   sessionStashManifest,
   sessionLogManifest,
   autoRetroManifest,

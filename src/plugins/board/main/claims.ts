@@ -3,12 +3,13 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
 import { isJsonObject } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
-import type { Claim, ClaimHolder, ClaimTarget } from '../contract';
 import {
-  claimCoversPath,
-  claimTargetsOverlap,
+  type Claim,
+  type ClaimHolder,
+  type ClaimTarget,
   claimTargetText,
-} from './claim-targets';
+} from '../contract';
+import { claimCoversPath, claimTargetsOverlap } from './claim-targets';
 
 export const CLAIMS_FILE = 'claims.json';
 
