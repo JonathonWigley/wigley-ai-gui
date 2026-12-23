@@ -224,13 +224,13 @@ export function dropPendingKeys(
   }
 }
 
-// Drops a pending sequence once `timeoutMs` passes with no key, unless the
+// Drops a pending sequence once `timeoutMs()` passes with no key, unless the
 // matcher holds it. `arm` restarts the wait from now, and stops it while
 // nothing is pending or the matcher holds the keys.
 export function createPendingTimeout(
   matcher: SequenceMatcher,
   timers: Timers,
-  timeoutMs: number,
+  timeoutMs: () => number,
   report: (keys: string[]) => void,
 ): { arm(): void } {
   let armed: number | undefined;
@@ -249,7 +249,7 @@ export function createPendingTimeout(
         armed = undefined;
       }
       if (isWaiting()) {
-        armed = timers.set(lapse, timeoutMs);
+        armed = timers.set(lapse, timeoutMs());
       }
     },
   };
@@ -260,7 +260,8 @@ export function createPendingTimeout(
 // it was typed: focus entering an editor, or the window losing focus, drops
 // the pending page keys, held ones included. A bind fires only in the scope
 // `currentScope` reads. It starts with no binds, so a key matches nothing until
-// `setBinds`, which replaces the binds and the timeout, dropping any pending keys;
+// `setBinds`, which replaces the binds and the timeout and keeps the pending keys
+// that still begin a bind, so a config applied mid-sequence loses no key;
 // binds it rejects, such as a key bound twice in one scope, throw and leave the
 // current ones in force. `onPendingKeys` hears the pending page keys each time
 // they change, `[]` once none are, with the scope in force as it reports. `hold`
@@ -272,7 +273,7 @@ export function createPendingTimeout(
 // pending keys alone. `platformKeys` says how a chord matches the OS's
 // keyboard and whether an AltGr press types.
 export function installPageKeys(
-  timeoutMs: number,
+  initialTimeoutMs: number,
   currentScope: () => ViewScope,
   editors: EditorHost,
   commands: KeyCommands<PageCommandContext<any>>,
@@ -293,8 +294,14 @@ export function installPageKeys(
   const reportKeys = (keys: string[]) =>
     pendingKeys.tell({ keys, scope: currentScope() });
   let chords = createChordMatcher([], platformKeys);
-  let matcher = createSequenceMatcher([], timeoutMs);
-  let timeout = createPendingTimeout(matcher, timers, timeoutMs, reportKeys);
+  let timeoutMs = initialTimeoutMs;
+  const matcher = createSequenceMatcher([], timeoutMs);
+  const timeout = createPendingTimeout(
+    matcher,
+    timers,
+    () => timeoutMs,
+    reportKeys,
+  );
   let armed: KeyCapture | null = null;
   const disarm = () => {
     armed = null;
@@ -386,18 +393,15 @@ export function installPageKeys(
     },
     setBinds(nextBinds, nextTimeoutMs) {
       const nextChords = createChordMatcher(nextBinds, platformKeys);
-      const nextMatcher = createSequenceMatcher(nextBinds, nextTimeoutMs);
-      dropPendingKeys(matcher, reportKeys);
-      // Stops the old wait: with nothing pending, arming sets no new one.
-      timeout.arm();
+      const before = matcher.pendingKeys();
+      matcher.setBinds(nextBinds, nextTimeoutMs, currentScope());
       chords = nextChords;
-      matcher = nextMatcher;
-      timeout = createPendingTimeout(
-        matcher,
-        timers,
-        nextTimeoutMs,
-        reportKeys,
-      );
+      timeoutMs = nextTimeoutMs;
+      timeout.arm();
+      const after = matcher.pendingKeys();
+      if (!isSameKeys(before, after)) {
+        reportKeys(after);
+      }
     },
   };
 }
