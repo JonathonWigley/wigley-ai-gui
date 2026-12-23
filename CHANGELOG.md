@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The Unity pool panel says `Resetting`, with a blue dot, on a clone a reset is running on, in place of `Free`, and leaves it out of the free count, so you can see why it blocks a waiting session.
+
 ### Fixed
 
 - Changing a key binding or the leader key while text is selected in vim's visual mode keeps the selection, and `@:` still repeats your own last command.
