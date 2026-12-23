@@ -13,6 +13,12 @@ changes for the user.
 - An edit inside a submodule now makes a passing check run out of date, for a check with no `paths` or with `paths` that match the submodule's folder.
 - A worker that ran without a manager and is linked to one again starts fresh at the stop gate, and a slow read can no longer make the gate judge a worker against old commits.
 
+## 1.131.0 — 2026-12-23
+
+### Added
+
+- On macOS, the app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
+
 ## 1.130.0 — 2026-12-23
 
 ### Changed

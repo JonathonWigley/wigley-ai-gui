@@ -862,6 +862,9 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       },
       restart: (sessionId) => chat.restart(sessionId),
       notice: (sessionId, text, tone) => chat.notice(sessionId, text, tone),
+      stopTask: (sessionId, taskId) => chat.stopTask(sessionId, taskId),
+      findTask: (sessionId, taskId, processes) =>
+        chat.findTask(sessionId, taskId, processes),
       closeSessionsIn: async (projectDir) => {
         requireRunning('closeSessionsIn');
         const closing = chat

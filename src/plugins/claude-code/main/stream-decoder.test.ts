@@ -154,6 +154,7 @@ const taskStarted = (
   toolUseId: string,
   taskType: string | undefined,
   parentTaskId?: string,
+  isBackgrounded = parentTaskId === undefined,
 ) =>
   line({
     type: 'system',
@@ -162,7 +163,7 @@ const taskStarted = (
     tool_use_id: toolUseId,
     description: 'Sleep 6 seconds in background',
     // The measured subagent-owned line carries `false`.
-    is_backgrounded: parentTaskId === undefined,
+    is_backgrounded: isBackgrounded,
     ...(parentTaskId === undefined
       ? {}
       : { parent_task_id: parentTaskId, owned_by_subagent: true }),
@@ -173,12 +174,23 @@ const taskBegan = (
   taskId: string,
   agentId = 'main',
   command: string | null = null,
+  background = agentId === 'main',
 ) => ({
   type: 'taskStarted',
   taskId,
   agentId,
   description: 'Sleep 6 seconds in background',
   command,
+  background,
+});
+
+const taskUpdated = (taskId: string, patch: object) =>
+  line({ type: 'system', subtype: 'task_updated', task_id: taskId, patch });
+
+const taskMovedToBackground = (taskId: string, agentId = 'main') => ({
+  type: 'taskBackgrounded',
+  taskId,
+  agentId,
 });
 
 const taskEnded = (taskId: string, outcome: 'done' | 'failed') => ({
@@ -2364,7 +2376,7 @@ describe('createStreamDecoder', () => {
       lines: [
         taskStarted('bpdumb7hy', 'tb2', 'local_bash', 'a8e9e7aad968da282'),
       ],
-      expected: [taskBegan('bpdumb7hy')],
+      expected: [taskBegan('bpdumb7hy', 'main', null, false)],
     },
     {
       case: "task outlives the turn's result",
@@ -3220,6 +3232,126 @@ describe('createStreamDecoder', () => {
           'python3 -c "import time; time.sleep(45)"',
         ),
         taskBegan('bpdumb7hy', 'a1', SUBAGENT_BASH),
+      ],
+    },
+    {
+      case: 'subagent Bash task its call runs in the background',
+      lines: [
+        agentCall('a1'),
+        launchReceipt('a1'),
+        taskStarted('a8e9e7aad968da282', 'a1', 'local_agent'),
+        toolUseLine(
+          'toolu_013y',
+          'Bash',
+          { command: 'sleep 6', run_in_background: true },
+          'a1',
+        ),
+        taskStarted(
+          'bpdumb7hy',
+          'toolu_013y',
+          'local_bash',
+          'a8e9e7aad968da282',
+          false,
+        ),
+      ],
+      expected: [
+        spawned('a1'),
+        launched('a1'),
+        started('a1', 'toolu_013y', 'Bash', 'sleep 6'),
+        taskBegan('bpdumb7hy', 'a1', 'sleep 6', true),
+      ],
+    },
+    {
+      case: 'Monitor task runs in the background',
+      lines: [
+        toolUseLine('tm1', 'Monitor', { command: 'tail -f log' }),
+        taskStarted('bm1', 'tm1', 'local_bash', undefined, false),
+      ],
+      expected: [
+        started('main', 'tm1', 'Monitor', 'tail -f log'),
+        taskBegan('bm1', 'main', 'tail -f log', true),
+      ],
+    },
+    {
+      case: 'foreground task moves to the background once',
+      lines: [
+        toolUseLine('tb1', 'Bash', { command: 'sleep 6' }),
+        taskStarted('bvrvtgapv', 'tb1', 'local_bash', undefined, false),
+        taskUpdated('bvrvtgapv', { is_backgrounded: true }),
+        taskUpdated('bvrvtgapv', { is_backgrounded: true }),
+      ],
+      expected: [
+        started('main', 'tb1', 'Bash', 'sleep 6'),
+        taskBegan('bvrvtgapv', 'main', 'sleep 6', false),
+        taskMovedToBackground('bvrvtgapv'),
+      ],
+    },
+    {
+      case: 'update of a task already in the background',
+      lines: [
+        taskStarted('bvrvtgapv', 'tb1', 'local_bash'),
+        taskUpdated('bvrvtgapv', { is_backgrounded: true }),
+      ],
+      expected: [taskBegan('bvrvtgapv')],
+    },
+    {
+      case: 'updates of a task that never started',
+      lines: [
+        taskUpdated('bvrvtgapv', { is_backgrounded: true }),
+        taskUpdated('bvrvtgapv', { status: 'killed' }),
+      ],
+      expected: [],
+    },
+    {
+      case: 'update with a status that ends nothing',
+      lines: [
+        taskStarted('bvrvtgapv', 'tb1', 'local_bash'),
+        taskUpdated('bvrvtgapv', { status: 'running' }),
+      ],
+      expected: [taskBegan('bvrvtgapv')],
+    },
+    {
+      case: 'completed update, then its notification',
+      lines: [
+        taskStarted('bvrvtgapv', 'tb1', 'local_bash'),
+        taskUpdated('bvrvtgapv', { status: 'completed' }),
+        taskNotification('tb1', 'completed', 'bvrvtgapv'),
+      ],
+      expected: [taskBegan('bvrvtgapv'), taskEnded('bvrvtgapv', 'done')],
+    },
+    {
+      case: 'failed update',
+      lines: [
+        taskStarted('bvrvtgapv', 'tb1', 'local_bash'),
+        taskUpdated('bvrvtgapv', { status: 'failed' }),
+      ],
+      expected: [taskBegan('bvrvtgapv'), taskEnded('bvrvtgapv', 'failed')],
+    },
+    {
+      case: 'killed update, then its stopped notification',
+      lines: [
+        taskStarted('bvrvtgapv', 'tb1', 'local_bash'),
+        taskUpdated('bvrvtgapv', { status: 'killed' }),
+        taskNotification('tb1', 'stopped', 'bvrvtgapv'),
+      ],
+      expected: [taskBegan('bvrvtgapv'), taskEnded('bvrvtgapv', 'failed')],
+    },
+    {
+      case: "update releases a launched subagent's held end",
+      lines: [
+        agentCall('a1'),
+        launchReceipt('a1'),
+        taskStarted('a8e9e7aad968da282', 'a1', 'local_agent'),
+        taskStarted('bpdumb7hy', 'tb2', 'local_bash', 'a8e9e7aad968da282'),
+        taskNotification('a1', 'completed', 'a8e9e7aad968da282'),
+        taskUpdated('bpdumb7hy', { status: 'killed' }),
+      ],
+      expected: [
+        spawned('a1'),
+        launched('a1'),
+        taskBegan('bpdumb7hy', 'a1'),
+        taskEnded('bpdumb7hy', 'failed'),
+        finished('a1', 'done'),
       ],
     },
     {

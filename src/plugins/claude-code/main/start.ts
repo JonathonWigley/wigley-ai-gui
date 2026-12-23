@@ -49,6 +49,7 @@ export const claudeCodeMainPart: MainPart<typeof claudeCodeManifest> = {
       log: (_source, message) => services.log(message),
       host: services.sessionHost,
       processes: services.processes,
+      processInspector: services.processInspector,
       files: services.files,
       homeDir: services.agentHomeDir,
       paths: services.paths,

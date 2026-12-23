@@ -14,6 +14,7 @@ import {
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
+  type TaskProcesses,
   type UsageAgentEvent,
   type TurnBlock,
   type UserDelivery,
@@ -30,6 +31,7 @@ import type {
   HostedProcessInfo,
   SessionHost,
 } from '../../../contracts/session-host';
+import type { ProcessSample } from '../../../contracts/system-stats';
 import {
   activeMsAt,
   NO_ACTIVE_TIME,
@@ -493,6 +495,12 @@ export interface ChatSessions {
   userTyped(sessionId: string): readonly string[];
   // Adds an app notice to the session's entries, as harness entries travel.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
+  stopTask(sessionId: string, taskId: string): boolean;
+  findTask(
+    sessionId: string,
+    taskId: string,
+    processes: readonly ProcessSample[],
+  ): Promise<TaskProcesses | null>;
   // Returns every queued message not sent now, then interrupts the process;
   // messages sent now stay queued. While a hold is up it interrupts and returns
   // nothing, so the compaction ends and the rows go out in order. During an
@@ -1785,6 +1793,21 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return null;
     }
     return session;
+  }
+
+  function attachedProcessFor(
+    method: string,
+    sessionId: string,
+  ): AgentProcess | null {
+    const session = liveFor(method, sessionId);
+    if (session === null) {
+      return null;
+    }
+    if (session.attaching !== null || session.process === null) {
+      log(`${method} for session ${sessionId} with no process ignored`);
+      return null;
+    }
+    return session.process;
   }
 
   // The session's next app notice, numbered and stamped now.
@@ -7316,6 +7339,25 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         return;
       }
       addNotice(session, text, tone);
+    },
+    stopTask(sessionId, taskId) {
+      const agentProcess = attachedProcessFor('stopTask', sessionId);
+      if (agentProcess === null) {
+        return false;
+      }
+      try {
+        agentProcess.stopTask(taskId);
+      } catch (error) {
+        log(`stopTask failed in ${sessionId}: ${errorText(error)}`);
+        return false;
+      }
+      return true;
+    },
+    findTask(sessionId, taskId, processes) {
+      const agentProcess = attachedProcessFor('findTask', sessionId);
+      return agentProcess === null
+        ? Promise.resolve(null)
+        : agentProcess.findTask(taskId, processes);
     },
     interrupt(sessionId) {
       const session = liveFor('interrupt', sessionId);

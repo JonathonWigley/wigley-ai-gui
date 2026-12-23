@@ -3,7 +3,7 @@ Measured on `claude --version` → `2.1.304 (Claude Code)`, 2026-10-20, macOS.
 § Subagents and § Compaction's opening probe measured on 2.1.316, 2026-11-01. § Queued messages, § Message lifecycle
 and § Interrupt's idle case measured on 2.1.317, 2026-11-02. § Compaction's subsections measured on 2.1.318, 2026-11-03.
 § Subagents' Probe 7 measured on 2.1.318, 2026-11-04. § Send now measured on 2.1.319, 2026-11-10.
-§ Interrupt during an automatic compaction measured on 2.1.356, 2026-12-23.
+§ Interrupt during an automatic compaction and § Subagents' Probe 8 measured on 2.1.356, 2026-12-23.
 
 # Claude Code stream-json wire facts
 
@@ -1242,6 +1242,26 @@ a 60 s command. "Stopped" is `task_notification` `status: "stopped"` in the same
   requests ended a Bash alone the same way.
 - `background_tasks_changed` lists backgrounded tasks only: a foreground Bash, the main agent's or a subagent's, is not
   in it, and each ends with what owns it.
+
+**Probe 8, what `stop_task` does to each kind of command** (2.1.356). One haiku run per row. In each, the reply is
+`success`, then `task_updated` (`patch.status` `killed`), then `task_notification` (`status` `stopped`), and the
+command's whole process tree is gone.
+
+| Stopped task | What the agent gets |
+|---|---|
+| main agent's foreground Bash, mid-turn | the tool call returns `Exit code 137`; the turn goes on |
+| main agent's background Bash, idle | nothing; no turn starts |
+| Monitor, idle | nothing; no turn starts |
+| subagent's foreground Bash | the subagent's call returns `Exit code 137` and `[killed]`; the main agent is told nothing |
+| subagent's background Bash | the subagent is told it was stopped "by the user or by the app", with no reason; the main agent is told nothing |
+
+- A foreground command's `task_started` came about 5 s after its call.
+- A subagent's background start carried `is_backgrounded: true`. It has also been seen `false`, so a decoder reads the
+  call's `run_in_background` input too.
+- `task_updated` with `patch.is_backgrounded: true` says a foreground command moved to the background.
+- A Bash task's shell has `…/tasks/<task_id>.output` as descriptor 1, the only link from a task to its processes. Its
+  descriptor 0 is a unix socket Claude never writes to when the command holds a heredoc.
+- A Monitor's shell has sockets as descriptors 1 and 2 and `/dev/null` as 0, so nothing links it to its task.
 
 **Not observed:** `task_notification` `status: "failed"`, a subagent that spawns its own subagent (`spawn_depth` was 1
 in every probe), a subagent `stream_event`, a `<task-notification>` user message, and a background subagent running

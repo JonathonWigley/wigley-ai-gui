@@ -1105,6 +1105,7 @@ function fakeMainApi(
       terminals: notFaked<TerminalHost>('terminals'),
       images: notFaked<ImageEncoder>('images'),
       systemStats: notFaked<SystemStats>('systemStats'),
+      processInspector: null,
       screenCapture: notFaked<ScreenCapture>('screenCapture'),
       // Refuses no switch-off, and its holds start nothing.
       pluginSwitch: {

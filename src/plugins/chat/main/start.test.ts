@@ -440,6 +440,8 @@ function startChatPart(
         compact: () => undefined,
         detach: processDetach,
         kill: processKill,
+        stopTask: () => undefined,
+        findTask: () => Promise.resolve(null),
       };
     },
   };
@@ -2621,6 +2623,8 @@ function startChatOnHarness() {
     send: () => undefined,
     end: () => Promise.resolve(),
     interrupt: () => undefined,
+    stopTask: () => undefined,
+    findTask: () => Promise.resolve(null),
     detach() {
       stops.detaches += 1;
     },

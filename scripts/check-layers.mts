@@ -632,6 +632,18 @@ const CORE_LAYERS: Record<string, LayerRule> = {
     layers: ['src/contracts', 'src/shared', 'src/main/system-stats'],
     packages: [],
   },
+  'src/main/process-inspector': {
+    layers: ['src/contracts', 'src/main/processes', 'src/shared/paths'],
+    packages: [],
+  },
+  'src/main/process-inspector/mac-process-inspector.test.ts': {
+    layers: ['src/contracts', 'src/shared', 'src/main/process-inspector'],
+    packages: [],
+  },
+  'src/main/process-inspector/mac-inspector-parsers.test.ts': {
+    layers: ['src/contracts', 'src/shared', 'src/main/process-inspector'],
+    packages: [],
+  },
   // Electron's capture sources and the OS's own commands, through the
   // ProcessRunner; no `node:` import.
   'src/main/screen-capture': {
@@ -783,6 +795,7 @@ const CORE_LAYERS: Record<string, LayerRule> = {
       'src/main/alerts',
       'src/main/images',
       'src/main/system-stats',
+      'src/main/process-inspector',
       'src/main/screen-capture',
       'src/main/files',
       'src/main/processes',

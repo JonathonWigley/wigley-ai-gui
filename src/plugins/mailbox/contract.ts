@@ -40,6 +40,7 @@ export const EVENT_KINDS = [
   'ledger-unreadable',
   'verdict-refused',
   'cards-left-open',
+  'background-command',
   'signed-in',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -245,6 +246,12 @@ export type EventData =
       cards: readonly string[];
       // Why the worker's result counts as not pushed, a line each.
       reasons: string[];
+    }
+  | {
+      kind: 'background-command';
+      what: 'stopped';
+      taskId: string;
+      agentId: string;
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send

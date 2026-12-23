@@ -5,3 +5,10 @@
 {"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "board/plan-lock-holder", "group": "01", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 0}}
 {"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "board/plan-lock-holder", "group": "02", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 1}}
 {"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "board/plan-lock-holder", "group": "03", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 0}}
+{"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "background-waits/plan-stuck-stop", "group": "01", "depth": "Full", "escalated_to": null, "findings": {"critical": 1, "important": 1, "minor": 1}}
+{"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "background-waits/plan-stuck-stop", "group": "02", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 0}}
+{"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "background-waits/plan-stuck-stop", "group": "03", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 1, "minor": 2}}
+{"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "background-waits/plan-stuck-stop", "group": "04", "depth": "Standard", "escalated_to": "Full", "findings": {"critical": 1, "important": 1, "minor": 0}}
+{"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "background-waits/plan-stuck-stop", "group": "05", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 0}}
+{"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "background-waits/plan-stuck-stop", "group": "06", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 3}}
+{"date": "2026-12-23", "repo": "wigley-ai-gui", "plan": "background-waits/plan-stuck-stop", "group": "07", "depth": "Full", "escalated_to": null, "findings": {"critical": 0, "important": 0, "minor": 0}}

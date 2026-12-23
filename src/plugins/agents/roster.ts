@@ -150,6 +150,7 @@ export function foldAgentEvent(roster: Roster, event: AgentEvent): Roster {
     case 'turnStarted':
     case 'turnEnded':
     case 'turnBlocked':
+    case 'taskBackgrounded':
       return roster;
   }
   return event satisfies never;

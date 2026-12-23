@@ -199,6 +199,8 @@ fixture cannot stand in (real tool cards, real stream shapes), and name it in th
 `start --system-stats live` gives the system stats panel this machine's real readings in place of
 the fake's fixed processes; `restart` keeps it. Use it for a check on real numbers or on a real
 session's process tree (with `--harness claude`).
+On macOS it also turns on the stuck watch (`docs/features/background-waits/design.md`), which stops a session's stuck
+command; without the flag the watch never starts.
 
 `start --terminals live` runs each session's shell as a real shell in the run's session host in
 place of the fake shell, which echoes and answers `ran: <line>`; `restart` keeps it. Use it for a

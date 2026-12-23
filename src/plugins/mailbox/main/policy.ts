@@ -30,6 +30,7 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'ledger-unreadable': 'next-turn',
   'verdict-refused': 'next-turn',
   'cards-left-open': 'next-turn',
+  'background-command': 'interrupt',
   'signed-in': 'interrupt',
 };
 
