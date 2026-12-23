@@ -5498,6 +5498,17 @@ describe('managersMainPart', () => {
       lines: [],
     },
     {
+      given:
+        'a bound manager with no role while chat defaults to a card-free role',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: null,
+      defaultRole: 'artifact-publisher',
+      cards: [],
+      expected: null,
+      lines: [],
+    },
+    {
       given: 'a worker with no cards',
       ledgerManager: 'Docs',
       caller: 'w',
