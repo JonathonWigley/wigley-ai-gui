@@ -109,10 +109,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', () => {
   it.each<{
     name: string;
     after: (clone: string) => void;
-    expected: (
-      sha: string,
-      clone: string,
-    ) => Partial<UnpushedCommit>[];
+    expected: (sha: string, clone: string) => Partial<UnpushedCommit>[];
   }>([
     {
       name: 'finds a commit amended with a new message, then pushed',

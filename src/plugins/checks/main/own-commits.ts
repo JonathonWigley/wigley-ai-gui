@@ -110,7 +110,9 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
     writes = writes
       .then(() => data.append(FILE, `${JSON.stringify(commit)}\n`))
       .catch((error: unknown) => {
-        log(`${commit.row}: commit ${commit.sha} not saved: ${errorText(error)}`);
+        log(
+          `${commit.row}: commit ${commit.sha} not saved: ${errorText(error)}`,
+        );
       });
   };
 
@@ -230,7 +232,7 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
 
   // The folders the command `cd`s into or names with `-C`, and whether it runs
   // a git command that makes commits.
-  const readCommand = (command: string, sessionFolder: string | null) => {
+  const readCommand = (command: string, callFolder: string | null) => {
     let makesCommits = false;
     const folders: string[] = [];
     for (const match of matchAllCommands(command, [GIT, CD])) {
@@ -240,9 +242,9 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
       if (match.cdUnreadable) {
         continue;
       }
-      let base = sessionFolder;
+      let base = callFolder;
       if (match.cdFolder !== null) {
-        base = fullPathOf(match.cdFolder, sessionFolder, deps);
+        base = fullPathOf(match.cdFolder, callFolder, deps);
         if (base !== null) {
           folders.push(base);
         }

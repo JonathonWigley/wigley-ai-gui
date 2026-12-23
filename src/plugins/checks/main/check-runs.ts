@@ -83,7 +83,8 @@ export interface CheckRunsDeps {
 }
 
 // A live Bash call that got its result: its command, the result's text, the
-// time of its `toolStarted`, and the session's folder and roots as it settled.
+// time of its `toolStarted`, the folder it started in (the one its hook
+// reported, else the session's), and the session's roots as it settled.
 export interface SettledBashCall {
   command: string;
   output: string;
@@ -92,11 +93,13 @@ export interface SettledBashCall {
   roots: readonly Pick<SessionRoot, 'root' | 'mainClone'>[];
 }
 
-// Feeds chat's agent events and sessions' folders in; the runs hear
-// `chat.entries` themselves.
+// Feeds chat's agent events, sessions' folders and Bash calls' folders in; the
+// runs hear `chat.entries` themselves.
 export interface CheckRuns {
   agentEvent(event: ChatAgentEvent): void;
   sessionOpened(sessionId: string, folder: string): void;
+  // The folder a Bash call starts in, told before the call's result.
+  bashCallCwd(sessionId: string, toolUseId: string, cwd: string): void;
   forget(sessionId: string): void;
   // Waits for every recording the session started before the call.
   recorded(sessionId: string): Promise<RecordedSession>;
@@ -123,9 +126,10 @@ interface RootRecord {
   liveRead: Promise<void>;
 }
 
-// `liveCalls` had a live `toolStarted`, at the time mapped, and wait for their result; `doneCalls`
-// acted or were dropped, and never act again. `pending` holds each recording
-// still reading git.
+// `liveCalls` had a live `toolStarted`, at the time mapped, and wait for their
+// result; `doneCalls` acted or were dropped, and never act again. `callFolders`
+// maps a call not yet done to the folder its hook reported. `pending` holds
+// each recording still reading git.
 interface SessionRecord {
   folder: string | null;
   readonly roots: Map<string, RootRecord>;
@@ -137,6 +141,7 @@ interface SessionRecord {
   readonly pending: Set<Promise<void>>;
   readonly liveCalls: Map<string, number>;
   readonly doneCalls: Set<string>;
+  readonly callFolders: Map<string, string>;
   nextOrder: number;
 }
 
@@ -165,10 +170,11 @@ interface LocatedMatch {
 // background call, with arguments past a `whole` command's words, with its
 // exit code hidden (`exit: hidden`), or piped under pipefail on a line that
 // failed; a counted run of its kind and root on the same line wins. The run's
-// root is the clone of the folder the line `cd`s into, else of the session's
-// folder; a segment after a `cd` whose folder cannot be read
-// records nothing. A command with a `repo` counts only in a clone whose
-// origin repo name it is. A subagent's call counts for its session; chat's
+// root is the clone of the folder the line `cd`s into, else of the folder the
+// call started in: the one `bashCallCwd` told, so a `cd` an earlier call left
+// is honoured, else the session's folder. A segment after a `cd` whose folder
+// cannot be read records nothing. A command with a `repo` counts only in a
+// clone whose origin repo name it is. A subagent's call counts for its session; chat's
 // preview row is left out. A session's roots are its folder's clone, each
 // written file's clone (a replayed write included) and each run's. Each root
 // keeps its last good live read: its main clone when it is a linked worktree,
@@ -176,9 +182,10 @@ interface LocatedMatch {
 // every settled Bash call of the session, whatever its command, until a read
 // finds the root a main tree, or a read after a good one fails with the root's
 // folder gone; a read that fails or finds no HEAD keeps the values before it,
-// and a failed read is logged unless the folder is gone. Only `sessionOpened` starts a session's record, which
-// lives in memory: an event for a session never opened, or forgotten, is
-// dropped, so a session chat opened before this plugin started has no record.
+// and a failed read is logged unless the folder is gone. Only `sessionOpened`
+// starts a session's record, which lives in memory: an event or a call's folder
+// for a session never opened, or forgotten, is dropped, so a session chat
+// opened before this plugin started has no record.
 export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
   const { git, entries, log } = deps;
   const sessions = new Map<string, SessionRecord>();
@@ -194,6 +201,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
         pending: new Set(),
         liveCalls: new Map(),
         doneCalls: new Set(),
+        callFolders: new Map(),
         nextOrder: 0,
       };
       sessions.set(sessionId, record);
@@ -245,6 +253,8 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
   ): void => {
     record.liveCalls.delete(toolUseId);
     record.doneCalls.add(toolUseId);
+    const folder = record.callFolders.get(toolUseId) ?? record.folder;
+    record.callFolders.delete(toolUseId);
     for (const known of record.roots.values()) {
       if (!known.isFinished) {
         hold(record, readLiveState(deps, sessionId, known));
@@ -258,7 +268,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       command,
       output: result.text,
       startedAt,
-      folder: record.folder,
+      folder,
       roots: [...record.roots.values()].map(({ root, mainClone }) => ({
         root,
         mainClone,
@@ -277,12 +287,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     const order = record.nextOrder;
     record.nextOrder += 1;
     track(sessionId, record, 'check run not recorded', async () => {
-      const located = await locatedMatchesOf(
-        deps,
-        record.folder,
-        command,
-        commands,
-      );
+      const located = await locatedMatchesOf(deps, folder, command, commands);
       const counted = new Map<string, LocatedMatch>();
       const uncounted = new Map<
         string,
@@ -388,6 +393,12 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       const record = recordOf(sessionId);
       record.folder = folder;
       joinFolder(sessionId, record, folder);
+    },
+    bashCallCwd(sessionId, toolUseId, cwd) {
+      const record = sessions.get(sessionId);
+      if (record !== undefined && !record.doneCalls.has(toolUseId)) {
+        record.callFolders.set(toolUseId, cwd);
+      }
     },
     forget(sessionId) {
       sessions.delete(sessionId);
@@ -533,7 +544,7 @@ export async function isFolderGone(
 // to another repo never hides one scoped to this one.
 async function locatedMatchesOf(
   deps: CheckRunsDeps,
-  sessionFolder: string | null,
+  callFolder: string | null,
   command: string,
   commands: readonly CheckCommand[],
 ): Promise<LocatedMatch[]> {
@@ -544,9 +555,7 @@ async function locatedMatchesOf(
   )) {
     if (!cdUnreadable && !clones.has(cdFolder)) {
       const folder =
-        cdFolder === null
-          ? sessionFolder
-          : fullPathOf(cdFolder, sessionFolder, deps);
+        cdFolder === null ? callFolder : fullPathOf(cdFolder, callFolder, deps);
       clones.set(cdFolder, await cloneOf(deps.git, folder));
     }
   }
@@ -582,11 +591,11 @@ async function cloneOf(
   return root === null ? null : { root, repo: await git.originRepoName(root) };
 }
 
-// `path` as a full path: `~` from the home folder, a relative path from the
-// session's folder; null for a relative path when that folder is unknown.
+// `path` as a full path: `~` from the home folder, a relative path from
+// `baseFolder`; null for a relative path when that folder is unknown.
 export function fullPathOf(
   path: string,
-  sessionFolder: string | null,
+  baseFolder: string | null,
   deps: Pick<CheckRunsDeps, 'paths' | 'homeDir'>,
 ): string | null {
   if (path.startsWith('~')) {
@@ -595,7 +604,7 @@ export function fullPathOf(
   if (deps.paths.isAbsolute(path)) {
     return path;
   }
-  return sessionFolder === null ? null : deps.paths.join(sessionFolder, path);
+  return baseFolder === null ? null : deps.paths.join(baseFolder, path);
 }
 
 async function contentIdOf(

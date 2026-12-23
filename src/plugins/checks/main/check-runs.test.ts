@@ -79,9 +79,14 @@ interface SetUpOptions {
   git?: CheckRunsDeps['git'];
   files?: CheckRunsDeps['files'];
   folder?: string;
+  onBashCall?: CheckRunsDeps['onBashCall'];
 }
 
 interface CallOptions {
+  // The folder the Bash call hook reports, before `toolStarted` or, with
+  // `cwdAfterStart`, after it.
+  cwd?: string;
+  cwdAfterStart?: boolean;
   agentId?: string;
   hostSessionId?: string;
   replayed?: boolean;
@@ -111,6 +116,7 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
       logs.push(line);
     },
     commands: () => commands,
+    onBashCall: options.onBashCall,
   });
   runs.sessionOpened(SESSION, options.folder ?? APP);
   const runCall = (
@@ -119,6 +125,8 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
     callOptions: CallOptions = {},
   ) => {
     const {
+      cwd,
+      cwdAfterStart = false,
       agentId = 'main',
       hostSessionId = 'host-1',
       replayed = false,
@@ -140,6 +148,11 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
         result,
         raw: [],
       }) satisfies ChatEntry;
+    const reportCwd = () => {
+      if (cwd !== undefined) {
+        runs.bashCallCwd(SESSION, `use-${String(n)}`, cwd);
+      }
+    };
     const started = () =>
       runs.agentEvent({
         sessionId: SESSION,
@@ -155,12 +168,18 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
         },
         replayed,
       });
+    if (!cwdAfterStart) {
+      reportCwd();
+    }
     if (startedAfterResult) {
       entries.put(SESSION, entry({ text: '', isError }));
       started();
     } else {
       entries.put(SESSION, entry(null));
       started();
+      if (cwdAfterStart) {
+        reportCwd();
+      }
       entries.put(SESSION, entry({ text: '', isError }));
     }
     if (startedAgain) {
@@ -403,6 +422,52 @@ describe('createCheckRuns', () => {
     expect((await runs.recorded(SESSION)).uncounted).toEqual(
       uncounted === null ? [] : [uncountedTestsOf('exitHidden', uncounted)],
     );
+  });
+
+  // The session's folder is APP throughout.
+  it.each<{ name: string; command: string; call: CallOptions }>([
+    {
+      name: 'reported before the call starts',
+      command: 'npm test',
+      call: { cwd: OTHER },
+    },
+    {
+      name: 'reported after the call starts',
+      command: 'npm test',
+      call: { cwd: OTHER, cwdAfterStart: true },
+    },
+    {
+      name: 'of a call whose result came before its start',
+      command: 'npm test',
+      call: { cwd: OTHER, startedAfterResult: true },
+    },
+    {
+      name: 'a relative cd resolves from',
+      command: 'cd other && npm test',
+      call: { cwd: '/r' },
+    },
+  ])('books a run to the clone of the folder $name', async (row) => {
+    const { runs, runCall } = setUp(COMMANDS);
+
+    runCall(1, row.command, row.call);
+
+    expect((await runs.recorded(SESSION)).runs).toEqual([
+      runOf('tests', true, OTHER, row.command),
+    ]);
+  });
+
+  it('passes on a commit with the folder its call started in', () => {
+    const folders: (string | null)[] = [];
+    const { runCall } = setUp(COMMANDS, {
+      onBashCall: (_sessionId, { folder }) => {
+        folders.push(folder);
+      },
+    });
+
+    runCall(1, 'git commit -qm mine', { cwd: OTHER });
+    runCall(2, 'git commit -qm mine');
+
+    expect(folders).toEqual([OTHER, APP]);
   });
 
   it('names a script check as Python runs it', async () => {

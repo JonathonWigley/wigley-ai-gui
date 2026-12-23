@@ -87,10 +87,7 @@ export async function unpushedCommits(
       const folder = await folderOf(commit);
       if (folder !== null) {
         const since = Math.min(...commits.map(({ authoredAt }) => authoredAt));
-        refs.set(
-          clone,
-          await git.commitsOnRefs(folder, since - DAY_SECONDS),
-        );
+        refs.set(clone, await git.commitsOnRefs(folder, since - DAY_SECONDS));
         break;
       }
     }
@@ -143,9 +140,9 @@ function verdictOf(
     branch,
     reason: 'unpushed',
   });
-  const copies = (
-    sameSubject.length > 0 ? sameSubject : sameAuthorDate
-  ).filter(({ pushed }) => !pushed);
+  const copies = (sameSubject.length > 0 ? sameSubject : sameAuthorDate).filter(
+    ({ pushed }) => !pushed,
+  );
   if (copies.length > 0) {
     return unpushedAs(newestOf(copies).sha);
   }

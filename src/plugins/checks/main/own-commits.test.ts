@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Git } from '../../../contracts/git';
+import type { ChatEntry } from '../../../contracts/agent';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import {
   fakeDependency,
@@ -12,6 +13,12 @@ import {
   type ContributionsMainExports,
   contributionsMainKey,
 } from '../../contributions/contract';
+import {
+  type AgentSession,
+  type HookHandler,
+  type SessionsMainExports,
+  sessionsMainKey,
+} from '../../sessions/contract';
 import type { ChecksMainExports } from '../contract';
 import {
   call,
@@ -169,47 +176,61 @@ describe.skipIf(!gitOnPath)('createOwnCommits', () => {
     ]);
     expect((await data.read('commits.jsonl')).split('\n')).toHaveLength(3);
   });
+});
 
-  // The part's hook-up: chat's events record, and closing the session drops
-  // its runs and roots but not its commits.
-  it('answers pushStateOf for a session since closed', async () => {
-    const clone = newClone();
-    const harness = startMainPart(checksMainPart, {
-      dependencies: [
-        fakeDependency(
-          contributionsMainKey,
-          (consumer): ContributionsMainExports => ({
-            registerFeature: () => consumer.track({ dispose() {} }),
-            strategies: () => [],
-            onChanged: () => consumer.track({ dispose() {} }),
-            ready: Promise.resolve(),
-          }),
-        ),
-      ],
-      services: { git, files, paths },
-    });
-    const entries = harness.state.publish(chatEntriesSlot);
-    const checks = harness
-      .started()
-      .exports?.(createRegistrations()) as ChecksMainExports;
-    harness.emit('chat.sessionOpened', {
-      sessionId: SESSION,
-      hostSessionId: 'host-1',
-      projectDir: clone,
-    });
-    const command = 'git commit -qm mine';
-    const entry = {
-      kind: 'tool',
-      id: 'tool-1',
-      at: 0,
-      agentId: 'main',
-      toolUseId: 'use-1',
-      name: 'Bash',
-      input: { command },
-      summary: command,
-      result: null,
-      raw: [],
-    } as const;
+// The checks part, started with a session opened in `clone`. `runGitCall` runs
+// one live Bash call as chat reports it, `commitInto` committing while it runs;
+// `hook` sends the Bash call hook's request first.
+function startedChecks(clone: string) {
+  const handlers = new Map<string, HookHandler>();
+  const harness = startMainPart(checksMainPart, {
+    dependencies: [
+      fakeDependency(
+        contributionsMainKey,
+        (consumer): ContributionsMainExports => ({
+          registerFeature: () => consumer.track({ dispose() {} }),
+          strategies: () => [],
+          onChanged: () => consumer.track({ dispose() {} }),
+          ready: Promise.resolve(),
+        }),
+      ),
+      fakeDependency(
+        sessionsMainKey,
+        (consumer): Pick<SessionsMainExports, 'addHookHandler'> => ({
+          addHookHandler(name, handler) {
+            handlers.set(name, handler);
+            return consumer.track({ dispose() {} });
+          },
+        }),
+      ),
+    ],
+    services: { git, files, paths },
+  });
+  const entries = harness.state.publish(chatEntriesSlot);
+  const checks = harness
+    .started()
+    .exports?.(createRegistrations()) as ChecksMainExports;
+  harness.emit('chat.sessionOpened', {
+    sessionId: SESSION,
+    hostSessionId: 'host-1',
+    projectDir: clone,
+  });
+  const command = 'git commit -qm mine';
+  const entry = {
+    kind: 'tool',
+    id: 'tool-1',
+    at: 0,
+    agentId: 'main',
+    toolUseId: 'use-1',
+    name: 'Bash',
+    input: { command },
+    summary: command,
+    result: null,
+    raw: [],
+  } satisfies ChatEntry;
+  const hook = (request: unknown) =>
+    handlers.get('checks.bashCall')?.({ id: SESSION } as AgentSession, request);
+  const runGitCall = (commitInto: string): string => {
     entries.put(SESSION, entry);
     harness.emit('chat.agentEvent', {
       sessionId: SESSION,
@@ -225,12 +246,67 @@ describe.skipIf(!gitOnPath)('createOwnCommits', () => {
       },
       replayed: false,
     });
-    const sha = commit(clone, 'mine');
+    const sha = commit(commitInto, 'mine');
     entries.put(SESSION, { ...entry, result: { text: '', isError: false } });
+    return sha;
+  };
+  return { harness, checks, hook, runGitCall };
+}
+
+describe.skipIf(!gitOnPath)('checksMainPart', () => {
+  afterEach(removeRepos);
+
+  // The part's hook-up: chat's events record, and closing the session drops
+  // its runs and roots but not its commits.
+  it('answers pushStateOf for a session since closed', async () => {
+    const clone = newClone();
+    const { harness, checks, runGitCall } = startedChecks(clone);
+
+    const sha = runGitCall(clone);
     harness.emit('sessions.closed', { sessionId: SESSION });
 
     expect(await checks.pushStateOf(SESSION, [])).toEqual([
       { sha, subject: 'mine', branch: 'main', reason: 'unpushed' },
     ]);
+  });
+
+  // The call starts in a clone other than the session's folder: only a whole
+  // request records its commit there.
+  it.each<{
+    name: string;
+    request: (cwd: string) => unknown;
+    isRecorded: boolean;
+  }>([
+    {
+      name: 'a whole request',
+      request: (cwd) => ({ toolUseId: 'use-1', cwd }),
+      isRecorded: true,
+    },
+    { name: 'no object', request: () => null, isRecorded: false },
+    {
+      name: 'no tool use id',
+      request: (cwd) => ({ cwd }),
+      isRecorded: false,
+    },
+    {
+      name: 'a cwd that is no string',
+      request: () => ({ toolUseId: 'use-1', cwd: 5 }),
+      isRecorded: false,
+    },
+    {
+      name: 'an empty cwd',
+      request: () => ({ toolUseId: 'use-1', cwd: '' }),
+      isRecorded: false,
+    },
+  ])('answers the Bash call hook for $name', async (row) => {
+    const other = newClone();
+    const { checks, hook, runGitCall } = startedChecks(newClone());
+
+    expect(await hook(row.request(other))).toEqual({});
+    const sha = runGitCall(other);
+
+    expect(
+      (await checks.pushStateOf(SESSION, [])).map((each) => each.sha),
+    ).toEqual(row.isRecorded ? [sha] : []);
   });
 });

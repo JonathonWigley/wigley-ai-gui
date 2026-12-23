@@ -33,6 +33,10 @@ import {
   type ContributionsMainExports,
   contributionsMainKey,
 } from '../../contributions/contract';
+import {
+  type SessionsMainExports,
+  sessionsMainKey,
+} from '../../sessions/contract';
 import type { CheckState, ChecksMainExports } from '../contract';
 import {
   type CheckRun,
@@ -712,6 +716,14 @@ const noContributions = fakeDependency(
   }),
 );
 
+// A sessions dependency that takes hook handlers and never calls one.
+const idleHookRoutes = fakeDependency(
+  sessionsMainKey,
+  (consumer): Pick<SessionsMainExports, 'addHookHandler'> => ({
+    addHookHandler: () => consumer.track({ dispose() {} }),
+  }),
+);
+
 describe('checksMainPart', () => {
   it.each<{ event: string; rootsAfter: string[] }>([
     { event: 'sessions.closed', rootsAfter: [] },
@@ -720,7 +732,7 @@ describe('checksMainPart', () => {
     { event: 'chat.sessionCleared', rootsAfter: [ROOT] },
   ])('forgets a session on $event', async ({ event, rootsAfter }) => {
     const harness = startMainPart(checksMainPart, {
-      dependencies: [noContributions],
+      dependencies: [noContributions, idleHookRoutes],
       services: { git: fakeGit() as unknown as Git },
     });
     const checks = harness

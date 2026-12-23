@@ -85,5 +85,15 @@ export interface ChecksMainExports {
   ): Promise<SessionFacts>;
 }
 
+// The hook name `agent-plugin/scripts/checks/hook.py` calls before a Bash
+// call.
+export const CHECKS_HOOK_BASH_CALL = 'checks.bashCall';
+
+// The hook script's request: the Bash call and the folder it starts in.
+export interface BashCallHookRequest {
+  readonly toolUseId: string;
+  readonly cwd: string;
+}
+
 export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'> =
   { id: 'checks', process: 'main' };
