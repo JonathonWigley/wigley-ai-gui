@@ -104,3 +104,13 @@ Review base:
 ### Review depth
 ### Review rounds
 ### Test gate
+
+## Hand-off
+
+- Cold read: one reader, four tasks, no gaps, so no fixes. The wave check exits 0.
+- The app's `origin/main` holds no commit past the branch base. The `ai` repo's `origin/main` changed neither
+  `store-git` nor `decision` since its branch base.
+- No question is open for the user. Managers decided what the board shows (message 6108) and how the app reads the
+  lock (message 11189).
+- The change reaches two repos. The `ai` branch lands first, since the app runs the new `decision lock-holder`.
+- No code is written and no test has run.
