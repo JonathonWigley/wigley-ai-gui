@@ -315,7 +315,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 
 ### Wave 7
 - [x] [History and the resume list](18-history-and-resume.md) — after 01, 08, 16
-- [ ] [Self-test and demo](19-selftest-and-demo.md) — after 17
+- [x] [Self-test and demo](19-selftest-and-demo.md) — after 17
 - [x] [The sixteen form cases](20-form-cases.md) — after 07, 10, 12, 15, 16
 
 ### Wave 8
@@ -347,6 +347,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 20 · deep · d7006efd8 · 22 of 22 tests pass alone on the merged tree; typecheck, lint and the whole run follow once 18 is in · concerns: no app defect found; form probe settings are off in this file; primer and picker wakes are counted by the collect tool's name; three planned test names have their variable part moved to the end, since vitest reads it as one key; chat-view.test.ts and chat-sessions.test.ts hold older names of the shape that prints undefined
 - 18 · hard · d7137c793 · chain-history 16, carried-conversations 21, chat-sessions 1,069, chat start 155 and conversation-swap 102 tests pass, each file alone; typecheck passes; the whole run follows · concerns: agent-chat/design.md, Taken in late, still says mailTakenInLate fires once and names no recovered mail (goes to 21); an unread-history notice made in the very millisecond a note span ends is left out; adopting a carried-away run with no open row opens the old half, as the plan says
 - 21 · standard: call bound twice → standard · 5edb0bb4b 2c6315515 · both greps print nothing; lint passes; readme-coverage passes 292; both diffs read · concerns: claude-stream.md needed no edit; mailbox, workflow, scoped-agents and managers design docs changed though the task did not list them; that /clear in a gate wait drops the wait was read from code, not run
+- 19 · standard: call bound → standard · 0df3e605a 3d427201a · both filtered self-tests exit 0 (own-restart after its expected line was corrected, demo); whole npm test 28,026 pass; typecheck and lint pass · concerns: the stand-in copies CARRIED_TEXT_END_LINE; self-test waits poll every 20 ms; an undone swap also logs compaction ended, so the entries-read line and the result check tell the two apart
 ### Contract changes
 - NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
 - ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
@@ -455,6 +456,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - a restart line already shown keeps its values, in the history's place — the after-size can arrive during the read — only that line's figures · group 18
 - restartText_AfterRestore_ReadsTheFile is in start.test.ts — restartText is handled in start.ts — no cost · group 18
 - mailbox, workflow and scoped-agents design docs are brought up to date here — the feature made lines in them untrue — costs nothing if wrong · group 21
+- the harness is taken by FAKE_HARNESS_ID and STAND_IN_NOTE_PROMPT is exported — the script needs both — costs nothing if wrong · group 19
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
@@ -492,6 +494,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 20 · depth Full · code rule, rung deep · cites: own-restart-forms.test.ts
 - 21 · depth Full · the doc re-read · cites: docs/features/own-restart/design.md
 ### Review rounds
+- implementation review, 8 lanes · f34e1ac93 · NEEDS FIXES: 0 critical, 8 important, 21 minor, 1 pre-existing; no group escalated; 26 fixed, 2 left (a run saved before the change owes no reload; a reminder in flight named twice), 2 to the user (a final none with background work; where the swap code sits)
 ### Test gate
 
 ## Hand-off

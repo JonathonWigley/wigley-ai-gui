@@ -1,6 +1,6 @@
 # 19 — Self-test and demo
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 7 · Depends on: 17
@@ -162,3 +162,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit 0df3e605a 3d427201a · proof: both filtered self-tests exit 0 (own-restart after its expected line was corrected, demo); whole npm test 28,026 pass; typecheck and lint pass · concerns: the stand-in copies CARRIED_TEXT_END_LINE; self-test waits poll every 20 ms; an undone swap also logs compaction ended, so the entries-read line and the result check tell the two apart
