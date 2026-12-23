@@ -8,7 +8,7 @@ changes for the user.
 
 ### Added
 
-- The app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
+- On macOS, the app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
 
 ## 1.129.1 — 2026-12-23
 

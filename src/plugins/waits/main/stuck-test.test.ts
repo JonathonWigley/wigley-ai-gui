@@ -187,7 +187,7 @@ describe('stuckCauseOf', () => {
     },
     {
       name: 'grep opening with no pipe found',
-      probed: [shell, child(11, 'grep', 'open')],
+      probed: [shell, stuckCat, child(12, 'grep', 'open')],
       expected: null,
     },
     {
@@ -213,11 +213,24 @@ describe('stuckCauseOf', () => {
       expected: null,
     },
     {
+      name: 'a stuck cat beside a neighbour reader with a regular file at 3',
+      probed: [
+        shell,
+        stuckCat,
+        child(12, 'sort', 'read', [
+          onPipe(12),
+          file(12, 3, 'regularFile', '/tmp/sort.tmp'),
+        ]),
+      ],
+      expected: null,
+    },
+    {
       name: 'a Node child reading its own socket',
       probed: [
         shell,
-        child(11, 'node', 'read', [
-          file(11, 0, 'unixSocket', '->0x1b2c3d4e5f'),
+        stuckCat,
+        child(12, 'node', 'read', [
+          file(12, 0, 'unixSocket', '->0x1b2c3d4e5f'),
         ]),
       ],
       expected: null,

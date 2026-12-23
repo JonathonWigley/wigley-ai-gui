@@ -162,6 +162,7 @@ describe('createStuckWatch', () => {
     expect(run.chat.stopTask).not.toHaveBeenCalled();
     await run.runPasses(1);
     expect(run.chat.stopTask.mock.calls).toEqual([[ROW, TASK]]);
+    expect(run.chat.findTask).toHaveBeenCalledTimes(1);
     expect(run.tell).not.toHaveBeenCalled();
 
     run.emit(taskFinished('failed'));
@@ -184,39 +185,47 @@ describe('createStuckWatch', () => {
     expect(run.clock.armed.size).toBe(0);
   });
 
-  it('tells the subagent and the background state a task has at its end', async () => {
-    const run = startWatch();
-    run.emit({
-      type: 'agentSpawned',
-      at: 0,
-      agentId: 'agent-7',
-      parentAgentId: MAIN_AGENT_ID,
-      agentType: 'explorer',
-      description: 'Map the folder',
-      name: 'scout',
-      model: null,
-      effort: null,
-    });
-    run.emit(taskStarted({ agentId: 'agent-7', background: false }));
-    run.emit({
-      type: 'taskBackgrounded',
-      at: 1,
-      taskId: TASK,
-      agentId: 'agent-7',
-    });
-    await run.runPasses(PASSES_TO_CANDIDATE);
-    run.emit(taskFinished('failed'));
-    await settle();
-
-    expect(run.tell).toHaveBeenCalledWith(
-      expect.objectContaining({
+  it.each([
+    { spawn: 'a spawn named scout', name: 'scout', subagentName: 'scout' },
+    { spawn: 'no spawn', name: null, subagentName: 'agent-7' },
+  ])(
+    'tells the background state a task has at its end and $subagentName after $spawn',
+    async ({ name, subagentName }) => {
+      const run = startWatch();
+      if (name !== null) {
+        run.emit({
+          type: 'agentSpawned',
+          at: 0,
+          agentId: 'agent-7',
+          parentAgentId: MAIN_AGENT_ID,
+          agentType: 'explorer',
+          description: 'Map the folder',
+          name,
+          model: null,
+          effort: null,
+        });
+      }
+      run.emit(taskStarted({ agentId: 'agent-7', background: false }));
+      run.emit({
+        type: 'taskBackgrounded',
+        at: 1,
+        taskId: TASK,
         agentId: 'agent-7',
-        subagentName: 'scout',
-        isBackground: true,
-      }),
-      expect.anything(),
-    );
-  });
+      });
+      await run.runPasses(PASSES_TO_CANDIDATE);
+      run.emit(taskFinished('failed'));
+      await settle();
+
+      expect(run.tell).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentId: 'agent-7',
+          subagentName,
+          isBackground: true,
+        }),
+        expect.anything(),
+      );
+    },
+  );
 
   it.each([
     ...raceChanges,
@@ -270,14 +279,17 @@ describe('createStuckWatch', () => {
     },
   );
 
-  it('stops nothing while the output file time cannot be read', async () => {
+  it('starts the quiet spell over when the output file time cannot be read', async () => {
     const run = startWatch();
-    run.files.modified.mockRejectedValue(new Error('no such file'));
     run.emit(taskStarted());
+    await run.runPasses(PASSES_TO_CANDIDATE - 1);
+    run.files.modified.mockRejectedValueOnce(new Error('no such file'));
+    await run.runPasses(1);
 
-    await run.runPasses(PASSES_TO_CANDIDATE);
-
+    await run.runPasses(PASSES_TO_CANDIDATE - 1);
     expect(run.chat.stopTask).not.toHaveBeenCalled();
+    await run.runPasses(1);
+    expect(run.chat.stopTask).toHaveBeenCalledTimes(1);
   });
 
   it('gives a restarted task id none of the readings its earlier task had', async () => {
@@ -393,6 +405,10 @@ describe('createStuckWatch', () => {
     expect(run.chat.stopTask).not.toHaveBeenCalled();
     await run.runPasses(1);
     expect(run.chat.stopTask).toHaveBeenCalledTimes(1);
+
+    run.systemStats.sample.mockRejectedValueOnce(new Error('no ps'));
+    await run.runPasses(1);
+    expect(run.logs.filter((line) => line.includes('no ps'))).toHaveLength(2);
   });
 
   it.each<{ end: string; make(run: WatchRun): void }>([

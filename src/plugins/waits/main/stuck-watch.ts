@@ -229,7 +229,7 @@ export function createStuckWatch(deps: StuckWatchDeps): StuckWatch {
       return;
     }
     if (latestReading !== spell.reading) {
-      log(`${labelOf(task)}: moved again after its test, left running`);
+      log(`${labelOf(task)}: not shown to be still quiet after its test, left running`);
       return;
     }
     stopStuckTask(task, cause);
