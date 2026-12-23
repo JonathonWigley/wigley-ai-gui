@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.129.1 — 2026-12-23
+
 ### Fixed
 
 - Make in new session keeps the plan session's manager and cards: the build session is linked to both before the plan session can close.
