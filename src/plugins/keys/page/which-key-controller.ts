@@ -14,6 +14,7 @@ export interface WhichKeyView {
 // panel's sequence pending until it ends.
 export interface WhichKeyDeps {
   onPending(listener: (pending: PendingKeys | null) => void): void;
+  onKeymapChanged(listener: () => void): void;
   holdPending(): void;
   cancelPending(): void;
   model(pending: PendingKeys): WhichKeyModel | null;
@@ -25,11 +26,13 @@ export interface WhichKeyDeps {
 }
 
 // Opens the panel once a sequence has been pending `delayMs`, holding the
-// sequence while it shows; an open panel redraws at once for a deeper prefix.
+// sequence while it shows; an open panel redraws at once for a deeper prefix
+// or a changed keymap.
 // The panel closes when the sequence ends, and a lapsed `timeoutMs` cancels the
 // sequence it shows.
 export function startWhichKey(deps: WhichKeyDeps): void {
   const { timers, log } = deps;
+  let current: PendingKeys | null = null;
   let isOpen = false;
   let delay: number | null = null;
   let timeout: number | null = null;
@@ -64,22 +67,42 @@ export function startWhichKey(deps: WhichKeyDeps): void {
     }
   };
 
-  deps.onPending((pending) => {
-    const model = pending === null ? null : deps.model(pending);
+  const currentModel = () => (current === null ? null : deps.model(current));
+
+  const open = () => {
+    delay = null;
+    const model = currentModel();
+    if (model === null) {
+      return;
+    }
+    deps.holdPending();
+    isOpen = true;
+    show(model);
+  };
+
+  const redraw = () => {
+    const model = currentModel();
     if (model === null) {
       close();
       return;
     }
+    show(model);
+  };
+
+  deps.onPending((pending) => {
+    current = pending;
     if (isOpen) {
-      show(model);
+      redraw();
       return;
     }
     delay = clearTimer(delay);
-    delay = timers.set(() => {
-      delay = null;
-      deps.holdPending();
-      isOpen = true;
-      show(model);
-    }, deps.delayMs());
+    if (currentModel() !== null) {
+      delay = timers.set(open, deps.delayMs());
+    }
+  });
+  deps.onKeymapChanged(() => {
+    if (isOpen) {
+      redraw();
+    }
   });
 }
