@@ -287,13 +287,20 @@ describe('createDeclaredActions', () => {
     },
   );
 
-  it('Launch_LinkedPlanSession_PassesTheLinkAndReportsTheNewRow', async () => {
+  it.each<{
+    given: string;
+    startedBy: string | null;
+    sent: { startedBy?: string };
+  }>([
+    { given: 'a managed row', startedBy: 'm', sent: { startedBy: 'm' } },
+    { given: 'an unmanaged row', startedBy: null, sent: {} },
+  ])('Launch_LinkedPlanSession_PassesTheLink: $given', async (row) => {
     const launched: string[] = [];
     const subject = startActions(PLANNED, {
       launchLinkOf: (sessionId) =>
         sessionId === 's1'
           ? {
-              startedBy: 'm',
+              startedBy: row.startedBy,
               cards: ['docs/I1', 'docs/I2'],
               launched: (rowId) => launched.push(rowId),
             }
@@ -310,7 +317,7 @@ describe('createDeclaredActions', () => {
           profile: 'personal',
           message: MAKE,
           headless: false,
-          startedBy: 'm',
+          ...row.sent,
           cards: ['docs/I1', 'docs/I2'],
         },
       ],

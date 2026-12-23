@@ -753,7 +753,7 @@ export interface WorkflowChannel extends ChannelShape {
 }
 
 export interface LaunchLink {
-  startedBy: string;
+  startedBy: string | null;
   cards: readonly string[];
   launched(rowId: string): void;
 }

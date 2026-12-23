@@ -1391,6 +1391,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return isWaited ? WORKER_WAITS[source] : null;
     };
 
+    const setWorkerWaits = (cards: readonly CardId[]): void => {
+      for (const source of WORKER_WAITS_SOURCES) {
+        for (const card of cards) {
+          cardSync.setWaits(source, card, workerWaitsOn(source, card, null));
+        }
+      }
+    };
+
     // Hands the card sync each change `event` makes on a linked session's cards: a want to set or end, or an event.
     const changeCards = (rowId: string, event: BoardEvent): void => {
       for (const change of cardChangesOf(event, cardsOfSession(rowId))) {
@@ -1864,61 +1872,107 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       replaying: () => undefined,
     });
 
-    // Links the cards a launch named to the launched row once it is its launcher's real worker, and starts them: the
-    // launch's first message starts its first turn, which may begin before the row opens.
+    // Links the cards a launch named to the launched row and starts them: the launch's first message starts its first
+    // turn, which may begin before the row opens. A launch by a manager links them only once the row is its real worker.
+    // Returns whether they were linked.
     const linkLaunchCards = (
       rowId: string,
-      startedBy: string,
+      startedBy: string | null,
       cards: readonly CardId[],
-    ): void => {
-      const isLaunchersWorker = isWorkerOf(rowId, startedBy);
-      if (!isLaunchersWorker) {
+    ): boolean => {
+      const lacksManager = startedBy !== null && !isWorkerOf(rowId, startedBy);
+      if (lacksManager) {
         log(`cards not linked: ${titleOf(rowId)} has no manager`);
-        return;
+        return false;
       }
       linkCards(rowId, cards);
       planLinks.linked(rowId, cards);
+      return true;
     };
 
     const linkLaunchedRow = (
       rowId: string,
-      startedBy: string,
+      startedBy: string | null,
+      cards: readonly CardId[],
+    ): boolean => {
+      if (startedBy !== null) {
+        const outcome = launched(real, rowId, startedBy);
+        if (outcome.kind === 'changed') {
+          applied(
+            outcome,
+            [
+              `worker linked at launch: ${titleOf(rowId)} → ${titleOf(startedBy)}`,
+            ],
+            rowId,
+          );
+        }
+      }
+      return cards.length > 0 && linkLaunchCards(rowId, startedBy, cards);
+    };
+
+    // The finished plan's button: the plan row leaves the cards it held at the press only once the build row has them.
+    const handOverCards = (
+      planRow: string,
+      rowId: string,
+      startedBy: string | null,
       cards: readonly CardId[],
     ): void => {
-      const outcome = launched(real, rowId, startedBy);
-      if (outcome.kind === 'changed') {
-        applied(
-          outcome,
-          [
-            `worker linked at launch: ${titleOf(rowId)} → ${titleOf(startedBy)}`,
-          ],
-          rowId,
-        );
+      const isRowGone = rows.get(rowId) === undefined || closingRows.has(rowId);
+      if (isRowGone) {
+        log(`cards not handed over: ${titleOf(rowId)} has closed`);
+        return;
       }
-      if (cards.length > 0) {
-        linkLaunchCards(rowId, startedBy, cards);
+      if (linkLaunchedRow(rowId, startedBy, cards)) {
+        cardSync.unlink(planRow, cards);
+        setWorkerWaits(cards);
       }
     };
 
     workflow.addLaunchLink((planRow) => {
-      if (!Object.hasOwn(real.workers, planRow)) {
+      const isRealWorker = Object.hasOwn(real.workers, planRow);
+      const cards = cardsOfSession(planRow);
+      if (!isRealWorker && cards.length === 0) {
         return null;
       }
-      const startedBy = real.workers[planRow];
-      const cards = cardsOfWorker(planRow);
+      const startedBy = isRealWorker ? real.workers[planRow] : null;
       return {
         startedBy,
         cards,
         launched(rowId) {
-          void queued(() => linkLaunchedRow(rowId, startedBy, cards));
+          void queued(() => handOverCards(planRow, rowId, startedBy, cards));
         },
       };
     });
 
+    // The resumed rows waiting for their kept cards, by row, each with its harness session id; a close drops its row.
+    const resumingRows = new Map<string, string>();
+    let showFirstList: () => void = () => undefined;
+    const firstListShown = new Promise<void>((resolve) => {
+      showFirstList = resolve;
+    });
+    // A resumed row has not worked yet, so its cards are linked and not started.
+    const linkResumedRow = (rowId: string): void => {
+      const session = resumingRows.get(rowId);
+      resumingRows.delete(rowId);
+      if (session === undefined || isRealManager(rowId)) {
+        return;
+      }
+      const cards = cardSync
+        .takeKept(session)
+        .filter((card) => initiativeOf(listedInitiatives, card)?.open === true);
+      if (cards.length === 0) {
+        return;
+      }
+      cardSync.link(rowId, cards);
+      followWorkerCards();
+      setWorkerWaits(cards);
+      planLinks.linked(rowId, cards);
+    };
+
     // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row
-    // and the cards it names.
+    // and the cards it names, and a resumed row takes back the cards kept for its session once a list is shown.
     api.events.on('chat.sessionOpened', (opened) => {
-      const { sessionId, startedBy, cards } = opened;
+      const { sessionId, hostSessionId, origin, startedBy, cards } = opened;
       if (opened.ephemeral !== undefined) {
         return;
       }
@@ -1934,6 +1988,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         linkLaunchedRow(sessionId, startedBy, cards ?? []);
       });
+      if (origin === 'resumed') {
+        resumingRows.set(sessionId, hostSessionId);
+        void firstListShown.then(() => queued(() => linkResumedRow(sessionId)));
+      }
     });
 
     const stageLabelOf = (flow: SessionFlow): string | null => {
@@ -2079,6 +2137,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // manager's close records it as ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       planLinks.forget(sessionId);
+      resumingRows.delete(sessionId);
       if (!closingRows.has(sessionId)) {
         closingRows.add(sessionId);
         void unlinkClosedRow(sessionId);
@@ -2570,11 +2629,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const reconcileFormCardWaits = (): void => {
       const linked = new Set<CardId>();
       for (const rowId of rows.all().keys()) {
-        for (const source of WORKER_WAITS_SOURCES) {
-          for (const card of cardsOfSession(rowId)) {
-            cardSync.setWaits(source, card, workerWaitsOn(source, card, null));
-            linked.add(card);
-          }
+        const cards = cardsOfSession(rowId);
+        setWorkerWaits(cards);
+        for (const card of cards) {
+          linked.add(card);
         }
       }
       for (const source of WORKER_WAITS_SOURCES) {
@@ -2610,6 +2668,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           cardSync.start();
           // The sync drops every read before its start, and sends its waiting events after this read's wants.
           cardSync.read(boardReadOf(listedInitiatives));
+          showFirstList();
           resetList = startResetList();
         });
       });

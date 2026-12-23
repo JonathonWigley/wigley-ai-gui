@@ -2270,14 +2270,18 @@ describe('managersMainPart', () => {
 
   it.each([
     { row: 'w', startedBy: 'm' },
+    { row: 'p', startedBy: null },
     { row: 'm', startedBy: undefined },
     { row: 'n', startedBy: undefined },
-  ])('launchLink_NamesARealWorkersManager: $row', async (given) => {
+  ])('launchLink_NamesARealWorkerOrACardsHolder: $row', async (given) => {
     const part = await startPart({
-      rows: ['m', 'w', 'n'],
-      file: JSON.stringify(LINKED),
+      rows: ROWS,
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({ p: [CARD] }) }),
     });
-    await flush();
+    await scriptDocsLedger(part, [
+      { ...ledgerItem('I1', 'in progress'), rows: ['p'] },
+    ]);
+    await settleRuns();
 
     expect(part.launchLinkOf(given.row)?.startedBy).toBe(given.startedBy);
   });
@@ -6055,12 +6059,7 @@ describe('managersMainPart', () => {
           openedEvent('n', { startedBy: 'm', cards: [CARD] }),
         );
       },
-      writes: [
-        linkArgs('I1', 'n'),
-        startArgs('I1'),
-        linkArgs('I1', 'n'),
-        unlinkArgs('I1', 'w', 'closed'),
-      ],
+      writes: [linkArgs('I1', 'n'), startArgs('I1'), unlinkArgs('I1', 'w')],
     },
     {
       given: 'a launch whose link the read still lacks',
@@ -7517,6 +7516,194 @@ describe('managersMainPart', () => {
     expect(
       part.intakeWrites().filter(([command]) => command === 'close'),
     ).toEqual(row.closes);
+  });
+
+  // Breaks if the hand-off unlinks the plan row before the build row has its cards, unlinks a card the build did not
+  // get, or gives an unmanaged build a manager.
+  it.each<{
+    given: string;
+    planRow: string;
+    writes: unknown[][];
+    workers: Record<string, string>;
+  }>([
+    {
+      given: 'a managed plan session on two cards',
+      planRow: 'w',
+      writes: [
+        linkArgs('I1', 'n'),
+        linkArgs('I2', 'n'),
+        startArgs('I1'),
+        startArgs('I2'),
+        unlinkArgs('I1', 'w'),
+        unlinkArgs('I2', 'w'),
+      ],
+      workers: { w: 'm', n: 'm' },
+    },
+    {
+      given: 'an unmanaged plan session on two cards',
+      planRow: 'p',
+      writes: [
+        linkArgs('I1', 'n'),
+        linkArgs('I2', 'n'),
+        startArgs('I1'),
+        startArgs('I2'),
+        unlinkArgs('I1', 'p'),
+        unlinkArgs('I2', 'p'),
+      ],
+      workers: { w: 'm' },
+    },
+  ])('launchLink_HandsTheCardsOver: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ [row.planRow]: [CARD, 'docs/I2'] }),
+      }),
+    });
+    await scriptDocsLedger(part, [
+      { ...ledgerItem('I1', 'in progress'), rows: [row.planRow] },
+      { ...ledgerItem('I2', 'in progress'), rows: [row.planRow] },
+    ]);
+    await settleRuns();
+
+    part.launchLinkOf(row.planRow)?.launched('n');
+    await settleRuns();
+
+    expect(part.intakeWrites()).toEqual(row.writes);
+    const saved = savedState(await part.fileAfterStop()) as ManagersState;
+    expect(saved.workers).toEqual(row.workers);
+  });
+
+  it('launchLink_KeepsACardLinkedAfterThePress', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
+    });
+    await scriptDocsLedger(part, [CARD_OF_W, ledgerItem('I2', 'captured')]);
+    await settleRuns();
+
+    const link = part.launchLinkOf('w');
+    await part.emit(
+      'chat.sessionOpened',
+      openedEvent('w', { startedBy: 'm', cards: ['docs/I2'] }),
+    );
+    link?.launched('n');
+    await settleRuns();
+
+    const { wants } = await savedCards(part);
+    expect(wants).toMatchObject({ rows: { w: ['docs/I2'], n: [CARD] } });
+  });
+
+  it('launchLink_ReviewHeldPlanSession_CardStopsWaiting', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
+    });
+    await scriptDocsLedger(part, [CARD_OF_W]);
+    await settleRuns();
+    part.state.publish(workflowFlowsSlot).set('w', heldStageFlow('w'));
+    await settleRuns();
+    await reshowDocs(part, [
+      { ...CARD_OF_W, waits: [{ kind: 'review', text: null }] },
+    ]);
+    await settleRuns();
+
+    part.launchLinkOf('w')?.launched('n');
+    await settleRuns();
+
+    expect(
+      part
+        .intakeWrites()
+        .filter(
+          (args) => args.includes('--waits') || args.includes('--clear-waits'),
+        ),
+    ).toEqual([waitsArgs('I1', 'review'), clearArgs('I1', 'review')]);
+  });
+
+  it('resume_LinksTheOpenKeptCardsOnce', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ w: [CARD, 'docs/I2'] }),
+      }),
+      hostSessionIds: { w: 'host-w' },
+    });
+    const second = { ...ledgerItem('I2', 'in progress'), rows: ['w'] };
+    await scriptDocsLedger(part, [CARD_OF_W, second]);
+    await settleRuns();
+    part.rows.delete('w');
+    await part.emit('sessions.closed', { sessionId: 'w' });
+    await settleRuns();
+    await reshowDocs(part, [CARD_OF_W, ledgerItem('I2', 'done')]);
+    const before = part.intakeWrites().length;
+    const resumed = (rowId: string) => ({
+      ...openedEvent(rowId, {}),
+      origin: 'resumed',
+      hostSessionId: 'host-w',
+    });
+
+    await part.emit('chat.sessionOpened', resumed('n'));
+    await settleRuns();
+    await part.emit('chat.sessionOpened', resumed('p'));
+    await settleRuns();
+
+    const { wants } = await savedCards(part);
+    expect(wants).toMatchObject({ rows: { n: [CARD] }, kept: {} });
+    expect(wants).not.toHaveProperty('rows.p');
+    expect(part.intakeWrites().slice(before)).toContainEqual(
+      linkArgs('I1', 'n'),
+    );
+    expect(part.intakeWrites().slice(before)).not.toContainEqual(
+      startArgs('I1'),
+    );
+  });
+
+  it.each<{
+    given: string;
+    closesFirst: boolean;
+    saved: Record<string, unknown>;
+  }>([
+    {
+      given: 'the row stays open',
+      closesFirst: false,
+      saved: { rows: { n: [CARD] }, kept: {} },
+    },
+    {
+      given: 'the row closes first',
+      closesFirst: true,
+      saved: { rows: {}, kept: { 'host-w': [CARD] } },
+    },
+  ])('resume_BeforeTheFirstList: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: { ...wantsWith({}), kept: { 'host-w': [CARD] } },
+      }),
+    });
+    await settleRuns();
+
+    await part.emit('chat.sessionOpened', {
+      ...openedEvent('n', {}),
+      origin: 'resumed',
+      hostSessionId: 'host-w',
+    });
+    if (row.closesFirst) {
+      part.rows.delete('n');
+      await part.emit('sessions.closed', { sessionId: 'n' });
+    }
+    await settleRuns();
+    await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
+    await settleRuns();
+
+    const { wants } = await savedCards(part);
+    expect(wants).toMatchObject(row.saved);
   });
 
   // Breaks if a start keeps a linked card's `answer` or `review` waits that no form or held review is behind, or clears
