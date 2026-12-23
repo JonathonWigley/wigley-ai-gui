@@ -136,9 +136,9 @@ Critical path: 01 → 04 → 06 → 07 → 08
 
 ### Wave 1
 
-- [ ] [Read the new card fields](01-read-card-fields.md)
-- [ ] [Which install cards the running app satisfies](02-install-asks.md)
-- [ ] [Two paths, one plan folder](03-plan-folders.md)
+- [x] [Read the new card fields](01-read-card-fields.md)
+- [x] [Which install cards the running app satisfies](02-install-asks.md)
+- [x] [Two paths, one plan folder](03-plan-folders.md)
 
 ### Wave 2
 
@@ -183,10 +183,18 @@ Two plans, run in order. This one releases alone and writes no settle. `../plan-
 Review base: 8686615660f150a60d28885952d8df48c900cd36
 
 ### Groups
+- 01 · standard · c8559589d · diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: withCardNames resolves a ledger alias itself, as card-sync.ts folderIdOf does: two copies of one rule; demo-steps.ts keeps its own Initiative literal
+- 02 · standard · 5d311456e · diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: a card with no ask and two install waits is judged on the first alone, so a second thing owed could be closed with it
+- 03 · standard · 31d69861d · diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: none
 
 ### Contract changes
 
 ### Rulings
+- An empty-string note, goal or plan is kept as worded, not read as null — only a missing key reads as null — an empty line could draw · group 01
+- A card with an ask of another kind never counts, whatever its install wait says — the Decision reads the wait only with no ask — it stays open until the user closes it · group 02
+- Gone means the card folder does not exist, even below an ancestor inside a clone — covers a removed worktree nested in the main tree — a missing folder of a second clone with the same repo-relative path also matches · group 03
+- A git or files failure on the reported folder itself matches nothing and logs — the plan covers only a failure on one of the folders — a card with the identical path is not linked on that call · group 03
+- Amend from the manager (message 12331): page/initiatives-model.ts moves to the managers plugin root beside contract.ts, no behaviour change, its own commit — the planned backend split needs the grouping outside the page — only imports move if wrong · group main agent
 
 ### Fixes in place
 

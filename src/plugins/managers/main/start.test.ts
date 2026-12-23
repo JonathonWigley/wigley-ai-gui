@@ -1320,6 +1320,8 @@ const OTHER_RECORD =
 function otherCardNote(decisions: readonly string[]): string {
   return workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null, {
     cards: 'Your cards: other/I4 — Port the guide',
+    details:
+      'Your cards in full:\nother/I4 — Port the guide\nRequest: Write the guide',
     decisions,
   }).join('\n\n');
 }

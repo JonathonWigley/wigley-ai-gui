@@ -59,6 +59,8 @@ const NEW_RULES = 'Rules from managers:\nPost to Docs first.\nRun the tests.';
 
 const CARDS_PACKET: WorkerPacket = {
   cards: 'Your cards: docs/I3 — Fix the login',
+  details:
+    'Your cards in full:\ndocs/I3 — Fix the login\nGoal: Stay signed in',
   decisions: [
     'Decisions in force (managers):\nmanagers/D2 [forms.first] Forms go to the manager first',
     'Decisions in force (docs):\ndocs/D4 [push] Push only when the user asks',
@@ -614,6 +616,17 @@ describe('createLinkNotes', () => {
       given: 'the pinned packet read again as new lists',
       pinned: CARDS_PACKET,
       now: { ...CARDS_PACKET, decisions: [...CARDS_PACKET.decisions] },
+      settled: true,
+      sent: [],
+    },
+    {
+      given: "a card's goal change sends nothing",
+      pinned: CARDS_PACKET,
+      now: {
+        ...CARDS_PACKET,
+        details:
+          'Your cards in full:\ndocs/I3 — Fix the login\nGoal: Stay signed in a week',
+      },
       settled: true,
       sent: [],
     },

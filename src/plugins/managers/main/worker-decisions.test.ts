@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { initiativeOf } from '../contract.test-support';
 import { nodesOfDomains } from './domain-tree';
 import {
   type CardLabel,
@@ -149,6 +150,30 @@ describe('decisionsBlocks', () => {
 });
 
 describe('createWorkerPackets', () => {
+  it('packetOf_UnlistedCard_NamedInTheLineAndLeftOutOfTheBlock', () => {
+    const listed = initiativeOf({
+      id: 'child/I1',
+      title: 'Brief merge',
+      text: 'Merge the briefs',
+    });
+    const packets = createWorkerPackets({
+      nodesOf: () => [],
+      standingOf: () => fakeRead({}),
+      beyondOf: () => fakeRead({}),
+      domainOf: () => null,
+      labelOf: (card) => (card === listed.id ? listed : null),
+    });
+
+    const { packet } = packets.packetOf(['child/I1', 'child/I2']);
+
+    expect(packet).toEqual({
+      cards: 'Your cards: child/I1 — Brief merge; child/I2',
+      details:
+        'Your cards in full:\nchild/I1 — Brief merge\nRequest: Merge the briefs',
+      decisions: [],
+    });
+  });
+
   // Each store holds a good read with no block for every node a row leaves out.
   // Breaks if an owned node reads an ancestor's store or the reverse, a node's process records stop leading its other
   // records, a heading line or blank line leaks into a block, an empty node keeps a heading, a node with either read

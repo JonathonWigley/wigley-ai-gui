@@ -1,6 +1,6 @@
 # 03 — Two paths, one plan folder
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
@@ -39,3 +39,5 @@ Done when: `npm run typecheck` exits 0
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 31d69861d · proof: diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: none

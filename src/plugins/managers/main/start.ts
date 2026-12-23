@@ -732,7 +732,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return texts.length === 0 ? null : texts.join('\n\n');
     };
 
-    // Each card's domain is its ledger's folder, and its title and request come from the last good list.
+    // Each card's domain is its ledger's folder, and the card itself comes from the last good list.
     const workerPackets = createWorkerPackets({
       nodesOf: (domains) => nodesOfDomains(listedInitiatives.parents, domains),
       standingOf: blocksOf,

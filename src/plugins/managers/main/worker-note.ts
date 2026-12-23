@@ -1,16 +1,21 @@
-// What a worker's note carries of the worker's own cards: its cards line, null for none, and one decisions block per
-// node on its cards' domains' chains.
+// What a worker's note carries of the worker's own cards: its cards line and its
+// cards block, each null for none, and one decisions block per node on its cards' domains' chains.
 export interface WorkerPacket {
   cards: string | null;
+  details: string | null;
   decisions: readonly string[];
 }
 
-export const NO_PACKET: WorkerPacket = { cards: null, decisions: [] };
+export const NO_PACKET: WorkerPacket = {
+  cards: null,
+  details: null,
+  decisions: [],
+};
 
 // The note a worker carries at each process start, as separate blocks: the head line naming its manager by title and
 // row id, the worker's cards line and the app's pinned worker rules (`agent-plugin/rules/worker-of-manager.md`), when
-// they were read, else the note's own short form of them; then the research index of the manager's domains, when they
-// have one; then `manager.rules`, the worker rules and briefs of the nodes on the manager's chains, when any holds
+// they were read, else the note's own short form of them; then the worker's cards block, when it has one; then the
+// research index of the manager's domains, when they have one; then `manager.rules`, the worker rules and briefs of the nodes on the manager's chains, when any holds
 // rules; then each decisions block of the worker's packet.
 export function workerNote(
   manager: { title: string; rowId: string; rules: string },
@@ -30,6 +35,7 @@ export function workerNote(
   const pinnedLines = pinnedRules === null ? fallbackLines : ['', pinnedRules];
   return [
     [headLine, ...cardsLines, ...pinnedLines].join('\n'),
+    ...(packet.details === null ? [] : [packet.details]),
     ...(researchIndex === null ? [] : [researchIndex]),
     ...(rules === '' ? [] : [rules]),
     ...packet.decisions,

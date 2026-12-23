@@ -1,6 +1,6 @@
 # 01 — Read the new card fields
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
@@ -49,3 +49,5 @@ Done when: `npm run typecheck` exits 0; no test file but `contract.test-support.
 Commit:    one commit for the group
 
 ## Proof
+
+Commit c8559589d · proof: diff read; typecheck, lint and src/plugins/managers tests (1830) pass on the wave · concerns: withCardNames resolves a ledger alias itself, as card-sync.ts folderIdOf does: two copies of one rule; demo-steps.ts keeps its own Initiative literal

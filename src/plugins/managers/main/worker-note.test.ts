@@ -23,6 +23,9 @@ const FALLBACK = [
 
 const CARDS = 'Your cards: child/I4 — Slack thread replies';
 
+const DETAILS =
+  'Your cards in full:\nchild/I4 — Slack thread replies\nRequest: Reply in the thread';
+
 const ROOT_DECISIONS =
   'Decisions in force (root):\nroot/D1 [push.ask] Push only when the user asks — why: shared branches — user 2026-12-01';
 
@@ -118,9 +121,10 @@ describe('workerNote', () => {
     expect(head).toContain('look: { sign_off');
   });
 
-  // Breaks if the cards line leaves its place under the head line, a node's Brief from block leaves its Rules from
+  // Breaks if the cards line leaves its place under the head line, the cards block leaves its place between the first
+  // block and the research index, a node's Brief from block leaves its Rules from
   // block, the decisions blocks move ahead of the rules, merge into one block or lose their root-first order.
-  it('workerNote_Packet_HeadCardsRulesIndexNodeBlocksThenDecisions', () => {
+  it('workerNote_Packet_HeadCardsRulesDetailsIndexNodeBlocksThenDecisions', () => {
     const nodeBlocks =
       'Rules from managers:\nRun the tests first.\n\nRules from hermes:\nReply in the thread.\n\nBrief from hermes:\nHermes runs on the shared host.';
 
@@ -128,11 +132,16 @@ describe('workerNote', () => {
       { title: 'Docs', rowId: 'm', rules: nodeBlocks },
       PINNED,
       INDEX,
-      { cards: CARDS, decisions: [ROOT_DECISIONS, CHILD_DECISIONS] },
+      {
+        cards: CARDS,
+        details: DETAILS,
+        decisions: [ROOT_DECISIONS, CHILD_DECISIONS],
+      },
     );
 
     expect(note).toEqual([
       `${HEAD}\n${CARDS}\n\n${PINNED}`,
+      DETAILS,
       INDEX,
       nodeBlocks,
       ROOT_DECISIONS,
@@ -147,6 +156,7 @@ describe('workerNote', () => {
     const noteWith = (child: string) =>
       workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, INDEX, {
         cards: CARDS,
+        details: DETAILS,
         decisions: [ROOT_DECISIONS, child],
       });
 

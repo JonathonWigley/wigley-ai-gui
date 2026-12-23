@@ -1,6 +1,6 @@
 # 04 — The card writes: unlink with a line, plan, kept cards
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · four persisted facts join one state machine whose retries, renames and restores must agree
 Wave: 2 · Depends on: 01

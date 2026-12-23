@@ -29,13 +29,14 @@ export interface LinkNotesDeps {
   ): { text: string; settled: boolean };
   // The research index blocks of the manager's domains as last read, root first, null for none; the note carries it.
   researchIndex(managerId: string): string | null;
-  // The worker's cards line and decisions blocks as last read, and whether every read they come from has ended; the
+  // The worker's cards line, cards block and decisions blocks as last read, and whether every read they come from has ended; the
   // note carries the packet.
   packetOf(workerId: string): { packet: WorkerPacket; settled: boolean };
   log: PluginLog;
 }
 
-// What a worker was told of its link: its manager, that manager's title then, its rules, and its own packet.
+// What a worker was told of its link: its manager, that manager's title then, its rules, and its own packet, whose
+// cards block is not compared, so a change to it alone sends nothing.
 interface Told {
   managerId: string;
   title: string;
@@ -85,15 +86,15 @@ function newestTold(record: WorkerRecord): Told | null {
 
 // Tells each worker whose process runs of a change to its link once, as a `link-changed` event through the mailbox,
 // which leads the worker's next turn and never wakes it: the new manager's note on a new link or a move, the old
-// manager's release line on a dropped link, and the note again when its manager's composed rules or its own packet
-// changed and every read they come from has ended. Each note is worked out from what the worker was last told, its newest note the mailbox
+// manager's release line on a dropped link, and the note again when its manager's composed rules, its own cards line or
+// its decisions blocks changed and every read they come from has ended. Each note is worked out from what the worker was last told, its newest note the mailbox
 // has not refused, else what its process start carried (`pinned`), else its link in the state before the change, so a
 // link that goes back to what the worker was last told sends nothing. A note the mailbox refuses or a send that fails
 // is not what the worker was told: the note before it is, and the next change, to any row, sends the worker what it is
 // still owed. A resting worker is sent nothing, and what it was told is forgotten, since its next process start
 // carries its current note in its row instructions; a note still owed at that start the mailbox drops. The row
 // `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed row. `checkRules`
-// sends the note to each running worker whose recorded rules or packet differ from the settled ones now, leaving
+// sends the note to each running worker whose recorded rules, cards line or decisions blocks differ from the settled ones now, leaving
 // link moves to `changed`; the first settled read after the pin of an `attached` worker is worded as its current
 // rules re-read after an app restart, since that pin holds rules not read yet, and still sent, so a change made while
 // the app was down reaches the worker. `forget` drops what a row was told: a closed row, or one whose process ended

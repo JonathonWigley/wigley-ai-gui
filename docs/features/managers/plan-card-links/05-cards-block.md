@@ -1,6 +1,6 @@
 # 05 — The cards block in a worker's note
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 2 · Depends on: 01

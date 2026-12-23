@@ -1,4 +1,5 @@
 import type { CardId } from '../contract';
+import { type CardDetail, cardsBlockOf } from './cards-block';
 import type { DomainBlocks } from './domain-blocks';
 import type { RowNode } from './domain-tree';
 import type { WorkerPacket } from './worker-note';
@@ -111,7 +112,7 @@ function recordLinesOf(read: NodeRead, node: string): string[] | null {
 export interface WorkerPackets {
   // The nodes on the chains of the cards' ledgers' domains, root first, each once, a card domain owned.
   nodesOf(cards: readonly CardId[]): RowNode[];
-  // The cards line and decisions blocks of a worker working on `cards`, as last read, and whether both decisions reads
+  // The cards line, cards block and decisions blocks of a worker working on `cards`, as last read, and whether both decisions reads
   // of every node have ended.
   packetOf(cards: readonly CardId[]): {
     packet: WorkerPacket;
@@ -128,8 +129,8 @@ export function createWorkerPackets(deps: {
   beyondOf(node: RowNode): NodeRead;
   // The domain of the card's ledger; null for an id that names no ledger.
   domainOf(card: CardId): string | null;
-  // The card's title and request as last listed; null when no list holds the card.
-  labelOf(card: CardId): { title: string | null; text: string } | null;
+  // The card as last listed; null when no list holds the card.
+  labelOf(card: CardId): CardDetail | null;
 }): WorkerPackets {
   // The domains of the cards' ledgers, each once, in the order the cards list them.
   const domainsOf = (cards: readonly CardId[]): string[] => [
@@ -144,11 +145,6 @@ export function createWorkerPackets(deps: {
   const nodesOf = (cards: readonly CardId[]): RowNode[] =>
     deps.nodesOf(domainsOf(cards));
 
-  const cardLabelOf = (card: CardId): CardLabel => {
-    const label = deps.labelOf(card);
-    return { id: card, title: label?.title ?? null, text: label?.text ?? '' };
-  };
-
   return {
     nodesOf,
     packetOf(cards) {
@@ -161,9 +157,22 @@ export function createWorkerPackets(deps: {
           deps.beyondOf(node),
         ),
       );
+      const listed = cards.map((card) => ({
+        card,
+        detail: deps.labelOf(card),
+      }));
       return {
         packet: {
-          cards: cardsLine(cards.map(cardLabelOf)),
+          cards: cardsLine(
+            listed.map(({ card, detail }) => ({
+              id: card,
+              title: detail?.title ?? null,
+              text: detail?.text ?? '',
+            })),
+          ),
+          details: cardsBlockOf(
+            listed.flatMap(({ detail }) => (detail === null ? [] : [detail])),
+          ),
           decisions: decisionsBlocks(reads),
         },
         settled: nodes.every(
