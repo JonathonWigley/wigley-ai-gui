@@ -3,10 +3,13 @@ import type {
   DiffStat,
   Git,
   GitAddedLine,
+  GitAuthoredCommit,
   GitBranch,
   GitChange,
   GitCommit,
+  GitHeadMove,
   GitPushedCommit,
+  GitRefCommit,
   GitRemoteHead,
   GitWorktree,
 } from '../../contracts/git';
@@ -19,13 +22,23 @@ import type {
 // How long `remoteHeads` waits on origin before it gives up.
 const REMOTE_HEADS_TIMEOUT_MS = 15000;
 
-// A sha `commitSubject` runs git for: hex only, so it never reads as an option
-// or a ref name.
+// A sha `commitSubject` and `authoredCommit` run git for: hex only, so it
+// never reads as an option.
 const SHA = /^[0-9a-f]{4,40}$/i;
 
 // What `merge-base` prints, under `LC_ALL=C`, for a name that resolves to
 // no object.
 const NO_OBJECT = 'Not a valid object name';
+
+// The `log` format of a `GitAuthoredCommit`'s fields, NUL-split; with `-z`
+// each commit ends in a NUL too.
+const AUTHORED_FORMAT = '%H%x00%s%x00%an <%ae>%x00%at%x00%ct';
+const AUTHORED_FIELDS = 5;
+
+// A head move's format: the commit's fields, then the reflog selector
+// (`HEAD@{<seconds>}` under `--date=unix`) and the reflog message.
+const HEAD_MOVE_FORMAT = `${AUTHORED_FORMAT}%x00%gd%x00%gs`;
+const HEAD_MOVE_FIELDS = AUTHORED_FIELDS + 2;
 
 // The `GitChange` status of each `diff --name-status` letter but `M` and `T`.
 const CHANGE_STATUSES: Readonly<Record<string, GitChange['status']>> = {
@@ -57,10 +70,11 @@ interface ProcessGitDeps {
   paths: Paths;
 }
 
-// `Git` over the `git` on the PATH, one run per call (two for `fileAt` and
-// `commitsBetween`, up to two for `currentBranch`, up to three for
-// `countCommits`, `diffStat` and `defaultRemoteBranch`, three for
-// `worktreeContentId`), each as `git -C <root> …`.
+// `Git` over the `git` on the PATH, one run per call (two for `fileAt`,
+// `commitsBetween` and `commitsOnRefs`, up to two for `currentBranch` and
+// `headMoves` and `authoredCommit`, up to three for `countCommits`, `diffStat`
+// and `defaultRemoteBranch`, four for `worktreeContentId` and more with
+// submodules), each as `git -C <root> …`.
 export function createProcessGit(deps: ProcessGitDeps): Git {
   const { processes } = deps;
   // Numbers each `worktreeContentId` call's temp index in this process.
@@ -108,6 +122,96 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
     }
     const toSha = await resolveObject(root, to, kind);
     return toSha === null ? null : { fromSha, toSha };
+  };
+  // The commits `revisions` reaches that no remote-tracking branch does.
+  const unpushedShas = async (
+    root: string,
+    revisions: readonly string[],
+  ): Promise<Set<string>> => {
+    const revList = await gitOutput(processes, 'rev-list', [
+      '-C',
+      root,
+      'rev-list',
+      ...revisions,
+      '--not',
+      '--remotes',
+      '--',
+    ]);
+    return new Set(revList.split('\n').filter((sha) => sha !== ''));
+  };
+  // The id `worktreeContentId` answers for the checkout at `root`: a tree in
+  // its object store. A submodule whose own content differs from its
+  // checked-out commit has its gitlink replaced by its content id, which
+  // `write-tree` does not look up.
+  const contentTree = async (root: string): Promise<string> => {
+    contentIdCalls += 1;
+    const suffix = `${String(process.pid)}-${String(contentIdCalls)}`;
+    const tempName = `wigley-content-id-${suffix}`;
+    const output = await gitOutput(processes, 'rev-parse', [
+      '-C',
+      root,
+      'rev-parse',
+      '--git-path',
+      'index',
+      '--git-path',
+      tempName,
+    ]);
+    const [index, tempIndex] = output
+      .trim()
+      .split('\n')
+      .map((gitPath) => fullGitPath(root, gitPath, deps.paths));
+    try {
+      // Seeded from the real index, `add` rehashes only the files whose stat
+      // changed.
+      await copyIfPresent(deps.files, index, tempIndex);
+      const options = { setEnv: { GIT_INDEX_FILE: tempIndex } };
+      await gitOutput(processes, 'add', ['-C', root, 'add', '-A'], options);
+      const staged = await gitOutput(
+        processes,
+        'ls-files',
+        ['-C', root, 'ls-files', '--stage', '-z'],
+        options,
+      );
+      const edited = await editedSubmoduleEntries(root, gitlinks(staged));
+      if (edited.length > 0) {
+        await gitOutput(
+          processes,
+          'update-index',
+          ['-C', root, 'update-index', ...edited],
+          options,
+        );
+      }
+      const tree = await gitOutput(
+        processes,
+        'write-tree',
+        ['-C', root, 'write-tree'],
+        options,
+      );
+      return tree.trim();
+    } finally {
+      await deps.files.deleteFile(tempIndex);
+    }
+  };
+  // The `update-index` arguments that give each initialized submodule with its
+  // own edits its content id.
+  const editedSubmoduleEntries = async (
+    root: string,
+    links: readonly Gitlink[],
+  ): Promise<string[]> => {
+    const args: string[] = [];
+    for (const { path, sha } of links) {
+      const folder = deps.paths.join(root, path);
+      // Git run in an uninitialized submodule's folder reads the clone around
+      // it.
+      if ((await deps.files.stat(deps.paths.join(folder, '.git'))) === null) {
+        continue;
+      }
+      const contentId = await contentTree(folder);
+      if (contentId !== (await resolveObject(folder, sha, 'tree'))) {
+        args.push('--cacheinfo', `160000,${contentId},${path}`);
+      }
+    }
+    return args;
   };
   return {
     topLevel: async (folder) => {
@@ -198,6 +302,8 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       ]);
       return result.code === 0;
     },
+    hasRemote: async (root) =>
+      (await gitOutput(processes, 'remote', ['-C', root, 'remote'])) !== '',
     changedPaths: async (root, pathspec) =>
       porcelainPaths(
         await gitOutput(processes, 'status', [
@@ -451,40 +557,7 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         ]),
       );
     },
-    worktreeContentId: async (root) => {
-      contentIdCalls += 1;
-      const suffix = `${String(process.pid)}-${String(contentIdCalls)}`;
-      const tempName = `wigley-content-id-${suffix}`;
-      const output = await gitOutput(processes, 'rev-parse', [
-        '-C',
-        root,
-        'rev-parse',
-        '--git-path',
-        'index',
-        '--git-path',
-        tempName,
-      ]);
-      const [index, tempIndex] = output
-        .trim()
-        .split('\n')
-        .map((gitPath) => fullGitPath(root, gitPath, deps.paths));
-      try {
-        // Seeded from the real index, `add` rehashes only the files whose
-        // stat changed.
-        await copyIfPresent(deps.files, index, tempIndex);
-        const options = { setEnv: { GIT_INDEX_FILE: tempIndex } };
-        await gitOutput(processes, 'add', ['-C', root, 'add', '-A'], options);
-        const tree = await gitOutput(
-          processes,
-          'write-tree',
-          ['-C', root, 'write-tree'],
-          options,
-        );
-        return tree.trim();
-      } finally {
-        await deps.files.deleteFile(tempIndex);
-      }
-    },
+    worktreeContentId: contentTree,
     emptyTree: async (root) => {
       // The runner's stdin is the null device, so this hashes empty input;
       // `-w` stores it, as not every git version holds the empty tree.
@@ -587,17 +660,66 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         range,
         '--',
       ]);
-      const revList = await gitOutput(processes, 'rev-list', [
+      return rangeCommits(log, await unpushedShas(root, [range]));
+    },
+    headMoves: async (root, limit) => {
+      // `log --walk-reflogs` fails on an unborn HEAD.
+      if ((await resolveCommit(root, 'HEAD')) === null) {
+        return [];
+      }
+      return headMoveRecords(
+        await gitOutput(processes, 'log', [
+          '-C',
+          root,
+          'log',
+          '--walk-reflogs',
+          '--no-show-signature',
+          '--date=unix',
+          `--max-count=${String(limit)}`,
+          `--format=${HEAD_MOVE_FORMAT}`,
+          '-z',
+          'HEAD',
+          '--',
+        ]),
+      );
+    },
+    commitsOnRefs: async (root, since) => {
+      // `--exclude` applies to the `--all` after it.
+      const allButStash = ['--exclude=refs/stash', '--all'];
+      const log = await gitOutput(processes, 'log', [
         '-C',
         root,
-        'rev-list',
-        range,
-        '--not',
-        '--remotes',
+        'log',
+        '--no-show-signature',
+        `--max-age=${String(since)}`,
+        `--format=${AUTHORED_FORMAT}`,
+        '-z',
+        ...allButStash,
         '--',
       ]);
-      const unpushed = new Set(revList.split('\n').filter((sha) => sha !== ''));
-      return rangeCommits(log, unpushed);
+      const unpushed = await unpushedShas(root, allButStash);
+      return refCommits(log, unpushed);
+    },
+    authoredCommit: async (root, sha) => {
+      if (!SHA.test(sha)) {
+        return null;
+      }
+      const commit = await resolveCommit(root, sha);
+      if (commit === null) {
+        return null;
+      }
+      const log = await gitOutput(processes, 'log', [
+        '-C',
+        root,
+        'log',
+        '--no-show-signature',
+        '--max-count=1',
+        `--format=${AUTHORED_FORMAT}`,
+        '-z',
+        commit,
+        '--',
+      ]);
+      return authoredCommitOf(nulRecords(log, AUTHORED_FIELDS)[0]);
     },
   };
 }
@@ -729,6 +851,75 @@ function rangeCommits(
     commits.push({ sha, subject, pushed: !unpushed.has(sha) });
   }
   return commits;
+}
+
+// The records of a `log -z` run whose format prints `size` NUL-split fields
+// per commit, empty fields included.
+function nulRecords(output: string, size: number): string[][] {
+  const fields = output.split('\0');
+  const records: string[][] = [];
+  for (let index = 0; index + size <= fields.length; index += size) {
+    records.push(fields.slice(index, index + size));
+  }
+  return records;
+}
+
+// The commit a record starting with `AUTHORED_FORMAT`'s fields holds.
+function authoredCommitOf(fields: readonly string[]): GitAuthoredCommit {
+  const [sha, subject, author, authoredAt, committedAt] = fields;
+  return {
+    sha,
+    subject,
+    author,
+    authoredAt: Number.parseInt(authoredAt, 10),
+    committedAt: Number.parseInt(committedAt, 10),
+  };
+}
+
+// The commits of a `log --format=AUTHORED_FORMAT -z` run, pushed unless
+// `unpushed` holds them.
+function refCommits(
+  output: string,
+  unpushed: ReadonlySet<string>,
+): GitRefCommit[] {
+  return nulRecords(output, AUTHORED_FIELDS).map((fields) => {
+    const commit = authoredCommitOf(fields);
+    return { ...commit, pushed: !unpushed.has(commit.sha) };
+  });
+}
+
+// The moves of a `log --walk-reflogs --format=HEAD_MOVE_FORMAT -z` run.
+function headMoveRecords(output: string): GitHeadMove[] {
+  return nulRecords(output, HEAD_MOVE_FIELDS).map((fields) => {
+    const [selector, message] = fields.slice(AUTHORED_FIELDS);
+    const seconds = selector.slice(selector.lastIndexOf('{') + 1);
+    return {
+      commit: authoredCommitOf(fields),
+      action: message.split(': ', 1)[0],
+      movedAt: Number.parseInt(seconds, 10),
+    };
+  });
+}
+
+// One submodule entry of an index: its path and the commit it holds.
+interface Gitlink {
+  path: string;
+  sha: string;
+}
+
+// The gitlinks (mode 160000) of an `ls-files --stage -z` run, whose records
+// are `<mode> <sha> <stage>\t<path>`.
+function gitlinks(output: string): Gitlink[] {
+  const links: Gitlink[] = [];
+  for (const record of nulFields(output)) {
+    if (!record.startsWith('160000 ')) {
+      continue;
+    }
+    const tab = record.indexOf('\t');
+    const [, sha] = record.slice(0, tab).split(' ');
+    links.push({ path: record.slice(tab + 1), sha });
+  }
+  return links;
 }
 
 // The heads of an `ls-remote --heads` run, one `<sha>\t<ref>` line each, in

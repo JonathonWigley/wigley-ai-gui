@@ -150,6 +150,8 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   const outcomes = new Map<string, GateOutcome>();
   // The baselines read a stop that went through without the gate started, until the worker's next window takes it.
   const closingReads = new Map<string, Promise<void>>();
+  // The baselines read last started for each worker, the only one that records.
+  const latestReads = new Map<string, symbol>();
 
   const windowOf = (workerId: string): WorkWindow => {
     let window = windows.get(workerId);
@@ -182,15 +184,17 @@ export function createStopGate(deps: StopGateDeps): StopGate {
     });
 
   // Reads the worker's roots and records their baselines, every one when `replace` or else those with none, while
-  // `isCurrent()`.
+  // `isCurrent()` and no later such read has started.
   const readBaselines = (
     workerId: string,
     replace: boolean,
     isCurrent: () => boolean,
-  ): Promise<void> =>
-    deps.factsOf(workerId, new Map()).then(
+  ): Promise<void> => {
+    const read = Symbol();
+    latestReads.set(workerId, read);
+    return deps.factsOf(workerId, new Map()).then(
       (facts) => {
-        if (isCurrent()) {
+        if (latestReads.get(workerId) === read && isCurrent()) {
           recordBaselines(baselinesOf(workerId), facts, replace);
         }
       },
@@ -200,6 +204,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
         );
       },
     );
+  };
 
   // Reads the worker's facts and the roots it wrote in, after the baselines.
   const readWork = async (
@@ -347,9 +352,19 @@ export function createStopGate(deps: StopGateDeps): StopGate {
     return NO_BLOCK;
   };
 
+  const forget = (sessionId: string): void => {
+    windows.delete(sessionId);
+    baselines.delete(sessionId);
+    outcomes.delete(sessionId);
+    closingReads.delete(sessionId);
+    latestReads.delete(sessionId);
+  };
+
   return {
     note(sessionId, event) {
+      // A row with no manager keeps nothing, so one linked again starts fresh.
       if (deps.managerOf(sessionId) === undefined) {
+        forget(sessionId);
         return;
       }
       if (event.type === 'turnStarted') {
@@ -426,12 +441,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
         outcomes.delete(workerId);
       }
     },
-    forget: (sessionId) => {
-      windows.delete(sessionId);
-      baselines.delete(sessionId);
-      outcomes.delete(sessionId);
-      closingReads.delete(sessionId);
-    },
+    forget,
   };
 }
 

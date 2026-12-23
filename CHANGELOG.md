@@ -14,6 +14,15 @@ changes for the user.
 - Space, Enter and Backspace in vim's normal and visual modes no longer change the text when no command uses them, for example Space after you move the leader key off it.
 - A vim remap or key bind written with a space, such as `g x`, now uses all of it, not only the part before the space.
 
+## 1.131.1 — 2026-12-23
+
+### Fixed
+
+- A worker's finished result closes its cards once the worker's own commits, and any the result names, are on a remote, so another session's unpushed commits in the same clone no longer keep them open, and a manager whose cards stay open is told why.
+- A check run after a `cd` in an earlier command now counts for the folder it ran in, not the session's folder.
+- An edit inside a submodule now makes a passing check run out of date, for a check with no `paths` or with `paths` that match the submodule's folder.
+- A worker that ran without a manager and is linked to one again starts fresh at the stop gate, and a slow read can no longer make the gate judge a worker against old commits.
+
 ## 1.131.0 — 2026-12-23
 
 ### Added

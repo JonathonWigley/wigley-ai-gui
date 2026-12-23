@@ -54,7 +54,9 @@ type FactsGit = SessionFactsDeps['git'];
 // live read the runs kept (`readRoot`). A check command or test files entry
 // applies to a root when it has no `repo` or the root's origin repo name is
 // its `repo`.
-export function createSessionFacts(deps: SessionFactsDeps): ChecksMainExports {
+export function createSessionFacts(
+  deps: SessionFactsDeps,
+): Pick<ChecksMainExports, 'factsOf'> {
   return {
     async factsOf(sessionId, since) {
       const { roots, runs, uncounted } = await deps.runs.recorded(sessionId);

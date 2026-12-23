@@ -360,8 +360,8 @@ domain's aliases, so the sync knows where every card it holds stands:
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
   | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
   | its held stage is sent back | the `review` want ends; event `start` |
-  | a `result` whose `Status:` is `done`, whose `You need to:` holds only `install` items or `nothing`, and whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | event `close`, the result as the evidence (Result cards and install cards). A parked card closes too |
-  | a `result` with an unpushed commit, or with no commits named | nothing: the card stays `in progress` until the manager closes it with `intake close --evidence` once the push lands |
+  | a `result` whose `Status:` is `done`, whose `You need to:` holds only `install` items or `nothing`, and which is pushed (Result cards and install cards) | event `close`, the result as the evidence (Result cards and install cards). A parked card closes too |
+  | a `result` that is not pushed | the card stays `in progress` and the manager gets `cards-left-open`; it closes the card with `intake close --evidence` once the push lands |
   | a `partial` or `blocked` `result`, or one whose `You need to:` owes the user anything but installs | nothing: the card stays open until the manager closes it by hand |
   | a pushed `result` whose `You need to:` line holds an item beginning `install` | also an install card, whether its cards close or stay open (Result cards and install cards) |
   | it is closed with no result | nothing: the card stays open for the manager |
@@ -420,16 +420,27 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
   `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
   `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
-  and the facts show every commit pushed
-  (`resultPushed` in `start.ts`; a removed linked worktree reads in its main clone, so its commits count, per
-  `docs/features/worker-stop-gates/design.md` § Worker facts). A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
-  check, and one with an unpushed commit close no card: the manager closes those by hand once the work is done
+  and the result is pushed. A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
+  check, and one that is not pushed close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
-  open row, the links the result's fresh ledger read took in included. The ledger read
-  and the facts read run together, each within its 5 s deadline. A worker with cards whose result is not done or owes
-  the user more than installs logs `result of <worker title>: cards left open: not done or owes the user`, and an
-  unpushed one logs `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for
-  a result that keeps its cards open but names an install).
+  open row, the links the result's fresh ledger read took in included.
+- **When a result is pushed** (`unpushedReasonsOf` in `start.ts`): the checks' `commitsOf` returns, for the worker and
+  the shas its `Commits:` line names (7 to 40 lowercase hex characters holding a digit, read up to the next label), only
+  `pushed` commits and no `unread` reason, and that line does not hold `waiting on`. It judges the commits recorded for
+  the worker and those it names, so a peer's commit holds a card only when recorded with the worker's
+  (`docs/features/worker-stop-gates/design.md` § Check runs). A worker with no commits is pushed. A read that fails or
+  outlasts its 5 s deadline counts as not pushed. The push state read and the ledger read, under its own 5 s deadline,
+  run together.
+- **What is logged and mailed**: a worker with cards whose result is not done or owes the user more than installs logs
+  `result of <worker title>: cards left open: not done or owes the user`, and one that is not pushed logs
+  `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for a result that
+  keeps its cards open but names an install). A result not pushed that would close cards or open an install card also
+  sends the manager one `cards-left-open` event naming those cards and, a line each, why: the `Commits:` line saying
+  commits wait, a read that failed, an `unread` sentence, or a commit that is on no remote, on no branch with no copy,
+  or in no clone the worker used. Commits with one newest copy share a line. Each commit line names the commit holding
+  the card by its short sha, with its subject and branch where known, so the manager can
+  see when it is another session's. When the result also names an install, the event says its install card was not
+  opened and to tell the user of the install once the commits are pushed.
 - **Result cards** (`createResultCards` in `result-cards.ts`): `close(cards, text)` sends each closing card's `close`,
   the result as the evidence, and posts nothing to chat; the manager tells the user with `tell_user` (The completion
   check). It returns `firstWritten`, the first card whose close is written (null when none is), and `settled`. A close
@@ -453,7 +464,7 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   When the cards close, it opens once, on the first card whose close is written, on its first try or a later one;
   when no close is written, or every card stays open for another row, it opens on the worker's first card once the
   closes settle. When a pushed result keeps its cards open, it opens at once on the worker's
-  first card, since the user hears of every install; an unpushed result opens none, since an install builds from
+  first card, since the user hears of every install; a result not pushed opens none, since an install builds from
   `main`. While the app stops, none opens.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.

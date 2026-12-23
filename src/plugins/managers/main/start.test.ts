@@ -15,7 +15,12 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { checksMainKey, type ChecksMainExports } from '../../checks/contract';
+import {
+  checksMainKey,
+  type ChecksMainExports,
+  type SessionCommit,
+  type SessionCommits,
+} from '../../checks/contract';
 import {
   type CompactionTrigger,
   MAIN_AGENT_ID,
@@ -442,6 +447,8 @@ interface PartOptions {
   held?: Record<string, number>;
   // The checks' `factsOf`; no roots and no checks when not given.
   factsOf?: ChecksMainExports['factsOf'];
+  // The checks' `commitsOf`; everything pushed when not given.
+  commitsOf?: ChecksMainExports['commitsOf'];
   // `services.agentEnvironment`; empty when not given.
   environment?: Record<string, string>;
   // Starts as the self-test's run.
@@ -743,6 +750,7 @@ async function startPart(options: PartOptions = {}) {
       })),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
         factsOf: options.factsOf ?? (async () => ({ roots: [], checks: [] })),
+        commitsOf: options.commitsOf ?? (async () => ALL_PUSHED),
       })),
       fakeDependency(formsMainKey, () => ({
         approvedActions: async (hostSessionId: string, roundId: string) =>
@@ -1575,16 +1583,46 @@ function wantsWith(
   return { rows, unlinks: {}, waits, clears: {} };
 }
 
-type SessionFacts = Awaited<ReturnType<ChecksMainExports['factsOf']>>;
+const PUSHED_COMMIT: SessionCommit = {
+  sha: '5d6e7f8a9b0c1d2e',
+  latestSha: '5d6e7f8a9b0c1d2e',
+  subject: 'Add the login page',
+  branch: 'login-fix',
+  repo: '/r/app',
+  state: 'pushed',
+};
+// A commit and the amend of it, both ending in one newest copy.
+const AMENDED_COMMITS: SessionCommit[] = [
+  '0f1e2d3c4b5a6978',
+  '1a2b3c4d5e6f7a8b',
+].map((sha) => ({
+  sha,
+  latestSha: '1a2b3c4d5e6f7a8b',
+  subject: 'Fix the login check',
+  branch: 'login-fix',
+  repo: '/r/app',
+  state: 'unpushed',
+}));
 
-// Facts of one root whose one commit is pushed, or not.
-function factsWith(pushed: boolean): SessionFacts {
-  return {
-    roots: [
-      { unknown: null, commits: [{ sha: 'a1', subject: 'Fix', pushed }] },
-    ],
-    checks: [],
-  } as unknown as SessionFacts;
+const ALL_PUSHED: SessionCommits = { commits: [PUSHED_COMMIT], unread: [] };
+const UNPUSHED: SessionCommits = {
+  commits: [PUSHED_COMMIT, ...AMENDED_COMMITS],
+  unread: [],
+};
+const UNREAD_LINE = 'a commit made while the app was closed is not recorded';
+const UNPUSHED_LINE =
+  'commit 1a2b3c4d5 "Fix the login check" on login-fix is on no remote';
+
+// The `cards-left-open` mail to `m` over `CARD` for `Fix login`, holding `reason`.
+function leftOpenMail(reason: string): [string, string] {
+  return [
+    'm',
+    [
+      'The result of "Fix login" left docs/I1 open:',
+      reason,
+      'Close each card once its commits are pushed.',
+    ].join('\n'),
+  ];
 }
 
 // Worker `w` linked to card `docs/I1` of the `docs` ledger, which `Docs` (`m`) manages.
@@ -1759,6 +1797,14 @@ function finalResult(status: string, youNeedTo: string): string {
 }
 
 const RESULT_TEXT = finalResult('done — Fixed the login.', 'nothing');
+const TWO_SHAS_TEXT = RESULT_TEXT.replace(
+  'Commits: a1b2 (pushed)',
+  'Commits: app login-fix: 2, pushed\n- 1a2b3c4 Fix\n- 5d6e7f8 Test',
+);
+const WAITING_TEXT = RESULT_TEXT.replace(
+  'Commits: a1b2 (pushed)',
+  'Commits: app login-fix: 1, waiting on the push',
+);
 const INSTALL_TEXT = finalResult('done — Fixed the login.', 'install the app');
 const PARTIAL_TEXT = finalResult('partial — Fixed half the login.', 'nothing');
 const JUDGED_LINE = 'Judged: docs/I1 confirmed — 12 of 12 runs (r.md)';
@@ -5893,7 +5939,7 @@ describe('managersMainPart', () => {
 
   // Breaks if a worker event, a result, a typed message or a manager's form sends the wrong card writes or none, a write
   // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
-  // result is closed unpushed, not done, owing the user more than an install or on facts that never came, an install
+  // result is closed unpushed, not done, owing the user more than an install or on a push state that never came, a result that is not pushed mails no reason or the wrong one, an install
   // card is not opened for a pushed result that keeps its cards open, a worker's close loses the cards read at the
   // receipt, a result posts a chat notice, a link or event a
   // read still lacks is not sent again, a want change resends what the card's last read shows, a not-yet write is sent
@@ -5903,7 +5949,9 @@ describe('managersMainPart', () => {
   // ends a want another worker on the card still holds.
   it.each<{
     given: string;
-    facts?: 'unpushed' | 'never' | 'rejects' | 'held';
+    pushState?: 'unpushed' | 'unread' | 'never' | 'rejects' | 'held';
+    // The shas each push state read was asked about; unchecked when not given.
+    asked?: string[][];
     // The cards the saved wants link to `w`, `[CARD]` by default.
     cards?: string[];
     // `n` is a worker of `m` too, linked to `CARD`.
@@ -5920,7 +5968,7 @@ describe('managersMainPart', () => {
     outcomes?: [string[], ScriptedOutcome][];
     // The act runs once chat's restore settled, before the first list.
     beforeList?: true;
-    act(part: Part, settleFacts: () => void): Promise<unknown>;
+    act(part: Part, settlePush: () => void): Promise<unknown>;
     writes: unknown[][];
     mailed?: unknown[][];
     lines?: string[];
@@ -6705,7 +6753,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'an unpushed result',
-      facts: 'unpushed',
+      pushState: 'unpushed',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -6713,6 +6761,85 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      mailed: [leftOpenMail(UNPUSHED_LINE)],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'an unpushed result whose only card another open worker shares',
+      pushState: 'unpushed',
+      secondWorker: true,
+      items: [CARD_OF_W_AND_N],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'a result whose commits could not all be known',
+      pushState: 'unread',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [leftOpenMail(UNREAD_LINE)],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'an unpushed done result naming an install',
+      pushState: 'unpushed',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [
+        [
+          'm',
+          [
+            'The result of "Fix login" left docs/I1 open:',
+            UNPUSHED_LINE,
+            'Close each card once its commits are pushed.',
+            'Its install card was not opened: tell the user of the install once the commits are pushed.',
+          ].join('\n'),
+        ],
+      ],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'a result whose Commits lines name two shas',
+      asked: [['1a2b3c4', '5d6e7f8']],
+      outcomes: [[closeArgs('I1', TWO_SHAS_TEXT), 'written']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', TWO_SHAS_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W, closeArgs('I1', TWO_SHAS_TEXT)],
+    },
+    {
+      given: 'a result whose Commits line says commits wait',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', WAITING_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [
+        leftOpenMail(
+          'its Commits: line says commits wait: "app login-fix: 1, waiting on the push"',
+        ),
+      ],
       lines: [NOT_PUSHED_LINE],
     },
     {
@@ -6774,7 +6901,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'an unpushed partial result owing an install and a /clear',
-      facts: 'unpushed',
+      pushState: 'unpushed',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', PARTIAL_INSTALL_TEXT, [
@@ -6784,6 +6911,16 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      mailed: [
+        [
+          'm',
+          [
+            'The install card on docs/I1 for the result of "Fix login" was not opened:',
+            UNPUSHED_LINE,
+            'Tell the user of the install once its commits are pushed.',
+          ].join('\n'),
+        ],
+      ],
       lines: [
         LEFT_OPEN_LINE,
         'result of Fix login: install card not opened: not pushed',
@@ -6839,8 +6976,8 @@ describe('managersMainPart', () => {
       writes: [],
     },
     {
-      given: 'a result whose facts never settle',
-      facts: 'never',
+      given: 'a result whose push state never settles',
+      pushState: 'never',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -6850,14 +6987,15 @@ describe('managersMainPart', () => {
         part.harness.advance(5_000);
       },
       writes: [RELINK_W],
+      mailed: [leftOpenMail('its commits could not be read: timed out')],
       lines: [
-        'result of Fix login: facts not read: timed out',
+        'result of Fix login: commits not read: timed out',
         NOT_PUSHED_LINE,
       ],
     },
     {
-      given: 'a result whose facts read rejects',
-      facts: 'rejects',
+      given: 'a result whose push state read rejects',
+      pushState: 'rejects',
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -6865,23 +7003,24 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      mailed: [leftOpenMail('its commits could not be read: git broke')],
       lines: [
-        'result of Fix login: facts not read: git broke',
+        'result of Fix login: commits not read: git broke',
         NOT_PUSHED_LINE,
       ],
     },
     {
-      given: 'the worker closing while its facts are read',
-      facts: 'held',
+      given: 'the worker closing while its push state is read',
+      pushState: 'held',
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
-      act: async (part, settleFacts) => {
+      act: async (part, settlePush) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
         part.rows.delete('w');
         await part.emit('sessions.closed', { sessionId: 'w' });
-        settleFacts();
+        settlePush();
       },
       writes: [RELINK_W, unlinkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
     },
@@ -6938,16 +7077,22 @@ describe('managersMainPart', () => {
       ],
     },
   ])('boardWiring_MovesCards: $given', async (row) => {
-    const heldFacts = deferred<SessionFacts>();
-    const factsOf = {
-      pushed: async () => factsWith(true),
-      unpushed: async () => factsWith(false),
-      never: () => new Promise<SessionFacts>(() => undefined),
-      rejects: async (): Promise<SessionFacts> => {
+    const heldPush = deferred<SessionCommits>();
+    const read = {
+      pushed: async () => ALL_PUSHED,
+      unpushed: async () => UNPUSHED,
+      unread: async () => ({ commits: [], unread: [UNREAD_LINE] }),
+      never: () => new Promise<SessionCommits>(() => undefined),
+      rejects: async (): Promise<SessionCommits> => {
         throw new Error('git broke');
       },
-      held: () => heldFacts.promise,
-    }[row.facts ?? 'pushed'];
+      held: () => heldPush.promise,
+    }[row.pushState ?? 'pushed'];
+    const asked: (readonly string[])[] = [];
+    const commitsOf = (_: string, named: readonly string[]) => {
+      asked.push(named);
+      return read();
+    };
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
@@ -6960,7 +7105,7 @@ describe('managersMainPart', () => {
           ...(row.unlinkedCards === undefined ? {} : { n: row.unlinkedCards }),
         }),
       }),
-      factsOf,
+      commitsOf,
     });
     for (const [args, outcome] of row.outcomes ?? []) {
       scriptWrite(part, args, outcome);
@@ -6989,7 +7134,7 @@ describe('managersMainPart', () => {
     }
     const writesBefore = part.intakeWrites().length;
 
-    await row.act(part, () => heldFacts.resolve(factsWith(true)));
+    await row.act(part, () => heldPush.resolve(ALL_PUSHED));
     if (row.beforeList === true) {
       await listDocs();
     }
@@ -7001,7 +7146,9 @@ describe('managersMainPart', () => {
       mailed: part
         .mailed()
         .flatMap(([to, kind, body]) =>
-          kind === 'card-refused' || kind === 'ledger-unreadable'
+          kind === 'card-refused' ||
+          kind === 'ledger-unreadable' ||
+          kind === 'cards-left-open'
             ? [[to, body]]
             : [],
         ),
@@ -7019,6 +7166,9 @@ describe('managersMainPart', () => {
       mailed: row.mailed ?? [],
       lines: row.lines ?? [],
     });
+    if (row.asked !== undefined) {
+      expect(asked).toEqual(row.asked);
+    }
   });
 
   // Breaks if a stray held-kind mark is cleared on a ledger no manager row of this app manages, or left on one that does.
@@ -7038,7 +7188,6 @@ describe('managersMainPart', () => {
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify(LINKED),
-      factsOf: async () => factsWith(true),
     });
 
     await scriptLedger(part, 'docs', row.managerSession, [
@@ -7055,7 +7204,6 @@ describe('managersMainPart', () => {
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
-      factsOf: async () => factsWith(true),
     });
     part.setMail(
       resultMail('w', 'm', RESULT_TEXT, [

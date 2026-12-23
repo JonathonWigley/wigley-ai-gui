@@ -39,6 +39,7 @@ export const EVENT_KINDS = [
   'card-refused',
   'ledger-unreadable',
   'verdict-refused',
+  'cards-left-open',
   'background-command',
   'signed-in',
 ] as const;
@@ -237,6 +238,13 @@ export type EventData =
       // The entry of the worker's `Judged:` line, as written.
       entry: string;
       // Why it was not recorded: the reason it does not read, or each reason line the intake tool printed.
+      reasons: string[];
+    }
+  | {
+      kind: 'cards-left-open';
+      // The ids of the cards left open, or the one the install card was not opened on.
+      cards: readonly string[];
+      // Why the worker's result counts as not pushed, a line each.
       reasons: string[];
     }
   | {
