@@ -72,7 +72,7 @@ interface ProcessGitDeps {
 
 // `Git` over the `git` on the PATH, one run per call (two for `fileAt`,
 // `commitsBetween` and `commitsOnRefs`, up to two for `currentBranch` and
-// `headMoves`, up to three for `authoredCommit`, `countCommits`, `diffStat`
+// `headMoves` and `authoredCommit`, up to three for `countCommits`, `diffStat`
 // and `defaultRemoteBranch`, four for `worktreeContentId` and more with
 // submodules), each as `git -C <root> …`.
 export function createProcessGit(deps: ProcessGitDeps): Git {
@@ -302,6 +302,8 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       ]);
       return result.code === 0;
     },
+    hasRemote: async (root) =>
+      (await gitOutput(processes, 'remote', ['-C', root, 'remote'])) !== '',
     changedPaths: async (root, pathspec) =>
       porcelainPaths(
         await gitOutput(processes, 'status', [

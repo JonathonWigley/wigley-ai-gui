@@ -123,6 +123,8 @@ export interface Git {
   // The git folder every checkout of the clone at `root` shares, a full path.
   commonDir(root: string): Promise<string>;
   hasUpstream(root: string): Promise<boolean>;
+  // True when the clone at `root` has any remote configured.
+  hasRemote(root: string): Promise<boolean>;
   // Files changed from HEAD or untracked, under `pathspec`; a rename names
   // both its paths.
   changedPaths(root: string, pathspec: string): Promise<string[]>;

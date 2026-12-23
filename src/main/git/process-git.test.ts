@@ -1131,7 +1131,8 @@ const gitOnPath = (() => {
 
 const isWindows = osPlatform(process.platform) === 'windows';
 
-describe('createProcessGit over a real clone', () => {
+// Each test runs real git: a second or two alone, past 5 s on a busy machine.
+describe('createProcessGit over a real clone', { timeout: 30_000 }, () => {
   const processes = hostNodeProcesses();
   // The real clone's paths are this machine's, so its OS's adapters read and
   // copy them.
@@ -1847,6 +1848,19 @@ describe('createProcessGit over a real clone', () => {
       const subjects = moves.map((move) => move.commit.subject);
       expect(subjects).toContain('linked work');
       expect(subjects).not.toContain('main work');
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'hasRemote_NoRemoteThenOneAdded_FalseThenTrue',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await initRepo(root);
+
+      expect(await adapter.hasRemote(root)).toBe(false);
+      await run('remote', 'add', 'upstream', root);
+      expect(await adapter.hasRemote(root)).toBe(true);
     },
   );
 
