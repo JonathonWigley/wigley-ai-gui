@@ -39,7 +39,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 const READ_BOARD_DEFINITION: ToolDefinition = {
   name: READ_BOARD_TOOL,
   description:
-    'Reads the board the app keeps: which session holds the ledger writer lock, for how long and the command it runs, then every live session, in attention order: its state and workflow step, folder, branch, pool clone and its holder, manager, uncommitted files with the session that wrote each, unpushed files, and live claims. project narrows it to one project. Read it before asking another session anything it shows; it can lag, so check what you rely on.',
+    'Reads the board the app keeps: which session holds the ledger writer lock, for how long and the command it runs, then every live session, in attention order: its state and workflow step, folder, branch, pool clone and its holder, manager, uncommitted files with the session that wrote each, unpushed files, and live claims. project narrows the sessions to one project. Read it before asking another session anything it shows; it can lag, so check what you rely on.',
   inputSchema: {
     type: 'object',
     properties: {
