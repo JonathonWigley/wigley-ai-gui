@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.129.2 — 2026-12-23
+
 ### Fixed
 
 - Signing in to Claude anywhere, a terminal included, now wakes every session of that profile that stopped when its login expired: each carries on by itself, even with no message waiting, and held messages go out.
