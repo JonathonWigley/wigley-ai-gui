@@ -79,14 +79,11 @@ describe('workerNote', () => {
       rules: [MANAGERS_RULES, TIKI_RULES, TIKI_BRIEF],
       blocks: [HEAD, PINNED, MANAGERS_RULES, TIKI_RULES, TIKI_BRIEF],
     },
-  ])(
-    'workerNote_OneBlockEach: $given',
-    ({ pinned, rules, blocks }) => {
-      const note = workerNote({ title: 'Docs', rowId: 'm', rules }, pinned);
+  ])('workerNote_OneBlockEach: $given', ({ pinned, rules, blocks }) => {
+    const note = workerNote({ title: 'Docs', rowId: 'm', rules }, pinned);
 
-      expect(note).toEqual(blocks);
-    },
-  );
+    expect(note).toEqual(blocks);
+  });
 
   // Breaks if the note's short form stops telling a worker that a manager may settle items or send a form back, how to
   // mark a look sign-off, or to put research on its questions.
