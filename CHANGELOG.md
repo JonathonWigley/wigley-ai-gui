@@ -14,6 +14,12 @@ changes for the user.
 - Space, Enter and Backspace in vim's normal and visual modes no longer change the text when no command uses them, for example Space after you move the leader key off it.
 - A vim remap or key bind written with a space, such as `g x`, now uses all of it, not only the part before the space.
 
+## 1.131.0 — 2026-12-23
+
+### Added
+
+- On macOS, the app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
+
 ## 1.130.0 — 2026-12-23
 
 ### Changed

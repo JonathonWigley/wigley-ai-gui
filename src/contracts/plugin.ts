@@ -41,6 +41,7 @@ import type { FocusTarget, OuterPanes, ResizeTarget } from './panes';
 import type { Paths } from './paths';
 import type { LoginStart } from './login-start';
 import type { Platform } from './platform';
+import type { ProcessInspector } from './process-inspector';
 import type { ProcessRunner } from './processes';
 import type { PullRequests } from './pull-requests';
 import type { ScreenCapture } from './screen-capture';
@@ -1206,7 +1207,9 @@ export interface DriveHost {
 // app was packaged from; null in the dev app, when the clone folder is
 // missing, and outside a live run. `images` re-encodes an image smaller, as PNG or
 // JPEG only, for `shrinkToFit`. `systemStats` reads the machine's CPU, GPU,
-// memory, network and disk counters. `screenCapture` lists the windows the OS
+// memory, network and disk counters. `processInspector` tells what one process
+// waits on; null on an OS with no adapter, in the self-test and in a drive run
+// with fake system stats. `screenCapture` lists the windows the OS
 // can stream, each with its owner's pid and bounds, and opens the OS's screen
 // capture settings. `sessionHost` owns every agent process, so a
 // process outlives the app (`docs/features/session-host/design.md`).
@@ -1239,6 +1242,7 @@ export interface MainServices {
   alerts: Alerts;
   images: ImageEncoder;
   systemStats: SystemStats;
+  processInspector: ProcessInspector | null;
   screenCapture: ScreenCapture;
   agentHarnesses: AgentHarnessRegistry;
   demoSteps: DemoStepRegistry<DemoMainStep>;

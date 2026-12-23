@@ -39,6 +39,7 @@ export const EVENT_KINDS = [
   'card-refused',
   'ledger-unreadable',
   'verdict-refused',
+  'background-command',
   'signed-in',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -237,6 +238,12 @@ export type EventData =
       entry: string;
       // Why it was not recorded: the reason it does not read, or each reason line the intake tool printed.
       reasons: string[];
+    }
+  | {
+      kind: 'background-command';
+      what: 'stopped';
+      taskId: string;
+      agentId: string;
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send

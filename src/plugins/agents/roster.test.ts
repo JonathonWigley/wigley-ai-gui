@@ -173,6 +173,7 @@ function taskStarted(task: RosterTask): AgentEvent {
     agentId: task.agentId,
     description: task.description,
     command: task.command,
+    background: true,
   };
 }
 
@@ -554,6 +555,17 @@ describe('foldAgentEvent', () => {
         at: 7000,
         agentId: a.agentId,
         path: '/p/plan-x/plan.md',
+      },
+      same: true,
+    },
+    {
+      case: 'TaskBackgrounded',
+      before: roster([a], [mainTask]),
+      event: {
+        type: 'taskBackgrounded',
+        at: 7000,
+        taskId: mainTask.taskId,
+        agentId: mainTask.agentId,
       },
       same: true,
     },

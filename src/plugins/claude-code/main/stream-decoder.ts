@@ -164,6 +164,12 @@ const QUIET_COMPACT_ERRORS: ReadonlySet<string> = new Set([
 const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Agent', 'Task']);
 // The type Claude gives an Agent call whose input names none.
 const DEFAULT_AGENT_TYPE = 'general-purpose';
+const MONITOR_TOOL = 'Monitor';
+const TASK_END_STATUSES: ReadonlySet<string> = new Set([
+  'completed',
+  'failed',
+  'killed',
+]);
 // The tool that runs a skill: its input names the skill and, when passed, its
 // args.
 const SKILL_TOOL = 'Skill';
@@ -387,6 +393,7 @@ export function createStreamDecoder(
   // Tasks started and not yet ended, by `task_id`, each mapped to the agent
   // that owns it.
   const startedTasks = new Map<string, string>();
+  const backgroundTasks = new Set<string>();
   // The end of each launched subagent that came while it owned a running task,
   // by its Agent call id: true when the end was ok. The agent's last owned
   // task's end releases it.
@@ -938,17 +945,43 @@ export function createStreamDecoder(
     }
     const agentId =
       subagentTasks.get(asString(event.parent_task_id)) ?? MAIN_AGENT_ID;
+    const call = toolEntries.get(asString(event.tool_use_id));
+    const callInput = asJson(call?.input);
+    const isBackground =
+      event.is_backgrounded === true ||
+      callInput.run_in_background === true ||
+      call?.name === MONITOR_TOOL;
     startedTasks.set(taskId, agentId);
+    if (isBackground) {
+      backgroundTasks.add(taskId);
+    }
     out.agentEvents.push({
       type: 'taskStarted',
       taskId,
       agentId,
       description: asString(event.description),
-      command:
-        asString(
-          asJson(toolEntries.get(asString(event.tool_use_id))?.input).command,
-        ) || null,
+      command: asString(callInput.command) || null,
+      background: isBackground,
     });
+  }
+
+  function updateTask(event: Json, out: DecodedLine) {
+    const taskId = asString(event.task_id);
+    const agentId = startedTasks.get(taskId);
+    if (agentId === undefined) {
+      return;
+    }
+    const patch = asJson(event.patch);
+    const isNewlyBackground =
+      patch.is_backgrounded === true && !backgroundTasks.has(taskId);
+    if (isNewlyBackground) {
+      backgroundTasks.add(taskId);
+      out.agentEvents.push({ type: 'taskBackgrounded', taskId, agentId });
+    }
+    const status = asString(patch.status);
+    if (TASK_END_STATUSES.has(status)) {
+      finishTask(taskId, status, out);
+    }
   }
 
   function startSubagentTask(taskId: string, event: Json, out: DecodedLine) {
@@ -985,17 +1018,17 @@ export function createStreamDecoder(
 
   // A task's end releases its owner's held end when it was the owner's last
   // running task.
-  function finishTask(event: Json, out: DecodedLine) {
-    const taskId = asString(event.task_id);
+  function finishTask(taskId: string, status: string, out: DecodedLine) {
     const ownerId = startedTasks.get(taskId);
     if (ownerId === undefined) {
       return;
     }
     startedTasks.delete(taskId);
+    backgroundTasks.delete(taskId);
     out.agentEvents.push({
       type: 'taskFinished',
       taskId,
-      outcome: event.status === 'completed' ? 'done' : 'failed',
+      outcome: status === 'completed' ? 'done' : 'failed',
     });
     const heldOk = heldEnds.get(ownerId);
     if (heldOk !== undefined && !ownsRunningTask(ownerId)) {
@@ -1022,7 +1055,10 @@ export function createStreamDecoder(
     }
     if (event.subtype === 'task_notification') {
       finishByNotification(event, out);
-      finishTask(event, out);
+      finishTask(asString(event.task_id), asString(event.status), out);
+    }
+    if (event.subtype === 'task_updated') {
+      updateTask(event, out);
     }
     if (event.subtype === 'background_tasks_changed') {
       out.backgroundTaskIds = asArray(event.tasks).map((task) =>

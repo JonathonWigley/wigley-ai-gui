@@ -10,6 +10,7 @@ import type {
   PlanRowUpdate,
   ProcessActivity,
   SessionControl,
+  TaskProcesses,
   TurnBlock,
   TurnBlockReason,
   UserMessage,
@@ -23,6 +24,7 @@ import type {
 } from '../../contracts/plugin';
 import type { HostedSpawn } from '../../contracts/session-host';
 import type { KeyedSlotKey, ListSlotKey, SlotKey } from '../../contracts/state';
+import type { ProcessSample } from '../../contracts/system-stats';
 import { isJsonObject, isStringArray } from '../../shared/json';
 import type { RowTag, SessionTitles } from '../sessions/contract';
 import type { AnyEntryKind, EntryBuilder, EntryInput } from './layouts/layout';
@@ -1098,6 +1100,12 @@ export interface ChatMainExports {
   // Adds a notice entry to the session's chat, kept across a page reload; logs and adds nothing for a session chat
   // does not hold.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
+  stopTask(sessionId: string, taskId: string): boolean;
+  findTask(
+    sessionId: string,
+    taskId: string,
+    processes: readonly ProcessSample[],
+  ): Promise<TaskProcesses | null>;
   // Drops every session chat holds in `projectDir` (compared as samePath
   // does), a resting one included, as a `sessions.closed` would, without
   // asking the close guards: for a self-test that starts its project over.

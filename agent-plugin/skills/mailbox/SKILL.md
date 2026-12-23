@@ -41,7 +41,7 @@ Each delivered message opens with an **envelope line** the app writes, then the 
 - A forward adds `[forwarding #<id> <kind> from "<title>" at HH:MM]` above the original body, after the forwarder's
   own words.
 - An app event names its plugin as the sender: `from app:managers`, `from app:forms`, `from app:builds`,
-  `from app:board`, `from app:mailbox`.
+  `from app:board`, `from app:mailbox`, `from app:waits`, `from app:workflow`.
 
 How a message arrives depends on its kind:
 
