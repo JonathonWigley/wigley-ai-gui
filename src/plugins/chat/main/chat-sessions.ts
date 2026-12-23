@@ -677,7 +677,8 @@ export interface ChatSessions {
   // the user's once a controls report from the same process holds the picked
   // value; every later start in the row then passes its held value. A pick no
   // report confirms before the process ends, or a newer pick replaces, is
-  // never passed.
+  // never passed. A pick made while the row is between two processes is taken
+  // as on a resting row.
   setControl(sessionId: string, controlId: string, value: string): void;
   // On a row whose process runs, `setControl`, its throws included. On a
   // resting row, sets the control's value in `chat.controls`, keeps it as a
@@ -2109,7 +2110,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       hosts: [...deps.carried.chainOf(hostId).map(({ from }) => from), hostId],
       approvals: session.approvals,
       busy: {
-        turn: isTurnWorkRunning(session),
+        turn:
+          isProcessWorking(session) ||
+          session.attaching !== null ||
+          (session.restingStart !== null && session.sendWait === null),
         subagents: backgroundCountOf(session, 'subagent'),
         background: backgroundCountOf(session, 'task'),
         pendingPrompt: session.pending.size > 0,
@@ -3296,9 +3300,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (hostId === null) {
       return;
     }
+    const unfinishedFrom = isSwapping(session)
+      ? session.swap?.record?.from
+      : undefined;
     deps.emit('sessionClosed', {
       sessionId,
-      hostSessionId: hostId,
+      hostSessionId: unfinishedFrom ?? hostId,
       projectDir,
       profile,
       titles: sessions.titles(sessionId) ?? NO_TITLES,
@@ -4766,6 +4773,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.harnessActivity === 'idle' && !runPendingRestart(session)) {
       writeNextQueued(session);
     }
+    deps.emit('processAttached', { sessionId });
   }
 
   function noteAttachRejected(session: HeldSession) {
@@ -5698,6 +5706,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
   }
 
+  function retryGivenUpRecovery(session: HeldSession) {
+    const isGivenUp =
+      isRecovering(session) &&
+      session.process === null &&
+      session.attachRejections >= UNHELD_ATTACH_LIMIT;
+    if (!isGivenUp) {
+      return;
+    }
+    session.attachRejections = UNHELD_ATTACH_LIMIT - 1;
+    void recover(session, listHostOrNull);
+  }
+
   async function sendSettled(
     sessionId: string,
     message: OutgoingMessage,
@@ -5719,6 +5739,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.interruptHold = null;
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
+      retryGivenUpRecovery(session);
       return;
     }
     await writeAtIdle(
@@ -8223,10 +8244,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return lists.flat().toSorted((a, b) => b.modified - a.modified);
   }
 
-  // The session chat holds on the row of `hostSessionId`, if any.
+  // The session chat holds on the row of `hostSessionId`, or swapping from it,
+  // if any.
   function holding(hostSessionId: string): HeldSession | undefined {
-    return [...held.values()].find(
-      (session) => session.hostId === hostSessionId,
+    const rows = [...held.values()];
+    return (
+      rows.find((session) => session.hostId === hostSessionId) ??
+      rows.find((session) => session.swap?.record?.from === hostSessionId)
     );
   }
 
@@ -9758,12 +9782,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.attaching !== null) {
       throw new Error(`session ${sessionId} is still attaching`);
     }
-    session.process?.setControl(controlId, value);
+    if (session.process === null) {
+      pickRestingControl(session, controlId, value);
+      return;
+    }
+    session.process.setControl(controlId, value);
     session.pendingPicks.set(controlId, value);
   }
 
-  // Sets the control's value in a resting row's controls and keeps it as a
-  // confirmed pick, as `openingControlsOf` does for a launch's values, so
+  // Sets the control's value in the controls of a row with no process and keeps
+  // it as a confirmed pick, as `openingControlsOf` does for a launch's values, so
   // `controlValuesOf` passes it at the next start.
   function pickRestingControl(
     session: HeldSession,

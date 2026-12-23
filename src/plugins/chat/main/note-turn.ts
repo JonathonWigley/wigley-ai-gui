@@ -1,11 +1,10 @@
 import {
   type AgentEvent,
   type ChatEntry,
+  INTERRUPT_GRACE_MS,
   MAIN_AGENT_ID,
   type ProcessActivity,
 } from '../../../contracts/agent';
-
-const INTERRUPT_GRACE_MS = 5000;
 
 export type NoteTurnEnd =
   | { kind: 'text'; text: string }

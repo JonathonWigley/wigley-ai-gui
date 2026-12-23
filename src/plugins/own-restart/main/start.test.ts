@@ -158,6 +158,11 @@ const PROCESS_STARTED: ChatEmit = {
   data: { sessionId: ROW },
 };
 
+const PROCESS_ATTACHED: ChatEmit = {
+  event: 'processAttached',
+  data: { sessionId: ROW },
+};
+
 const CARRIED: ChatEmit = {
   event: 'conversationCarried',
   data: {
@@ -926,6 +931,7 @@ describe('ownRestartMainPart', () => {
     asks: number;
   }>([
     { given: 'a started process', asks: 1 },
+    { given: 'an attached process', event: PROCESS_ATTACHED, asks: 1 },
     {
       given: 'a finished restart',
       event: {

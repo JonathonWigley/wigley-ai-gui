@@ -178,6 +178,7 @@ A row owns a form when both hold:
 | `sessions.hostSessionChanged` with `carried: true` | the new id is set, and again on an undo | what can be reversed: workflow changes its key and keeps the run; managers marks a manager as owed the reviews it took in; board, docs and chat take the id as before |
 | `chat.conversationCarried` | when the swap is done, and again only after a quit in step 7 | what cannot be reversed: auto-retro, the session log, the agent roster, scoped agents, auto-compact, usage |
 | `chat.noteTurnFinished` | the note turn ended | the mailbox tries its delivery |
+| `chat.processAttached` | chat holds a process it attached to, its replay done | own restart asks about an idle row with no waiting message, as at rest |
 
 `carried` is an optional field on the payload, which stays the session. A swap's `contextReset` carries
 `isNewConversation: false`: it makes mail whole again, and mail that a `/clear` would drop is kept.

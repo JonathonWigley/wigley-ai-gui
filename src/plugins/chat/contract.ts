@@ -1002,6 +1002,7 @@ export interface ChatMainEvents extends EventShape {
     ephemeral?: true;
   };
   processStarted: { sessionId: string };
+  processAttached: { sessionId: string };
   turnLost: { sessionId: string; hostSessionId: string; finished: boolean };
   mailTakenInLate: { sessionId: string; ids: readonly number[]; turn: number };
   mailKept: { sessionId: string; ids: readonly number[] };

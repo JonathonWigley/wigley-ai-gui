@@ -236,6 +236,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
       }, 0);
     };
     api.events.on('chat.processStarted', restIfIdle);
+    api.events.on('chat.processAttached', restIfIdle);
     api.events.on('chat.sessionRestarted', restIfIdle);
 
     services.selfTest?.run(

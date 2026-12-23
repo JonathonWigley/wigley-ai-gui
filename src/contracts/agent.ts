@@ -344,6 +344,8 @@ export interface UsageAgentEvent {
 
 export const MAIN_AGENT_ID = 'main';
 
+export const INTERRUPT_GRACE_MS = 5000;
+
 // One part of a context source: a file, a skill, a tool, an MCP server. `isPath` is true when `label` is a full path.
 export interface ContextSourceItem {
   label: string;

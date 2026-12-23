@@ -8006,6 +8006,26 @@ describe('createChatSessions restart', () => {
     expect(noticesOf(test).at(-1)).toEqual(RESTARTED_NOTICE);
   });
 
+  it('restart_PickWhileNoProcess_TheNextStartCarriesIt', async () => {
+    const test = await startedAndSent();
+    test.harness.holdEnd();
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+
+    test.chat.setControl(ROW_ID, 'mode', 'plan');
+    test.chat.setControl(ROW_ID, 'effort', 'high');
+    test.chat.setControl(ROW_ID, 'model', 'fake-large');
+    test.harness.releaseEnd();
+    await restarting;
+    await flushRestart();
+
+    expect(test.harness.processes.at(-1)?.request.controls).toEqual({
+      mode: 'plan',
+      effort: 'high',
+      model: 'fake-large',
+    });
+  });
+
   // Breaks if a close during the swap lets the restart start a process,
   // resolves its call as if it worked, or keeps the old process's
   // `sessionEnded` from listeners though no process goes on with the host id.
@@ -15318,6 +15338,7 @@ describe('createChatSessions lifecycle events', () => {
     await flush();
 
     expect(emittedOf(test, 'processStarted')).toEqual([]);
+    expect(emittedOf(test, 'processAttached')).toEqual([{ sessionId: ROW_ID }]);
   });
 
   // Breaks if a new row whose start throws fires lifecycle events or saves a
@@ -19168,6 +19189,25 @@ describe('createChatSessions note turn', () => {
       expect(emittedOf(test, 'noteTurnFinished')).toEqual([]);
     },
   );
+
+  it('writeNote_FromAGateOfAResting_Send_StartsTheNoteTurn', async () => {
+    const test = restoredResting();
+    const busyTurns: (boolean | undefined)[] = [];
+    test.chat.addSendGate(() => ({
+      action: 'wait',
+      run: async () => {
+        busyTurns.push(test.chat.restartFacts(ROW_ID)?.busy.turn);
+        await askForNote(test, {}).outcome;
+        return { action: 'send' };
+      },
+    }));
+
+    await test.chat.send(ROW_ID, { text: 'go on', images: [] });
+    await flushRestart();
+
+    expect(busyTurns).toEqual([false]);
+    expect(test.harness.processes.flatMap(sentTexts)).toContain(NOTE_PROMPT);
+  });
 
   it.each<{
     kind: 'message' | 'restart';

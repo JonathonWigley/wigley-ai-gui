@@ -45,7 +45,13 @@ import {
   type CarriedSwap,
   createCarriedConversations,
 } from './carried-conversations';
-import { type ChatSessionsDeps, createChatSessions } from './chat-sessions';
+import {
+  type ChatSessionsDeps,
+  createChatSessions,
+  HOST_LIST_RETRY_MS,
+  UNHELD_ATTACH_LIMIT,
+  UNHELD_CHECK_MS,
+} from './chat-sessions';
 import { createChatSlots } from './chat-slots';
 import {
   type Recovery,
@@ -1002,6 +1008,24 @@ describe('swapConversation', () => {
     ).toEqual([OLD_ID]);
   });
 
+  it('swap_OldConversationResumed_ActivatesTheRow', async () => {
+    const test = await startedAndSent();
+    test.silence(NEW_ID);
+    await sendIntoASwap(test);
+
+    const rowId = await test.chat.resume({
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      hostSessionId: OLD_ID,
+      title: 'the old conversation',
+    });
+    await flush();
+
+    expect(rowId).toBe(ROW_ID);
+    expect(test.chat.sessions()).toHaveLength(1);
+    expect(test.processes).toHaveLength(2);
+  });
+
   it('swap_SecondSend_GoesAfterTheFirstMessage', async () => {
     const test = await startedAndSent();
     const release = test.saved.holdWhen(namesTheNewId);
@@ -1401,6 +1425,11 @@ describe('swapConversation', () => {
     });
     const oldAlone = [['earlier']];
     const oldAndUnusedNew = [['earlier'], []];
+    const oldAndWrittenNew = [['earlier'], [ledByTheCarry('work')]];
+    const holdNewTurn: HoldAt = (test) => {
+      test.silence(NEW_ID);
+      return () => undefined;
+    };
 
     it.each([
       {
@@ -1409,6 +1438,7 @@ describe('swapConversation', () => {
         leave: close,
         texts: oldAlone,
         saved: null,
+        closed: [OLD_ID],
       },
       {
         given: 'a close while the new process starts',
@@ -1416,6 +1446,15 @@ describe('swapConversation', () => {
         leave: close,
         texts: oldAndUnusedNew,
         saved: null,
+        closed: [OLD_ID],
+      },
+      {
+        given: 'a close before the new turn starts',
+        hold: holdNewTurn,
+        leave: close,
+        texts: oldAndWrittenNew,
+        saved: null,
+        closed: [OLD_ID],
       },
       {
         given: 'a detach while the old process ends',
@@ -1423,6 +1462,7 @@ describe('swapConversation', () => {
         leave: detach,
         texts: oldAlone,
         saved: recordOn(OLD_ID),
+        closed: [],
       },
       {
         given: 'a detach while the new process starts',
@@ -1430,6 +1470,7 @@ describe('swapConversation', () => {
         leave: detach,
         texts: oldAndUnusedNew,
         saved: recordOn(NEW_ID),
+        closed: [],
       },
       {
         given: 'a stop of all rows before the old process ends',
@@ -1437,6 +1478,7 @@ describe('swapConversation', () => {
         leave: stop,
         texts: oldAlone,
         saved: restingOn(OLD_ID, ['work']),
+        closed: [],
       },
       {
         given: 'a stop of all rows while the old process ends',
@@ -1444,6 +1486,7 @@ describe('swapConversation', () => {
         leave: stop,
         texts: oldAlone,
         saved: restingOn(OLD_ID, ['work']),
+        closed: [],
       },
       {
         given: 'a stop of all rows while the new process starts',
@@ -1451,8 +1494,9 @@ describe('swapConversation', () => {
         leave: stop,
         texts: oldAndUnusedNew,
         saved: restingOn(OLD_ID, ['work']),
+        closed: [],
       },
-    ])('$given', async ({ hold, leave, texts, saved }) => {
+    ])('$given', async ({ hold, leave, texts, saved, closed }) => {
       const test = await startedAndSent();
       const release = hold(test);
       const outcomes = await sendIntoASwap(test);
@@ -1465,6 +1509,9 @@ describe('swapConversation', () => {
       expect(textsByProcess(test)).toEqual(texts);
       expect(savedRow(test)).toEqual(saved);
       expect(test.emittedOf('conversationCarried')).toEqual([]);
+      expect(
+        test.emittedOf('sessionClosed').map((event) => event.hostSessionId),
+      ).toEqual(closed);
     });
 
     it.each([
@@ -2168,6 +2215,39 @@ describe('recover', () => {
       expect(app.row().compaction).toBeNull();
     },
   );
+
+  it('recover_SendPastTheAttachLimit_AttachesAgain', async () => {
+    const first = await quitInASwap(holdOldProcess);
+    const oldProcess = processIdOf(first, 'old');
+    const reject = (app: Test) =>
+      app.harness.scriptAttach(oldProcess, {
+        outcome: 'reject',
+        message: 'no',
+      });
+    const app = await startAgain(first, {
+      running: ['old'],
+      arrange: reject,
+    });
+    for (let check = 0; check < UNHELD_ATTACH_LIMIT + 2; check++) {
+      reject(app);
+      app.timers.runAfter(check === 0 ? HOST_LIST_RETRY_MS : UNHELD_CHECK_MS);
+      await settled();
+    }
+    const attaches = () => app.steps.filter((step) => step === 'attach').length;
+    const attachesBeforeTheSend = attaches();
+
+    app.harness.scriptAttach(oldProcess, {
+      outcome: 'process',
+      turns: 1,
+      replay: () => undefined,
+    });
+    await app.chat.send(ROW_ID, LATER);
+    await settled();
+
+    expect(attachesBeforeTheSend).toBe(UNHELD_ATTACH_LIMIT);
+    expect(attaches()).toBe(UNHELD_ATTACH_LIMIT + 1);
+    expect(textsTo(app, OLD_ID)).toEqual(['work', 'later']);
+  });
 
   it('recover_PinsMovedBeforeTheSetBack_NotesTheOldConversation', async () => {
     const first = await quitInASwap(holdOldProcess);

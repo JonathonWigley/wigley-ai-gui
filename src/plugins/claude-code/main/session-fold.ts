@@ -5,6 +5,7 @@ import {
   type ChatEntry,
   type CompactionTrigger,
   type ControlChoice,
+  INTERRUPT_GRACE_MS,
   MAIN_AGENT_ID,
   type PlanRowUpdate,
   type ProcessActivity,
@@ -95,10 +96,6 @@ import {
 // In fallback mode a model turn's `result` ends a `/compact` queued behind it as
 // `failed`, and that command's real run reads `harness`: no measured field tells
 // the two `result`s apart there.
-
-// How long an interrupt waits for the turn to end before the session shows
-// idle.
-export const INTERRUPT_GRACE_MS = 5000;
 
 const REQUEST_ID = /^wigley-(\d+)$/;
 
