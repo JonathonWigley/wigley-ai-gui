@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.136.0 — 2026-12-23
+
 ### Changed
 
 - Instructions that change while a manager or worker runs now reach it once, at its next turn, as only the lines that changed.
