@@ -1,6 +1,6 @@
 # 06 — A gate that waits
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · an async wait inside chat's send and restart paths, across process ends, clears and quits
 Wave: 2 · Depends on: 01

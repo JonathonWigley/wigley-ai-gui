@@ -285,7 +285,7 @@ ChatMainExports.swapConversation(rowId: string, swap: { build: () => Promise<Car
 Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 
 ### Wave 1
-- [ ] [The restart line in Chat](01-restart-line.md)
+- [x] [The restart line in Chat](01-restart-line.md)
 - [x] [Input, a private file and the program name](02-process-seams.md)
 - [x] [A carried conversation id in sessions](03-carried-id.md)
 - [x] [The shared usage fold](04-usage-fold.md)
@@ -294,7 +294,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [ ] [What the harness must tell](05-harness-facts.md) — after 01
 - [ ] [A gate that waits](06-waiting-gate.md) — after 01
 - [ ] [Who owns a form](07-form-owner.md) — after 03
-- [ ] [Workflow keeps its run](11-workflow-keeps-run.md) — after 03
+- [x] [Workflow keeps its run](11-workflow-keeps-run.md) — after 03
 
 ### Wave 3
 - [ ] [The row's past ids and facts](08-row-past-ids.md) — after 01, 03, 06
@@ -330,13 +330,24 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 02 · hard · 2dbb93e11 · typecheck clean; tests of src/main/processes, files, system-stats, screen-capture pass · concerns: comment lines extended in memory-files.ts, fake-processes.ts and scoped-files.ts run longer than their neighbours; the closed-stdin test waits 200 ms and is unseen on Windows; input through a Windows .cmd shim is untested
 - 03 · hard · f99db9596 · typecheck clean; 1089 tests of src/plugins/sessions pass; relay (121, 3 skipped) and checklist (7) Python tests pass · concerns: AGENTS.md describes addToolPreload and has no line on addStopPass; one comment line above OwnedSession in contract.ts runs past its neighbours; no test covers a kept row adopted under a new host id with no list given
 - 04 · standard · e6d955a67 · typecheck clean; tests of src/shared and src/plugins/auto-compact pass · concerns: auto-compact/page/demo-steps.ts lists send-gate.ts and start.ts for auto-compact.compact, not src/shared/latest-usage.ts
+- 01 · hard · bfa5a33f5 · typecheck clean; 2965 tests of chat, carried text, titles and transcripts pass; no page file names carried-text · concerns: the case "clearing a restart trigger emits no compactionEnded" has code and no test: 15 owns the test; the log line of an ended restart still says compaction ended; a real carried text needs hard breaks or blank lines between its parts to draw as the mock does; some comment lines in layout.d.ts run past their neighbours
+- 11 · hard · 772b1161c · diff read against the document: every Produces present; the tree typechecks with it in · concerns: docs/features/workflow/design.md does not describe the carried change (Signals table, run-switch table, flows.json): 21 owns it; an undo empties reloadsDue even when an earlier swap still owed reloads; the headless row asserts the note on the first result, not that it shows once
 ### Contract changes
 ### Rulings
 - Contract docs at ai own-restart 2bcfc0aa2 checked against tasks 08, 13, 14, 15, 17, 19 and design.md: the carried line keeps event, sessionId, oldHostSessionId, newHostSessionId, at, with projectDir, profile, titles, sent as additions; live approvals hold roundId and action; only 19 changed (build exits 1 for a bad live JSON) — manager amend 12550 — nothing · main agent
 - A kept row adopted under a new host id with no past list gets [], by the table - the given list is what wins over the table - an owner that adopts under a new id without its list loses the past ids · group 03
 - The no-change table holds an extra interrupted row and the new table is named withAgentEvent_Change_FoldsUsage - it covers a kind the old switch named - nothing · group 04
+- Task 07 stopped at the monitor soft bound for repeats before any edit; the same agent is resumed on deep - the count was sed -n reads of different ranges of form-service.ts, which the monitor takes as one target, not thrash - nothing · main agent
+- The restart layout builder has no update - the kit row cannot change its summary and a put-again entry is redrawn - a restart entry put twice loses its open state · group 01
+- Carried text draws with live fences off - it can quote user text - an html block in it shows as code · group 01
+- A missing or failed text is asked for again at each opening - the file may become readable - one read per opening · group 01
+- The opened box uses the 8px/12px spacing tokens and 14px prose, where the mock has 10px/12px and 13px - tokens over mock pixels - a small CSS change if the look is sent back · group 01
+- A claim that switches the run or workflow also empties reloadsDue - dues belong to the run - nothing owed from the old run reads as a reload in the new one · group 11
+- An own claim of a due skill that is no reload uses up its due entry - a second load acts as today - a later plain reload of that skill acts as a claim · group 11
+- A carried event with a null host id folds as carried and leaves the store alone - there is no id to save under - nothing · group 11
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
+- src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
 ### Review depth
 ### Review rounds
 ### Test gate

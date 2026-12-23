@@ -1,6 +1,6 @@
 # 01 — The restart line in Chat
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the entry kind, the carried-text rule and the trigger that 05, 06, 08, 09, 15 and 18 build on
 Wave: 1 · Depends on: none
@@ -180,3 +180,5 @@ Done when: `npm run typecheck` and `npm run lint` exit 0; `npm test -- src/share
 Commit: one commit, by pathspec
 
 ## Proof
+
+Commit bfa5a33f5 · proof: typecheck clean; 2965 tests of chat, carried text, titles and transcripts pass; no page file names carried-text · concerns: the case "clearing a restart trigger emits no compactionEnded" has code and no test: 15 owns the test; the log line of an ended restart still says compaction ended; a real carried text needs hard breaks or blank lines between its parts to draw as the mock does; some comment lines in layout.d.ts run past their neighbours

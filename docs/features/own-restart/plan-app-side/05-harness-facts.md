@@ -1,6 +1,6 @@
 # 05 — What the harness must tell
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the harness contract and the fake's members that 09, 14, 15, 16, 17, 19 and 20 consume
 Wave: 2 · Depends on: 01

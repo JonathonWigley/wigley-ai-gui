@@ -1,6 +1,6 @@
 # 11 — Workflow keeps its run
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes the saved flow, and a skill load must be told from a reload
 Wave: 2 · Depends on: 03
@@ -147,3 +147,5 @@ committed
 Commit:    one commit, by pathspec
 
 ## Proof
+
+Commit 772b1161c · proof: diff read against the document: every Produces present; the tree typechecks with it in · concerns: docs/features/workflow/design.md does not describe the carried change (Signals table, run-switch table, flows.json): 21 owns it; an undo empties reloadsDue even when an earlier swap still owed reloads; the headless row asserts the note on the first result, not that it shows once
