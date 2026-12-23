@@ -1056,14 +1056,15 @@ each event is delivered (§ Delivery there).
   many subagents or tasks still run, then the waited items, and the timer is armed again for the next mark. Each mark
   reads the worker's commits since its last `worker-stopped` whose facts were read; the first mark of a wait that finds
   none wakes the manager (`data.needsManager`, the body adding `It has made no commit since its last stop.`), so the
-  turn the held stops lead does come, and a failed or timed-out read wakes nothing. A wait that ends while the worker
-  is idle and no turn follows within 60 s runs the mark at once: the worker gets its `worker-stopped` event, the body
-  adding `What it waited on ended, and no turn of its own followed.` The 60 s is because, of 1,060 waits that ended,
-  the worker's own turn followed within 53 s in all but one; a stall mark that comes due inside them is put off to the
-  next one. When the row reads differently once the mail and facts are read (a turn, new work, or its process ended or
-  running again), the event is not sent and the timers are armed again, so the wait is decided again. A worker whose process has ended by then gets `worker-ended` instead: after a user's stop it leads the
-  manager's next turn, and otherwise it carries `The work it waited on ended with it.` and wakes the manager unless the
-  run had a terminal action. A turn end that is not held, its process end, its close and its clear drop the timer.
+  turn the held stops lead does come, and a failed or timed-out read counts as a commit made. A wait that ends while the
+  worker is idle and no turn follows within 60 s runs the mark at once: the worker gets its `worker-stopped` event, the
+  body adding `What it waited on ended, and no turn of its own followed.` The 60 s is because, of 1,060 waits that
+  ended, the worker's own turn followed within 53 s in all but one; a stall mark that comes due inside them is put off
+  to the next one. When the row reads differently once the mail and facts are read (a turn, new work, or its process
+  ended or running again), the event is not sent and the timers are armed again, so the wait is decided again. A worker
+  whose process has ended by then gets `worker-ended` instead: after a user's stop it leads the manager's next turn, and
+  otherwise it carries `The work it waited on ended with it.` and wakes the manager unless the run had a terminal
+  action. A turn end that is not held, its process end, its close and its clear drop the timer.
 - **Waited items**: `waited-work.ts` holds, in memory, the subagents and background tasks each worker waits on, from
   chat's agent events. Each item's line says `running`, `no longer running` or `unknown if it still runs`, and when it
   was last active. A task is looked up when a wait begins, at each later held turn end and at each mark, so a task

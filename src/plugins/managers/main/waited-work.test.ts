@@ -394,6 +394,13 @@ describe('createWaitedWork', () => {
       ],
       items: [],
     },
+    {
+      given: 'a description past the longest it quotes',
+      events: [taskStarted('b1', { description: 'x'.repeat(81) })],
+      items: [
+        ['task', `Background task "${'x'.repeat(79)}…"`, 'unknown', null, null],
+      ],
+    },
   ])('lists what a session waits on: $given', async (row) => {
     const { work, note, fake } = fixture();
     fake.found = row.found ?? null;
@@ -415,6 +422,7 @@ describe('createWaitedWork', () => {
   it('leaves out an item that finished while it was read', async () => {
     const { work, note, fake } = fixture();
     note([taskStarted('b1'), spawned('a1', 'Fix stop gate', NOW)]);
+    expect(work.holds('row-w', 'b1')).toBe(true);
     let settle: () => void = () => undefined;
     fake.sampleWait = new Promise((resolve) => {
       settle = resolve;
@@ -425,6 +433,7 @@ describe('createWaitedWork', () => {
     settle();
 
     expect((await read).map(({ id }) => id)).toEqual(['a1']);
+    expect(work.holds('row-w', 'b1')).toBe(false);
   });
 });
 

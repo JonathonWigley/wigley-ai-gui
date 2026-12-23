@@ -9,6 +9,8 @@ changes for the user.
 ### Fixed
 
 - A stalled worker's message to its manager now names each subagent and background task it waits on, whether it still runs and when it was last active, and the manager is woken when nothing waited on still runs.
+- A worker whose process crashes while it waits on its own work now wakes its manager.
+- A worker whose wait ends with no turn of its own is now reported to its manager after a minute, not at the next stall mark.
 
 ## 1.137.0 — 2026-12-23
 

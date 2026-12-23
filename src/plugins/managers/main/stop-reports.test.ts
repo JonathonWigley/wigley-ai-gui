@@ -1766,6 +1766,7 @@ describe('createStopReports', () => {
 
   it.each<{
     given: string;
+    disposed?: true;
     atTheMark?: Partial<{ processRuns: boolean; userStopped: boolean }>;
     during: Partial<{
       processRuns: boolean;
@@ -1807,6 +1808,13 @@ describe('createStopReports', () => {
       armed: [1_800_000, 60_000],
       later: ['worker-ended'],
     },
+    {
+      given: 'disposed, with a turn started',
+      disposed: true,
+      during: { activity: 'working' },
+      armed: [],
+      later: [],
+    },
   ])('waitEnded_MovedOnDuringTheRead_PutsTheWaitBack: $given', async (row) => {
     const { reports, sends, fake, chatChanged } = reportsFixture();
     const settleTime = async (): Promise<void> => {
@@ -1831,6 +1839,9 @@ describe('createStopReports', () => {
 
     await settleTime();
     Object.assign(fake, row.during);
+    if (row.disposed === true) {
+      reports.dispose();
+    }
     settleFacts(NO_FACTS_FOUND);
     settleMail([]);
     await flush();
