@@ -56,8 +56,10 @@ Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the
 sections after it), the stop detection, the worker note and the exemptions, sends its events through the `mailbox` plugin (`docs/features/mailbox/design.md`), and its page part draws the Managers section, a manager session's hub sections, and runs
 the commands. The seams it uses are in
 sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
-review tools). The manager rules are `agent-plugin/rules/manager.md`, and a worker's rules are
-`agent-plugin/rules/worker-of-manager.md`; the app pins both (§ Roles and links, § Worker rules and messages).
+review tools). The manager rules are `agent-plugin/rules/manager.md`, the core, and the files of
+`agent-plugin/rules/manager-reference/`, and a worker's rules are `agent-plugin/rules/worker-of-manager.md`; the app
+pins the core and the worker's rules (§ Roles and links, § Worker rules and messages), and a manager reads each
+reference file on the trigger the core's table names.
 
 ## Roles and links
 

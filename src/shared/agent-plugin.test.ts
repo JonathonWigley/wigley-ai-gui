@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -275,11 +275,15 @@ describe('the agent plugin folder', () => {
   });
 });
 
-// Breaks if manager.md or look-critic.md names a file missing from the rules folder or the scripts folder beside it,
-// which a manager, told the folder the rules were read from, would hit as a dead path.
+// Breaks if manager.md, look-critic.md or a manager-reference file names a file missing from the rules folder or the
+// scripts folder beside it, which a manager, told the folder the rules were read from, would hit as a dead path, or if
+// manager.md gives a manager-reference file no trigger to read it.
 describe('pinned rules', () => {
+  const rules = path.join(AGENT_PLUGIN_FOLDER, 'rules');
+  const references = readdirSync(path.join(rules, 'manager-reference')).sort();
+  const read = (file: string) => readFileSync(path.join(rules, file), 'utf8');
+
   it('pinnedRules_EveryNamedFileExists', () => {
-    const rules = path.join(AGENT_PLUGIN_FOLDER, 'rules');
     const named = [
       { file: 'look-critic.md', mention: 'look-critic.md' },
       {
@@ -287,9 +291,11 @@ describe('pinned rules', () => {
         mention: 'record.py',
       },
     ];
-    const texts = ['manager.md', 'look-critic.md'].map((file) =>
-      readFileSync(path.join(rules, file), 'utf8'),
-    );
+    const texts = [
+      'manager.md',
+      'look-critic.md',
+      ...references.map((file) => path.join('manager-reference', file)),
+    ].map(read);
 
     expect({
       mentioned: named
@@ -299,5 +305,13 @@ describe('pinned rules', () => {
         .filter(({ file }) => !existsSync(path.join(rules, file)))
         .map(({ file }) => file),
     }).toEqual({ mentioned: named.map(({ file }) => file), missing: [] });
+  });
+
+  it('pinnedRules_CoreNamesEveryReferenceFile', () => {
+    const triggered = [
+      ...read('manager.md').matchAll(/manager-reference\/([a-z-]+\.md)/g),
+    ].map((match) => match[1]);
+
+    expect([...new Set(triggered)].sort()).toEqual(references);
   });
 });

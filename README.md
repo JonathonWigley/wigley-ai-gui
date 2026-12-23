@@ -380,7 +380,8 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 | `auri:terminal`                | Typing a command into the session's terminal for the user to run, and reading its output.          |
 
 The app pins two rules files from `agent-plugin/rules/` at each process start, in place of a skill: `manager.md` on
-every manager session, and `worker-of-manager.md` in the note a worker of a manager carries.
+every manager session, and `worker-of-manager.md` in the note a worker of a manager carries. `manager.md` is the
+manager's core: a manager reads the `rules/manager-reference/` files on the triggers the core's table names.
 
 ## Hooks
 
