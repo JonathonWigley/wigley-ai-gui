@@ -69,6 +69,9 @@ function card(id: string, fields: Partial<Initiative> = {}): Initiative {
     when: null,
     due: null,
     verdict: null,
+    note: null,
+    ask: null,
+    for: [],
     ...fields,
   };
 }

@@ -106,8 +106,8 @@ function startManagersStep(workers: Record<string, string[]> = {}) {
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
   // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a card in each state or a card
-  // waiting on two things, a review card on the first worker's row, a card on the second worker's row or a parked
-  // one, or expands any other hub section.
+  // the user owes, an answer card on the first worker's row, a card on the second worker's row or a parked one, or
+  // expands any other hub section.
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
     const { step, holds, hubHolds, activated, samples, initiatives } =
       startManagersStep({
@@ -143,12 +143,19 @@ describe('managers demo steps', () => {
       shownInitiatives: [
         [
           'b1: offered - Retro build: stop-hook check pick',
-          'b1: in progress w1 Enforced board plan review',
-          'b1: routed - Install the app 1.77.0 install',
-          'b1: captured - Check the nightly build logs input',
-          'b1: routed - Board card moves answer+review',
+          'b1: in progress w1 Shop popup layout answer',
+          'b1: routed - Install Auri 1.131.0 install',
+          'b1: routed - Send the audio brief owed',
           'b1: in progress w1 Worker status fix none',
-          'b1: routed w2 Follow-up rules revisit none',
+          'b1: in progress w2 Weekly cost report none',
+          'b1: routed - Quieter build alerts none',
+          'b1: routed - Search in past sessions none',
+          'b1: routed - Theme the forms popup none',
+          'b1: routed - Shorter build log none',
+          'b1: routed - Pin a session to the top none',
+          'b1: routed - Rename a worker in place none',
+          'b1: routed - Copy a card as text none',
+          'b1: routed - Check the usage limits on Mondays none',
           'b1: parked - Queue the weekly retro none',
           'b1: parked - Theme the settings page none',
           'b1: done - Wake rule fix none',
@@ -210,21 +217,21 @@ describe('managers demo steps', () => {
 
     setWorkers('b1', ['w1', 'w2']);
     const shownAfter = [...samples];
-    const reviewLine = initiatives
+    const workerCardLine = initiatives
       .flat()
-      .find((line) => line.includes('Enforced board plan'));
+      .find((line) => line.includes('Shop popup layout'));
     stage.dispose();
 
     expect({
       shownBefore,
       shownAfter,
-      reviewLine,
+      workerCardLine,
       activated,
       listenersAfter: workerListeners.size,
     }).toEqual({
       shownBefore: [],
       shownAfter: ['w1', 'w2'],
-      reviewLine: 'b1: in progress w1 Enforced board plan review',
+      workerCardLine: 'b1: in progress w1 Shop popup layout answer',
       activated: ['b1'],
       listenersAfter: 0,
     });

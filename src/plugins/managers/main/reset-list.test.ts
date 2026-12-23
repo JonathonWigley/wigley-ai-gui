@@ -40,6 +40,9 @@ function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
     when: null,
     due: null,
     verdict: null,
+    note: null,
+    ask: null,
+    for: [],
     ...fields,
   };
 }

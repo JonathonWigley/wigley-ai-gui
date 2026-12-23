@@ -41,6 +41,9 @@ function card(id: string, overrides: Partial<Initiative> = {}): Initiative {
     when: null,
     due: null,
     verdict: null,
+    note: null,
+    ask: null,
+    for: [],
     ...overrides,
   };
 }

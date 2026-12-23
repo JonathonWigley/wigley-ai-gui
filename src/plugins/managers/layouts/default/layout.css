@@ -212,6 +212,13 @@
   cursor: pointer;
 }
 
+/* The Next group's fold row, dim like the folds under the groups. */
+[data-layout-owner='managers'][data-layout='default']
+  .managers-initiative-more {
+  font-size: var(--wg-text-12);
+  color: var(--wg-fg-tertiary);
+}
+
 [data-layout-owner='managers'][data-layout='default']
   .managers-initiative-folded {
   padding-left: var(--wg-space-4);

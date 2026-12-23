@@ -21,31 +21,36 @@ export interface NeedsYouEntry {
   reasons: readonly NeedsYouReasonEntry[];
 }
 
-// An open card that waits on nothing, with the rows of the manager's present workers linked to it, in link order.
+// An open card that waits on nothing and has a present linked session, with the newest one's row.
 export interface InProgressEntry {
   initiative: Initiative;
-  workerRowIds: readonly string[];
+  workerRowId: string;
 }
 
-// A manager's cards as its hub shows them, each in at most one bucket, every bucket in ledger order.
+// A manager's cards as its hub shows them, each in at most one bucket, every bucket but `next` in ledger order.
 export interface InitiativesModel {
   needsYou: readonly NeedsYouEntry[];
   inProgress: readonly InProgressEntry[];
-  atReset: readonly Initiative[];
-  parked: readonly Initiative[];
+  next: readonly Initiative[];
   doneToday: readonly Initiative[];
 }
 
-// `initiatives` in ledger order, bucketed: what needs the user, the open work that waits on nothing with its workers
-// among `workerRowIds` (the manager's own present rows), parked until the token reset, parked otherwise, and done at or
-// after `since`. A captured card that is not unrouted, a dropped or moved one, and one done before `since` are in none.
+// `initiatives` bucketed: what needs the user, the open work that waits on nothing and has a session among
+// `workerRowIds` (the manager's own present rows), what starts next at `now`, and what was done at or after `since`. A
+// parked card, a duty before it is due, a captured card that is not unrouted, a dropped or moved one, and one done
+// before `since` are in none.
 export function initiativesModel(
   initiatives: readonly Initiative[],
   workerRowIds: readonly string[],
   since: number,
+  now: number,
 ): InitiativesModel {
   const present = new Set(workerRowIds);
-  const isParked = ({ state }: Initiative) => state === 'parked';
+  const working = initiatives.filter(
+    (initiative) => initiative.open && !needsYou(initiative),
+  );
+  const newestRowOf = ({ rows }: Initiative) =>
+    rows.findLast((rowId) => present.has(rowId));
   return {
     needsYou: initiatives.flatMap((initiative) =>
       needsYou(initiative)
@@ -60,23 +65,51 @@ export function initiativesModel(
           ]
         : [],
     ),
-    inProgress: initiatives
-      .filter((initiative) => initiative.open && !needsYou(initiative))
-      .map((initiative) => ({
-        initiative,
-        workerRowIds: initiative.rows.filter((rowId) => present.has(rowId)),
-      })),
-    atReset: initiatives.filter(
-      (initiative) => isParked(initiative) && initiative.until === 'reset',
-    ),
-    parked: initiatives.filter(
-      (initiative) => isParked(initiative) && initiative.until !== 'reset',
-    ),
+    inProgress: working.flatMap((initiative) => {
+      const workerRowId = newestRowOf(initiative);
+      return workerRowId === undefined ? [] : [{ initiative, workerRowId }];
+    }),
+    next: working
+      .filter(
+        (initiative) =>
+          newestRowOf(initiative) === undefined && startsNext(initiative, now),
+      )
+      .toSorted(byNextOrder),
     doneToday: initiatives.filter(
       ({ state, closed }) =>
         state === 'done' && closed !== null && closed >= since,
     ),
   };
+}
+
+const NEXT_ROUTES = ['worker', 'follow-up', 'research', 'amend', 'correction'];
+
+function isDue({ route, due }: Initiative, now: number): boolean {
+  return route === 'duty' && due !== null && Date.parse(due) <= now;
+}
+
+// A relayed card the user picked for now: relay offers it, and the pick routes it.
+function isPickedRelay({ route, state }: Initiative): boolean {
+  return route === 'relay' && (state === 'routed' || state === 'in progress');
+}
+
+// Whether a card no session holds is work that starts next: a listed route's, a picked relay, or a duty once it is due.
+function startsNext(initiative: Initiative, now: number): boolean {
+  const { ask, route } = initiative;
+  const isListed = route !== null && NEXT_ROUTES.includes(route);
+  return (
+    ask === null &&
+    (isListed || isPickedRelay(initiative) || isDue(initiative, now))
+  );
+}
+
+// Due duties first, then by rank, an unranked card last, then by id number.
+function byNextOrder(a: Initiative, b: Initiative): number {
+  const placeOf = ({ route, rank }: Initiative) =>
+    route === 'duty' ? 0 : (rank ?? Number.MAX_SAFE_INTEGER);
+  const numberOf = ({ id }: Initiative) =>
+    Number(id.slice(id.lastIndexOf('/I') + 2));
+  return placeOf(a) - placeOf(b) || numberOf(a) - numberOf(b);
 }
 
 // `unrouted` for an unrouted card's route gate mark, else the entry's kind.

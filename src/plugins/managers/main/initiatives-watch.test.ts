@@ -1163,6 +1163,9 @@ function initiative(card: CardId): Initiative {
     when: null,
     due: null,
     verdict: null,
+    note: null,
+    ask: null,
+    for: [],
   };
 }
 

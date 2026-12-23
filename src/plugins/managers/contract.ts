@@ -71,6 +71,7 @@ export const INITIATIVE_WAITS_KINDS = [
   'review',
   'input',
   'install',
+  'owed',
   'pick',
 ] as const;
 export type InitiativeWaitsKind = (typeof INITIATIVE_WAITS_KINDS)[number];
@@ -218,6 +219,15 @@ export interface Initiative {
   when: string | null;
   due: string | null;
   verdict: InitiativeVerdict | null;
+  note: string | null;
+  ask: InitiativeAsk | null;
+  for: readonly string[];
+}
+
+// What an ask card asks of the user: `kind` as the ledger words it, and `target` what is owed.
+export interface InitiativeAsk {
+  kind: string;
+  target: string;
 }
 
 // An initiative that is neither open nor unrouted never needs the user, whatever its `waits`.

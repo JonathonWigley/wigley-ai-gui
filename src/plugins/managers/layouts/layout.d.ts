@@ -65,6 +65,7 @@ export type NeedsYouReason =
   | 'input'
   | 'pick'
   | 'install'
+  | 'owed'
   | 'unrouted';
 
 // One thing a card waits on from the user: `reason` why it needs the user, `reasonText` that reason in words
@@ -93,6 +94,7 @@ export interface VerdictInput {
 // (answer, review, input, install, pick), an unrouted card's `unrouted` in its `input`'s place; `from` the line naming
 // the manager a relayed card came from (`from Software Factory`), null for none; `verdict` its last verdict, null for
 // none.
+// `waitingCards` is one line naming the cards an ask card is for, null for none.
 export interface NeedsYouCardInput {
   id: string;
   title: string;
@@ -100,16 +102,35 @@ export interface NeedsYouCardInput {
   reasons: readonly NeedsYouReasonInput[];
   from: string | null;
   verdict: VerdictInput | null;
+  waitingCards: string | null;
 }
 
-// An open card that waits on nothing: `id`, `title`, `request` and `verdict` as a Needs you card's; `workers` the
-// manager's present workers linked to it, in link order, none when no one has it.
+// An open card that waits on nothing and has a session: `id`, `title`, `request` and `verdict` as a Needs you card's;
+// `worker` the newest of the manager's present workers linked to it.
 export interface InProgressCardInput {
   id: string;
   title: string;
   request: string;
   verdict: VerdictInput | null;
-  workers: readonly InitiativeWorkerInput[];
+  worker: InitiativeWorkerInput;
+}
+
+// A card that starts next: `note` where its last session stopped, null for none.
+export interface NextCardInput {
+  id: string;
+  title: string;
+  request: string;
+  verdict: VerdictInput | null;
+  note: string | null;
+}
+
+// The cards that start next: `count` all of them, `items` the first ones, and `more` the rest behind a fold, null when
+// `items` holds them all.
+export interface NextGroupInput {
+  title: string;
+  count: number;
+  items: readonly NextCardInput[];
+  more: { open: boolean; items: readonly NextCardInput[] } | null;
 }
 
 // A group of cards: `title` its head (`Needs you`, `In progress`) and `items` in ledger order, none for an empty group.
@@ -118,10 +139,9 @@ export interface InitiativeGroupInput<Item> {
   items: readonly Item[];
 }
 
-export type InitiativeFoldId = 'reset' | 'parked' | 'done';
+export type InitiativeFoldId = 'next' | 'done';
 
-// A fold: its title (`At token reset`, `Parked`, `Done today`), how many it holds, whether it is open, and each held
-// card's title.
+// A fold: its title (`Done today`), how many it holds, whether it is open, and each held card's title.
 export interface InitiativeFoldInput {
   id: InitiativeFoldId;
   title: string;
@@ -139,12 +159,13 @@ export interface HeldInput {
   text: string;
 }
 
-// A manager's initiatives: `held` the stop hold, null while none is up; the Needs you and In progress groups; then the
-// folds in the order At token reset, Parked, Done today, each also at a count of 0.
+// A manager's initiatives: `held` the stop hold, null while none is up; the Needs you, In progress and Next groups;
+// then the folds, each also at a count of 0.
 export interface InitiativesInput {
   held: HeldInput | null;
   needsYou: InitiativeGroupInput<NeedsYouCardInput>;
   inProgress: InitiativeGroupInput<InProgressCardInput>;
+  next: NextGroupInput;
   folds: readonly InitiativeFoldInput[];
 }
 

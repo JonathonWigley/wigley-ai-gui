@@ -308,6 +308,9 @@ function readItem(
     when: typeof when === 'string' ? when : null,
     due: typeof due === 'string' ? due : null,
     verdict,
+    note: null,
+    ask: null,
+    for: [],
   };
 }
 

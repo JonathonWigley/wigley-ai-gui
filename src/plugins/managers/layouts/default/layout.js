@@ -65,6 +65,9 @@ const layout = {
         drawInProgressCard(groupElement, item, kit);
       }
     }
+    if (input.next.count > 0) {
+      drawNext(element, input.next, kit);
+    }
     const folds = input.folds.filter((fold) => fold.count > 0);
     if (folds.length === 0) {
       return { element };
@@ -114,7 +117,6 @@ function drawCard(parent, item, headClassName, kit) {
   const card = kit.el(parent, 'div', 'managers-initiative');
   card.title = item.request;
   const head = kit.el(card, 'div', headClassName);
-  kit.el(head, 'span', 'managers-initiative-id', item.id);
   kit.el(head, 'span', 'managers-initiative-title', item.title);
   return { card, head };
 }
@@ -150,6 +152,53 @@ function drawNeedsYouCard(parent, item, kit) {
         waitsLine(reason.reasonText, reason.waitsText, isLed),
       );
     }
+  }
+  if (item.waitingCards !== null) {
+    kit.el(card, 'div', 'managers-initiative-line', item.waitingCards);
+  }
+}
+
+/**
+ * The Next group: its head, its first cards, then the rest behind a fold row.
+ * @param {HTMLElement} parent
+ * @param {import('../layout').NextGroupInput} next
+ * @param {import('../layout').InitiativesKit} kit
+ */
+function drawNext(parent, next, kit) {
+  const groupElement = drawGroupHead(parent, next.title, next.count, kit);
+  for (const item of next.items) {
+    drawNextCard(groupElement, item, kit);
+  }
+  if (next.more === null) {
+    return;
+  }
+  const { open, items } = next.more;
+  const row = kit.el(
+    groupElement,
+    'div',
+    'managers-initiative-fold managers-initiative-more',
+  );
+  kit.el(row, 'span', 'managers-initiative-chevron', open ? '▾' : '▸');
+  kit.el(row, 'span', '', `${items.length} more`);
+  kit.toggleFold(row, 'next');
+  if (open) {
+    for (const item of items) {
+      drawNextCard(groupElement, item, kit);
+    }
+  }
+}
+
+/**
+ * The verdict line, then where its last session stopped, under the title.
+ * @param {HTMLElement} parent
+ * @param {import('../layout').NextCardInput} item
+ * @param {import('../layout').InitiativesKit} kit
+ */
+function drawNextCard(parent, item, kit) {
+  const { card } = drawCard(parent, item, 'managers-initiative-head', kit);
+  drawVerdict(card, item.verdict, kit);
+  if (item.note !== null) {
+    kit.el(card, 'div', 'managers-initiative-line', item.note);
   }
 }
 
@@ -204,13 +253,12 @@ function waitsLine(reasonText, waitsText, isLed) {
 function drawInProgressCard(parent, item, kit) {
   const { card } = drawCard(parent, item, 'managers-initiative-head', kit);
   drawVerdict(card, item.verdict, kit);
-  for (const worker of item.workers) {
-    const line = kit.el(card, 'div', 'managers-initiative-worker');
-    kit.statusDot(line, worker.tone);
-    kit.el(line, 'span', 'managers-initiative-worker-title', worker.title);
-    kit.workerChip(line, worker.rowId);
-    kit.openWorker(line, worker.rowId);
-  }
+  const { worker } = item;
+  const line = kit.el(card, 'div', 'managers-initiative-worker');
+  kit.statusDot(line, worker.tone);
+  kit.el(line, 'span', 'managers-initiative-worker-title', worker.title);
+  kit.workerChip(line, worker.rowId);
+  kit.openWorker(line, worker.rowId);
 }
 
 export default layout;

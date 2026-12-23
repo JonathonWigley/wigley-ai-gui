@@ -112,6 +112,9 @@ function initiative(
     when: null,
     due: null,
     verdict: null,
+    note: null,
+    ask: null,
+    for: [],
     ...fields,
   };
 }
@@ -319,10 +322,10 @@ function buildHub(test: Test, sessionId: string): FakeElement {
   return asFake(parent);
 }
 
-function foldedTexts(frame: FakeElement): string[] {
-  return findAll(frame, 'managers-initiative-folded').map(
-    (item) => item.textContent,
-  );
+function openFoldTexts(frame: FakeElement): string[] {
+  return findAll(frame, 'managers-initiative-fold')
+    .map((row) => row.textContent)
+    .filter((text) => text.startsWith('▾'));
 }
 
 describe('managersPagePart', () => {
@@ -972,12 +975,11 @@ describe('managersPagePart', () => {
   // Breaks on a fold toggle that reaches another manager's session, another fold or none, or on a fold id the hub has
   // no fold for passing without the error that names the folds.
   it.each([
-    { arg: 'reset', expected: { m1: ['ask r1'], m2: [], error: null } },
-    { arg: 'parked', expected: { m1: ['ask p1'], m2: [], error: null } },
-    { arg: 'done', expected: { m1: ['ask d1'], m2: [], error: null } },
+    { arg: 'next', expected: { m1: ['▾1 more'], m2: [], error: null } },
+    { arg: 'done', expected: { m1: ['▾Done today · 1'], m2: [], error: null } },
     {
       arg: 'x',
-      expected: { m1: [], m2: [], error: 'no fold x: reset, parked, done' },
+      expected: { m1: [], m2: [], error: 'no fold x: next, done' },
     },
   ])(
     'toggleHubFold_WithATarget_FlipsOnlyThatSessionsFold ($arg)',
@@ -989,14 +991,15 @@ describe('managersPagePart', () => {
         workers: {},
         ended: {},
       });
-      // The harness clock reads 0, so a card closed at 0 is done today.
-      const folds = (suffix: string) => [
-        initiative(`r${suffix}`, 'parked', null, [], { until: 'reset' }),
-        initiative(`p${suffix}`, 'parked'),
-        initiative(`d${suffix}`, 'done', null, [], { closed: 0 }),
+      // One card more than Next shows before its fold. The harness clock reads 0, so a card closed at 0 is done today.
+      const cards = [
+        ...[1, 2, 3, 4, 5, 6].map((number) =>
+          initiative(`I${number}`, 'routed', null, [], { route: 'worker' }),
+        ),
+        initiative('I7', 'done', null, [], { closed: 0 }),
       ];
-      test.initiatives.set('m1', folds('1'));
-      test.initiatives.set('m2', folds('2'));
+      test.initiatives.set('m1', cards);
+      test.initiatives.set('m2', cards);
       const m1 = buildHub(test, 'm1');
       const m2 = buildHub(test, 'm2');
 
@@ -1011,7 +1014,7 @@ describe('managersPagePart', () => {
           (thrown: unknown) => (thrown as Error).message,
         );
 
-      expect({ m1: foldedTexts(m1), m2: foldedTexts(m2), error }).toEqual(
+      expect({ m1: openFoldTexts(m1), m2: openFoldTexts(m2), error }).toEqual(
         expected,
       );
     },
@@ -1054,7 +1057,7 @@ describe('managersPagePart', () => {
     test.initiatives.set('m1', [
       initiative('a', 'in progress', null, [], { rows: ['w1', 'w2'] }),
       initiative('b', 'routed', 'Gone boss work', REVIEW),
-      initiative('c', 'in progress', 'Fix login'),
+      initiative('c', 'in progress', 'Fix login', [], { route: 'worker' }),
     ]);
 
     expect({

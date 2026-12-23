@@ -74,6 +74,9 @@ function initiative(
     when: null,
     due: null,
     verdict: null,
+    note: null,
+    ask: null,
+    for: [],
     ...fields,
   };
 }
