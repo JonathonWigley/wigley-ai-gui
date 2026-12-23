@@ -156,6 +156,9 @@ export function createCardSync(deps: {
       (each) => each.move.kind === 'plan' && each.move.card === move.card,
     );
 
+  const isWriting = (card: CardId) =>
+    running.some((each) => each.move.card === card);
+
   const send = (moves: readonly CardMove[]) => {
     for (const move of moves) {
       if (!isSending(move)) {
@@ -289,7 +292,8 @@ export function createCardSync(deps: {
   };
 
   // A pending unlink or clear goes out whatever the last read shows, since it may predate the move it ends. A read
-  // older than the card's last write counts as none.
+  // older than the card's last write counts as none, and sends no `answer` want or clear, since it cannot show whether
+  // a verdict set the mark.
   const changed = (cards: readonly CardId[]) => {
     if (cards.length === 0 || disposed) {
       return;
@@ -302,11 +306,15 @@ export function createCardSync(deps: {
       }
       switch (ledger.kind) {
         case 'read': {
-          const shown = isStale(card) ? undefined : shownOf(card);
-          send([
+          const isOutdated = isStale(card);
+          const shown = isOutdated ? undefined : shownOf(card);
+          const moves = [
             ...wants.lacking(card, shown, ledger.isOwned),
             ...wants.endsOf(card, shown),
-          ]);
+          ];
+          send(
+            isOutdated ? moves.filter((move) => !isAnswerMove(move)) : moves,
+          );
           break;
         }
         case 'unread':
@@ -610,7 +618,7 @@ export function createCardSync(deps: {
             wants.dropSettled(
               card,
               shownOf(card),
-              (move) => isSending(move) || isPlanRunning(move),
+              (move) => isSending(move) || isWriting(card),
             )
           ) {
             isRecordChanged = true;
@@ -644,7 +652,7 @@ export function createCardSync(deps: {
     },
     takeLedgerLinks(managerRow, cards) {
       const taken = cards
-        .filter((card) => card.open && !isStale(card.id))
+        .filter((card) => card.open)
         .flatMap((card) =>
           card.rows
             .filter((row) => deps.isWorkerOf(row, managerRow))
@@ -844,6 +852,12 @@ function verdictKey(move: Extract<CardMove, { kind: 'verdict' }>): string {
 
 function isSameMove(a: CardMove, b: CardMove): boolean {
   return moveKey(a) === moveKey(b);
+}
+
+function isAnswerMove(move: CardMove): boolean {
+  const isAnswerWaits = move.kind === 'waits' && move.waits.kind === 'answer';
+  const isAnswerClear = move.kind === 'clearWaits' && move.clears === 'answer';
+  return isAnswerWaits || isAnswerClear;
 }
 
 // Whether `b` is the same event as `a`: the same card and kind, an install's text and a verdict's fields included.

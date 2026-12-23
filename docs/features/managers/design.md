@@ -277,9 +277,9 @@ and holds the app's one write queue for 20 s at most.
   the card's last read lacks (every move when the card has no read yet) and any pending unlink or clear, since the
   last read may predate the move it ends; after every read, it sends what that read shows the card lacks. The start
   sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants.
-  A ledger read that started before a card's last landed write says nothing about that card: card sync skips the card
-  until a read that started after it, and asks for that read itself after each landed write. A pending unlink ends only
-  when such a fresh read shows the row gone. A move
+  A ledger read that started before a card's last landed write says nothing about what that card lacks or what has ended: card sync judges neither
+  until a read that started after it, and asks for that read itself after each landed write. A pending unlink or clear
+  ends only when such a fresh read, taken with no write on the card still running, shows the row or the mark gone. A move
   the ledger already holds comes back `unchanged`, so a resend costs one short run and changes nothing. Each part sets and clears only its own want; the parts
   keep no record of what they sent.
 - **Every card's ledger is read** (Every card's ledger is read, below): the sync judges each card against its
@@ -553,7 +553,9 @@ listed snapshot, not only the cards the wants name. Once it has started, a read 
 ledger that no part wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose
 part ended while the app was down, does not stay in Needs you. The `answer` a changed or disproved verdict sets,
 whose text starts `verdict ` (`isVerdictWaits`), is intake's until the user decides the card: while a read shows it,
-the sync sends that card no `answer` clear, stray or pending, and no part's `answer` want, a form's included. A mark on a ledger no own
+the sync sends that card no `answer` clear, stray or pending, and no part's `answer` want, a form's included. It also
+sends none while the card's last read is older than its last landed write, since that read cannot show whether a verdict
+set the mark; the next read sends what is still lacking. A mark on a ledger no own
 manager owns is left alone:
 the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
 snapshot lacks, on a read ledger, reads as unread, and the sync sends every move wanted on it.

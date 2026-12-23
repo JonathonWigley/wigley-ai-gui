@@ -140,7 +140,7 @@ export function createInitiativesWatch(deps: {
     set(ledger: string, seq: number): void;
   };
   ready: Promise<unknown>;
-  // How many card writes have been answered so far, read as each show starts.
+  // How many card writes have been answered `written` so far, read as each show starts.
   writesLanded(): number;
 }): InitiativesWatch {
   const { processes, files, paths, timers, log } = deps;

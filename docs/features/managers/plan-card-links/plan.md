@@ -245,5 +245,7 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 ### Review rounds
 - check step · 5c9681ad6 · no hits; typecheck clean
 - implementation review · f4811751a2e0d640f996f8f6222ac7cadf3902a0 · NEEDS FIXES: 0 critical, 6 important, 12 minor, 2 pre-existing
+- fix range 1 · 6bfc29f19..008e99c98 · tier High: concurrency between ledger reads and writes, and session lifecycle · hard fix B, design call: the interface of session-closes.ts · re-review: correctness
+- re-review 1 · 008e99c98 · NEEDS FIXES (2 important, 3 minor; 1 of them pre-existing)
 
 ### Test gate

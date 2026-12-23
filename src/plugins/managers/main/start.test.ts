@@ -7417,6 +7417,8 @@ describe('managersMainPart', () => {
     other?: Record<string, unknown>[];
     hangs?: 'mail' | 'ledger';
     closes?: string[];
+    // Each closing row's title, set after its old one was last asked for; unchanged by default.
+    retitled?: string;
     unlinks: unknown[][];
     stopped: [string, unknown][];
     lines?: string[];
@@ -7474,6 +7476,16 @@ describe('managersMainPart', () => {
       closes: ['n'],
       unlinks: [unlinkArgs('I1', 'n', 'closed')],
       stopped: [['m', cardsStopped('New work', [CARD], 'closed')]],
+    },
+    {
+      // Breaks if a close names the row by the title it had when last asked for, not the one it last had.
+      given: 'a row retitled since its title was asked for, by its new title',
+      links: { n: [CARD] },
+      docs: [{ ...ledgerItem('I1', 'in progress'), rows: ['n'] }],
+      closes: ['n'],
+      retitled: 'Renamed',
+      unlinks: [unlinkArgs('I1', 'n', 'closed')],
+      stopped: [['m', cardsStopped('Renamed', [CARD], 'closed')]],
     },
     {
       given: 'a card its result closed',
@@ -7559,6 +7571,13 @@ describe('managersMainPart', () => {
     }
 
     for (const rowId of row.closes ?? ['w']) {
+      if (row.retitled !== undefined) {
+        // Refusing a row that is no manager names it, which keeps the title it has now.
+        await expect(part.call('moveOn', rowId)).rejects.toThrow(
+          'is not a manager',
+        );
+        part.rows.set(rowId, sessionRow(rowId, row.retitled));
+      }
       part.rows.delete(rowId);
       part.harness.emit('sessions.closed', { sessionId: rowId });
       part.harness.emit('chat.sessionClosed', closedEvent(rowId));

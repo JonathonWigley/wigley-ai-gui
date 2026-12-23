@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import type { EventData, SendResult } from '../../mailbox/contract';
 import {
   type CardId,
@@ -72,7 +73,7 @@ const ALIAS = { harness: 'auri-engine' };
 // script runs out.
 function setUp(saved: WantsRecord = NONE) {
   const writes: CardMove[] = [];
-  const script: WriteOutcome[] = [];
+  const script: (WriteOutcome | Promise<WriteOutcome>)[] = [];
   const saves: WantsRecord[] = [];
   const sends: { to: readonly string[]; body: string; data: EventData }[] = [];
   const logs: string[] = [];
@@ -263,6 +264,11 @@ function close(card: CardId): CardEvent {
 }
 
 const REVIEW: HeldWaits = { kind: 'review', text: null };
+const ANSWER: HeldWaits = { kind: 'answer', text: 'Q' };
+const VERDICT_ANSWER: HeldWaits = {
+  kind: 'answer',
+  text: 'verdict disproved: m (s)',
+};
 
 function shown(
   card: CardId,
@@ -483,8 +489,9 @@ describe('createCardSync', () => {
     });
   });
 
-  // Breaks if a ledger link is taken for a row that is no live worker of the manager or from a closed card, is not
-  // saved, or is written back to the ledger that already shows it.
+  // Breaks if a ledger link is taken for a row that is no live worker of the manager or from a closed card, is missed
+  // because the card was written since the read began, is not saved, or is written back to a ledger that already shows
+  // it.
   it.each<{
     given: string;
     // The card `w` holds before the read, none by default.
@@ -493,7 +500,20 @@ describe('createCardSync', () => {
     open: boolean;
     cardsOf: CardId[];
     isSaved: boolean;
+    // A write on the card lands after the read began, none by default.
+    isWrittenSince?: boolean;
+    // None by default.
+    writes?: CardMove[];
   }>([
+    {
+      given: 'a card written since the read began',
+      row: WORKER,
+      open: true,
+      cardsOf: [A],
+      isSaved: true,
+      isWrittenSince: true,
+      writes: [link(A, WORKER)],
+    },
     {
       given: 'a live worker of the manager on an open card',
       row: WORKER,
@@ -531,6 +551,10 @@ describe('createCardSync', () => {
     await started(setup);
     const card = { ...shown(A, { rows: [row.row] }), open: row.open };
     await setup.read({ [A]: card });
+    if (row.isWrittenSince === true) {
+      void setup.sync.event(verdictOn(A, 'm', 's'));
+      await flush();
+    }
     setup.forgetCalls();
 
     setup.sync.takeLedgerLinks(MANAGER, [card]);
@@ -540,7 +564,11 @@ describe('createCardSync', () => {
       cardsOf: setup.sync.cardsOf(row.row),
       isSaved: setup.saves.length > 0,
       writes: setup.writes,
-    }).toEqual({ cardsOf: row.cardsOf, isSaved: row.isSaved, writes: [] });
+    }).toEqual({
+      cardsOf: row.cardsOf,
+      isSaved: row.isSaved,
+      writes: row.writes ?? [],
+    });
   });
 
   // Breaks if the sync sends only on a want change, trusting the first answer over a read that lags it, or clears a
@@ -1594,8 +1622,8 @@ describe('createCardSync', () => {
   });
 
   // Breaks if a read begun before the card's last write is taken for the card's state after it, so it ends a want the
-  // write left pending, takes back a link the write removed or judges a new want already met; or if a `written` answer
-  // asks for no new read.
+  // write left pending, takes back a link the write removed, judges a new want already met, or sends an `answer` want or
+  // clear over a mark it cannot show a verdict set; or if a `written` answer asks for no new read.
   it.each<{
     case: string;
     script?: WriteOutcome[];
@@ -1701,6 +1729,96 @@ describe('createCardSync', () => {
       cards: [],
       rereads: ['managers'],
     },
+    {
+      case: "a want change on a stale card leaves a verdict's answer",
+      steps: [
+        ({ read }) =>
+          read({ [A]: shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] }) }),
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          sync.setWaits('managerForm', A, ANSWER);
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.setPlan(A, '/a');
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.setWaits('stage', A, REVIEW);
+          await flush();
+        },
+      ],
+      writes: [[], [], [plan(A, '/a')], [link(A, 'w'), waits(A, REVIEW)]],
+      cards: [A],
+      rereads: ['managers', 'managers', 'managers'],
+    },
+    {
+      case: "a pending answer clear on a stale card leaves a verdict's answer",
+      steps: [
+        ({ read }) =>
+          read({ [A]: shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] }) }),
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          sync.setWaits('managerForm', A, ANSWER);
+          sync.setWaits('managerForm', A, null);
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.setPlan(A, '/a');
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.setWaits('stage', A, REVIEW);
+          await flush();
+        },
+      ],
+      writes: [[], [], [plan(A, '/a')], [link(A, 'w'), waits(A, REVIEW)]],
+      cards: [A],
+      rereads: ['managers', 'managers', 'managers'],
+    },
+    {
+      case: 'an answer want held back on a stale card goes out at the fresh read',
+      steps: [
+        ({ read }) => read({ [A]: shown(A) }),
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.setWaits('managerForm', A, ANSWER);
+          await flush();
+        },
+        ({ read }) => read({ [A]: shown(A, { rows: ['w'] }) }),
+      ],
+      writes: [[], [link(A, 'w')], [link(A, 'w')], [waits(A, ANSWER)]],
+      cards: [A],
+      rereads: ['managers', 'managers', 'managers'],
+    },
+    {
+      case: 'an answer clear held back on a stale card goes out at the fresh read',
+      steps: [
+        async ({ sync, read }) => {
+          sync.link('w', [A]);
+          sync.setWaits('managerForm', A, ANSWER);
+          await read({ [A]: shown(A, { rows: ['w'], waits: [ANSWER] }) });
+        },
+        async ({ sync }) => {
+          sync.setPlan(A, '/a');
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.setWaits('managerForm', A, null);
+          await flush();
+        },
+        ({ read }) =>
+          read({
+            [A]: shown(A, { rows: ['w'], waits: [ANSWER], plan: '/a' }),
+          }),
+      ],
+      writes: [[], [plan(A, '/a')], [link(A, 'w')], [clear(A, 'answer')]],
+      cards: [A],
+      rereads: ['managers', 'managers', 'managers'],
+    },
   ])('staleRead_JudgesNothing ($case)', async (row) => {
     const setup = setUp();
     setup.script.push(...(row.script ?? []));
@@ -1717,6 +1835,73 @@ describe('createCardSync', () => {
       cards: row.cards,
       rereads: row.rereads,
     });
+  });
+
+  // Breaks if an older end's answer ends a newer one, or a read taken while a write on the card still runs drops the end
+  // that has to follow it.
+  it.each<{
+    case: string;
+    card: CardId;
+    act: (sync: Setup['sync']) => void;
+    undo: (sync: Setup['sync']) => void;
+    made: CardMove;
+    undone: CardMove;
+    // The card as the second act's write leaves it.
+    after: Initiative;
+  }>([
+    {
+      case: 'waits, clear, waits, clear on a ledger no own manager owns',
+      card: X,
+      act: (sync) => sync.setWaits('stage', X, REVIEW),
+      undo: (sync) => sync.setWaits('stage', X, null),
+      made: waits(X, REVIEW),
+      undone: clear(X, 'review'),
+      after: shown(X, { waits: [REVIEW] }),
+    },
+    {
+      case: 'link, unlink, link, unlink',
+      card: A,
+      act: (sync) => sync.link('w', [A]),
+      undo: (sync) => sync.unlink('w', [A]),
+      made: link(A, 'w'),
+      undone: unlink(A, 'w'),
+      after: shown(A, { rows: ['w'] }),
+    },
+  ])('endBehindASlowWrite_GoesOutAtTheLastRead ($case)', async (row) => {
+    const setup = setUp();
+    const first = deferred<WriteOutcome>();
+    const second = deferred<WriteOutcome>();
+    setup.script.push(written(row.card), first.promise, second.promise);
+    await started(setup);
+    const change = (apply: (sync: Setup['sync']) => void) => async () => {
+      apply(setup.sync);
+      await flush();
+    };
+    const landThenRead = (slow: typeof first, card: Initiative) => async () => {
+      slow.resolve(written(row.card));
+      await flush();
+      await setup.read({ [row.card]: card });
+    };
+
+    const writes = await writesOfSteps(setup, [
+      () => setup.read({ [row.card]: shown(row.card) }),
+      change(row.act),
+      change(row.undo),
+      change(row.act),
+      change(row.undo),
+      landThenRead(first, shown(row.card)),
+      landThenRead(second, row.after),
+    ]);
+
+    expect(writes).toEqual([
+      [],
+      [row.made],
+      [row.undone],
+      [row.made],
+      [],
+      [],
+      [row.undone],
+    ]);
   });
 
   it('takeKept_SavesAndFollowsAnAlias', async () => {

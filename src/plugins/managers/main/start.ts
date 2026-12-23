@@ -451,7 +451,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const titleOf = (rowId: string): string => {
       const row = rows.get(rowId);
       if (row === undefined) {
-        return titles.get(rowId) ?? sessionCloses.lastTitleOf(rowId) ?? rowId;
+        return sessionCloses.lastTitleOf(rowId) ?? titles.get(rowId) ?? rowId;
       }
       const title = rowTitle(row);
       titles.set(rowId, title);

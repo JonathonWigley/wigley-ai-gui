@@ -822,9 +822,16 @@ describe('createWantsState', () => {
       record: { unlinks: { g: [A] }, clears: { [A]: ['input'] } },
     },
     {
-      case: 'a read that lists no such card ends the unlink alone',
+      case: 'a read that lists no such card ends the unlink and the clear',
       read: undefined,
       sending: null,
+      isDropped: true,
+      record: {},
+    },
+    {
+      case: 'a clear still being sent stays on a card no read lists',
+      read: undefined,
+      sending: 'clearWaits',
       isDropped: true,
       record: { clears: { [A]: ['input'] } },
     },
@@ -864,11 +871,11 @@ describe('createWantsState', () => {
       record: {},
     },
     {
-      case: 'a written clear settles',
+      case: 'a written clear settles nothing',
       outcome: 'settled',
       move: clear(A, 'input'),
-      isDropped: true,
-      record: { clears: {} },
+      isDropped: false,
+      record: {},
     },
     {
       case: 'a written link or waits settles nothing',
