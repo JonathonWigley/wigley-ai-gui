@@ -505,6 +505,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - re-review 2, correctness, 1 lane · dd251101c · NEEDS FIXES: 0 critical, 0 important, 1 minor, determined: a note turn refused while the app was away blocked the row on its return
 - last fix pass · e15b3ed05 · tier Low: one replayed event, two test rows · no re-review, both cycles used
 - close pass · febfba296 · 1 · the reader stopped at its budget: carry-over, start-tokens, note-state and stand-in tests not listed for missing rows
+- live fixes · Medium: the swap start and end order of one plugin seam, behind a setting that is off, each rule held by a test and shown live · main agent diff read, no re-review · 3c1fcd031, 8d3673b61, 305b774ac, 6c503d195
 ### Test gate
 - High: message delivery, conversation identity and saved state, reached by every session · the whole npm test, since every session's path changed · 8ade8530d · skipped: none · known: own-commits.test.ts can fail under heavy load, passed here · passed: 28,082 tests in 1,105 files with no type errors, typecheck, lint, check step, relay 121 (3 skipped), checklist 7
 
