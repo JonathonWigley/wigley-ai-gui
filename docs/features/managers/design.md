@@ -841,15 +841,15 @@ arg naming the worker by row id:
   worker's classifier judges the words. The line holds no text an agent can set, such as the manager's title, so a
   `byUser` line carries only the user's words.
 
-Both refuse first a run that is not from a manager's session or names a worker not linked to it, then a form's
-forward from a manager that has no session yet, then a source that does not hold the approval (a form not found, a
-form with no approval the user submitted, a quote no typed message holds), each with the reason in the run's error.
+Both refuse first a run that is not from a manager's session or names a worker not linked to it, then a source that
+does not hold the approval (a form the manager's row does not own, a form with no approval the user submitted, a quote
+no typed message holds), each with the reason in the run's error.
 `userTyped` keeps only the texts the user sent from a row's composer by key or click. It never keeps a send that an
 agent's command run starts (`chat.send` run by an agent), a send chat refuses, a text longer than 2000 characters
 (`USER_TYPED_MAX_LENGTH`), or another plugin's `byUser` send. It keeps the newest 50 messages and
-keeps them across a `/clear`. The form is found by the manager's host session id, and the host id changes at every
-`adoptHostId` move (a `/clear`, and a process that reports a new id), so a form saved under an earlier host session id
-of the manager is not found: the manager forwards the user's chat approval instead, or asks again. They post once,
+keeps them across a `/clear`. The form is found by the manager's row, which owns the forms of every conversation it has
+held since its last `/clear`, so a form made before the manager restarted its own session is found, and one made before
+a `/clear` is not: the manager forwards the user's chat approval instead, or asks again. They post once,
 into the worker's running turn when one runs, else as its next message, and keep no store: a manager that starts a
 worker later forwards then. A form's approval may be forwarded again, to any of the manager's own workers: the
 approval is of the action the form named, and the forward posts only into the manager's own workers. A forward stays on

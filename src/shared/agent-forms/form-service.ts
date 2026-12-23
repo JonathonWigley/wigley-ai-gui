@@ -30,7 +30,9 @@ import type { Clock, Timers } from '../../contracts/ambient';
 import type { PluginLog } from '../../contracts/log';
 import { appNoteBlock } from '../app-note';
 import { errorText } from '../error-text';
+import { holdsHostId, ownsForm, type PastIdClaims } from './form-owner';
 import {
+  type AgentFormOwnerRef,
   type AgentFormStore,
   type FinishedSavedAgentForm,
   finishedAt,
@@ -38,6 +40,7 @@ import {
   type SavedAgentForm,
   type SavedReview,
   savedFormJson,
+  stringOrNull,
 } from './form-store';
 import { cancellerText } from './cancelled-by';
 
@@ -167,7 +170,8 @@ interface SessionContext<Form, Body, Payload> {
   // owner.
   sessionId: string;
   info: AgentFormOwnerInfo;
-  // The host id the open and last finished forms were made under.
+  // The host id at the session's start or its last forms call: the open and
+  // last finished forms were made under it, or under a past id carried to it.
   formsHostId: string | null;
   defaultDeadlineSeconds: () => number;
   type: AgentFormType<Form, Body, Payload>;
@@ -201,6 +205,44 @@ interface SessionContext<Form, Body, Payload> {
   detach: DetachState;
   // Every session of the service not yet ended, this one included.
   liveSessions: Set<SessionContext<Form, Body, Payload>>;
+}
+
+function formOwnerOf<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): AgentFormOwnerRef {
+  return { ...session.info, rowId: session.sessionId };
+}
+
+function pastIdClaimsOf<Form, Body, Payload>(
+  liveSessions: ReadonlySet<SessionContext<Form, Body, Payload>>,
+): PastIdClaims {
+  return {
+    isHeldBy: (rowId, hostSessionId) =>
+      [...liveSessions].some(
+        (live) =>
+          live.sessionId === rowId && holdsHostId(live.info, hostSessionId),
+      ),
+  };
+}
+
+function sessionOwnsForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  form: Pick<SavedAgentForm, 'session_id' | 'row_id'>,
+): boolean {
+  return (
+    session.info.sessionId !== null &&
+    ownsForm(formOwnerOf(session), form, pastIdClaimsOf(session.liveSessions))
+  );
+}
+
+function sessionOwnsFile<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  file: Readonly<Record<string, unknown>>,
+): boolean {
+  return sessionOwnsForm(session, {
+    session_id: stringOrNull(file.session_id),
+    row_id: stringOrNull(file.row_id),
+  });
 }
 
 // The host's soft deadline when its record names a positive number of
@@ -283,6 +325,7 @@ function openFieldsOf<Form, Body, Payload>(
     sessionId: session.sessionId,
     owner: session.info,
     saved: session.store.all().map(savedFormJson),
+    owns: (file) => sessionOwnsFile(session, file),
     resent,
     draft,
   });
@@ -839,7 +882,11 @@ function takeUnreturnedFinished<Form, Body, Payload>(
     return settle(session, open, open.end);
   }
   const record = session.store
-    .unreturnedFinished(session.info, session.reportedUnreadable)
+    .unreturnedFinished(
+      formOwnerOf(session),
+      session.reportedUnreadable,
+      pastIdClaimsOf(session.liveSessions),
+    )
     .at(-1);
   return record === undefined ? null : returnFinishedRecord(session, record);
 }
@@ -865,9 +912,19 @@ function closeOpenForms<Form, Body, Payload>(
   }
 }
 
+function wereFormsCarried<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): boolean {
+  const { formsHostId, info } = session;
+  return (
+    formsHostId !== null && (info.pastSessionIds ?? []).includes(formsHostId)
+  );
+}
+
 // After the host moves the session to a new id, as `/clear` does, the forms
 // made under the old id leave it as on a disconnect: an unfinished one leaves
-// the window with its file open, a finished one stays unreturned on disk.
+// the window with its file open, a finished one stays unreturned on disk. A
+// move that keeps the old id among the session's past ids keeps its forms.
 function leaveFormsOfPastHost<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): void {
@@ -875,7 +932,11 @@ function leaveFormsOfPastHost<Form, Body, Payload>(
   if (session.formsHostId === hostId) {
     return;
   }
+  const isCarried = wereFormsCarried(session);
   session.formsHostId = hostId;
+  if (isCarried) {
+    return;
+  }
   session.lastFinished = null;
   closeOpenForms(session);
 }
@@ -981,6 +1042,7 @@ function submitMessageOf<Form, Body, Payload>(
       .all()
       .filter((record) => record.id !== open.record.id)
       .map(savedFormJson),
+    owns: (file) => sessionOwnsFile(session, file),
   });
   return hookOrFallback(
     session,
@@ -1125,7 +1187,8 @@ function wakeForFinishedForm<Form, Body, Payload>(
 // for the closing session: the form ends with `body`, and with `rework` on a
 // send-back, leaves the window and wakes its waiting calls. A form the user or
 // the reviewer finished that no call will return, made under the session's
-// current host id, wakes the session; the closing session's cancel wakes none.
+// current host id or one of its past ids, wakes the session; the closing
+// session's cancel wakes none.
 // A call queued for another form keeps the wake of any form, one opened at once
 // included: that call hands it back, unless its deadline passes or its host
 // cancels it first. With a call waiting, the type's submit
@@ -1168,9 +1231,10 @@ function endForm<Form, Body, Payload>(
   );
   closeInWindow(open, session.presenter);
   const noCallWaits = open.callers === 0 && session.askTurn === null;
-  const madeUnderCurrentHost = session.formsHostId === session.info.sessionId;
+  const isMadeUnderHeldHost =
+    session.formsHostId === session.info.sessionId || wereFormsCarried(session);
   const wakesSession =
-    noCallWaits && madeUnderCurrentHost && endedBy !== 'sessionClose';
+    noCallWaits && isMadeUnderHeldHost && endedBy !== 'sessionClose';
   const message =
     noCallWaits && !wakesSession
       ? null
@@ -1497,15 +1561,17 @@ function openNewForm<Form, Body, Payload>(
   atOnce: boolean,
 ): OpenForm<Form, Body> {
   const { store } = session;
+  const owner = formOwnerOf(session);
+  const claims = pastIdClaimsOf(session.liveSessions);
   const resent =
-    store.newestOwnedFor(session.info, formFingerprint)?.fields ?? null;
+    store.newestOwnedFor(owner, formFingerprint, claims)?.fields ?? null;
   const resentForm =
     resent === null ? form : shownFormOf(session, form, resent);
   const newest = store.newestFor(formFingerprint);
   const draft = prefillDraft(session.type, resentForm, newest);
   const fields = openFieldsOf(session, form, resent, draft);
   const record = store.create(
-    session.info,
+    owner,
     formFingerprint,
     args,
     draft,
@@ -1553,7 +1619,10 @@ function reopenFormsLeftOpen<Form, Body, Payload>(
 ): OpenForm<Form, Body>[] {
   const reopened: OpenForm<Form, Body>[] = [];
   const records = newestOfEachFingerprint(
-    session.store.openOwned(session.info),
+    session.store.openOwned(
+      formOwnerOf(session),
+      pastIdClaimsOf(session.liveSessions),
+    ),
   );
   for (const record of records) {
     const isLeftOpenEarlier =
@@ -1959,7 +2028,11 @@ async function collectFormById<Form, Body, Payload>(
   if (last?.formId === formId) {
     return lastFinishedPayload(session, last);
   }
-  const record = session.store.ownedForm(session.info, formId);
+  const record = session.store.ownedForm(
+    formOwnerOf(session),
+    formId,
+    pastIdClaimsOf(session.liveSessions),
+  );
   if (record === null) {
     return session.type.noFormPayload();
   }
@@ -1996,7 +2069,11 @@ function returnFirstUnreturnedFinished<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): Payload | null {
   const unreturned = () =>
-    session.store.unreturnedFinished(session.info, session.reportedUnreadable);
+    session.store.unreturnedFinished(
+      formOwnerOf(session),
+      session.reportedUnreadable,
+      pastIdClaimsOf(session.liveSessions),
+    );
   const [first] = unreturned();
   if (first === undefined) {
     return null;
@@ -2154,7 +2231,7 @@ async function autoAnswerForm<Form, Body, Payload>(
   }
   const body = autoAnswer.body(form);
   const record = session.store.createAutoAnswered(
-    session.info,
+    formOwnerOf(session),
     formFingerprint,
     args,
     body,
@@ -2429,6 +2506,26 @@ function ownerHasOpenForm<Form, Body, Payload>(
   return false;
 }
 
+function ownedFormsOf<Form, Body, Payload>(
+  liveSessions: ReadonlySet<SessionContext<Form, Body, Payload>>,
+  ownerId: string,
+): ReturnType<AgentFormOpenQuery['ownedForms']> {
+  const session = [...liveSessions].find((live) => live.sessionId === ownerId);
+  if (session === undefined) {
+    return null;
+  }
+  const ownSession = new Set([session]);
+  const isHeldForReview = (open: OpenForm<Form, Body>) =>
+    open.heldFor !== null || open.heldSubmit !== null;
+  return session.store
+    .all()
+    .filter((record) => sessionOwnsForm(session, record))
+    .map(({ id }) => ({
+      formId: id,
+      isHeld: findOpenForm(ownSession, id, isHeldForReview) !== null,
+    }));
+}
+
 // Each unfinished open form of a live session follows its route; nothing
 // moves after a detach.
 function followRoutes<Form, Body, Payload>(
@@ -2480,11 +2577,11 @@ function requireHookDeps<Form, Body, Payload>(
 // type's submit message sent ahead of the answers, the optional auto-answer,
 // the optional routing that shows a form in another session or holds it, or
 // the user's submit of it, for review, the reviewer's send-back of a held form
-// with the type's opaque rework, the detach at an app quit, and whether an
-// owner holds a form open. The routing's owner drops the route-change listener
-// at its own stop. Throws when the type has a hook and `deps` lacks what it
-// needs: a log for any hook the service logs a throw from, a clock for
-// `fieldsAfterSave` and `submitMessageSent`.
+// with the type's opaque rework, the detach at an app quit, whether an owner
+// holds a form open, and the saved forms it owns. The routing's owner drops
+// the route-change listener at its own stop. Throws when the type has a hook
+// and `deps` lacks what it needs: a log for any hook the service logs a throw
+// from, a clock for `fieldsAfterSave` and `submitMessageSent`.
 export function createAgentFormService<Form, Body, Payload>(
   deps: AgentFormServiceDeps<Form, Body, Payload>,
 ): AgentFormService<Payload> & AgentFormHolds<Form, Body> & AgentFormOpenQuery {
@@ -2606,6 +2703,7 @@ export function createAgentFormService<Form, Body, Payload>(
       return 'cancelled';
     },
     hasOpenForm: (ownerId) => ownerHasOpenForm(liveSessions, ownerId),
+    ownedForms: (ownerId) => ownedFormsOf(liveSessions, ownerId),
   };
 }
 

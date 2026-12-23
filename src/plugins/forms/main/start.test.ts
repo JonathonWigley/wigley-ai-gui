@@ -343,6 +343,26 @@ const FIRST_ROUND_ARGS = {
   ],
 };
 
+async function saveSubmittedRound(
+  harness: ReturnType<typeof startWithToolSessions>['harness'],
+  id: string,
+  hostSessionId: string,
+  fields: Record<string, unknown> = {},
+): Promise<void> {
+  await harness.files.write(
+    posixPaths.join('/home/user', SAVED_ROUNDS_FOLDER, `${id}.json`),
+    JSON.stringify({
+      id,
+      fingerprint: `fp-${id}`,
+      session_id: hostSessionId,
+      args: APPROVES_ARGS,
+      body: ALLOW_BODY,
+      outcome: 'submitted',
+      ...fields,
+    }),
+  );
+}
+
 // What a confirmsSlot row's `end` ends the confirm's round with.
 interface ConfirmEnd {
   harness: ReturnType<typeof startWithToolSessions>['harness'];
@@ -822,50 +842,153 @@ describe('forms main part', () => {
     },
   );
 
-  // Breaks if the lookup skips the load wait, or matches on the id alone.
-  it('approvedActions_FindsTheFormByHostAndId', async () => {
-    const action = 'push main past PR protection';
-    const harness = startMainPart(formsMainPart, {
-      dependencies: [fakeChat(), fakeMailbox(), toolSessionsFake().dependency],
-      services: {
-        homeDir: '/home/user',
-        alerts: { setOpenCount() {} },
-        git: { originRepoName: () => Promise.resolve(null) } as never,
-      },
-    });
-    // The harness's files stamp the form on the harness clock, which the
-    // restart's retention prune reads.
-    await harness.files.write(
-      posixPaths.join('/home/user', SAVED_ROUNDS_FOLDER, 'f1.json'),
-      JSON.stringify({
-        id: 'f1',
-        fingerprint: 'fp',
-        args: {
-          ...FIRST_ROUND_ARGS,
-          questions: [
-            {
-              ...FIRST_ROUND_ARGS.questions[0],
-              approves: [{ choice: 1, action }],
-            },
-          ],
-        },
-        body: ALLOW_BODY,
-        outcome: 'submitted',
-        answered_by: 'user',
-        auto_answered: false,
-        session_id: 'h1',
-      }),
-    );
-    await harness.restart();
-    const forms = harness
-      .started()
-      .exports?.(createRegistrations()) as FormsMainExports;
+  // Breaks if the lookup skips the load wait, matches on the form id alone or
+  // the present host id alone, or answers for a row that is not live.
+  it.each([
+    { case: "the row's form", rowId: 'app-a', roundId: 'own', isFound: true },
+    {
+      case: 'its form of a past conversation',
+      rowId: 'app-a',
+      roundId: 'past',
+      isFound: true,
+    },
+    {
+      case: "another row's form",
+      rowId: 'app-a',
+      roundId: 'other',
+      isFound: false,
+    },
+    { case: 'an unknown form', rowId: 'app-a', roundId: 'f9', isFound: false },
+    { case: 'a row not live', rowId: 'app-z', roundId: 'gone', isFound: false },
+  ])(
+    'approvedActions_FindsTheRowsForm: $case',
+    async ({ rowId, roundId, isFound }) => {
+      const { harness, sessions } = startWithToolSessions();
+      sessions.connect('app-a', { pastSessionIds: ['host-before'] });
+      sessions.connect('app-b');
+      const hostIdByRound = {
+        own: 'host-app-a',
+        past: 'host-before',
+        other: 'host-app-b',
+        gone: 'host-app-z',
+      };
+      for (const [id, hostId] of Object.entries(hostIdByRound)) {
+        await saveSubmittedRound(harness, id, hostId);
+      }
+      await harness.restart();
+      const forms = harness
+        .started()
+        .exports?.(createRegistrations()) as FormsMainExports;
 
-    await expect(forms.approvedActions('h1', 'f1')).resolves.toEqual([action]);
-    await expect(forms.approvedActions('h2', 'f1')).resolves.toBeNull();
-    await expect(forms.approvedActions('h1', 'f9')).resolves.toBeNull();
+      await expect(forms.approvedActions(rowId, roundId)).resolves.toEqual(
+        isFound ? ['push main'] : null,
+      );
+      await harness.stop();
+    },
+  );
+
+  // Breaks if either lookup answers before chat's restore has opened the row.
+  it('approvedActionsAndFormsOf_BeforeTheRestore_WaitForTheRow', async () => {
+    const restored = Promise.withResolvers<void>();
+    const { harness, sessions, forms } = startWithToolSessions(
+      fakeChat(undefined, { restored: restored.promise }),
+    );
+    await saveSubmittedRound(harness, 'own', 'host-app-a');
+    const actions = forms.approvedActions('app-a', 'own');
+    const listed = forms.formsOf('app-a');
+    await flush();
+
+    sessions.connect('app-a');
+    restored.resolve();
+
+    await expect(actions).resolves.toEqual(['push main']);
+    expect((await listed).map(({ roundId }) => roundId)).toEqual(['own']);
     await harness.stop();
   });
+
+  // Breaks if a state reads as another, a form a reply has carried or the app
+  // answered is listed, the order is not by `created`, or a kind's titles are
+  // left out or out of kind order.
+  it('formsOf_Row_ListsItsRounds', async () => {
+    const routed = startRouted();
+    const forms = routed.harness
+      .started()
+      .exports?.(createRegistrations()) as FormsMainExports;
+    callAskRound(routed.worker);
+    await flush();
+    const mixedArgs = {
+      heading: 'Mixed round',
+      overview: 'One of each kind.',
+      questions: TWO_QUESTIONS_ARGS.questions,
+      memory_reviews: [memoryReview()],
+      findings: [FINDING_ARGS],
+    };
+    const saved = [
+      { id: 'finished', created: -100, outcome: 'submitted' },
+      { id: 'open', created: -300, outcome: 'open', args: mixedArgs },
+      { id: 'cancelled', created: -200, outcome: 'cancelled' },
+      { id: 'returned', created: -50, outcome: 'submitted', returned: true },
+      { id: 'auto', created: -40, outcome: 'submitted', auto_answered: true },
+    ];
+    for (const { id, ...fields } of saved) {
+      await saveSubmittedRound(routed.harness, id, `host-${WORKER}`, fields);
+    }
+    await flush();
+
+    const listed = await forms.formsOf(WORKER);
+
+    expect(listed).toEqual([
+      {
+        roundId: 'open',
+        heading: 'Mixed round',
+        state: 'open',
+        questions: ['Stale cache', 'Ask before every push', 'Name', 'Folder'],
+      },
+      {
+        roundId: 'cancelled',
+        heading: 'Pick a name',
+        state: 'finished',
+        questions: ['Name'],
+      },
+      {
+        roundId: 'finished',
+        heading: 'Pick a name',
+        state: 'finished',
+        questions: ['Name'],
+      },
+      {
+        roundId: heldRoundId(routed),
+        heading: 'Pick a name',
+        state: 'held',
+        questions: ['Name'],
+      },
+    ]);
+    await expect(forms.formsOf('row-gone')).resolves.toEqual([]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if args an older version saved hide the form or reject the list.
+  it.each([
+    {
+      case: 'a heading over a malformed list',
+      args: { heading: 'Old round', questions: 'many' },
+      heading: 'Old round',
+    },
+    { case: 'no round at all', args: 'not a round', heading: '' },
+  ])(
+    'formsOf_ArgsDoNotParse_ListsWithNoQuestions: $case',
+    async ({ args, heading }) => {
+      const { harness, sessions, forms } = startWithToolSessions();
+      sessions.connect('app-a');
+      await saveSubmittedRound(harness, 'old', 'host-app-a', { args });
+      await flush();
+
+      await expect(forms.formsOf('app-a')).resolves.toEqual([
+        { roundId: 'old', heading, state: 'finished', questions: [] },
+      ]);
+      await harness.stop();
+    },
+  );
 
   // Breaks if a payload loses its round_id, collect by round_id returns
   // another form, or the more-finished count is off.

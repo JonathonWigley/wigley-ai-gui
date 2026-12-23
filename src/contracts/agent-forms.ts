@@ -13,6 +13,7 @@ export const HOST_DEADLINE_FIELD = 'deadline_seconds';
 // host said of itself that the sessions plugin does not read, as it said it.
 export interface AgentFormOwnerInfo {
   sessionId: string | null;
+  pastSessionIds?: readonly string[];
   projectDir: string | null;
   host?: Readonly<Record<string, unknown>>;
 }
@@ -282,6 +283,9 @@ export interface AgentFormOpenQuery {
   // Whether a live session whose app session id is `ownerId` holds a form
   // with no end that has not closed: shown, held, or its submit held.
   hasOpenForm(ownerId: string): boolean;
+  ownedForms(
+    ownerId: string,
+  ): readonly { formId: string; isHeld: boolean }[] | null;
 }
 
 export interface AgentFormListener<Body> {
@@ -523,10 +527,12 @@ export interface AgentFormType<Form, Body, Payload> {
 export interface AgentFormOpenContext<Body> {
   // The app's id for the session.
   sessionId: string;
-  // `owner.sessionId` is the host's id, the one saved files carry.
+  // `owner.sessionId` is the host's id now; a saved file may carry an earlier
+  // one.
   owner: AgentFormOwnerInfo;
   // Every saved form file of the type, as plain JSON.
   saved: readonly Readonly<Record<string, unknown>>[];
+  owns(file: Readonly<Record<string, unknown>>): boolean;
   // The fields of this owner's newest file of the same form; null for none.
   resent: Readonly<Record<string, unknown>> | null;
   // The draft the form opens with; null for none.
@@ -537,11 +543,13 @@ export interface AgentFormOpenContext<Body> {
 export interface AgentFormSubmitContext {
   // The app's id for the session.
   sessionId: string;
-  // `owner.sessionId` is the host's id, the one saved files carry.
+  // `owner.sessionId` is the host's id now; a saved file may carry an earlier
+  // one.
   owner: AgentFormOwnerInfo;
   // Every saved form file of the type but the one being submitted, as plain
   // JSON.
   saved: readonly Readonly<Record<string, unknown>>[];
+  owns(file: Readonly<Record<string, unknown>>): boolean;
 }
 
 // How a form type answers a form itself, with no window, while the session is

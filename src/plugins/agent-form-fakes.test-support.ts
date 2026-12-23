@@ -247,8 +247,9 @@ export function previewSessions() {
 }
 
 // Sessions faked so a test starts a plugin's tool session for an app session,
-// as a connecting session does: `connect(id)` runs the start of each
-// contribution and returns a tool session that routes each call by tool name
+// as a connecting session does: `connect(id, info)` runs the start of each
+// contribution, `info` over the host's info `host-<id>` by default, and
+// returns a tool session that routes each call by tool name
 // to the latest contribution listing it, as sessions does; a call of a tool no
 // contribution lists rejects. A contribution made after a connect starts in
 // that session at once, as sessions starts it in every live session. `routes`
@@ -311,7 +312,7 @@ export function toolSessionsFake(
         listener({ removed: false });
       }
     },
-    connect(id: string): ToolSession {
+    connect(id: string, info: Partial<SessionInfo> = {}): ToolSession {
       if (startsByTool.size === 0) {
         throw new Error('the plugin contributed no tools');
       }
@@ -322,6 +323,7 @@ export function toolSessionsFake(
           projectDir: '/work',
           harness: 'claude',
           rowId: null,
+          ...info,
         },
       };
       const started = new Map(

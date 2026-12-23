@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { AgentFormSubmitContext } from '../../../contracts/agent-forms';
 import type { Question, RepeatProbe, SavedProbe } from '../contract';
 import {
   drawProbes,
@@ -9,6 +10,7 @@ import {
 } from './probes';
 
 type SavedFile = Record<string, unknown>;
+type OwnsFile = AgentFormSubmitContext['owns'];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -18,6 +20,15 @@ const NOW = new Date(2026, 5, 15, 12).getTime();
 const YESTERDAY_LATE = new Date(2026, 5, 14, 23).getTime();
 
 const HOST = 'host-1';
+const PAST_HOST = 'host-past';
+
+function ownsFilesOf(...hostIds: string[]): OwnsFile {
+  return (file) => hostIds.some((hostId) => hostId === file.session_id);
+}
+
+const OWNS_HOST = ownsFilesOf(HOST);
+const OWNS_HOST_AND_PAST = ownsFilesOf(HOST, PAST_HOST);
+const OWNS_NONE = ownsFilesOf();
 
 const SETTINGS: ProbeSettings = {
   probeBlindEnabled: true,
@@ -151,7 +162,7 @@ interface DrawRow {
   saved?: SavedFile[];
   settings?: Partial<ProbeSettings>;
   random: number[];
-  sessionId?: string | null;
+  owns?: OwnsFile;
   headless?: boolean;
   expected: SavedProbe[];
 }
@@ -162,7 +173,7 @@ describe('drawProbes', () => {
       case: 'a session not engaged',
       questions: [DESIGN],
       // ENGAGING is HOST's, so another session with one note is not engaged.
-      sessionId: 'host-2',
+      owns: ownsFilesOf('host-2'),
       saved: [
         savedFile({
           session_id: 'host-2',
@@ -180,9 +191,9 @@ describe('drawProbes', () => {
       expected: [],
     },
     {
-      case: 'a null session',
+      case: 'a session that owns no file',
       questions: [DESIGN],
-      sessionId: null,
+      owns: OWNS_NONE,
       random: [],
       expected: [],
     },
@@ -292,6 +303,73 @@ describe('drawProbes', () => {
       expected: [blindProbe(0)],
     },
     {
+      case: 'two blinds today, one in a copy re-sent across a restart, under a cap of 2',
+      questions: [DESIGN],
+      settings: { probeBlindMaxPerDay: 2 },
+      owns: OWNS_HOST_AND_PAST,
+      saved: [
+        blindsAt('sent', NOW - 2 * HOUR_MS, 1, {
+          fingerprint: 'fp-same',
+          session_id: PAST_HOST,
+        }),
+        blindsAt('resent', NOW - HOUR_MS, 1, { fingerprint: 'fp-same' }),
+      ],
+      random: [0.05],
+      expected: [blindProbe(0)],
+    },
+    {
+      case: "a cleared row's two files of one form, both counted, at a cap of 2",
+      questions: [DESIGN],
+      settings: { probeBlindMaxPerDay: 2 },
+      saved: [
+        blindsAt('before-clear', NOW - 2 * HOUR_MS, 1, {
+          fingerprint: 'fp-same',
+          session_id: 'host-cleared',
+          row_id: 'row-1',
+        }),
+        blindsAt('after-clear', NOW - HOUR_MS, 1, {
+          fingerprint: 'fp-same',
+          row_id: 'row-1',
+        }),
+      ],
+      random: [],
+      expected: [],
+    },
+    {
+      case: "two blinds today, one in another session's re-sent copy, under a cap of 2",
+      questions: [DESIGN],
+      settings: { probeBlindMaxPerDay: 2 },
+      saved: [
+        blindsAt('sent', NOW - 2 * HOUR_MS, 1, {
+          fingerprint: 'fp-same',
+          session_id: 'host-2',
+        }),
+        blindsAt('resent', NOW - HOUR_MS, 1, {
+          fingerprint: 'fp-same',
+          session_id: 'host-2',
+        }),
+      ],
+      random: [0.05],
+      expected: [blindProbe(0)],
+    },
+    {
+      case: 'two files of one form with no host id, both counted, at a cap of 2',
+      questions: [DESIGN],
+      settings: { probeBlindMaxPerDay: 2 },
+      saved: [
+        blindsAt('first', NOW - 2 * HOUR_MS, 1, {
+          fingerprint: 'fp-same',
+          session_id: null,
+        }),
+        blindsAt('second', NOW - HOUR_MS, 1, {
+          fingerprint: 'fp-same',
+          session_id: null,
+        }),
+      ],
+      random: [],
+      expected: [],
+    },
+    {
       case: 'a blind rate of 0',
       questions: [DESIGN],
       settings: { probeBlindRate: 0 },
@@ -378,7 +456,7 @@ describe('drawProbes', () => {
       now: NOW,
       questions: row.questions,
       answered: row.answered ?? row.questions.map(() => false),
-      sessionId: row.sessionId === undefined ? HOST : row.sessionId,
+      owns: row.owns ?? OWNS_HOST,
       headless: row.headless ?? false,
       saved: [ENGAGING, ...(row.saved ?? [])],
     });
@@ -396,19 +474,19 @@ function engagedBody(body: SavedFile): SavedFile {
 describe('isEngaged', () => {
   it.each<{
     case: string;
-    sessionId: string | null;
+    owns: OwnsFile;
     saved: SavedFile[];
     expected: boolean;
   }>([
     {
       case: 'two answer notes',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [ENGAGING],
       expected: true,
     },
     {
       case: 'one answer note and one finding note, across files',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [
         engagedBody({ answers: [{ index: 1, notes: 'why' }] }),
         engagedBody({ finding_answers: [{ index: 1, notes: 'fix it' }] }),
@@ -417,7 +495,7 @@ describe('isEngaged', () => {
     },
     {
       case: 'one form note and one finding note',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [
         engagedBody({
           note: 'overall',
@@ -428,13 +506,13 @@ describe('isEngaged', () => {
     },
     {
       case: 'one form note, counted once per form',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [engagedBody({ note: 'overall' })],
       expected: false,
     },
     {
       case: 'text only in cancelled and open files',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [
         savedFile({ outcome: 'cancelled', body: ENGAGING.body }),
         savedFile({ outcome: null, body: ENGAGING.body }),
@@ -443,7 +521,7 @@ describe('isEngaged', () => {
     },
     {
       case: 'blank notes only',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [
         engagedBody({
           note: '  ',
@@ -457,19 +535,31 @@ describe('isEngaged', () => {
     },
     {
       case: 'text in an auto-answered file',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [savedFile({ auto_answered: true, body: ENGAGING.body })],
       expected: false,
     },
     {
       case: "text in another session's file",
-      sessionId: 'host-2',
+      owns: ownsFilesOf('host-2'),
       saved: [ENGAGING],
       expected: false,
     },
     {
+      case: 'one note in a file of a past conversation and one in a file of this one',
+      owns: OWNS_HOST_AND_PAST,
+      saved: [
+        savedFile({
+          session_id: PAST_HOST,
+          body: { answers: [{ index: 1, notes: 'before' }] },
+        }),
+        engagedBody({ answers: [{ index: 1, notes: 'after' }] }),
+      ],
+      expected: true,
+    },
+    {
       case: 'one answer note and a note past the sent questions',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [
         engagedBody({
           answers: [
@@ -481,14 +571,14 @@ describe('isEngaged', () => {
       expected: false,
     },
     {
-      case: 'a null session',
-      sessionId: null,
+      case: 'text in a file with no host id, which no session owns',
+      owns: OWNS_NONE,
       saved: [savedFile({ session_id: null, body: ENGAGING.body })],
       expected: false,
     },
     {
       case: 'a body of the wrong shape',
-      sessionId: HOST,
+      owns: OWNS_HOST,
       saved: [
         savedFile({ body: ['not', 'an', 'object'] }),
         savedFile({ body: { answers: 'many', note: 7 } }),
@@ -499,12 +589,9 @@ describe('isEngaged', () => {
       ],
       expected: false,
     },
-  ])(
-    'isEngaged counts $case as $expected',
-    ({ sessionId, saved, expected }) => {
-      expect(isEngaged(sessionId, saved)).toBe(expected);
-    },
-  );
+  ])('isEngaged counts $case as $expected', ({ owns, saved, expected }) => {
+    expect(isEngaged(owns, saved)).toBe(expected);
+  });
 });
 
 // A submitted file of another session, `daysOld` days before NOW, holding a
@@ -677,7 +764,7 @@ describe('the repeat draw', () => {
       now: NOW,
       questions: row.questions ?? [],
       answered: (row.questions ?? []).map(() => false),
-      sessionId: HOST,
+      owns: OWNS_HOST,
       headless: false,
       saved: [ENGAGING, ...row.saved],
     });
@@ -697,16 +784,22 @@ function postedMarker(createdMs: number, fields: SavedFile = {}): SavedFile {
   });
 }
 
-function answeredAudit(createdMs: number): SavedFile {
+function answeredAudit(createdMs: number, fields: SavedFile = {}): SavedFile {
   return savedFile({
     id: `audit-${createdMs}`,
     created: seconds(createdMs),
     args: { questions: [question({ settle_audit: SETTLE_AUDIT })] },
+    ...fields,
   });
 }
 
 describe('isSettleAuditDue', () => {
-  it.each<{ case: string; saved: SavedFile[]; expected: boolean }>([
+  it.each<{
+    case: string;
+    owns?: OwnsFile;
+    saved: SavedFile[];
+    expected: boolean;
+  }>([
     {
       case: 'no posted marker',
       saved: [answeredAudit(NOW - 2 * HOUR_MS)],
@@ -732,8 +825,23 @@ describe('isSettleAuditDue', () => {
       saved: [postedMarker(YESTERDAY_LATE)],
       expected: false,
     },
-  ])('settleAuditDue is $expected when $case', ({ saved, expected }) => {
-    expect(isSettleAuditDue(HOST, saved, NOW)).toBe(expected);
+    {
+      case: 'a marker posted in a past conversation',
+      owns: OWNS_HOST_AND_PAST,
+      saved: [postedMarker(NOW - HOUR_MS, { session_id: PAST_HOST })],
+      expected: true,
+    },
+    {
+      case: 'an audit answered in a past conversation after the marker',
+      owns: OWNS_HOST_AND_PAST,
+      saved: [
+        postedMarker(NOW - 2 * HOUR_MS),
+        answeredAudit(NOW - HOUR_MS, { session_id: PAST_HOST }),
+      ],
+      expected: false,
+    },
+  ])('settleAuditDue is $expected when $case', ({ owns, saved, expected }) => {
+    expect(isSettleAuditDue(owns ?? OWNS_HOST, saved, NOW)).toBe(expected);
   });
 });
 
@@ -751,7 +859,7 @@ describe('drawSettleAuditLine', () => {
     case: string;
     saved?: SavedFile[];
     settings?: Partial<ProbeSettings>;
-    sessionId?: string | null;
+    owns?: OwnsFile;
     headless?: boolean;
     random: number[];
     expected: boolean;
@@ -769,8 +877,23 @@ describe('drawSettleAuditLine', () => {
       expected: false,
     },
     {
-      case: 'the session is null',
-      sessionId: null,
+      case: 'the session owns no file',
+      owns: OWNS_NONE,
+      random: [],
+      expected: false,
+    },
+    {
+      case: 'the session was engaged in a past conversation',
+      owns: OWNS_HOST_AND_PAST,
+      saved: [{ ...ENGAGING, session_id: PAST_HOST }],
+      random: [0.049],
+      expected: true,
+    },
+    {
+      case: 'an audit is due from a past conversation',
+      owns: OWNS_HOST_AND_PAST,
+      saved: [ENGAGING, postedMarker(NOW - HOUR_MS, { session_id: PAST_HOST })],
+      settings: { probeSettleAuditMaxPerDay: 2 },
       random: [],
       expected: false,
     },
@@ -822,7 +945,7 @@ describe('drawSettleAuditLine', () => {
       settings: { ...SETTINGS, ...row.settings },
       random: rng.random,
       now: NOW,
-      sessionId: row.sessionId === undefined ? HOST : row.sessionId,
+      owns: row.owns ?? OWNS_HOST,
       headless: row.headless ?? false,
       saved: row.saved ?? [ENGAGING],
     });

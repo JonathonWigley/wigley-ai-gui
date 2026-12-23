@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { AgentFormSubmitContext } from '../../../contracts/agent-forms';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import type {
   ProbeAssignment,
@@ -32,6 +33,8 @@ export interface ProbeDraw {
   settleAuditDue: boolean;
 }
 
+type OwnsFile = AgentFormSubmitContext['owns'];
+
 const BLIND_KINDS: readonly QuestionKind[] = [
   'design',
   'architecture',
@@ -60,6 +63,7 @@ const REPEAT_HASH_RANGE = 0x100000000;
 interface SavedRound {
   id: string | null;
   sessionId: string | null;
+  isOwn: boolean;
   fingerprint: string | null;
   // Epoch seconds; 0 when absent.
   created: number;
@@ -76,12 +80,16 @@ function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-function savedRoundOf(raw: Readonly<Record<string, unknown>>): SavedRound {
+function savedRoundOf(
+  raw: Readonly<Record<string, unknown>>,
+  owns: OwnsFile,
+): SavedRound {
   const args = isJsonObject(raw.args) ? raw.args : {};
   const posted = raw.settle_audit_posted;
   return {
     id: stringOrNull(raw.id),
     sessionId: stringOrNull(raw.session_id),
+    isOwn: owns(raw),
     fingerprint: stringOrNull(raw.fingerprint),
     created: typeof raw.created === 'number' ? raw.created : 0,
     isUserSubmitted: raw.outcome === 'submitted' && raw.auto_answered !== true,
@@ -91,6 +99,13 @@ function savedRoundOf(raw: Readonly<Record<string, unknown>>): SavedRound {
     repeatProbes: Array.isArray(raw.repeat_probes) ? raw.repeat_probes : [],
     settleAuditPosted: typeof posted === 'number' ? posted : null,
   };
+}
+
+function savedRoundsOf(
+  saved: readonly Readonly<Record<string, unknown>>[],
+  owns: OwnsFile,
+): SavedRound[] {
+  return saved.map((raw) => savedRoundOf(raw, owns));
 }
 
 function isBlank(value: unknown): boolean {
@@ -148,16 +163,10 @@ function userTextCount(round: SavedRound): number {
   );
 }
 
-function isEngagedOver(
-  sessionId: string | null,
-  rounds: readonly SavedRound[],
-): boolean {
-  if (sessionId === null) {
-    return false;
-  }
+function isEngagedOver(rounds: readonly SavedRound[]): boolean {
   let count = 0;
   for (const round of rounds) {
-    if (round.sessionId === sessionId && round.isUserSubmitted) {
+    if (round.isOwn && round.isUserSubmitted) {
       count += userTextCount(round);
       if (count >= ENGAGED_TEXT_ITEMS) {
         return true;
@@ -167,15 +176,16 @@ function isEngagedOver(
   return false;
 }
 
-// Whether the host session `sessionId` is engaged: its submitted saved forms,
-// auto-answered ones aside, hold at least two items carrying the user's text
-// (answer notes, finding notes, a form note once per form).
-// A null session is never engaged. Never throws on a malformed file.
+// Whether the session whose files `owns` picks is engaged: its submitted saved
+// forms, auto-answered ones aside, hold at least two items carrying the user's
+// text (answer notes, finding notes, a form note once per form).
+// A session that owns no file is never engaged. Never throws on a malformed
+// file.
 export function isEngaged(
-  sessionId: string | null,
+  owns: OwnsFile,
   saved: readonly Readonly<Record<string, unknown>>[],
 ): boolean {
-  return isEngagedOver(sessionId, saved.map(savedRoundOf));
+  return isEngagedOver(savedRoundsOf(saved, owns));
 }
 
 function newestCreated(rounds: readonly SavedRound[]): SavedRound | null {
@@ -195,14 +205,10 @@ function holdsSettleAudit(round: SavedRound): boolean {
 }
 
 function isSettleAuditDueOver(
-  sessionId: string | null,
   rounds: readonly SavedRound[],
   now: number,
 ): boolean {
-  if (sessionId === null) {
-    return false;
-  }
-  const own = rounds.filter((round) => round.sessionId === sessionId);
+  const own = rounds.filter((round) => round.isOwn);
   const marker = newestCreated(
     own.filter((round) => round.settleAuditPosted !== null),
   );
@@ -217,15 +223,15 @@ function isSettleAuditDueOver(
   return isAfterLastAudit && isMarkerDay;
 }
 
-// Whether the host session `sessionId` owes a settle audit at `now` (epoch
-// ms): its newest file carrying the posted marker is newer than its newest
-// submitted file holding a settle-audit question, and was posted today.
+// Whether the session whose files `owns` picks owes a settle audit at `now`
+// (epoch ms): its newest file carrying the posted marker is newer than its
+// newest submitted file holding a settle-audit question, and was posted today.
 export function isSettleAuditDue(
-  sessionId: string | null,
+  owns: OwnsFile,
   saved: readonly Readonly<Record<string, unknown>>[],
   now: number,
 ): boolean {
-  return isSettleAuditDueOver(sessionId, saved.map(savedRoundOf), now);
+  return isSettleAuditDueOver(savedRoundsOf(saved, owns), now);
 }
 
 // The line a submit that draws a settle audit posts into the running turn
@@ -250,27 +256,27 @@ function settleAuditLinesOn(
 // a headless session, in a session not engaged (isEngaged), one already owing
 // an audit (isSettleAuditDue), or once today's lines across every session
 // reach `probeSettleAuditMaxPerDay`; otherwise `random` is drawn once and
-// posts it under `probeSettleAuditRate`. `sessionId` is the host's id, `now`
-// epoch ms and `saved` every saved form file but the one being submitted, as
-// plain JSON.
+// posts it under `probeSettleAuditRate`. `owns` picks the session's files,
+// `now` is epoch ms and `saved` every saved form file but the one being
+// submitted, as plain JSON.
 export function drawSettleAuditLine(input: {
   settings: ProbeSettings;
   random: () => number;
   now: number;
-  sessionId: string | null;
+  owns: OwnsFile;
   headless: boolean;
   saved: readonly Readonly<Record<string, unknown>>[];
 }): boolean {
-  const { random, now, sessionId } = input;
+  const { random, now } = input;
   const settings = boundedSettings(input.settings);
-  const rounds = input.saved.map(savedRoundOf);
+  const rounds = savedRoundsOf(input.saved, input.owns);
   const isUnderDailyCap =
     settleAuditLinesOn(rounds, now) < settings.probeSettleAuditMaxPerDay;
   const mayDraw =
     settings.probeSettleAuditEnabled &&
     !input.headless &&
-    isEngagedOver(sessionId, rounds) &&
-    !isSettleAuditDueOver(sessionId, rounds, now) &&
+    isEngagedOver(rounds) &&
+    !isSettleAuditDueOver(rounds, now) &&
     isUnderDailyCap;
   return mayDraw && random() < settings.probeSettleAuditRate;
 }
@@ -298,19 +304,23 @@ function boundedSettings(settings: ProbeSettings): ProbeSettings {
 }
 
 // Whether `round` re-sends an earlier file's draw: an earlier file of the
-// same host session and fingerprint holds `probes`, which this one copied.
+// same fingerprint and the same host session, or of this session like
+// `round`, holds `probes`, which this one copied.
 function isResentCopy(
   round: SavedRound,
   rounds: readonly SavedRound[],
 ): boolean {
-  return rounds.some(
-    (earlier) =>
+  return rounds.some((earlier) => {
+    const isOfSameHost =
+      earlier.sessionId !== null && earlier.sessionId === round.sessionId;
+    const isOfSameSession = isOfSameHost || (earlier.isOwn && round.isOwn);
+    return (
+      isOfSameSession &&
       earlier.created < round.created &&
-      earlier.sessionId !== null &&
-      earlier.sessionId === round.sessionId &&
       earlier.fingerprint === round.fingerprint &&
-      earlier.probes !== null,
-  );
+      earlier.probes !== null
+    );
+  });
 }
 
 // Today's blind probes and repeat cards across every session's saved forms,
@@ -578,26 +588,26 @@ function repeatProbe(
 
 // The probes of one form as it opens. `questions` are the form's sent
 // questions, `answered[i]` true when its draft already holds a choice for
-// question i, `sessionId` the host's id (the saved files' `session_id`), `now`
-// epoch ms and `saved` every saved form file as plain JSON. Nothing is drawn
-// in a headless session, with no host id, or in a session not engaged
-// (isEngaged). `random` is called once per blind or format draw made, in
-// question order, then once per step of the repeat's shuffle.
+// question i, `owns` picks the session's files, `now` is epoch ms and `saved`
+// every saved form file as plain JSON. Nothing is drawn in a headless session
+// or in a session not engaged (isEngaged). `random` is called once per blind
+// or format draw made, in question order, then once per step of the repeat's
+// shuffle.
 export function drawProbes(input: {
   settings: ProbeSettings;
   random: () => number;
   now: number;
   questions: readonly Question[];
   answered: readonly boolean[];
-  sessionId: string | null;
+  owns: OwnsFile;
   headless: boolean;
   saved: readonly Readonly<Record<string, unknown>>[];
 }): ProbeDraw {
-  const { random, now, sessionId } = input;
+  const { random, now } = input;
   const settings = boundedSettings(input.settings);
-  const rounds = input.saved.map(savedRoundOf);
-  const settleAuditDue = isSettleAuditDueOver(sessionId, rounds, now);
-  const mayProbe = !input.headless && isEngagedOver(sessionId, rounds);
+  const rounds = savedRoundsOf(input.saved, input.owns);
+  const settleAuditDue = isSettleAuditDueOver(rounds, now);
+  const mayProbe = !input.headless && isEngagedOver(rounds);
   if (!mayProbe) {
     return { probes: [], repeat: null, settleAuditDue };
   }

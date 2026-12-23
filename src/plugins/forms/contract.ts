@@ -869,6 +869,13 @@ export interface ConfirmRequest {
   subject: ConfirmSubject | null;
 }
 
+export interface RowForm {
+  roundId: string;
+  heading: string;
+  state: 'open' | 'held' | 'finished';
+  questions: readonly string[];
+}
+
 // The main part's exports. `registerKind` throws, registering nothing, on a
 // kind whose id or wire key another registered kind holds, a wire key a round
 // field holds, a `status` that disagrees with `spec.answerable`, or a
@@ -895,10 +902,10 @@ export interface ConfirmRequest {
 // wakes no session, publishes nothing, ends its form once answered or aborted,
 // and resolves the user's Allow (true) or Deny (false), false once `signal`
 // aborts. `approvedActions` gives the actions the user's submit approved in
-// the form `roundId` saved for the host session `hostSessionId`, in the form's
-// order; `[]` when the form ended any other way (open, cancelled, answered by
-// a reviewer, auto-answered) or approved nothing; `null` when the store holds
-// no such form for that session. `hasOpenForm` is whether the app session
+// the form `roundId` that the app session `rowId` owns, in the form's order;
+// `[]` when the form ended any other way (open, cancelled, answered by a
+// reviewer, auto-answered) or approved nothing; `null` when that session owns
+// no such form or is not live. `hasOpenForm` is whether the app session
 // `sessionId` has an agents' round open (shown, held, or its submit held), or
 // any source `addOpenFormSource` registered says it has a form open; a
 // confirm round counts for neither, and a source that throws is logged and
@@ -919,9 +926,10 @@ export interface FormsMainExports {
     signal: AbortSignal,
   ): Promise<boolean>;
   approvedActions(
-    hostSessionId: string,
+    rowId: string,
     roundId: string,
   ): Promise<readonly string[] | null>;
+  formsOf(rowId: string): Promise<readonly RowForm[]>;
   hasOpenForm(sessionId: string): boolean;
   addOpenFormSource(hasOpenForm: (sessionId: string) => boolean): Disposable;
 }

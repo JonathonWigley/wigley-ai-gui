@@ -460,9 +460,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const forward = forwardApproval({
       state: () => real,
-      hostSessionIdOf: (rowId) => rows.get(rowId)?.hostSessionId ?? null,
-      approvedActions: (hostSessionId, roundId) =>
-        forms.approvedActions(hostSessionId, roundId),
+      approvedActions: (rowId, roundId) =>
+        forms.approvedActions(rowId, roundId),
       userTyped: (sessionId) => chat.userTyped(sessionId),
       chat,
     });

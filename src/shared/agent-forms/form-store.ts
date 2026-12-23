@@ -17,6 +17,7 @@ import type { Paths } from '../../contracts/paths';
 import { errorText } from '../error-text';
 import { isIndex, isJsonObject, isWholeNumber, type JsonObject } from '../json';
 import { createSerialQueue } from '../serial-queue';
+import { type FormOwner, ownsForm, type PastIdClaims } from './form-owner';
 
 // retro's backfill reaches back 90 days (scripts/factory/ledger.py STALE_DAYS).
 export const RETENTION_SECONDS = 90 * 24 * 60 * 60;
@@ -24,10 +25,8 @@ export const RETENTION_SECONDS = 90 * 24 * 60 * 60;
 export type SavedOutcome = 'open' | AgentFormEndKind;
 
 // Whose form a file is: a restart hands back only the owner's own forms.
-export type AgentFormOwnerRef = Pick<
-  AgentFormOwnerInfo,
-  'sessionId' | 'projectDir'
->;
+export type AgentFormOwnerRef = FormOwner &
+  Pick<AgentFormOwnerInfo, 'projectDir'>;
 
 // One return of a form's held answers to the user: `at` in epoch seconds,
 // `body` the answers the user had submitted, `callouts` as the reviewing
@@ -82,6 +81,7 @@ export interface SavedAgentForm {
   // in a file written before the field existed.
   cancelled_by: AgentFormCanceller | null;
   session_id: string | null;
+  row_id: string | null;
   project_dir: string | null;
   tool_use_id: string | null;
   // Epoch seconds.
@@ -119,6 +119,7 @@ const SHARED_FIELDS = [
   'rework',
   'cancelled_by',
   'session_id',
+  'row_id',
   'project_dir',
   'tool_use_id',
   'created',
@@ -205,6 +206,7 @@ export interface AgentFormStore {
   newestOwnedFor(
     owner: AgentFormOwnerRef,
     fingerprint: string,
+    claims: PastIdClaims,
   ): SavedAgentForm | null;
   // Every form the store holds, in any state.
   all(): readonly SavedAgentForm[];
@@ -214,11 +216,16 @@ export interface AgentFormStore {
   unreturnedFinished(
     owner: AgentFormOwnerRef,
     excluding: ReadonlySet<string>,
+    claims: PastIdClaims,
   ): FinishedSavedAgentForm[];
   // This owner's form with this id, in any state; null for none.
-  ownedForm(owner: AgentFormOwnerRef, formId: string): SavedAgentForm | null;
+  ownedForm(
+    owner: AgentFormOwnerRef,
+    formId: string,
+    claims: PastIdClaims,
+  ): SavedAgentForm | null;
   // This owner's forms still open, oldest first by `created`.
-  openOwned(owner: AgentFormOwnerRef): SavedAgentForm[];
+  openOwned(owner: AgentFormOwnerRef, claims: PastIdClaims): SavedAgentForm[];
   // The args of the newest forms by `updated` that were not auto-answered,
   // newest first: one per fingerprint, at most `limit`.
   recentArgs(limit: number): unknown[];
@@ -249,10 +256,11 @@ export function finishedAt(record: SavedAgentForm): number {
 function isOwnedBy(
   record: SavedAgentForm,
   owner: AgentFormOwnerRef,
+  claims: PastIdClaims,
   paths: Paths,
 ): boolean {
   if (owner.sessionId !== null) {
-    return record.session_id === owner.sessionId;
+    return ownsForm(owner, record, claims);
   }
   if (owner.projectDir === null) {
     return false;
@@ -264,7 +272,7 @@ function isOwnedBy(
   );
 }
 
-function stringOrNull(value: unknown): string | null {
+export function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
@@ -463,6 +471,7 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     rework: data.rework ?? null,
     cancelled_by: cancellerFrom(data.cancelled_by),
     session_id: stringOrNull(data.session_id),
+    row_id: stringOrNull(data.row_id),
     project_dir: stringOrNull(data.project_dir),
     tool_use_id: stringOrNull(data.tool_use_id),
     created: numberOrZero(data.created),
@@ -554,34 +563,36 @@ export function formQueries(
       newestUpdated(
         readAll().filter((record) => isPrefillSource(record, fingerprint)),
       ),
-    newestOwnedFor: (owner, fingerprint) =>
+    newestOwnedFor: (owner, fingerprint, claims) =>
       newestUpdated(
         readAll().filter(
           (record) =>
             isPrefillSource(record, fingerprint) &&
-            isOwnedBy(record, owner, paths),
+            isOwnedBy(record, owner, claims, paths),
         ),
       ),
     all: () => [...readAll()],
-    unreturnedFinished: (owner, excluding) =>
+    unreturnedFinished: (owner, excluding, claims) =>
       readAll()
         .filter(
           (record): record is FinishedSavedAgentForm =>
             isFinished(record) &&
             !record.returned &&
-            isOwnedBy(record, owner, paths) &&
+            isOwnedBy(record, owner, claims, paths) &&
             !excluding.has(record.id),
         )
         .toSorted((a, b) => finishedAt(a) - finishedAt(b)),
-    ownedForm: (owner, formId) =>
+    ownedForm: (owner, formId, claims) =>
       readAll().find(
-        (record) => record.id === formId && isOwnedBy(record, owner, paths),
+        (record) =>
+          record.id === formId && isOwnedBy(record, owner, claims, paths),
       ) ?? null,
-    openOwned: (owner) =>
+    openOwned: (owner, claims) =>
       readAll()
         .filter(
           (record) =>
-            record.outcome === 'open' && isOwnedBy(record, owner, paths),
+            record.outcome === 'open' &&
+            isOwnedBy(record, owner, claims, paths),
         )
         .toSorted((a, b) => a.created - b.created),
     recentArgs: (limit) => recentArgsOf(readAll(), limit),
@@ -616,6 +627,7 @@ export function openRecord(
     rework: null,
     cancelled_by: null,
     session_id: owner.sessionId,
+    row_id: owner.rowId,
     project_dir: owner.projectDir,
     tool_use_id: toolUseId,
     created: now,

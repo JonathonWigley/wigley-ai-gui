@@ -534,7 +534,7 @@ files as the record of the user's answers, reaching back at most 90 days.
 The file is the contract with retro's readers (readers of the saved files, such as a retro tool),
 which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `fingerprint`, `outcome` (`open`, `submitted`, `cancelled` or `rework`), `returned`, `auto_answered`, `session_id`,
-`project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
+`row_id`, `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, and
 `findings`, `memory_reviews` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
 `review`, `sent_back`, `rework` and `cancelled_by`.
@@ -581,8 +581,8 @@ session the app did not start, the relay's own per-process id, `codex-<32 hex>` 
 form saved before the relay made one). A new Codex process makes a new id, so its forms do not
 match an earlier process's. A Codex session the app started, and a Claude session with no
 `CLAUDE_CODE_SESSION_ID`, save `null`.
-`row_id` (planned in `own-restart`, not built yet) is the app row the form was made in, `null` for a session with no row,
-and absent on a file saved before the field existed. A row that restarted its session as a fresh conversation owns the
+`row_id` is the app's id for the session the form was made in; it reads `null` or is absent only on a file saved before
+the field existed. A row that restarted its session as a fresh conversation owns the
 forms of its past conversations too: their files keep the `session_id` they were made under.
 `auto_answered` is `true` on a form the app answered itself in a headless session, whose `outcome` reads `submitted` and `returned` true, and `false` on every other file, or absent on a file saved before the field existed. Readers of the saved files skip a file with it `true`, since its picks are not the user's.
 Four top-level fields record probes ([Probes](#probes)). A file saved before they existed has none of them, and a reader treats it as holding no probes.
@@ -666,7 +666,8 @@ only when the form holds no questions.
   to the form it was made in.
 - **After a restart** — `collect_last_round`, or the next `ask_round` (plainly when it
   re-sends that form, handed back with `earlier_heading` otherwise), returns the newest
-  finished, unreturned form of this session (the hello's `session_id`: `CLAUDE_CODE_SESSION_ID`,
+  finished, unreturned form of this session: of the conversations its app row has held since its last `/clear`. A
+  session whose row never restarted itself has one, the hello's `session_id` (`CLAUDE_CODE_SESSION_ID`,
   or for a Codex session the app did not start the relay's per-process `codex-` id, so such a session gets the
   hand-back while its relay process lives); with no session id, of this project folder
   (`CLAUDE_PROJECT_DIR`), and with neither, none. With no such form, a `collect_last_round` that holds
@@ -718,8 +719,9 @@ the settle-audit flow.
   kind; a headless session; a session that is not engaged. A session is engaged when its earlier submitted saved forms
   hold at least two items carrying the user's text: notes on an answer to a question the form sent, finding notes,
   or a form note counted once per form. Cancelled and open forms and `auto_answered` forms count for
-  nothing, and a form with no `session_id` is never engaged. Engagement, the daily caps and the repeat draw read the
-  host's session id (the saved files' `session_id`).
+  nothing, and a form with no `session_id` is never engaged. Engagement, the settle audit
+  and the check for a re-sent form go by the `session_id` of every conversation the app row has held since its last
+  `/clear`.
 
 The forms settings, each a rate or cap with an off switch (`forms.<key>` in `settings.json`):
 

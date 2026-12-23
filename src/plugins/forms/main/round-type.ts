@@ -265,10 +265,10 @@ function answeredQuestions(round: Round, draft: FormBody | null): boolean[] {
 }
 
 // Whether the file a re-send copies was submitted: the newest by `updated` of
-// the host's files with `formFingerprint`, auto-answered ones aside.
+// the files `owns` picks with `formFingerprint`, auto-answered ones aside.
 function isResentSubmitted(
   saved: readonly Readonly<Record<string, unknown>>[],
-  sessionId: string | null,
+  owns: AgentFormOpenContext<FormBody>['owns'],
   formFingerprint: string,
 ): boolean {
   let newest: Readonly<Record<string, unknown>> | null = null;
@@ -276,10 +276,9 @@ function isResentSubmitted(
   for (const file of saved) {
     const updated = typeof file.updated === 'number' ? file.updated : 0;
     const isCopied =
-      sessionId !== null &&
-      file.session_id === sessionId &&
       file.fingerprint === formFingerprint &&
-      file.auto_answered !== true;
+      file.auto_answered !== true &&
+      owns(file);
     if (isCopied && (newest === null || updated > newestUpdated)) {
       newest = file;
       newestUpdated = updated;
@@ -298,16 +297,17 @@ function openProbeFields(
   context: AgentFormOpenContext<FormBody>,
   deps: ProbeTypeDeps,
 ): Readonly<Record<string, unknown>> {
-  const { owner, saved, resent } = context;
+  const { saved, resent } = context;
+  const owns: typeof context.owns = (file) => context.owns(file);
   const now = deps.clock.now();
   if (resent !== null && Array.isArray(resent.probes)) {
     const keepsRepeat =
       Array.isArray(resent.repeat_probes) &&
-      !isResentSubmitted(saved, owner.sessionId, formFingerprint);
+      !isResentSubmitted(saved, owns, formFingerprint);
     return {
       probes: resent.probes,
       repeat_probes: keepsRepeat ? resent.repeat_probes : [],
-      settle_audit_due: isSettleAuditDue(owner.sessionId, saved, now),
+      settle_audit_due: isSettleAuditDue(owns, saved, now),
     };
   }
   const draw = drawProbes({
@@ -316,7 +316,7 @@ function openProbeFields(
     now,
     questions: questionsOf(round),
     answered: answeredQuestions(round, context.draft),
-    sessionId: owner.sessionId,
+    owns,
     headless: deps.isHeadless(context.sessionId),
     saved,
   });
@@ -517,10 +517,10 @@ function withoutRepeatAnswer(round: Round, saved: FormBody): FormBody {
 // each save lifts the page's blind first picks into `probes` and the repeat's
 // pick into `repeat_probes`, and a pre-fill never carries a repeat answer. A
 // submit's message adds the settle-audit line after the approval lines when
-// drawSettleAuditLine draws it under the host's id, never in a headless
-// session, and the file gains `settle_audit_posted` once the agent queued that
-// message. For the agents' service only, so preview and sample rounds never
-// draw (withFixedProbes).
+// drawSettleAuditLine draws it over the session's own files, never in a
+// headless session, and the file gains `settle_audit_posted` once the agent
+// queued that message. For the agents' service only, so preview and sample
+// rounds never draw (withFixedProbes).
 export function withProbes(
   type: AgentFormType<Round, FormBody, AnswersPayload>,
   deps: ProbeTypeDeps,
@@ -537,7 +537,7 @@ export function withProbes(
         settings: deps.settings(),
         random: () => deps.random(),
         now: deps.clock.now(),
-        sessionId: context.owner.sessionId,
+        owns: (file) => context.owns(file),
         headless: deps.isHeadless(context.sessionId),
         saved: context.saved,
       });

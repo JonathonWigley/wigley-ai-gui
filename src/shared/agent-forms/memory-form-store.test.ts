@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { posixPaths } from '../paths/posix-paths';
+import { claimsOf, NO_CLAIMS, OWNER_QUERIES } from './form-owner.test-support';
 import type {
   AgentFormOwnerRef,
   AgentFormStore,
@@ -7,8 +8,16 @@ import type {
 } from './form-store';
 import { createMemoryFormStore } from './memory-form-store';
 
-const MINE: AgentFormOwnerRef = { sessionId: 's1', projectDir: '/p' };
-const THEIRS: AgentFormOwnerRef = { sessionId: 's2', projectDir: '/p' };
+const MINE: AgentFormOwnerRef = {
+  rowId: 'row-1',
+  sessionId: 's1',
+  projectDir: '/p',
+};
+const THEIRS: AgentFormOwnerRef = {
+  rowId: 'row-2',
+  sessionId: 's2',
+  projectDir: '/p',
+};
 const NONE: ReadonlySet<string> = new Set();
 
 let nowMs: number;
@@ -58,6 +67,7 @@ describe('createMemoryFormStore', () => {
         outcome: 'open',
         body: {},
         session_id: 's1',
+        row_id: 'row-1',
         tool_use_id: 'tu-1',
         created: 1000,
         updated: 1000,
@@ -92,9 +102,56 @@ describe('createMemoryFormStore', () => {
     nowMs = 9_000_000;
     subject.create(MINE, 'other-fp', {}, null, null);
 
-    const newest = subject.newestOwnedFor(MINE, 'f1');
+    const newest = subject.newestOwnedFor(MINE, 'f1', NO_CLAIMS);
 
     expect(newest).toBe(expected === null ? null : records[expected]);
+  });
+
+  it.each(OWNER_QUERIES)(
+    'ownerQueries_PastId_FindTheForm: $query',
+    ({ isFinished, findIds }) => {
+      const subject = store();
+      const form = subject.create(MINE, 'f1', {}, null, null);
+      if (isFinished) {
+        subject.finish(form, 'submitted', withNote(''));
+      }
+      const carried = {
+        ...MINE,
+        sessionId: 's1-next',
+        pastSessionIds: ['s1'],
+      };
+
+      const found = findIds(subject, carried, form, claimsOf('row-1', 's1'));
+
+      expect(found).toEqual([form.id]);
+    },
+  );
+
+  it.each(OWNER_QUERIES)(
+    'ownerQueries_AnotherRowHoldsTheId_SkipTheForm: $query',
+    ({ isFinished, findIds }) => {
+      const subject = store();
+      const form = subject.create(MINE, 'f1', {}, null, null);
+      if (isFinished) {
+        subject.finish(form, 'submitted', withNote(''));
+      }
+      const secondRow = { ...MINE, rowId: 'row-2' };
+
+      const held = findIds(subject, secondRow, form, claimsOf('row-1', 's1'));
+      const letGo = findIds(subject, secondRow, form, NO_CLAIMS);
+
+      expect(held).toEqual([]);
+      expect(letGo).toEqual([form.id]);
+    },
+  );
+
+  it('newestFor_AnyOwner_StillFinds', () => {
+    const subject = store();
+    subject.create(MINE, 'f1', {}, null, null);
+    nowMs = 2_000_000;
+    const theirs = subject.create(THEIRS, 'f1', {}, null, null);
+
+    expect(subject.newestFor('f1')).toBe(theirs);
   });
 
   it('createAutoAnswered_KeepsAReturnedAutoAnsweredRecord', () => {
@@ -116,7 +173,7 @@ describe('createMemoryFormStore', () => {
       auto_answered: true,
       tool_use_id: 'tu-1',
     });
-    expect(subject.unreturnedFinished(MINE, NONE)).toEqual([]);
+    expect(subject.unreturnedFinished(MINE, NONE, NO_CLAIMS)).toEqual([]);
     expect(subject.newestFor('f1')).toBeNull();
   });
 
@@ -199,7 +256,7 @@ describe('createMemoryFormStore', () => {
     const subject = store();
     const expected = save(subject);
 
-    expect(subject.openOwned(MINE)).toEqual(expected);
+    expect(subject.openOwned(MINE, NO_CLAIMS)).toEqual(expected);
   });
 
   // Breaks if a return overwrites the one before, or goes unstamped.
@@ -285,12 +342,12 @@ describe('createMemoryFormStore', () => {
     const subject = store();
     const record = subject.create(MINE, 'f1', {}, null, null);
     subject.finish(record, 'submitted', withNote('final'));
-    expect(subject.unreturnedFinished(MINE, NONE)).toEqual([record]);
+    expect(subject.unreturnedFinished(MINE, NONE, NO_CLAIMS)).toEqual([record]);
 
     nowMs = 2_000_000;
     subject.markReturned(record);
 
-    expect(subject.unreturnedFinished(MINE, NONE)).toEqual([]);
+    expect(subject.unreturnedFinished(MINE, NONE, NO_CLAIMS)).toEqual([]);
     expect(record.updated).toBe(2000);
   });
 
@@ -316,7 +373,7 @@ describe('createMemoryFormStore', () => {
       message_posted: true,
       updated: 3000,
     });
-    expect(subject.ownedForm(MINE, record.id)).toBe(record);
-    expect(subject.ownedForm(THEIRS, record.id)).toBeNull();
+    expect(subject.ownedForm(MINE, record.id, NO_CLAIMS)).toBe(record);
+    expect(subject.ownedForm(THEIRS, record.id, NO_CLAIMS)).toBeNull();
   });
 });

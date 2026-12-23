@@ -9,7 +9,6 @@ const CHAT_COMMAND = 'managers.forwardChatApproval';
 export interface ForwardApprovalDeps {
   // The real managers state; a demo link is not in it.
   state(): ManagersState;
-  hostSessionIdOf(rowId: string): string | null;
   approvedActions: FormsMainExports['approvedActions'];
   userTyped: ChatMainExports['userTyped'];
   chat: Pick<ChatMainExports, 'send' | 'sendIntoTurn'>;
@@ -41,11 +40,7 @@ export function forwardApproval(deps: ForwardApprovalDeps): {
     async forwardFormApproval(run) {
       const managerId = managerOf(deps.state(), FORM_COMMAND, run);
       const { worker, roundId } = run.arg;
-      const hostSessionId = deps.hostSessionIdOf(managerId);
-      if (hostSessionId === null) {
-        throw new Error(`${FORM_COMMAND}: this manager has no session yet`);
-      }
-      const actions = await deps.approvedActions(hostSessionId, roundId);
+      const actions = await deps.approvedActions(managerId, roundId);
       if (actions === null) {
         throw new Error(`${FORM_COMMAND}: no form ${roundId} of this manager`);
       }

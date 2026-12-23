@@ -179,7 +179,7 @@ describe('the audio picker type through the agent form service', () => {
 
   it("pre-fills a re-sent picker with the user's saved answers", () => {
     store.create(
-      SESSION,
+      { ...SESSION, rowId: APP_SESSION_ID },
       audioPickerFingerprint(parseAudioPicker(PICKER_ARGS, posixPaths)),
       PICKER_ARGS,
       ANSWERED,

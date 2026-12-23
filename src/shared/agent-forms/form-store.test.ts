@@ -10,6 +10,7 @@ import type { Paths } from '../../contracts/paths';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
 import { posixPaths } from '../paths/posix-paths';
 import { windowsPaths } from '../paths/windows-paths';
+import { claimsOf, NO_CLAIMS, OWNER_QUERIES } from './form-owner.test-support';
 import {
   type AgentFormOwnerRef,
   type AgentFormStore,
@@ -19,7 +20,11 @@ import {
   savedFormJson,
 } from './form-store';
 
-const MINE: AgentFormOwnerRef = { sessionId: 's1', projectDir: '/p' };
+const MINE: AgentFormOwnerRef = {
+  rowId: 'row-1',
+  sessionId: 's1',
+  projectDir: '/p',
+};
 
 // A reviewer's research on one item, as a review call saves it.
 const RESEARCH: ReviewResearch = {
@@ -27,7 +32,11 @@ const RESEARCH: ReviewResearch = {
   findings: [],
   outcome: 'no_hits',
 };
-const THEIRS: AgentFormOwnerRef = { sessionId: 's2', projectDir: '/p' };
+const THEIRS: AgentFormOwnerRef = {
+  rowId: 'row-2',
+  sessionId: 's2',
+  projectDir: '/p',
+};
 const ARGS = { heading: 'h' };
 const NONE: ReadonlySet<string> = new Set();
 const formsDir = '/forms';
@@ -91,6 +100,7 @@ function foreignForm(
     rework: null,
     cancelled_by: null,
     session_id: 's1',
+    row_id: 'row-1',
     project_dir: '/p',
     tool_use_id: null,
     created: 9,
@@ -185,6 +195,7 @@ describe('createFolderFormStore', () => {
       rework: null,
       cancelled_by: null,
       session_id: 's1',
+      row_id: 'row-1',
       project_dir: '/p',
       tool_use_id: 'toolu_1',
       created: 1000,
@@ -657,7 +668,7 @@ describe('createFolderFormStore', () => {
 
     const keys = Object.keys(await savedForm(record.id));
     expect(keys.indexOf('rework')).toBe(keys.indexOf('sent_back') + 1);
-    expect(reloaded.unreturnedFinished(MINE, NONE)).toMatchObject([
+    expect(reloaded.unreturnedFinished(MINE, NONE, NO_CLAIMS)).toMatchObject([
       { id: record.id, outcome: 'rework', answered_by: 'reviewer', rework },
     ]);
   });
@@ -702,7 +713,7 @@ describe('createFolderFormStore', () => {
 
     const keys = Object.keys(await savedForm(record.id));
     expect(keys.indexOf('cancelled_by')).toBe(keys.indexOf('rework') + 1);
-    expect(reloaded.unreturnedFinished(MINE, NONE)).toMatchObject([
+    expect(reloaded.unreturnedFinished(MINE, NONE, NO_CLAIMS)).toMatchObject([
       { id: record.id, cancelled_by: cancelledBy },
     ]);
   });
@@ -804,11 +815,69 @@ describe('createFolderFormStore', () => {
     nowMs = 9_000_000;
     store.create(MINE, 'other-fp', ARGS, null, null);
 
-    const newest = store.newestOwnedFor(MINE, 'fp');
+    const newest = store.newestOwnedFor(MINE, 'fp', NO_CLAIMS);
 
     expect(newest?.id ?? null).toBe(
       expected === null ? null : records[expected].id,
     );
+  });
+
+  it.each(OWNER_QUERIES)(
+    'ownerQueries_PastId_FindTheForm: $query',
+    ({ isFinished, findIds }) => {
+      const store = storeIn(formsDir);
+      const form = store.create(MINE, 'fp', ARGS, null, null);
+      if (isFinished) {
+        store.finish(form, 'submitted', withNote(''));
+      }
+      const carried = {
+        ...MINE,
+        sessionId: 's1-next',
+        pastSessionIds: ['s1'],
+      };
+
+      const found = findIds(store, carried, form, claimsOf('row-1', 's1'));
+
+      expect(found).toEqual([form.id]);
+    },
+  );
+
+  it.each(OWNER_QUERIES)(
+    'ownerQueries_AnotherRowHoldsTheId_SkipTheForm: $query',
+    ({ isFinished, findIds }) => {
+      const store = storeIn(formsDir);
+      const form = store.create(MINE, 'fp', ARGS, null, null);
+      if (isFinished) {
+        store.finish(form, 'submitted', withNote(''));
+      }
+      const secondRow = { ...MINE, rowId: 'row-2' };
+
+      const held = findIds(store, secondRow, form, claimsOf('row-1', 's1'));
+      const letGo = findIds(store, secondRow, form, NO_CLAIMS);
+
+      expect(held).toEqual([]);
+      expect(letGo).toEqual([form.id]);
+    },
+  );
+
+  it('newestFor_AnyOwner_StillFinds', () => {
+    const store = storeIn(formsDir);
+    store.create(MINE, 'fp', ARGS, null, null);
+    nowMs = 2_000_000;
+    const theirs = store.create(THEIRS, 'fp', ARGS, null, null);
+
+    expect(store.newestFor('fp')?.id).toBe(theirs.id);
+  });
+
+  it('load_FileWithoutRowId_ReadsNull', async () => {
+    const { row_id: _absent, ...older } = foreignForm('900-older', 'fp-older');
+    await files.write(formPath('900-older'), JSON.stringify(older));
+    const store = storeIn(formsDir);
+
+    await store.load();
+
+    expect(store.newestFor('fp-older')?.row_id).toBeNull();
+    expect(await savedForm('900-older')).not.toHaveProperty('row_id');
   });
 
   it('createAutoAnswered_WritesOneSubmittedReturnedAutoAnsweredFile', async () => {
@@ -833,6 +902,7 @@ describe('createFolderFormStore', () => {
       returned: true,
       auto_answered: true,
       session_id: 's1',
+      row_id: 'row-1',
       tool_use_id: 'toolu_1',
     });
   });
@@ -1072,7 +1142,11 @@ describe('createFolderFormStore', () => {
     await store.flushed();
     await store.load();
 
-    const listed = store.unreturnedFinished(MINE, new Set(excluding ?? []));
+    const listed = store.unreturnedFinished(
+      MINE,
+      new Set(excluding ?? []),
+      NO_CLAIMS,
+    );
 
     expect(listed.map((record) => record.id)).toEqual(expected);
   });
@@ -1086,8 +1160,10 @@ describe('createFolderFormStore', () => {
     const record = store.create(owner, 'fp', ARGS, null, null);
     store.finish(record, 'submitted', withNote(''));
 
-    expect(store.ownedForm(MINE, record.id)).toBe(isFound ? record : null);
-    expect(store.ownedForm(MINE, 'no-such-id')).toBeNull();
+    expect(store.ownedForm(MINE, record.id, NO_CLAIMS)).toBe(
+      isFound ? record : null,
+    );
+    expect(store.ownedForm(MINE, 'no-such-id', NO_CLAIMS)).toBeNull();
   });
 
   // Breaks if a form opened at once, its finish time or its posted approval
@@ -1132,7 +1208,7 @@ describe('createFolderFormStore', () => {
 
       await store.load();
 
-      expect(store.ownedForm(MINE, id)).toMatchObject(expected);
+      expect(store.ownedForm(MINE, id, NO_CLAIMS)).toMatchObject(expected);
     },
   );
 
@@ -1157,13 +1233,7 @@ describe('createFolderFormStore', () => {
       save: (store) => {
         const mine = store.create(MINE, 'fp', ARGS, null, null);
         nowMs = 2_000_000;
-        store.create(
-          { sessionId: 's2', projectDir: '/p' },
-          'fp2',
-          ARGS,
-          null,
-          null,
-        );
+        store.create(THEIRS, 'fp2', ARGS, null, null);
         return [mine];
       },
     },
@@ -1181,21 +1251,22 @@ describe('createFolderFormStore', () => {
     const store = storeIn(formsDir);
     const expected = save(store).map((record) => record.id);
 
-    expect(store.openOwned(MINE).map((record) => record.id)).toEqual(expected);
+    expect(store.openOwned(MINE, NO_CLAIMS).map((record) => record.id)).toEqual(
+      expected,
+    );
   });
 
   it('lets the project folder decide when there is no session id', () => {
+    const inFolder: AgentFormOwnerRef = {
+      rowId: 'row-1',
+      sessionId: null,
+      projectDir: '/p',
+    };
     const store = storeIn(formsDir);
-    const mine = store.create(
-      { sessionId: null, projectDir: '/p' },
-      'fp',
-      ARGS,
-      null,
-      null,
-    );
+    const mine = store.create(inFolder, 'fp', ARGS, null, null);
     store.finish(mine, 'submitted', withNote(''));
     const theirs = store.create(
-      { sessionId: null, projectDir: '/q' },
+      { ...inFolder, projectDir: '/q' },
       'fp',
       ARGS,
       null,
@@ -1205,7 +1276,7 @@ describe('createFolderFormStore', () => {
 
     expect(
       store
-        .unreturnedFinished({ sessionId: null, projectDir: '/p' }, NONE)
+        .unreturnedFinished(inFolder, NONE, NO_CLAIMS)
         .map((record) => record.id),
     ).toEqual([mine.id]);
   });
@@ -1213,7 +1284,7 @@ describe('createFolderFormStore', () => {
   it('isOwnedBy_WindowsCaseDiffers_Owned', () => {
     const store = storeIn(formsDir, windowsPaths);
     const record = store.create(
-      { sessionId: null, projectDir: 'C:\\Dev\\App' },
+      { rowId: 'row-1', sessionId: null, projectDir: 'C:\\Dev\\App' },
       'fp',
       ARGS,
       null,
@@ -1224,20 +1295,25 @@ describe('createFolderFormStore', () => {
     expect(
       store
         .unreturnedFinished(
-          { sessionId: null, projectDir: 'c:\\dev\\app' },
+          { rowId: 'row-1', sessionId: null, projectDir: 'c:\\dev\\app' },
           NONE,
+          NO_CLAIMS,
         )
         .map((found) => found.id),
     ).toEqual([record.id]);
   });
 
   it('finds nothing as mine with neither a session id nor a project folder, yet still pre-fills', () => {
-    const nobody: AgentFormOwnerRef = { sessionId: null, projectDir: null };
+    const nobody: AgentFormOwnerRef = {
+      rowId: 'row-1',
+      sessionId: null,
+      projectDir: null,
+    };
     const store = storeIn(formsDir);
     const record = store.create(nobody, 'fp', ARGS, null, null);
     store.finish(record, 'submitted', withNote(''));
 
-    expect(store.unreturnedFinished(nobody, NONE)).toEqual([]);
+    expect(store.unreturnedFinished(nobody, NONE, NO_CLAIMS)).toEqual([]);
     expect(store.newestFor('fp')?.id).toBe(record.id);
   });
 
@@ -1358,7 +1434,7 @@ describe('createFolderFormStore', () => {
 
     await store.load();
 
-    expect(store.unreturnedFinished(MINE, NONE)[0]).toMatchObject({
+    expect(store.unreturnedFinished(MINE, NONE, NO_CLAIMS)[0]).toMatchObject({
       id: '1700000000-0a1b2c3d',
       fingerprint: 'fp-python',
       outcome: 'submitted',
@@ -1561,7 +1637,7 @@ describe('createFolderFormStore', () => {
     store.markReturned(record);
     await store.flushed();
 
-    expect(store.unreturnedFinished(MINE, NONE)).toEqual([]);
+    expect(store.unreturnedFinished(MINE, NONE, NO_CLAIMS)).toEqual([]);
     expect(logLines.some((line) => line.includes(record.id))).toBe(true);
   });
 

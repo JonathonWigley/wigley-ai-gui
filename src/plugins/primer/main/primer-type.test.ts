@@ -128,7 +128,7 @@ describe('primerType through the agent form service', () => {
   it("pre-fills a re-sent primer with the user's saved answers", () => {
     const saved = answeredBody();
     store.create(
-      SESSION,
+      { ...SESSION, rowId: 'app-1' },
       primerFingerprint(parsePrimer(SAMPLE_PRIMER_ARGS)),
       SAMPLE_PRIMER_ARGS,
       saved,

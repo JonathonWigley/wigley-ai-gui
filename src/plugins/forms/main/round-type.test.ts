@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AgentFormOwnerInfo,
+  AgentFormSubmitContext,
   AgentFormWake,
 } from '../../../contracts/agent-forms';
 import { NO_FORM_WAKE } from '../../../shared/agent-forms/chat-wake';
@@ -9,6 +10,7 @@ import {
   MESSAGE_QUEUE_TIMEOUT_MS,
 } from '../../../shared/agent-forms/form-service';
 import {
+  type AgentFormOwnerRef,
   type AgentFormStore,
   createFolderFormStore,
   type SavedAgentForm,
@@ -60,6 +62,8 @@ const SESSION: AgentFormOwnerInfo = {
   sessionId: 'session-1',
   projectDir: '/work/wigley',
 };
+
+const OWNER: AgentFormOwnerRef = { ...SESSION, rowId: 'app-1' };
 
 function question(overrides: Record<string, unknown> = {}) {
   return {
@@ -186,7 +190,7 @@ function saveEarlier(
   body: FormBody,
 ): SavedAgentForm {
   const record = store.create(
-    SESSION,
+    OWNER,
     fingerprint(BUILT_IN_KINDS, parseRound(BUILT_IN_KINDS, args)),
     args,
     body,
@@ -702,7 +706,7 @@ describe('saved rounds from an earlier app run', () => {
 
   it('reports a saved round that no longer parses to collect_last_round and leaves it unreturned', async () => {
     const record = store.create(
-      SESSION,
+      OWNER,
       'unparseable',
       OLD_SHAPE_ARGS,
       HALF_BODY,
@@ -810,6 +814,9 @@ describe('withProbes', () => {
   // Local noon, so an hour before stays on the same local day.
   const NOW = new Date(2026, 5, 15, 12).getTime();
   const HOST: AgentFormOwnerInfo = { sessionId: 'host-1', projectDir: '/p' };
+
+  const ownsFile: AgentFormSubmitContext['owns'] = (file) =>
+    file.session_id === 'host-1' || file.session_id === 'host-past';
 
   const SETTINGS: ProbeSettings = {
     probeBlindEnabled: true,
@@ -1078,7 +1085,7 @@ describe('withProbes', () => {
       expected: { probes: [], repeat_probes: [], settle_audit_due: false },
     },
     {
-      case: "draws the probed questions only, in order, read under the host's id",
+      case: "draws the probed questions only, in order, read over the session's own files",
       questions: [
         question(),
         question({ kind: 'design' }),
@@ -1131,6 +1138,7 @@ describe('withProbes', () => {
     const fields = probeHooks(random).openFields(round, {
       sessionId: 'app-1',
       owner: HOST,
+      owns: ownsFile,
       saved,
       resent,
       draft: null,
@@ -1139,7 +1147,12 @@ describe('withProbes', () => {
     expect(fields).toEqual(expected);
   });
 
-  it.each<{ case: string; outcome: string | null; keepsRepeat: boolean }>([
+  it.each<{
+    case: string;
+    outcome: string | null;
+    hostId?: string;
+    keepsRepeat: boolean;
+  }>([
     {
       case: 'keeps the repeat of a cancelled form',
       outcome: 'cancelled',
@@ -1155,7 +1168,19 @@ describe('withProbes', () => {
       outcome: 'submitted',
       keepsRepeat: false,
     },
-  ])('openFields of a re-send $case', ({ outcome, keepsRepeat }) => {
+    {
+      case: 'drops the repeat of a form submitted in a past conversation',
+      outcome: 'submitted',
+      hostId: 'host-past',
+      keepsRepeat: false,
+    },
+    {
+      case: 'keeps the repeat of a form another session submitted',
+      outcome: 'submitted',
+      hostId: 'host-2',
+      keepsRepeat: true,
+    },
+  ])('openFields of a re-send $case', ({ outcome, hostId, keepsRepeat }) => {
     const round = roundWith([question()]);
     const repeat = {
       source_round: 'src-1',
@@ -1165,7 +1190,7 @@ describe('withProbes', () => {
     };
     const copied = {
       id: 'copied',
-      session_id: 'host-1',
+      session_id: hostId ?? 'host-1',
       fingerprint: roundType.fingerprint(round),
       created: (NOW - 60 * 60 * 1000) / 1000,
       updated: (NOW - 60 * 60 * 1000) / 1000,
@@ -1179,6 +1204,7 @@ describe('withProbes', () => {
     const fields = probeHooks().openFields(round, {
       sessionId: 'app-1',
       owner: HOST,
+      owns: ownsFile,
       saved: [ENGAGING, copied],
       resent: { probes: [], repeat_probes: [repeat], settle_audit_due: false },
       draft: null,
@@ -1404,7 +1430,7 @@ describe('withProbes', () => {
       expected: `Approved in form: ${PUSH_ACTION}`,
     },
   ])(
-    "submitMessage gives $case, read under the host's id",
+    "submitMessage gives $case, read over the session's own files",
     ({ settles, first, random, appSessionId, returned, expected }) => {
       const settled = settledRound(
         BUILT_IN_KINDS,
@@ -1426,6 +1452,7 @@ describe('withProbes', () => {
       const message = probeHooks(random).submitMessage(round, body, {
         sessionId: appSessionId ?? 'app-1',
         owner: HOST,
+        owns: ownsFile,
         saved: [ENGAGING],
       });
 
@@ -1464,6 +1491,7 @@ describe('withProbes', () => {
     hooks.submitMessage(round, submitted, {
       sessionId: 'app-1',
       owner: HOST,
+      owns: ownsFile,
       saved: [ENGAGING],
     });
 
@@ -1501,7 +1529,7 @@ describe('withProbes', () => {
 
   it('a re-send shows the repeat after the questions, saves its pick through the order, and leaves it out of the answers and the next pre-fill', async () => {
     const source = store.create(
-      { sessionId: 'host-old', projectDir: '/p' },
+      { rowId: 'app-old', sessionId: 'host-old', projectDir: '/p' },
       'fp-src',
       SOURCE.args,
       null,
@@ -1509,7 +1537,7 @@ describe('withProbes', () => {
     );
     store.finish(source, 'submitted', oneAnswer({ choice: 1 }));
     const earlier = store.create(
-      SESSION,
+      OWNER,
       fingerprint(
         BUILT_IN_KINDS,
         parseRound(BUILT_IN_KINDS, TWO_QUESTION_ARGS),

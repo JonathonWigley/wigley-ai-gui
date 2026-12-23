@@ -18,10 +18,10 @@ const STATE: ManagersState = {
   ended: {},
 };
 
-// Form `r` of `m`'s host session `host-m` approved two actions; form `empty` approved none.
+// Form `r` of `m` approved two actions; form `empty` approved none.
 const APPROVED: Record<string, readonly string[]> = {
-  'host-m/r': ['push main', 'delete branch old'],
-  'host-m/empty': [],
+  'm/r': ['push main', 'delete branch old'],
+  'm/empty': [],
 };
 
 // What the user typed in `m`'s chat, oldest first.
@@ -46,27 +46,16 @@ const CHAT_LINE = `The user wrote in their manager's chat: "yes, push it to orig
 
 type Forward = ReturnType<typeof forwardApproval>;
 
-// Fakes for every dep: `m` has host session `host-m`; `sendIntoTurn` joins the turn unless
-// `joinsTurn` is false.
-function setUp(
-  options: {
-    joinsTurn?: boolean;
-    hostSessionIds?: Record<string, string>;
-  } = {},
-) {
-  const hostSessionIds = options.hostSessionIds ?? {
-    m: 'host-m',
-    m2: 'host-m2',
-  };
+// Fakes for every dep: `sendIntoTurn` joins the turn unless `joinsTurn` is false.
+function setUp(options: { joinsTurn?: boolean } = {}) {
   const chat = {
     send: vi.fn(async () => undefined),
     sendIntoTurn: vi.fn(async () => options.joinsTurn ?? true),
   };
   const deps: ForwardApprovalDeps = {
     state: () => STATE,
-    hostSessionIdOf: (rowId) => hostSessionIds[rowId] ?? null,
-    approvedActions: async (hostSessionId, roundId) =>
-      APPROVED[`${hostSessionId}/${roundId}`] ?? null,
+    approvedActions: async (rowId, roundId) =>
+      APPROVED[`${rowId}/${roundId}`] ?? null,
     userTyped: (sessionId) => TYPED[sessionId] ?? [],
     chat,
   };
@@ -146,7 +135,6 @@ describe('forwardApproval', () => {
   it.each<{
     given: string;
     run: (forward: Forward) => Promise<void>;
-    hostSessionIds?: Record<string, string>;
     error: string;
   }>([
     {
@@ -173,12 +161,6 @@ describe('forwardApproval', () => {
           arg: { worker: 'd2', quote: 'push it' },
         }),
       error: 'managers.forwardChatApproval: d2 is not a worker of this manager',
-    },
-    {
-      given: 'a manager with no host session',
-      run: (forward) => forward.forwardFormApproval(FORM_RUN),
-      hostSessionIds: {},
-      error: 'managers.forwardFormApproval: this manager has no session yet',
     },
     {
       given: 'a form the manager does not have',
@@ -218,8 +200,8 @@ describe('forwardApproval', () => {
       error:
         'managers.forwardChatApproval: no message the user typed in this manager holds that quote',
     },
-  ])('forward_Refuses: $given', async ({ run, hostSessionIds, error }) => {
-    const { chat, forward } = setUp({ hostSessionIds });
+  ])('forward_Refuses: $given', async ({ run, error }) => {
+    const { chat, forward } = setUp();
 
     await expect(run(forward)).rejects.toThrow(error);
     expect(chat.sendIntoTurn).not.toHaveBeenCalled();

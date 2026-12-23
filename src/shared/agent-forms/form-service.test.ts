@@ -21,6 +21,7 @@ import { appNoteBlock } from '../app-note';
 import { isJsonObject } from '../json';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
 import { posixPaths } from '../paths/posix-paths';
+import { NO_CLAIMS } from './form-owner.test-support';
 import {
   afterLoad,
   cancelOpenForm,
@@ -51,6 +52,8 @@ const SESSION: AgentFormOwnerInfo = {
   sessionId: 'session-1',
   projectDir: '/work/wigley',
 };
+
+const OWNER: AgentFormOwnerRef = { ...SESSION, rowId: 'app-1' };
 
 const NAMING_ARGS = {
   heading: 'Naming decisions',
@@ -168,6 +171,24 @@ function startSession(
   });
 }
 
+// Every form goes to 'app-1''s popup with `flags`, another session's included.
+function routingTo(
+  flags: Pick<AgentFormRoute, 'hold' | 'holdAnswers'>,
+): AgentFormRouting<TestForm, TestBody> {
+  return {
+    routeOf: () => ({
+      presentIn: 'app-1',
+      label: 'Form from gamma 2',
+      ...flags,
+    }),
+    onChanged: () => ({ dispose: () => {} }),
+    held: () => {},
+    answersHeld: () => {},
+  };
+}
+
+const SHOWN_HERE = routingTo({ hold: false, holdAnswers: false });
+
 function live(): AbortSignal {
   return new AbortController().signal;
 }
@@ -214,7 +235,7 @@ function saveEarlier(
   args: unknown,
   outcome: SavedOutcome,
   saved: TestBody,
-  owner: AgentFormOwnerRef = SESSION,
+  owner: AgentFormOwnerRef = OWNER,
   answeredBy: AgentFormAnsweredBy = 'user',
   rework: unknown = null,
 ): SavedAgentForm {
@@ -686,11 +707,15 @@ describe('collect', () => {
     {
       case: 'no form for an open file another live session holds',
       collect: async () => {
+        const { id: formId } = saveEarlier(NAMING_ARGS, 'open', HALF_BODY, {
+          ...OWNER,
+          rowId: null,
+        });
         const service = newService();
         const other = service.startSession({ id: 'app-2', info: SESSION });
-        const formId = await sendAtOnce(other, NAMING_ARGS);
-        const session = service.startSession({ id: 'app-1', info: SESSION });
         canWake = true;
+        await other.collect(null, live());
+        const session = service.startSession({ id: 'app-1', info: SESSION });
         return { call: session.collect(formId, live()), formId };
       },
       expected: () => ({ outcome: 'no_form' }),
@@ -699,7 +724,7 @@ describe('collect', () => {
       case: 'no form for an open file reported unreadable',
       collect: async () => {
         const formId = store.create(
-          SESSION,
+          OWNER,
           'unparseable',
           { heading: 'Old review', items: [] },
           HALF_BODY,
@@ -717,6 +742,7 @@ describe('collect', () => {
       case: "no form for another session's id",
       collect: async () => {
         const formId = saveEarlier(NAMING_ARGS, 'submitted', body('theirs'), {
+          rowId: 'app-9',
           sessionId: 'session-9',
           projectDir: SESSION.projectDir,
         }).id;
@@ -2475,13 +2501,7 @@ describe('routing', () => {
     {
       case: 'a later app run finds them unreturned on disk',
       returnAnswers: () => {
-        saveEarlier(
-          NAMING_ARGS,
-          'submitted',
-          body('done'),
-          SESSION,
-          'reviewer',
-        );
+        saveEarlier(NAMING_ARGS, 'submitted', body('done'), OWNER, 'reviewer');
         return startSession().collect(null, live());
       },
       expected: {
@@ -2494,7 +2514,7 @@ describe('routing', () => {
     {
       case: "a later app run finds the user's answers unreturned on disk",
       returnAnswers: () => {
-        saveEarlier(NAMING_ARGS, 'submitted', body('done'), SESSION, 'user');
+        saveEarlier(NAMING_ARGS, 'submitted', body('done'), OWNER, 'user');
         return startSession().collect(null, live());
       },
       expected: {
@@ -3018,7 +3038,7 @@ describe('routing', () => {
       const { session, id } = await sentBackUnwaited();
 
       expect(await session.collect(id, live())).toEqual(reworkOf(id));
-      expect(store.ownedForm(SESSION, id)?.returned).toBe(true);
+      expect(store.ownedForm(OWNER, id, NO_CLAIMS)?.returned).toBe(true);
       expect(await session.collect(id, live())).toEqual(reworkOf(id));
     });
 
@@ -3068,7 +3088,7 @@ describe('routing', () => {
         NAMING_ARGS,
         'rework',
         body(''),
-        SESSION,
+        OWNER,
         'reviewer',
         rework,
       );
@@ -3076,7 +3096,7 @@ describe('routing', () => {
       expect(await startSession().collect(record.id, live())).toEqual(
         reworkOf(record.id, rework),
       );
-      expect(store.ownedForm(SESSION, record.id)?.returned).toBe(true);
+      expect(store.ownedForm(OWNER, record.id, NO_CLAIMS)?.returned).toBe(true);
       expect(await startSession().collect(record.id, live())).toEqual(
         reworkOf(record.id, rework),
       );
@@ -3131,7 +3151,7 @@ describe('routing', () => {
         ),
       );
       expect(service.heldForm(id)).not.toBeNull();
-      expect(store.ownedForm(SESSION, id)).toMatchObject({
+      expect(store.ownedForm(OWNER, id, NO_CLAIMS)).toMatchObject({
         outcome: 'open',
         review: null,
         rework: null,
@@ -3978,6 +3998,7 @@ describe('saved forms from an earlier app run', () => {
 
   it("never returns another session's saved form", async () => {
     saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY, {
+      rowId: 'app-2',
       sessionId: 'session-2',
       projectDir: '/work/wigley',
     });
@@ -3989,7 +4010,10 @@ describe('saved forms from an earlier app run', () => {
 
   it('hands back nothing without a session id or a project folder', async () => {
     const nobody = { sessionId: null, projectDir: null };
-    saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY, nobody);
+    saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY, {
+      ...nobody,
+      rowId: 'app-1',
+    });
 
     const pending = startSession(nobody).open(PLACEMENT_ARGS, null, live());
     await expireDeadline();
@@ -4005,7 +4029,7 @@ describe('saved forms from an earlier app run', () => {
 
   function saveUnparseable(): SavedAgentForm {
     const record = store.create(
-      SESSION,
+      OWNER,
       'unparseable',
       OLD_SHAPE_ARGS,
       HALF_BODY,
@@ -4243,21 +4267,20 @@ describe('a session that ends', () => {
 });
 
 describe('a session moved to a new host id', () => {
-  // A session whose host id `moveHost` changes in place, as `/clear` does.
-  function startMovableSession() {
+  // A session whose host id `moveHost` changes in place: as `/clear` does with
+  // no past ids, as a restart that carries the work does with them.
+  function startMovableSession(more: Parameters<typeof newService>[1] = {}) {
     const info: AgentFormOwnerInfo = { ...SESSION };
-    const session = createAgentFormService({
-      type: TEST_FORM_TYPE,
-      presenter,
-      store,
-      wake,
-      defaultDeadlineSeconds: () => DEFAULT_DEADLINE_SECONDS,
-      timers: globalTimers,
-    }).startSession({ id: 'app-1', info });
-    const moveHost = () => {
-      info.sessionId = 'session-2';
+    const service = newService(globalTimers, more);
+    const session = service.startSession({ id: 'app-1', info });
+    const moveHost = (
+      sessionId = 'session-2',
+      pastSessionIds: readonly string[] = [],
+    ) => {
+      info.sessionId = sessionId;
+      info.pastSessionIds = pastSessionIds;
     };
-    return { session, moveHost };
+    return { service, session, moveHost };
   }
 
   it.each([
@@ -4357,6 +4380,147 @@ describe('a session moved to a new host id', () => {
     expect(presenter.closed).toEqual([naming.id, placement.id]);
     expect((await savedFile(naming.id)).outcome).toBe('open');
     expect((await savedFile(placement.id)).outcome).toBe('open');
+  });
+
+  it.each([
+    { case: 'before the first call', callsBeforeSubmit: false },
+    { case: 'after the first call', callsBeforeSubmit: true },
+  ])(
+    'carried_OpenForm_StaysAndItsAnswerReturns: submitted $case of the new conversation',
+    async ({ callsBeforeSubmit }) => {
+      const { session, moveHost } = startMovableSession();
+      const formId = await openPastDraft(session);
+      canWake = true;
+      moveHost('session-2', ['session-1']);
+      if (callsBeforeSubmit) {
+        expect(await session.collect(null, live())).toMatchObject({
+          outcome: 'open',
+          formId,
+        });
+      }
+      expect(presenter.closed).toEqual([]);
+
+      presenter.submit(formId, body('choice 1'));
+
+      expect(await session.collect(null, live())).toMatchObject({
+        outcome: 'submitted',
+        note: 'choice 1',
+        formId,
+      });
+      expect(presenter.shown).toHaveLength(1);
+    },
+  );
+
+  it('carried_SubmitBeforeTheFirstCall_WakesTheRow', async () => {
+    const { session, moveHost } = startMovableSession();
+    const formId = await openPastDraft(session);
+    moveHost('session-2', ['session-1']);
+
+    presenter.submit(formId, body('choice 1'));
+
+    expect(wakes).toEqual([['app-1', expect.stringContaining(formId)]]);
+  });
+
+  it('carried_FormOfAnEarlierClearedId_LeavesAndWakesNothing', async () => {
+    const { session, moveHost } = startMovableSession();
+    const formId = await openPastDraft(session);
+    moveHost('session-3', ['session-2']);
+
+    presenter.submit(formId, body('choice 1'));
+
+    expect(wakes).toEqual([]);
+    expect((await session.collect(null, live())).outcome).toBe('no_form');
+  });
+
+  it('carried_FinishedUnreturned_CollectReturnsIt', async () => {
+    const { session, moveHost } = startMovableSession();
+    const formId = await openPastDraft(session);
+    presenter.submit(formId, body('choice 1'));
+    moveHost('session-2', ['session-1']);
+
+    const collected = await session.collect(null, live());
+
+    expect(collected).toMatchObject({
+      outcome: 'submitted',
+      note: 'choice 1',
+      formId,
+    });
+    expect(await savedFile(formId)).toMatchObject({
+      returned: true,
+      session_id: 'session-1',
+    });
+  });
+
+  it('carried_HeldSubmit_ReleaseWakesTheRow', async () => {
+    const { service, session, moveHost } = startMovableSession({
+      routing: routingTo({ hold: false, holdAnswers: true }),
+    });
+    const formId = await openPastDraft(session);
+    presenter.submit(formId, body('choice 1'));
+    moveHost('session-2', ['session-1']);
+    expect(wakes).toEqual([]);
+
+    expect(service.releaseAnswers(formId)).toBe('released');
+
+    expect(wakes).toEqual([['app-1', expect.stringContaining(formId)]]);
+    expect(await session.collect(null, live())).toMatchObject({
+      outcome: 'submitted',
+      note: 'choice 1',
+      formId,
+    });
+  });
+
+  it('carriedBack_FormMadeInBetween_IsKept', async () => {
+    const { session, moveHost } = startMovableSession();
+    moveHost('session-2', ['session-1']);
+    const formId = await openPastDraft(session);
+    moveHost('session-1', ['session-2']);
+
+    presenter.submit(formId, body('choice 1'));
+
+    expect(await session.collect(null, live())).toMatchObject({
+      outcome: 'submitted',
+      note: 'choice 1',
+      formId,
+    });
+    expect((await savedFile(formId)).session_id).toBe('session-2');
+  });
+
+  it('carried_OldIdOpenAgainInAnotherRow_EachRowCollectsItsOwnForms', async () => {
+    const { service, session: carried, moveHost } = startMovableSession();
+    const madeBefore = await openPastDraft(carried);
+    presenter.submit(madeBefore, body('choice 1'));
+    moveHost('session-2', ['session-1']);
+    const reopened = service.startSession({ id: 'app-2', info: SESSION });
+
+    expect((await reopened.collect(null, live())).outcome).toBe('no_form');
+    expect(await carried.collect(null, live())).toMatchObject({
+      outcome: 'submitted',
+      note: 'choice 1',
+      formId: madeBefore,
+    });
+
+    const madeAfter = await sendAtOnce(reopened, PLACEMENT_ARGS);
+    presenter.submit(madeAfter, body('choice 2'));
+
+    expect((await carried.collect(madeAfter, live())).outcome).toBe('no_form');
+    expect(await reopened.collect(madeAfter, live())).toMatchObject({
+      outcome: 'submitted',
+      note: 'choice 2',
+      formId: madeAfter,
+    });
+  });
+
+  it('create_SavesTheRowId', async () => {
+    const info = { ...SESSION, rowId: 'hello-row' };
+    const session = newService().startSession({ id: 'app-1', info });
+
+    const formId = await sendAtOnce(session, NAMING_ARGS);
+
+    expect(await savedFile(formId)).toMatchObject({
+      session_id: 'session-1',
+      row_id: 'app-1',
+    });
   });
 });
 
@@ -4775,7 +4939,7 @@ describe('a collect after an app quit', () => {
     const first = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
     nowMs = 2_000_000;
     const unreadable = store.create(
-      SESSION,
+      OWNER,
       'unparseable',
       { heading: 'Old review', items: [] },
       HALF_BODY,
@@ -4813,6 +4977,7 @@ describe('a collect after an app quit', () => {
       case: "the form is another session's",
       save: () => {
         saveEarlier(NAMING_ARGS, 'open', HALF_BODY, {
+          rowId: 'app-2',
           sessionId: 'session-2',
           projectDir: '/work/wigley',
         });
@@ -4827,10 +4992,12 @@ describe('a collect after an app quit', () => {
     expect(presenter.shown).toEqual([]);
   });
   it('reopens nothing another live session of the same owner holds open', async () => {
+    saveEarlier(NAMING_ARGS, 'open', HALF_BODY, { ...OWNER, rowId: null });
     const service = newService();
     const holder = service.startSession({ id: 'app-1', info: SESSION });
     const other = service.startSession({ id: 'app-2', info: SESSION });
-    void holder.open(NAMING_ARGS, null, live());
+    canWake = true;
+    expect((await holder.collect(null, live())).outcome).toBe('open');
 
     const payload = await other.collect(null, live());
 
@@ -4840,7 +5007,7 @@ describe('a collect after an app quit', () => {
 
   it('reports a form left open that no longer parses as left open', async () => {
     const record = store.create(
-      SESSION,
+      OWNER,
       'unparseable',
       { heading: 'Old review', items: [] },
       HALF_BODY,
@@ -4902,25 +5069,82 @@ describe('the detach at an app quit', () => {
   });
 });
 
+describe('ownedForms', () => {
+  it.each<{
+    case: string;
+    routing: AgentFormRouting<TestForm, TestBody>;
+    arrange(sessions: {
+      own: AgentFormSession<TestPayload>;
+      other: AgentFormSession<TestPayload>;
+    }): Promise<void>;
+    expected: (formId: string) => { formId: string; isHeld: boolean }[] | null;
+  }>([
+    {
+      case: 'an open form',
+      routing: SHOWN_HERE,
+      arrange: async ({ own }) => {
+        await sendAtOnce(own, NAMING_ARGS);
+      },
+      expected: (formId) => [{ formId, isHeld: false }],
+    },
+    {
+      case: 'a form held for review',
+      routing: routingTo({ hold: true, holdAnswers: false }),
+      arrange: async ({ own }) => {
+        void own.open(NAMING_ARGS, null, live());
+      },
+      expected: (formId) => [{ formId, isHeld: true }],
+    },
+    {
+      case: "a user's submit held for review",
+      routing: routingTo({ hold: false, holdAnswers: true }),
+      arrange: async ({ own }) => {
+        presenter.submit(await sendAtOnce(own, NAMING_ARGS), body('user pick'));
+      },
+      expected: (formId) => [{ formId, isHeld: true }],
+    },
+    {
+      case: 'a finished form',
+      routing: SHOWN_HERE,
+      arrange: async ({ own }) => {
+        presenter.submit(await sendAtOnce(own, NAMING_ARGS), body('done'));
+      },
+      expected: (formId) => [{ formId, isHeld: false }],
+    },
+    {
+      case: 'no form another row made under the host id both hold',
+      routing: SHOWN_HERE,
+      arrange: async ({ other }) => {
+        await sendAtOnce(other, NAMING_ARGS);
+      },
+      expected: () => [],
+    },
+    {
+      case: 'null for a row not live',
+      routing: SHOWN_HERE,
+      arrange: async ({ own }) => {
+        await sendAtOnce(own, NAMING_ARGS);
+        own.end();
+      },
+      expected: () => null,
+    },
+  ])(
+    'ownedForms_Row_ListsStates: $case',
+    async ({ routing, arrange, expected }) => {
+      const service = newService(globalTimers, { routing });
+      const own = service.startSession({ id: 'app-1', info: SESSION });
+      const other = service.startSession({ id: 'app-2', info: SESSION });
+
+      await arrange({ own, other });
+      await vi.advanceTimersByTimeAsync(0);
+
+      const [{ id }] = store.all();
+      expect(service.ownedForms('app-1')).toEqual(expected(id));
+    },
+  );
+});
+
 describe('hasOpenForm', () => {
-  // Every form goes to 'app-1''s popup with `flags`, app-2's forms included.
-  function routingTo(
-    flags: Pick<AgentFormRoute, 'hold' | 'holdAnswers'>,
-  ): AgentFormRouting<TestForm, TestBody> {
-    return {
-      routeOf: () => ({
-        presentIn: 'app-1',
-        label: 'Form from gamma 2',
-        ...flags,
-      }),
-      onChanged: () => ({ dispose: () => {} }),
-      held: () => {},
-      answersHeld: () => {},
-    };
-  }
-
-  const SHOWN_HERE = routingTo({ hold: false, holdAnswers: false });
-
   // Breaks if a closed, finished or ended form still counts, a held form or
   // held submit stops counting, or another owner's form counts for 'app-1'.
   it.each<{
@@ -5065,6 +5289,7 @@ describe("the type's fields hooks", () => {
   type Hooks = ReturnType<typeof recordingFieldsHooks>['hooks'] & SubmitHooks;
 
   const OTHER_OWNER: AgentFormOwnerRef = {
+    rowId: 'app-2',
     sessionId: 'session-2',
     projectDir: '/work/wigley',
   };
@@ -5109,7 +5334,7 @@ describe("the type's fields hooks", () => {
     args: unknown,
     outcome: SavedOutcome,
     fields: Record<string, unknown>,
-    owner: AgentFormOwnerRef = SESSION,
+    owner: AgentFormOwnerRef = OWNER,
   ): SavedAgentForm {
     const record = store.create(
       owner,
@@ -5242,6 +5467,9 @@ describe("the type's fields hooks", () => {
     expect(mine.saved).toContainEqual(
       expect.objectContaining({ session_id: 'session-1', marks: ['mine'] }),
     );
+    expect(
+      mine.saved.filter((file) => mine.owns(file)).map((file) => file.marks),
+    ).toEqual([['older'], ['mine']]);
   });
 
   it('runs fieldsAfterSave before each draft save and the finish, and saves what it returns', async () => {

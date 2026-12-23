@@ -55,6 +55,7 @@ function savedForm(fields: Partial<SavedAgentForm>): SavedAgentForm {
     rework: null,
     cancelled_by: null,
     session_id: 'h1',
+    row_id: 'row-1',
     project_dir: '/work',
     tool_use_id: null,
     created: 1,

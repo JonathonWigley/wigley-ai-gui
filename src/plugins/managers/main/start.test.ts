@@ -466,7 +466,7 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `chatOnlyChanges`, and a fake mailbox that records each `send`, `hold` and `release` in `mailbox`, in call order,
 // each send taken and each release resolving 2, and a fake agent-commands that holds each exemption added until
 // its registration's dispose, and a fake workflow that records each `setBase` call in `baseCalls`, and a fake forms
-// whose `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
+// whose `approvedActions` gives `push main` for form `r` of row `m`. `riskyReason` asks them in the order added, the first
 // reason winning. Both `changed()` counts start at 0 after a restart. The fake chat keeps each row's role, records each
 // `setRole` call in `setRoles` and tells the role listeners of a change, as `setRole` does for a change another path
 // makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
@@ -753,8 +753,8 @@ async function startPart(options: PartOptions = {}) {
         commitsOf: options.commitsOf ?? (async () => ALL_PUSHED),
       })),
       fakeDependency(formsMainKey, () => ({
-        approvedActions: async (hostSessionId: string, roundId: string) =>
-          hostSessionId === 'host-m' && roundId === 'r' ? ['push main'] : null,
+        approvedActions: async (rowId: string, roundId: string) =>
+          rowId === 'm' && roundId === 'r' ? ['push main'] : null,
         hasOpenForm: (sessionId: string) => openForms.has(sessionId),
       })),
       fakeDependency(mailboxMainKey, () => ({

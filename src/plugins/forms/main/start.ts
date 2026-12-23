@@ -29,6 +29,7 @@ import {
 } from '../../../shared/agent-forms/form-service';
 import {
   createFolderFormStore,
+  type SavedAgentForm,
   savedFormJson,
 } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
@@ -68,6 +69,8 @@ import {
   type MainItemKind,
   type Round,
   type RoundCards,
+  roundErrorOf,
+  type RowForm,
   SAVED_ROUNDS_FOLDER,
 } from '../contract';
 import { FINDING_ORIGIN_SPECS, findingOrigins } from '../finding-origins';
@@ -109,7 +112,13 @@ import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
 import { researchRequired } from './research-required';
 import { createReviewHold, ownerTitle } from './review';
 import { createReviewTools } from './review-tools';
-import { approvedActionsOfRecord, recommendedBody } from './round';
+import {
+  approvedActionsOfRecord,
+  itemsOf,
+  itemTitleOf,
+  parseRound,
+  recommendedBody,
+} from './round';
 import { withRoundCards } from './round-cards';
 import {
   autoAnsweredPayload,
@@ -186,9 +195,10 @@ const ASK_ROUND_RULES: readonly AskRoundRule[] = [
 // verdict store under the home, for the review tools; `hold` reads its
 // send-back counts for a look round's hand-off. `formSendBacks` is the form
 // send-back store under the home, for the review tools.
-// `approvedActions` reads the folder store once its first read settles: the
-// actions the user's submit approved in the form `roundId` of the host session
-// `hostSessionId`, null for no such form.
+// `approvedActions` and `formsOf` read the folder store once its first read
+// and chat's restore settle: the actions the user's submit approved in the
+// form `roundId` the live row `rowId` owns, null for no such form, and the
+// agents' rounds that row owns and no reply has carried.
 function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
@@ -212,10 +222,8 @@ function createForms(
   shown(sessionId: string, signal: AbortSignal): Promise<void>;
   lookVerdicts: LookVerdicts;
   formSendBacks: FormSendBacks;
-  approvedActions(
-    hostSessionId: string,
-    roundId: string,
-  ): Promise<readonly string[] | null>;
+  approvedActions: FormsMainExports['approvedActions'];
+  formsOf: FormsMainExports['formsOf'];
 } {
   const { services } = api;
   const store = createFolderFormStore({
@@ -363,18 +371,64 @@ function createForms(
     shown: agentsShows.shown,
     lookVerdicts,
     formSendBacks,
-    approvedActions: async (hostSessionId, roundId) => {
-      await loaded;
-      const record = store
-        .all()
-        .find(
-          (saved) => saved.id === roundId && saved.session_id === hostSessionId,
-        );
-      return record === undefined
+    approvedActions: async (rowId, roundId) => {
+      await ready;
+      const owned = agentsService.ownedForms(rowId) ?? [];
+      const isOwned = owned.some(({ formId }) => formId === roundId);
+      const record = store.all().find((saved) => saved.id === roundId);
+      return record === undefined || !isOwned
         ? null
         : approvedActionsOfRecord(kinds(), record);
     },
+    formsOf: async (rowId) => {
+      await ready;
+      const owned = agentsService.ownedForms(rowId) ?? [];
+      const isHeldById = new Map(
+        owned.map(({ formId, isHeld }) => [formId, isHeld]),
+      );
+      return store
+        .all()
+        .filter(
+          (saved) =>
+            isHeldById.has(saved.id) && !saved.returned && !saved.auto_answered,
+        )
+        .toSorted((a, b) => a.created - b.created)
+        .map((saved) => ({
+          roundId: saved.id,
+          heading: roundType.savedHeading(saved.args) ?? '',
+          state: rowFormState(saved, isHeldById.get(saved.id) === true),
+          questions: savedItemTitles(kinds(), saved.args),
+        }));
+    },
   };
+}
+
+function rowFormState(
+  saved: SavedAgentForm,
+  isHeld: boolean,
+): RowForm['state'] {
+  if (isHeld) {
+    return 'held';
+  }
+  return saved.outcome === 'open' ? 'open' : 'finished';
+}
+
+function savedItemTitles(
+  kinds: readonly MainItemKind[],
+  args: unknown,
+): string[] {
+  let round: Round;
+  try {
+    round = parseRound(kinds, args);
+  } catch (error) {
+    if (roundErrorOf(error) === null) {
+      throw error;
+    }
+    return [];
+  }
+  return kinds.flatMap((kind) =>
+    itemsOf(round, kind).map((item, i) => itemTitleOf(kind, item, i + 1)),
+  );
 }
 
 // One registration of `addOpenFormSource`.
@@ -538,7 +592,8 @@ export function addDriveActions(
 // shown first in the session's route popup and never held, that
 // `forms.confirms` holds while it is open when it has a subject,
 // `confirmSample`, the same round as a demo sample, `approvedActions`, the
-// actions the user's submit of a saved form approved, `hasOpenForm`, whether
+// actions the user's submit of a saved form approved, `formsOf`, the agents'
+// rounds a session owns and no reply has carried, `hasOpenForm`, whether
 // an agents' round or a registered source's form of the session is open, and
 // `addOpenFormSource`, which registers such a source.
 export const formsMainPart: MainPart<typeof formsManifest> = {
@@ -621,6 +676,7 @@ function startOverOrigins(
     lookVerdicts,
     formSendBacks,
     approvedActions,
+    formsOf,
   } = createForms(
     api,
     sessions,
@@ -776,6 +832,7 @@ function startOverOrigins(
         }
       },
       approvedActions,
+      formsOf,
       hasOpenForm: (sessionId) =>
         hasOpenFormIn(agents, openFormSources, sessionId, api.services.log),
       addOpenFormSource: (hasOpenForm) => {

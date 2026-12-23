@@ -126,7 +126,9 @@ A session is **engaged** when its earlier saved forms hold at least two items ca
 - a finding answer's notes
 - a form note, counted once per form
 
-The app groups forms by the host's session id, the saved `session_id`; a form with no session id is never engaged.
+The app groups forms by the saved `session_id`: a session's forms are those of every conversation its app row has held
+since its last `/clear`. The settle audit and the check for a re-sent form go by the same ids. A form with no session id
+is never engaged.
 Only submitted forms count: cancelled, open and auto-answered forms count for nothing. Time spent on a card is never read or recorded.
 
 The offline rule in retro's picks reader is the same rule read leave-one-out over the whole session, so it weighs
