@@ -5,9 +5,11 @@ import type { WriteOutcome } from './board-writer';
 import type { CardEvent, EventTry } from './card-sync';
 import {
   closesCards,
+  commitsClaimOf,
   createResultCards,
   installNeededOf,
   type ResultCardsDeps,
+  unpushedReasonOf,
 } from './result-cards';
 
 const I29 = 'managers/I29';
@@ -554,5 +556,98 @@ describe('closesCards', () => {
     },
   ])('closesCards_ReadsStatusAndYouNeedTo ($given)', ({ text, expected }) => {
     expect(closesCards(text)).toBe(expected);
+  });
+
+  // Breaks if a sha a wrapped or listed line holds is not asked about, a word, date or number reads as a sha, a sha of
+  // another line does, or a line saying commits wait reads as pushed.
+  it.each<{
+    given: string;
+    text: string;
+    named: string[];
+    waiting: string | null;
+  }>([
+    {
+      given: 'one line naming two shas',
+      text: 'Commits: app fix: 1a2b3c4, 5d6e7f8a9 pushed\nChecks: 9f9f9f9',
+      named: ['1a2b3c4', '5d6e7f8a9'],
+      waiting: null,
+    },
+    {
+      given: 'shas listed under the label',
+      text: '  Commits:\n- **1a2b3c4** Fix\n- 5d6e7f8 Test\nPaths: src/9f9f9f9.ts',
+      named: ['1a2b3c4', '5d6e7f8'],
+      waiting: null,
+    },
+    {
+      given: 'words that are not shas',
+      text: 'Commits: defaced 1a2b3c 1A2B3C4 x1a2b3c4 pushed',
+      named: [],
+      waiting: null,
+    },
+    {
+      given: 'a wrapped line saying commits wait',
+      text: 'Commits: app fix: 1,\n  Waiting on the push\nChecks: none',
+      named: [],
+      waiting: 'app fix: 1, Waiting on the push',
+    },
+    {
+      given: 'waiting on said of another line',
+      text: 'Commits: none\nYou need to: nothing\nChecks: waiting on CI',
+      named: [],
+      waiting: null,
+    },
+    {
+      given: 'no Commits: line',
+      text: 'Status: done 1a2b3c4',
+      named: [],
+      waiting: null,
+    },
+  ])('commitsClaimOf_ReadsTheCommitsLine ($given)', (row) => {
+    expect(commitsClaimOf(row.text)).toEqual({
+      named: row.named,
+      waiting: row.waiting,
+    });
+  });
+
+  // Breaks if a reason names no commit, the wrong cause, or a branch or subject it does not have.
+  it.each<{ commit: Parameters<typeof unpushedReasonOf>[0]; line: string }>([
+    {
+      commit: {
+        sha: '1a2b3c4d5e6f',
+        subject: 'Fix',
+        branch: 'login-fix',
+        reason: 'unpushed',
+      },
+      line: 'commit 1a2b3c4d5 "Fix" on login-fix is on no remote',
+    },
+    {
+      commit: {
+        sha: '1a2b3c4',
+        subject: null,
+        branch: null,
+        reason: 'unpushed',
+      },
+      line: 'commit 1a2b3c4 is on no remote',
+    },
+    {
+      commit: {
+        sha: '1a2b3c4',
+        subject: 'Fix',
+        branch: null,
+        reason: 'lost',
+      },
+      line: 'commit 1a2b3c4 "Fix" is on no branch, and no copy of it was found',
+    },
+    {
+      commit: {
+        sha: '1a2b3c4',
+        subject: null,
+        branch: null,
+        reason: 'unknown',
+      },
+      line: 'commit 1a2b3c4, named in the result, is in no clone the worker used',
+    },
+  ])('unpushedReasonOf_SaysWhy ($line)', ({ commit, line }) => {
+    expect(unpushedReasonOf(commit)).toBe(line);
   });
 });

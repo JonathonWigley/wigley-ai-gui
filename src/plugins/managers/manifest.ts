@@ -68,9 +68,10 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // a manager's close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role, link,
 // standing, domain pending and review reminder events it sends (`send`), the mail a manager took in and a worker sent
 // its manager (`messagesOf`), and the stop hold it puts on a manager and releases (`hold`, `release`). It names
-// `checks` for a worker's check runs and git facts at its stop (`factsOf`). It names `agent-commands` for the
-// exemptions that let a manager run its worker's stage action, and close its idle worker, with no Allow. Main names
-// `workflow` for a manager's Manager flow base and a worker's stage and its workflow's declared stages, and `forms` for
+// `checks` for a worker's check runs and git facts at its stop (`factsOf`) and the commits its result leaves on no
+// remote (`pushStateOf`). It names `agent-commands` for the exemptions that let a manager run its worker's stage
+// action, and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a
+// worker's stage and its workflow's declared stages, and `forms` for
 // the actions the user approved in a manager's form (`approvedActions`) and its `notesSubmitted` event, and the `forms.held` slot: the held rounds of
 // a worker and of a manager's review, which the reminder reads, and the `forms.cards` slot: the cards each open form
 // names, which the card waits read; the page names `sessions` too for the rows' slim parts that draw a worker's chip in
