@@ -104,8 +104,8 @@ interface PendingEvent {
   lastLogged: WriteOutcome['kind'] | null;
 }
 
-// The wants hold launch links and the ledger links `takeLedgerLinks` takes, each held until its row closes or
-// is unlinked from the card.
+// The wants hold the links of a launch, a ledger read (`takeLedgerLinks`), a reported plan folder, a hand-over and a
+// resume, each held until its row closes or is unlinked from the card.
 export function createCardSync(deps: {
   writer: Pick<BoardWriter, 'write'>;
   store: Pick<ManagersStore, 'loadedWants' | 'saveWants'>;

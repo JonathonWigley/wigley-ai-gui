@@ -2,7 +2,7 @@ import type { HeldRound } from '../../forms/contract';
 import type { CardId, HeldWaits } from '../contract';
 import type { CardEvent } from './card-sync';
 
-// What happened to a linked worker that may move its cards.
+// What happened to a linked session that may move its cards.
 export type BoardEvent =
   | { kind: 'turnStarted' }
   | { kind: 'stageHeld' }
@@ -11,7 +11,7 @@ export type BoardEvent =
   | { kind: 'formWithUser'; open: boolean }
   | { kind: 'closed' };
 
-// A worker's waits want on a card, set or ended, or an event the card sync writes once.
+// A session's waits want on a card, set or ended, or an event the card sync writes once.
 export type CardChange =
   | {
       kind: 'wants';
@@ -31,13 +31,13 @@ export const WORKER_WAITS_SOURCES: readonly WorkerWaitsSource[] = [
   'stage',
 ];
 
-// The waits kind each worker source holds on a card.
+// The waits kind each source holds on a card.
 export const WORKER_WAITS: Readonly<Record<WorkerWaitsSource, HeldWaits>> = {
   workerForm: { kind: 'answer', text: null },
   stage: { kind: 'review', text: null },
 };
 
-// The changes `event` makes on each of `cards`, card after card in `cards` order; a worker's close ends both of its
+// The changes `event` makes on each of `cards`, card after card in `cards` order; a session's close ends both of its
 // wants.
 export function cardChangesOf(
   event: BoardEvent,
@@ -46,7 +46,7 @@ export function cardChangesOf(
   return cards.flatMap((card) => changesOfCard(event, card));
 }
 
-// Whether the worker's open form is in front of the user: open, and held for no review at either stop.
+// Whether the session's open form is in front of the user: open, and held for no review at either stop.
 export function isFormWithUser(
   held: readonly HeldRound[] | undefined,
   hasOpenForm: boolean,

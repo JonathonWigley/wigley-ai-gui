@@ -17,7 +17,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // unreviewed, sends a held manager back once through the `hold-reminder` Stop hook when its reply does not name the
 // stop hold, gives each worker a note naming its manager, with the worker rules of each node on its manager's domains'
 // chains, root first (`decision worker-rules <node> --show`, read only, rerun at each change the ledgers' watch hears),
-// at each of the worker's process starts, and tells a worker whose process runs once when its link or its manager's
+// with its cards line and a block of each card in full, at each of the worker's process starts, and tells a worker
+// whose process runs once when its link or its manager's
 // worker rules change, a node's first read included, as a link event through the mailbox that leads its next turn and
 // never wakes it; a resting worker is told nothing, since its next start carries it. A row is a manager exactly while
 // its chat role is the `role` setting: the tag command sets that role, or chat's default role on a manager, and each
@@ -31,9 +32,14 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // Every manager row is chat-only, so its chat draws only the user and the manager and its composer only the box. Main
 // also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read
 // only) into the `managers.initiatives` keyed slot, every ledger of the manager's domains root first, writes the board
-// through `intake` alone (a card per message the user typed to a manager and per form's notes, a card's waits, worker links and moves, the
-// install card of a finished worker run, a form's card waits), closes a linked worker's cards on a done, pushed result
-// that owes the user nothing beyond installs, keeps in `managers.json` each worker row's cards (`cards`), the last
+// through `intake` alone (a card per message the user typed to a manager and per form's notes, a card's waits, session links and moves, the
+// install card of a finished worker run, a form's card waits), closes a worker's cards on a done, pushed result
+// that owes the user nothing beyond installs, closes an open install card once the running app is at or above its
+// version, links a session to the cards whose plan folder it reports, passes a finished plan session's cards to its build
+// session, links a resumed session to its cards again, unlinks a closing session with a line saying where it stopped and
+// sends the card's manager a `cards-stopped` event for the cards left in progress with no session, keeps in
+// `managers.json` what it wants on each card (`wants`: each linked session's cards and unlink lines, each card's plan
+// folder, each part's waits and the cards of closed sessions), the last
 // renumber of each ledger it passed on (`renamedSeq`) and each plan row's resets (`resets`: the latest `resetsAt` seen
 // and the latest handled), blocks a manager's stop through the `route-gate` Stop hook while a message the user typed or a form's notes are
 // unrouted, sends a manager the cards it parked until a plan usage reset as a `reset-list` event (the reset times read
@@ -66,11 +72,13 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // (`entries`), the send of a forwarded approval (`sendIntoTurn`, else
 // `send`), the close of the manager a takeover ends (`close`), and the profile a hand-off launches its successor on and
 // a manager's close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role, link,
-// standing, domain pending and review reminder events it sends (`send`), the mail a manager took in and a worker sent
+// standing, domain pending, cards stopped and review reminder events it sends (`send`), the mail a manager took in and
+// a worker sent
 // its manager (`messagesOf`), and the stop hold it puts on a manager and releases (`hold`, `release`). It names
 // `checks` for a worker's check runs and git facts at its stop (`factsOf`). It names `agent-commands` for the
 // exemptions that let a manager run its worker's stage action, and close its idle worker, with no Allow. Main names
-// `workflow` for a manager's Manager flow base and a worker's stage and its workflow's declared stages, and `forms` for
+// `workflow` for a manager's Manager flow base, a worker's stage and its workflow's declared stages, the plan folders
+// sessions report and the finished plan's launch link, and `forms` for
 // the actions the user approved in a manager's form (`approvedActions`) and its `notesSubmitted` event, and the `forms.held` slot: the held rounds of
 // a worker and of a manager's review, which the reminder reads, and the `forms.cards` slot: the cards each open form
 // names, which the card waits read; the page names `sessions` too for the rows' slim parts that draw a worker's chip in

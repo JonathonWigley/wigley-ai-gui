@@ -9,6 +9,13 @@ changes for the user.
 ### Changed
 
 - A manager's Initiatives list shows what needs you, what is in progress with its newest session, and what starts next in rank order, the first five with the rest behind a fold. Parked work and card ids are gone from the list.
+- A card now stays with its work when you start a build by typing it in a new session, when a plan session with no manager passes it to its build session, and when you resume a closed session.
+- A card whose session closes now says where the work stopped, and its manager is told which cards no session is working on.
+
+### Added
+
+- An install card now closes itself once the app you are running is at or above the version it asks for.
+- A worker's note now holds each of its cards' goal and what makes that card done.
 
 ## 1.130.0 — 2026-12-23
 

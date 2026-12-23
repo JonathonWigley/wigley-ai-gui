@@ -88,7 +88,8 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
   links the new row when the starter is a manager. A build session a worker starts with Make in new session is linked to
   the worker's manager and cards (workflow's `addLaunchLink`) as soon as its row exists, so the plan session's close
-  comes after the link. A row action attaches any other row to a manager, or detaches it.
+  comes after the link; a plan session with cards and no manager passes its cards the same way (Card links and moves). A
+  row action attaches any other row to a manager, or detaches it.
   A manager cannot be a worker, and a worker has one manager: a session a manager starts with the manager role is
   not linked, and carries no worker note.
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
@@ -97,8 +98,9 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   `Manager "<title>" ended: <n> workers back in their projects`. A manager row's close also keeps its ended record
   for a successor (Handoff).
 - **Where they are kept**: the `managers` plugin's data (`managers.json`), keyed by row id, and the main slot
-  `managers.state`. The file holds `managers`, `workers` and `ended`, and beside them `wants` (what the app wants on each card: each worker row's
-  cards and each part's waits, The board writer; a file with only the older `cards` field reads those links as the wants'
+  `managers.state`. The file holds `managers`, `workers` and `ended`, and beside them `wants` (what the app wants on each
+  card: each linked session's cards and unlink lines, each card's plan folder, each part's waits and the cards of closed
+  sessions, The board writer; a file with only the older `cards` field reads those links as the wants'
   rows), `renamedSeq` (the last renumber applied per ledger) and `resets` (the plan usage resets already
   sent, per profile and plan row, The reset list). Chat rows keep their id through `/clear` and a relaunch, so links do too. A connected row (a
   terminal session) gets a new id each app run, so its links end at the relaunch; a link whose row is gone once
@@ -183,8 +185,7 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
 - `route` is the ledger's route word and `rank` the card's place among its domain's work, 1 first, each null for none.
 - `note` is where the work stopped, `goal` the refined goal and `doneWhen` the lines that say when the card is done, each
   `{ line, text, met, dropped }`. `plan` is the absolute path of the plan folder the card is built from. Each is null, or
-  `[]`, for none. (Planned in `plan-card-links`, not built yet: the reader gives `note`, `ask` and `for` as none and
-  has no `goal`, `doneWhen` or `plan`.)
+  `[]`, for none.
 - `ask` is `{ kind, target }` on an **ask card**, the small card the tool opens for what the user owes on other cards:
   `kind` is `install`, `push`, `send` or `do`, `target` what is owed. `for` lists the cards that wait on it. An ask card
   is never work to start.
@@ -269,9 +270,9 @@ and holds the app's one write queue for 20 s at most.
 
 **What the app wants, and the sync.** Two kinds of write reach the board:
 
-- **Fields the app holds**: a card's `rows` and its `answer`, `review` and `input` waits. These are state: each part of
+- **Fields the app holds**: a card's `rows`, its `plan` and its `answer`, `review` and `input` waits, plus the line an
+  unlink leaves. These are state: each part of
   the app says what it wants on a card (`CardWants`, `card-wants.ts`, kept in `managers.json` so a restart keeps it),
-  and the card sync (`card-sync.ts`) sends the moves that bring the ledger to it. When a want changes, it sends what
   the card's last read lacks (every move when the card has no read yet) and any pending unlink or clear, since the
   last read may predate the move it ends; after every read, it sends what that read shows the card lacks. The start
   sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants. A move the ledger already holds comes back `unchanged`, so a resend
@@ -279,7 +280,8 @@ and holds the app's one write queue for 20 s at most.
   keep no record of what they sent.
 - **Every card's ledger is read** (Every card's ledger is read, below): the sync judges each card against its
   ledger's last read, and writes nothing to a ledger it has no read of.
-- **Events**: `start` (a worker's turn started), `close` (its pushed result) and `install` (an install card). These
+- **Events**: `start` (a linked session's turn started), `close` (a worker's pushed result, or an install the running
+  app already is), `install` (an install card) and `verdict`. These
   happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
   the card's next change and `failed` sends it again at the next read. `CardSync.event` returns the event's outcome
   stream (`EventTries`): one record per try, `{ outcome, isFirst, isLast }`, ending on the try that settles it,
@@ -302,8 +304,8 @@ and holds the app's one write queue for 20 s at most.
   managers waited about 41 minutes in 3 days on 176 `intake update` runs and their kin, median 4–6 s and up to 62 s,
   each wait also a call that re-read a context of about 160k (R46.12). The board adds a write per user message and
   per worker event, so a push per write would multiply that wait.
-- **Fields the app owns**: `waits`, `rows`, and the close of a card on its worker's result; `plan` and the note an unlink
-  leaves too (planned in `plan-card-links`, not built yet). The tool refuses a
+- **Fields the app owns**: `waits`, `rows`, `plan`, the note line an unlink leaves, and the close of a card on its
+  worker's result or as an install the running app already is. The tool refuses a
   manager's `--waits` (exit 1, naming the app as its writer), except on an `offered` card, where the tool sets `pick`
   itself, and on an ask card, where it sets `owed` or `install`. `owed` stays out of `HELD_WAITS_KINDS`: the sync clears
   every held kind no want names, which would erase the ask. The app writes `waits` with `--actor app`. A manager that marks `waits` by hand forgets to clear it, or never
@@ -341,9 +343,10 @@ domain's aliases, so the sync knows where every card it holds stands:
 ## Card links and moves
 
 - **Links**: a manager names the cards a worker takes on when it starts it, `start_session` with `cards` (a list of
-  card ids). `CardWants` (`card-wants.ts`) keeps each worker row's cards as the rows wanted on them, and the card sync
-  records each link on the card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its workers
-  for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
+  card ids). `CardWants` (`card-wants.ts`) keeps each linked session's cards as the rows wanted on them: a worker's, and
+  those of a session linked by a plan folder, a hand-over or a resume (below). The card sync records each link on the
+  card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its sessions for any reader; a row the
+  app no longer wants on a card, its session closed or its cards passed on, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
 - **A worker start names its cards**: the managers plugin's launch check (`addLaunchCheck` in `start.ts`) refuses a real
   manager's `start_session` with no `cards`, with `CARDS_REFUSAL` (`domain-status.ts`), unless the role it starts (no
@@ -360,25 +363,36 @@ domain's aliases, so the sync knows where every card it holds stands:
   each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
   result reads the ledger afresh before it closes cards (`takeResultLedgerLinks`, 5 s at most), so a hand link made
   just before the result closes with the rest.
-- **Links by plan, hand-over and close** (planned in `plan-card-links`, not built yet):
+- **Links by plan, hand-over and close**:
   - A session that reports a plan folder is linked to every open card whose `plan` is that folder, whether a manager or
-    the user started it. Two paths are one folder when they are the same repo-relative folder of one clone's checkouts
-    (`plan-folders.ts`). A card whose folder is gone, such as one in a removed worktree, matches on its path's end. The
-    link unlinks nobody, and a manager session is never linked.
-  - Each card a session holds takes the folder the session reports as its `plan`, and loses it when the folder is
-    deleted, unless the card is closed. A folder that comes back, as after a branch switch, is written again.
+    the user started it; an ask card is never linked this way. Two paths are one folder when they are the same real
+    path, or the same repo-relative folder of one clone's checkouts (`plan-folders.ts`). A card whose folder is gone,
+    such as one in a removed worktree, matches when its path ends in the reported folder's path below its checkout, two
+    segments or more. The link unlinks nobody, and a manager session is never linked.
+  - Only a reported plan counts, not one inferred from a file write, and a replayed report links nothing. The app keeps
+    reports in memory: after a restart a session links at its next report, and so does a card given its `plan` after a
+    report.
+  - Each card a session holds takes the folder the session reports as its `plan`, a card linked to it later included.
+    When the folder is deleted, each open card whose `plan` this session set last loses it. A folder that comes back, as
+    after a branch switch, is written again on the open cards no other session has set since.
   - The finished plan's button passes the plan session's cards to the session it launches, whether or not the plan
     session has a manager. The new session is linked first; then the plan session is unlinked from the cards it passed,
-    and only those, so each card keeps an open session throughout.
-  - A session that closes is unlinked with one line saying where it stopped: its step, its plan and the last line it
-    sent its manager. The tool puts the line in the card's note when that leaves an `in progress` card with no session.
-    The card's manager gets one `cards-stopped` event (`next-turn`) naming the cards still open with no session.
-  - A session resumed after its close comes back as a new row. The cards it held, kept by its harness session id in
-    `managers.json`, are linked to that row again when they are still open.
-- **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
-  worker's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes.
+    and only those, so each card keeps an open session throughout. When the new session's row is already closed, the
+    plan session keeps its cards.
+  - A session that closes is unlinked with one line saying where it stopped (`stopped-line.ts`): `closed`, or
+    `closed at <step>` when its workflow declares the stage, its plan folder, and for a worker the first line of the last
+    message it sent its manager. A row already gone when the app starts gets `its session was gone when the app
+    started`. The tool puts the line in the card's note when that leaves an `in progress` card with no session. The
+    card's manager gets one `cards-stopped` event (`next-turn`) naming the open `in progress` cards, ask cards aside,
+    that no other session holds; a row found gone at app start sends none.
+  - A session resumed after its close comes back as a new row. The open cards it held, kept by its harness session id in
+    `managers.json` (200 sessions at most), are linked to that row once the first good list is in. Its manager link is
+    not restored, and a row resumed as a manager takes none.
+- **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one event of a linked session into wants and events
+  for that session's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes. A linked
+  session is any non-manager session that holds a card, a worker or not; only a worker's `result` closes cards.
 
-  | Worker event | Card move |
+  | Session event | Card move |
   |---|---|
   | its turn starts | event `start`: `in progress` |
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
@@ -388,10 +402,10 @@ domain's aliases, so the sync knows where every card it holds stands:
   | a `result` with an unpushed commit, or with no commits named | nothing: the card stays `in progress` until the manager closes it with `intake close --evidence` once the push lands |
   | a `partial` or `blocked` `result`, or one whose `You need to:` owes the user anything but installs | nothing: the card stays open until the manager closes it by hand |
   | a pushed `result` whose `You need to:` line holds an item beginning `install` | also an install card, whether its cards close or stay open (Result cards and install cards) |
-  | it is closed with no result | nothing: the card stays open for the manager |
+  | it is closed with no result | the card stays open, and the session is unlinked (Links by plan, hand-over and close) |
 
-  A card several workers hold follows every one of them: it waits `answer` while any of their forms is with the user
-  and `review` while any of their stages is held for review, so one worker's event never ends another's want.
+  A card several sessions hold follows every one of them: it waits `answer` while any of their forms is with the user
+  and `review` while any of their stages is held for review, so one session's event never ends another's want.
 
 - **The manager's own forms**: `ask_round` from a manager takes `cards` too. Those cards wait on the user (`answer`)
   while the form is open, so a question the manager asks shows on the card it is about.
@@ -480,12 +494,13 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   first card, since the user hears of every install; an unpushed result opens none, since an install builds from
   `main`. While the app stops, none opens.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
-  and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
-- **An install the running app already is** (planned in `plan-card-links`, not built yet): at each good read, an installed
-  app (`services.appBuild` set) closes each open install card whose target is `Auri <version>` at or below its own
-  version, the evidence `Auri <own version> is running`. It reads the target from the card's `ask`, or on an older card
-  from its `install` text, and only when the whole text names Auri, so an install of anything else stays open. A dev app
-  closes none.
+  and the manager closes it, or the app does (below). A chat line alone was missed once, and an old build ran overnight for about $98.
+- **An install the running app already is** (`install-asks.ts`): at each good read, an installed app
+  (`services.appBuild` set), outside a drive run and a self-test, closes each open install card whose target is
+  `Auri <version>` at or below its own version, the evidence `Auri <own version> is running`. It reads the target from
+  the card's `ask`, or on a card with no `ask` from its first `install` wait's text, and only when the whole text names
+  Auri (a leading `install ` and a trailing parenthetical aside), so an install of anything else stays open. A card with
+  an ask of another kind never closes, and each card is sent once per app run. A dev app closes none.
 
 ## Settles and the closing result
 
@@ -1169,14 +1184,16 @@ goes through. The close is the user's own close: it ends the link and queues the
   rules are the text of its `worker-rules.md`, set with `decision worker-rules <node> --set <file>` and read with
   `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules live in
   the domain's folder, so a successor and every manager of a domain read the same file.
-- **The cards block** (planned in `plan-card-links`, not built yet): a worker's note carries, for each of its cards, the
-  request, the goal, each line not dropped with whether it is met, and the plan. It is a block of its own after the pinned
-  rules, so a compaction re-sends it alone. A change to it wakes no running worker: only a change of which cards a worker
-  holds, or of its decisions, sends `link-changed`.
-- **The note's order**: the head line naming the manager, the cards line, the pinned worker rules, the research index,
+- **The cards block** (`cards-block.ts`): a worker's note carries, under `Your cards in full:`, each of its cards: its
+  id and title, the request (cut at 1,500 code points, with the `intake show` command for the rest), the goal, each
+  `Done when` line not dropped with whether it is met, and the plan. It is a block of its own after the pinned rules, so a
+  compaction re-sends it alone. A change to it alone wakes no running worker: only a change of which cards a worker
+  holds, of its manager's rules or of its decisions sends `link-changed`.
+- **The note's order**: the head line naming the manager, the cards line, the pinned worker rules, the cards block,
+  the research index,
   each node's `Rules from <node>:` block followed by its `Brief from <node>:` block (root first), then the decisions
   blocks. The note is a list of separate row-instruction blocks (the head line, cards line and pinned rules make the
-  first; the research index, the joined rules and briefs of every node, and each decisions block one each), so a compacted or resumed
+  first; the cards block, the research index, the joined rules and briefs of every node, and each decisions block one each), so a compacted or resumed
   worker's changed-pins note re-sends only the blocks that changed; a `link-changed` note still carries the note whole.
 - **The decisions blocks**: one `Decisions in force (<node>):` block per node on the chains of the worker's card
   domains (`nodesOfDomains`), root first, each node once (`worker-decisions.ts`). A block holds the node's process
