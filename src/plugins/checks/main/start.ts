@@ -24,8 +24,8 @@ import {
 import { checksManifest } from '../manifest';
 import { createCheckRuns } from './check-runs';
 import { checksReader, mergedChecks } from './checks-reader';
-import { unpushedCommits } from './commit-push-state';
 import { createOwnCommits } from './own-commits';
+import { createSessionCommits } from './session-commits';
 import { createSessionFacts } from './session-facts';
 
 type ChecksApi = MainApi<
@@ -45,7 +45,7 @@ type ChecksApi = MainApi<
 // session's runs and roots, never its commits, on `sessions.closed`,
 // `sessions.ended` and `chat.sessionClosed`, and on `chat.sessionCleared`,
 // after which its folder's clone joins again; and exports `factsOf` and
-// `pushStateOf`.
+// `commitsOf`.
 export const checksMainPart: MainPart<typeof checksManifest> = {
   manifest: checksManifest,
   start(api: ChecksApi) {
@@ -87,6 +87,12 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
       runs,
       checks: () => checks,
     });
+    const commits = createSessionCommits({
+      git: services.git,
+      files: services.files,
+      runs,
+      ownCommits,
+    });
 
     api
       .dependency(sessionsMainKey)
@@ -119,39 +125,7 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
 
     return {
       commands: {},
-      exports: (): ChecksMainExports => ({
-        ...facts,
-        async pushStateOf(sessionId, named) {
-          await runs.commitCallsHeard(sessionId);
-          const commits = await ownCommits.commitsOf(sessionId);
-          const unresolved = await ownCommits.unresolvedOf(sessionId);
-          const unread = await ownCommits.unreadOf(sessionId);
-          const { roots } = await runs.recorded(sessionId);
-          const oncePushed = commits.filter(({ pushed }) => pushed === true);
-          const isNotOncePushed = (sha: string): boolean =>
-            !oncePushed.some((commit) =>
-              commit.sha.startsWith(sha.toLowerCase()),
-            );
-          const { unpushed, pushed } = await unpushedCommits(
-            { git: services.git, files: services.files },
-            commits.filter((commit) => commit.pushed !== true),
-            named.filter(isNotOncePushed),
-            unresolved.filter(isNotOncePushed),
-            [...roots, ...oncePushed],
-          );
-          ownCommits.markPushed(sessionId, pushed);
-          const isNothingKnown =
-            !runs.wasOpened(sessionId) &&
-            commits.length === 0 &&
-            unresolved.length === 0;
-          if (isNothingKnown) {
-            unread.push(
-              'The app has not watched this session since it last started, and no commit of it is on record.',
-            );
-          }
-          return { unpushed, unread };
-        },
-      }),
+      exports: (): ChecksMainExports => ({ ...facts, ...commits }),
       async dispose() {
         await runs.settled();
         await ownCommits.settled();

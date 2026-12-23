@@ -18,7 +18,7 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { checksMainKey, type PushState } from '../../checks/contract';
+import { checksMainKey, type SessionCommits } from '../../checks/contract';
 import {
   formsCardsSlot,
   formsHeldSlot,
@@ -1987,23 +1987,29 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`result of ${titleOf(workerRow)}: commits not read: ${reason}`);
         return [...claimed, `its commits could not be read: ${reason}`];
       };
-      let state: PushState | typeof TIMED_OUT;
+      let read: SessionCommits | typeof TIMED_OUT;
       try {
-        state = await withinDeadline(
-          checks.pushStateOf(workerRow, named),
+        read = await withinDeadline(
+          checks.commitsOf(workerRow, named),
           services.timers,
           RESULT_PUSH_DEADLINE_MS,
         );
       } catch (error) {
         return unread(errorText(error));
       }
-      if (state === TIMED_OUT) {
+      if (read === TIMED_OUT) {
         return unread('timed out');
       }
+      const unpushed = Map.groupBy(
+        read.commits.filter(({ state }) => state !== 'pushed'),
+        ({ latestSha }) => latestSha,
+      );
       return [
         ...claimed,
-        ...state.unpushed.map(unpushedReasonOf),
-        ...state.unread,
+        ...[...unpushed.values()].flatMap((each) =>
+          each.slice(0, 1).map(unpushedReasonOf),
+        ),
+        ...read.unread,
       ];
     };
 

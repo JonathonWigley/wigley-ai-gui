@@ -81,6 +81,15 @@ export function commit(
   return run(folder, 'rev-parse', 'HEAD');
 }
 
+// Makes commits dated an hour back, so no call of a test made them.
+export function anHourAgo<T>(make: () => T): T {
+  const then = Math.floor(Date.now() / 1000) - 3600;
+  vi.stubEnv('GIT_COMMITTER_DATE', `@${String(then)} +0000`);
+  const made = make();
+  vi.stubEnv('GIT_COMMITTER_DATE', undefined);
+  return made;
+}
+
 // A bare remote and a clone of it on `main`, one pushed commit in it. Git
 // reads no user or system config, so no signing or hook the user set runs.
 export function newClone(): string {
@@ -95,7 +104,7 @@ export function newClone(): string {
   const clone = path.join(parent, 'clone');
   run(parent, 'clone', '--quiet', 'origin', 'clone');
   run(clone, 'symbolic-ref', 'HEAD', 'refs/heads/main');
-  commit(clone, 'first');
+  anHourAgo(() => commit(clone, 'first'));
   run(clone, 'push', '--quiet', '-u', 'origin', 'main');
   return clone;
 }

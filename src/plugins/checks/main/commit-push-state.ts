@@ -4,51 +4,51 @@ import type {
   GitAuthoredCommit,
   GitRefCommit,
 } from '../../../contracts/git';
-import type { UnpushedCommit } from '../contract';
-import { isFolderGone, type SessionRoot } from './check-runs';
-import type { OwnCommit } from './own-commits';
+import type { SessionCommit } from '../contract';
+import { isFolderGone } from './check-runs';
+import { type CommitPlace, lookUpCommit } from './commit-lookup';
+import type { OwnCommit, UnresolvedSha } from './own-commits';
 
 export interface PushStateDeps {
-  git: Pick<Git, 'commitsOnRefs' | 'authoredCommit'>;
+  git: Pick<Git, 'commitsOnRefs' | 'authoredCommit' | 'topLevel' | 'hasRemote'>;
   files: Pick<Files, 'stat'>;
 }
 
-type Place = Pick<SessionRoot, 'root' | 'mainClone'>;
-
-interface JudgedCommit extends GitAuthoredCommit, Place {
+interface JudgedCommit extends GitAuthoredCommit, CommitPlace {
   branch: string | null;
 }
+
+type Verdict = Pick<SessionCommit, 'state' | 'latestSha'>;
 
 const DAY_SECONDS = 24 * 60 * 60;
 
 // The `fixup! ` and `squash! ` prefixes an autosquash folds away.
 const FOLD_PREFIXES = /^(?:(?:fixup|squash)! )+/;
 
-// `unpushed`: the commits no remote holds, of the session's `recorded` commits
-// and the `named` and `unresolved` shas, each once, recorded first. `pushed`:
-// the full shas of the `recorded` commits judged to have reached a remote. A
-// commit is pushed when a remote holds it, or holds a copy of it (same author,
-// author date and subject, as a rebase or cherry-pick keeps). While a ref holds
-// the commit itself, only a copy committed no earlier counts: an older one is
-// what it was amended or picked from. Once no ref holds it, any pushed copy
-// counts, as do pushed rewordings (same author and author date) when all of
-// them are, and a later commit with its author and subject, a fixup's or
-// squash's prefixes aside. A named or unresolved sha is looked up in the clones
-// of `roots` and of `recorded`. One no clone holds is `unknown`, but for a
-// named run of digits, which may be a count; an unresolved one is a sha git
-// printed. Each clone's refs are read once. Rejects when git does, but for a
-// clone no longer on disk, whose commits are `lost`.
-export async function unpushedCommits(
+// The session's `recorded` commits, then its `unresolved` shas, then the
+// `named` ones not among those by sha or latest sha, each judged; one recorded
+// as pushed is not judged again. A commit is pushed when a remote holds it.
+// Otherwise the newest of its copies on refs (same author, author date and
+// subject, as a rebase or cherry-pick keeps), itself included, decides, an
+// unpushed one over a pushed one of the same second. With no copy, its
+// rewordings (same author and author date) count, pushed when all of them are,
+// and failing those, the newest later commit with its author and subject, a
+// fixup's or squash's prefixes aside. A named sha is looked up in the clones of
+// `roots` and of `recorded`. One no clone holds is `unknown`, but for a run of
+// digits, which may be a count; one only a clone with no remote holds is left
+// out. Each clone's refs are read once. Rejects when git does, but for a clone
+// no longer on disk, whose commits are `lost`.
+export async function judgedCommits(
   { git, files }: PushStateDeps,
   recorded: readonly OwnCommit[],
+  unresolved: readonly UnresolvedSha[],
   named: readonly string[],
-  unresolved: readonly string[],
-  roots: readonly Place[],
-): Promise<{ unpushed: UnpushedCommit[]; pushed: string[] }> {
+  roots: readonly CommitPlace[],
+): Promise<SessionCommit[]> {
   const folderOf = async ({
     root,
     mainClone,
-  }: Place): Promise<string | null> => {
+  }: CommitPlace): Promise<string | null> => {
     if (!(await isFolderGone(files, root))) {
       return root;
     }
@@ -57,39 +57,42 @@ export async function unpushedCommits(
       : null;
   };
 
-  const resolve = async (sha: string): Promise<JudgedCommit | null> => {
-    const tried = new Set<string>();
-    for (const place of [...roots, ...recorded]) {
-      const folder = await folderOf(place);
-      if (folder === null || tried.has(folder)) {
-        continue;
-      }
-      tried.add(folder);
-      const commit = await git.authoredCommit(folder, sha);
-      if (commit !== null) {
-        const { root, mainClone } = place;
-        return { ...commit, root, mainClone, branch: null };
-      }
-    }
-    return null;
-  };
+  const isAmong = (
+    commits: readonly Pick<SessionCommit, 'sha' | 'latestSha'>[],
+    prefix: string,
+  ): boolean =>
+    commits.some(
+      ({ sha, latestSha }) =>
+        sha.startsWith(prefix) || latestSha.startsWith(prefix),
+    );
 
-  const judged: (JudgedCommit | UnpushedCommit)[] = [...recorded];
-  for (const sha of [...named, ...unresolved]) {
+  const recordedShas = recorded.map(({ sha, pushedAs }) => ({
+    sha,
+    latestSha: pushedAs ?? sha,
+  }));
+  const found: (JudgedCommit | SessionCommit)[] = [];
+  for (const sha of named) {
     const prefix = sha.toLowerCase();
-    if (recorded.some((commit) => commit.sha.startsWith(prefix))) {
+    if (isAmong(recordedShas, prefix)) {
       continue;
     }
-    const commit = await resolve(sha);
-    if (commit !== null) {
-      judged.push(commit);
-    } else if (unresolved.includes(sha) || !/^\d+$/.test(sha)) {
-      judged.push({ sha, subject: null, branch: null, reason: 'unknown' });
+    const held = await lookUpCommit(git, [...roots, ...recorded], sha);
+    if (held === null) {
+      if (!/^\d+$/.test(sha)) {
+        found.push(unknownCommit(sha, null));
+      }
+    } else if (held !== 'noRemote') {
+      const { commit, dir, mainClone } = held;
+      found.push({ ...commit, root: dir, mainClone, branch: null });
     }
   }
 
+  const unjudged = [
+    ...recorded.filter(({ pushedAs }) => pushedAs === undefined),
+    ...found.filter((each): each is JudgedCommit => !('state' in each)),
+  ];
   const clones = Map.groupBy(
-    judged.filter((each): each is JudgedCommit => !('reason' in each)),
+    unjudged,
     ({ root, mainClone }) => mainClone ?? root,
   );
   const refs = new Map<string, GitRefCommit[]>();
@@ -104,117 +107,90 @@ export async function unpushedCommits(
     }
   }
 
-  const unpushed = new Map<string, UnpushedCommit>();
-  const pushed: string[] = [];
-  for (const [index, each] of judged.entries()) {
-    const verdict =
-      'reason' in each
-        ? each
-        : verdictOf(each, refs.get(each.mainClone ?? each.root) ?? []);
-    const isRecorded = index < recorded.length;
-    if (verdict === null) {
-      if (isRecorded) {
-        pushed.push(each.sha);
-      }
-    } else if (!unpushed.has(verdict.sha)) {
-      unpushed.set(verdict.sha, verdict);
+  const judged = (commit: JudgedCommit): SessionCommit => {
+    const { sha, subject, branch, root, mainClone } = commit;
+    const verdict = verdictOf(commit, refs.get(mainClone ?? root) ?? []);
+    return { sha, subject, branch, repo: root, ...verdict };
+  };
+
+  const commits: SessionCommit[] = recorded.map((commit) => {
+    const { sha, subject, branch, root, pushedAs } = commit;
+    return pushedAs === undefined
+      ? judged(commit)
+      : {
+          sha,
+          latestSha: pushedAs,
+          subject,
+          branch,
+          repo: root,
+          state: 'pushed',
+        };
+  });
+  commits.push(
+    ...unresolved.map(({ sha, branch }) => unknownCommit(sha, branch)),
+  );
+  for (const each of found) {
+    const commit = 'state' in each ? each : judged(each);
+    if (!isAmong(commits, commit.sha)) {
+      commits.push(commit);
     }
   }
-  return { unpushed: [...unpushed.values()], pushed };
+  return commits;
 }
 
-// Null when `commit` reached a remote.
+function unknownCommit(sha: string, branch: string | null): SessionCommit {
+  return {
+    sha,
+    latestSha: sha,
+    subject: null,
+    branch,
+    repo: null,
+    state: 'unknown',
+  };
+}
+
 function verdictOf(
   commit: JudgedCommit,
   onRefs: readonly GitRefCommit[],
-): UnpushedCommit | null {
-  const own = onRefs.find(({ sha }) => sha === commit.sha);
-  if (own?.pushed === true) {
-    return null;
+): Verdict {
+  const { sha, author, authoredAt, committedAt, subject } = commit;
+  if (onRefs.some((other) => other.sha === sha && other.pushed)) {
+    return { state: 'pushed', latestSha: sha };
   }
-  const byAuthor = onRefs.filter(
-    (other) => other.sha !== commit.sha && other.author === commit.author,
-  );
-  return own === undefined
-    ? goneVerdictOf(commit, byAuthor)
-    : heldVerdictOf(commit, own, byAuthor);
-}
-
-// The verdict on a commit a ref still holds as `own`, on no remote.
-function heldVerdictOf(
-  commit: JudgedCommit,
-  own: GitRefCommit,
-  byAuthor: readonly GitRefCommit[],
-): UnpushedCommit | null {
-  const copies = byAuthor.filter(
-    ({ authoredAt, subject }) =>
-      authoredAt === commit.authoredAt && subject === commit.subject,
-  );
-  const isNewerCopyPushed = copies.some(
-    ({ pushed, committedAt }) => pushed && committedAt >= own.committedAt,
-  );
-  if (isNewerCopyPushed) {
-    return null;
-  }
-  const unpushedCopies = copies.filter(({ pushed }) => !pushed);
-  return unpushedAs(
-    commit,
-    unpushedCopies.length > 0 ? newestOf(unpushedCopies).sha : commit.sha,
-  );
-}
-
-// The verdict on a commit no ref holds.
-function goneVerdictOf(
-  commit: JudgedCommit,
-  byAuthor: readonly GitRefCommit[],
-): UnpushedCommit | null {
+  const byAuthor = onRefs.filter((other) => other.author === author);
   const sameAuthorDate = byAuthor.filter(
-    ({ authoredAt }) => authoredAt === commit.authoredAt,
+    (other) => other.authoredAt === authoredAt,
   );
-  const sameSubject = sameAuthorDate.filter(
-    ({ subject }) => subject === commit.subject,
-  );
-  const isCopyPushed = sameSubject.some(({ pushed }) => pushed);
-  // An amend reworded it, so which copy is its own cannot be told.
-  const isEveryRewordedCopyPushed =
-    sameSubject.length === 0 &&
-    sameAuthorDate.length > 0 &&
-    sameAuthorDate.every(({ pushed }) => pushed);
-  if (isCopyPushed || isEveryRewordedCopyPushed) {
-    return null;
-  }
-  const copies = (sameSubject.length > 0 ? sameSubject : sameAuthorDate).filter(
-    ({ pushed }) => !pushed,
-  );
+  const copies = sameAuthorDate.filter((other) => other.subject === subject);
   if (copies.length > 0) {
-    return unpushedAs(commit, newestOf(copies).sha);
+    return verdictAs(newestOf(copies));
   }
-  const foldedInto = commit.subject.replace(FOLD_PREFIXES, '');
+  if (sameAuthorDate.length > 0) {
+    // An amend reworded it, so which one is its own cannot be told.
+    const unpushed = sameAuthorDate.filter(({ pushed }) => !pushed);
+    return verdictAs(newestOf(unpushed.length > 0 ? unpushed : sameAuthorDate));
+  }
+  const foldedInto = subject.replace(FOLD_PREFIXES, '');
   const madeAgain = byAuthor.filter(
-    ({ subject, committedAt }) =>
-      (subject === commit.subject || subject === foldedInto) &&
-      committedAt >= commit.committedAt,
+    (other) =>
+      (other.subject === subject || other.subject === foldedInto) &&
+      other.committedAt >= committedAt,
   );
-  if (madeAgain.some(({ pushed }) => pushed)) {
-    return null;
-  }
-  if (madeAgain.length > 0) {
-    return unpushedAs(commit, newestOf(madeAgain).sha);
-  }
-  const { sha, subject, branch } = commit;
-  return { sha, subject, branch, reason: 'lost' };
+  return madeAgain.length > 0
+    ? verdictAs(newestOf(madeAgain))
+    : { state: 'lost', latestSha: sha };
 }
 
-// `commit` as unpushed, `sha` being the one to look for.
-function unpushedAs(
-  { subject, branch }: JudgedCommit,
-  sha: string,
-): UnpushedCommit {
-  return { sha, subject, branch, reason: 'unpushed' };
+function verdictAs({ sha, pushed }: GitRefCommit): Verdict {
+  return { state: pushed ? 'pushed' : 'unpushed', latestSha: sha };
 }
 
+// The one committed last, an unpushed one of those of the same second.
 function newestOf(commits: readonly GitRefCommit[]): GitRefCommit {
-  return commits.reduce((newest, each) =>
-    each.committedAt > newest.committedAt ? each : newest,
-  );
+  return commits.reduce((newest, each) => {
+    const isLater = each.committedAt > newest.committedAt;
+    const isUnpushedTie =
+      each.committedAt === newest.committedAt && !each.pushed;
+    return isLater || isUnpushedTie ? each : newest;
+  });
 }

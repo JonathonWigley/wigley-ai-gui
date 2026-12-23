@@ -60,27 +60,31 @@ export interface SessionFacts {
   checks: CheckState[];
 }
 
-// A commit of the session, or one named to `pushStateOf`, that no remote holds. `sha` is the commit to look for: its local copy when it was rewritten.
-export interface UnpushedCommit {
-  sha: string;
-  subject: string | null; // null when the commit could not be read
+// A commit the session made, or one named to `commitsOf`.
+export interface SessionCommit {
+  sha: string; // as it was made (or named, when no clone holds it)
+  latestSha: string; // its newest copy, when it was rewritten; else `sha`
+  subject: string | null; // null when it could not be read
   branch: string | null; // the branch it was made on; null when unknown
-  // `unpushed`: only local refs hold it or its copy. `lost`: no ref holds it or a copy. `unknown`: a sha no known clone holds, named or printed by the session's commit command.
-  reason: 'unpushed' | 'lost' | 'unknown';
+  repo: string | null; // the top folder of the checkout it was made in, or a named one was found in; null when no known clone holds it
+  // pushed: on a remote, itself or its newest copy. unpushed: only local refs hold it.
+  // lost: no ref holds it or a copy. unknown: no known clone holds the sha.
+  state: 'pushed' | 'unpushed' | 'lost' | 'unknown';
 }
 
-// `unread`: one plain sentence per reason the session's commits could not all be known. Both are empty when everything
-// reached a remote, or there is nothing to judge.
-export interface PushState {
-  unpushed: UnpushedCommit[];
-  unread: string[];
+export interface SessionCommits {
+  commits: SessionCommit[]; // recorded ones first, then the named ones not among them by sha or latestSha
+  unread: string[]; // one plain sentence per reason some of them are not known
 }
 
 export interface ChecksMainExports {
   // Waits for the session's running Bash calls that run a commit command, those there when it is asked, and for its
   // commits still being recorded. `named`: full or short shas. Rejects when git cannot be read. A commit once judged
   // pushed stays pushed.
-  pushStateOf(sessionId: string, named: readonly string[]): Promise<PushState>;
+  commitsOf(
+    sessionId: string,
+    named: readonly string[],
+  ): Promise<SessionCommits>;
   // `since`: root → the HEAD the caller last saw; commits are read from there
   // (from `base` for a root it lacks). Waits for the session's check runs
   // still being recorded; never rejects.

@@ -8,8 +8,8 @@ import { definePlugin } from '../../shared/define-plugin';
 // also records the commits each session's own Bash calls make, calls made while the app was closed included, kept 30
 // days in its data folder. It answers `factsOf`
 // with each root's branch, base, diff, deleted and skipped tests and commits, and each required check kind's state,
-// and `pushStateOf` with the session's commits, and any named to it, that no remote holds, and why any of its commits
-// could not be known. It forgets a session's
+// and `commitsOf` with the session's commits and any named to it, each pushed, unpushed, lost or unknown, and why any
+// of them could not be known. It forgets a session's
 // runs and roots, never its commits, on `sessions.closed`, `sessions.ended`, `chat.sessionClosed` and
 // `chat.sessionCleared`, after which a cleared session's folder joins again.
 export const checksManifest = definePlugin({

@@ -1,6 +1,7 @@
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Git } from '../../../contracts/git';
+import type { Git, GitHeadMove } from '../../../contracts/git';
 import type { AgentEvent, ChatEntry } from '../../../contracts/agent';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import {
@@ -21,6 +22,7 @@ import {
 } from '../../sessions/contract';
 import type { ChecksMainExports } from '../contract';
 import {
+  anHourAgo,
   call,
   commit,
   files,
@@ -33,8 +35,9 @@ import {
   removeRepos,
   run,
 } from './git-repos.test-support';
-import type { SettledBashCall } from './check-runs';
+import type { SessionRoot, SettledBashCall } from './check-runs';
 import type { OwnCommit } from './own-commits';
+import { createSessionCommits } from './session-commits';
 import { checksMainPart } from './start';
 
 const SESSION = 'row-1';
@@ -48,7 +51,7 @@ const lineOf = (sha: string, subject: string, branch = 'main'): string =>
 describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
   afterEach(removeRepos);
 
-  // Each case commits `mine` in a clone, then `peer`'s commit in the same one.
+  // Each case commits `mine` in a clone.
   it.each<{
     name: string;
     command: (clone: string) => string;
@@ -56,12 +59,12 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     folder?: () => string;
   }>([
     {
-      name: 'a commit by its printed line, not a peer’s in the same second',
+      name: 'a commit by its printed line',
       command: () => 'git commit -F msg.txt',
       output: (sha) => lineOf(sha, 'mine'),
     },
     {
-      name: 'a quiet commit by its subject in the command',
+      name: 'a quiet commit',
       command: () => "git commit -q -m 'mine'",
       output: () => '',
     },
@@ -80,7 +83,6 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
   ])('records $name', async ({ command, output, folder }) => {
     const clone = newClone();
     const sha = commit(clone, 'mine');
-    commit(clone, 'peer');
     const { own } = ownCommits();
 
     own.bashCall(
@@ -101,21 +103,12 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     expect(await own.commitsOf(SESSION)).toHaveLength(1);
   });
 
-  // `first` is the clone's own first commit, made while the call ran, as a
-  // peer's not yet recorded would be; `peer` is recorded.
   it('records what a commit command shows no trace of from its folder’s reflog', async () => {
-    const startedAt = Date.now();
     const clone = newClone();
-    commit(clone, 'peer');
-    const { own: peer, data } = ownCommits();
-    peer.bashCall('row-2', call(clone, 'git commit -qm peer'));
-    await peer.settled();
     commit(clone, 'Fix `foo`');
     const recordedFrom = async (command: string) => {
-      const saved = createMemoryFiles();
-      await saved.write('commits.jsonl', await data.read('commits.jsonl'));
-      const { own } = ownCommits({ data: saved });
-      own.bashCall(SESSION, { ...call(clone, command), startedAt });
+      const { own } = ownCommits();
+      own.bashCall(SESSION, call(clone, command));
       return (await own.commitsOf(SESSION)).map(({ subject }) => subject);
     };
 
@@ -129,51 +122,51 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     };
 
     expect(recorded).toEqual({
-      messageFile: ['first', 'Fix `foo`'],
-      escaped: ['first', 'Fix `foo`'],
-      afterKeyword: ['first', 'Fix `foo`'],
-      unreadableCd: ['first', 'Fix `foo`'],
+      messageFile: ['Fix `foo`'],
+      escaped: ['Fix `foo`'],
+      afterKeyword: ['Fix `foo`'],
+      unreadableCd: ['Fix `foo`'],
     });
   });
 
-  // The clone's own first commit is made while the call runs, as a peer's not
-  // yet recorded would be.
-  it.each<{
-    name: string;
-    command: string;
-    printed: string[];
-    expected: string[];
-  }>([
-    {
-      name: 'every commit of its folder when one of two commands shows none',
-      command: 'git commit -qm mine && git commit -qF msg.txt',
-      printed: [],
-      expected: ['first', 'mine', 'other'],
-    },
-    {
-      name: 'no peer’s commit when each command’s commit is told',
-      command: 'git commit -F a.txt && git commit -qm other',
-      printed: ['mine'],
-      expected: ['mine', 'other'],
-    },
-  ])('records $name', async ({ command, printed, expected }) => {
-    const startedAt = Date.now();
+  it('records each of two sessions’ quiet commits in one checkout for both', async () => {
     const clone = newClone();
-    const shas = new Map(
-      ['mine', 'other'].map((subject) => [subject, commit(clone, subject)]),
-    );
-    const output = printed
-      .map((subject) => lineOf(shas.get(subject) ?? '', subject))
-      .join('');
+    commit(clone, 'mine');
+    commit(clone, 'theirs');
     const { own } = ownCommits();
 
-    own.bashCall(SESSION, { ...call(clone, command, output), startedAt });
+    own.bashCall(SESSION, call(clone, 'git commit -qm mine'));
+    own.bashCall('row-2', call(clone, 'git commit -qm theirs'));
 
-    const recorded = await own.commitsOf(SESSION);
-    expect(recorded.map(({ subject }) => subject).toSorted()).toEqual(expected);
+    for (const row of [SESSION, 'row-2']) {
+      const recorded = await own.commitsOf(row);
+      expect(recorded.map(({ subject }) => subject)).toEqual([
+        'mine',
+        'theirs',
+      ]);
+    }
   });
 
-  it('keeps a told commit, unread, when a second is missing and a clone is not read', async () => {
+  it('records a quiet commit after a cherry-pick that prints its two', async () => {
+    const clone = newClone();
+    run(clone, 'switch', '--quiet', '-c', 'side');
+    const picked = anHourAgo(() => [commit(clone, 'a'), commit(clone, 'b')]);
+    run(clone, 'switch', '--quiet', 'main');
+    const copies = picked.map((sha, index) => {
+      run(clone, 'cherry-pick', sha);
+      return lineOf(run(clone, 'rev-parse', 'HEAD'), ['a', 'b'][index] ?? '');
+    });
+    commit(clone, 'c');
+    const { own } = ownCommits();
+    const command = `git cherry-pick ${picked.join(' ')} && git commit -qF m`;
+
+    own.bashCall(SESSION, call(clone, command, copies.join('')));
+
+    const recorded = await own.commitsOf(SESSION);
+    expect(recorded.map(({ subject }) => subject)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('records the other clones’ commits, unread, when one clone cannot be read', async () => {
     const clone = newClone();
     commit(clone, 'mine');
     const unreadable = newClone();
@@ -184,12 +177,11 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
           if (folder === unreadable) {
             throw new Error('git exited 128');
           }
-          const moves = await git.headMoves(folder, limit);
-          return moves.filter((move) => move.commit.subject === 'mine');
+          return git.headMoves(folder, limit);
         },
       },
     });
-    const command = `git -C ${unreadable} log; git commit -qm mine && git commit -qF msg.txt`;
+    const command = `git -C ${unreadable} commit -qm x; git commit -qm mine`;
 
     own.bashCall(SESSION, call(clone, command));
 
@@ -199,12 +191,13 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
 
   it('records no commit in a clone with no remote, and says so once', async () => {
     const clone = newClone();
-    commit(clone, 'mine');
+    const sha = commit(clone, 'mine');
     const { own, logs } = ownCommits({
       git: { ...git, hasRemote: async () => false },
     });
 
-    own.bashCall(SESSION, call(clone, 'git commit -qm mine'));
+    const printed = lineOf(sha, 'mine');
+    own.bashCall(SESSION, call(clone, 'git commit -qm mine', printed));
     own.bashCall(SESSION, call(clone, 'git commit -qF msg.txt'));
 
     expect(await own.commitsOf(SESSION)).toEqual([]);
@@ -250,44 +243,89 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
 
       const { own: reloaded } = ownCommits({ data });
 
-      expect(await reloaded.unresolvedOf(SESSION)).toEqual(unresolved);
+      const kept = await reloaded.unresolvedOf(SESSION);
+      expect(kept.map(({ sha }) => sha)).toEqual(unresolved);
     },
   );
 
+  // The commit command's folder is no clone unless `moves` gives its reflog,
+  // and the record started before every call unless `isBeforeRecord`.
   it.each<{
     name: string;
-    settled: Partial<SettledBashCall>;
-    isReadFailed?: boolean;
+    settled?: Partial<SettledBashCall>;
+    moves?: () => Promise<GitHeadMove[]>;
+    isBeforeRecord?: boolean;
     unreadCount: number;
   }>([
+    { name: 'a live call that leaves no trace', unreadCount: 1 },
     {
-      name: 'a replayed call that tells nothing',
+      name: 'a replayed call that leaves no trace',
       settled: { replayed: true },
       unreadCount: 1,
     },
     {
-      name: 'no replayed call that failed',
-      settled: { replayed: true, isError: true },
+      name: 'no replayed call older than the record',
+      settled: { replayed: true },
+      isBeforeRecord: true,
       unreadCount: 0,
     },
-    { name: 'no live call that tells nothing', settled: {}, unreadCount: 0 },
     {
-      name: 'a live call git could not be read for',
-      settled: {},
-      isReadFailed: true,
+      name: 'no call that failed with output',
+      settled: { isError: true, output: 'error: pathspec\n' },
+      unreadCount: 0,
+    },
+    {
+      name: 'a call that ended with no result',
+      settled: { isError: true },
+      unreadCount: 1,
+    },
+    {
+      name: 'no call that had nothing to commit',
+      settled: { output: 'nothing to commit, working tree clean\n' },
+      unreadCount: 0,
+    },
+    {
+      name: 'no call that makes a repo',
+      settled: { command: 'git init && git commit -qF msg.txt' },
+      unreadCount: 0,
+    },
+    {
+      name: 'no folder read back past the call with no commit',
+      moves: async () => [],
+      unreadCount: 0,
+    },
+    {
+      name: 'a reflog that does not reach back to the call',
+      moves: async () =>
+        Array.from({ length: 200 }, () => ({
+          commit: {
+            sha: 'f'.repeat(40),
+            subject: 'later',
+            author: 'Test <test@example.com>',
+            authoredAt: 1,
+            committedAt: 1,
+          },
+          action: 'reset',
+          movedAt: Math.floor(Date.now() / 1000) + 100,
+        })),
+      unreadCount: 1,
+    },
+    {
+      name: 'a call git could not be read for',
+      moves: () => Promise.reject(new Error('git exited 128')),
       unreadCount: 1,
     },
   ])('has an unread sentence for $name', async (row) => {
+    const data = createMemoryFiles();
+    if (row.isBeforeRecord !== true) {
+      await data.write('commits.jsonl', '{"kind":"started","at":0}\n');
+    }
     const { own } = ownCommits({
+      data,
       git: {
         ...git,
-        topLevel: async (folder) => folder,
-        headMoves: async () => {
-          if (row.isReadFailed === true) {
-            throw new Error('git exited 128');
-          }
-          return [];
-        },
+        topLevel: async (folder) => (row.moves === undefined ? null : folder),
+        headMoves: row.moves ?? (async () => []),
       },
     });
 
@@ -297,6 +335,93 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     });
 
     expect(await own.unreadOf(SESSION)).toHaveLength(row.unreadCount);
+  });
+
+  // One replayed call printed a commit no clone holds, and one committed quietly
+  // in a worktree since removed.
+  it.each<{
+    name: string;
+    startedAt: () => number;
+    unresolved: string[];
+    unreadCount: number;
+  }>([
+    {
+      name: 'neither for calls older than the record',
+      startedAt: () => Date.now() + 60_000,
+      unresolved: [],
+      unreadCount: 0,
+    },
+    {
+      name: 'both for calls newer than it',
+      startedAt: () => 0,
+      unresolved: ['abc1234'],
+      unreadCount: 1,
+    },
+  ])('leaves an unresolved sha and a sentence: $name', async (row) => {
+    const clone = newClone();
+    const gone = path.join(newFolder(), 'gone');
+    const data = createMemoryFiles();
+    const started = { kind: 'started', at: row.startedAt() };
+    await data.write('commits.jsonl', `${JSON.stringify(started)}\n`);
+    const { own } = ownCommits({ data });
+    const command = `git -C ${gone} commit -qm x`;
+
+    for (const output of [lineOf('abc1234', 'x'), '']) {
+      own.bashCall(SESSION, {
+        ...call(clone, command, output),
+        replayed: true,
+      });
+    }
+
+    const unresolved = await own.unresolvedOf(SESSION);
+    expect(unresolved.map(({ sha }) => sha)).toEqual(row.unresolved);
+    expect(await own.unreadOf(SESSION)).toHaveLength(row.unreadCount);
+  });
+
+  it('has a sentence for a quiet commit whose worktree the call removed', async () => {
+    const clone = newClone();
+    const worktree = path.join(newFolder(), 'feat');
+    run(clone, 'worktree', 'add', '--quiet', '-b', 'feat', worktree);
+    commit(worktree, 'work');
+    run(clone, 'worktree', 'remove', worktree);
+    const { own } = ownCommits();
+    const command = `git -C ${worktree} commit -qm work && git worktree remove feat`;
+
+    own.bashCall(SESSION, call(clone, command));
+
+    expect(await own.unreadOf(SESSION)).toHaveLength(1);
+  });
+
+  it('saves a printed sha as pushed once its clone joins, and keeps it so', async () => {
+    const clone = newClone();
+    const sha = commit(clone, 'mine');
+    run(clone, 'push', '--quiet', 'origin', 'main');
+    const { own } = ownCommits();
+    const roots: SessionRoot[] = [];
+    const { commitsOf } = createSessionCommits({
+      git,
+      files,
+      ownCommits: own,
+      runs: {
+        commitCallsHeard: async () => {},
+        recorded: async () => ({ roots, runs: [], uncounted: [] }),
+        wasOpened: () => true,
+      },
+    });
+    const printed = lineOf(sha, 'mine');
+    own.bashCall(SESSION, call(newFolder(), 'git commit -qm mine', printed));
+    const short = sha.slice(0, 7);
+    expect((await commitsOf(SESSION, [])).commits).toMatchObject([
+      { sha: short, latestSha: short, repo: null, state: 'unknown' },
+    ]);
+
+    roots.push({ root: clone, mainClone: null } as SessionRoot);
+    const pushed = [{ sha, latestSha: sha, repo: clone, state: 'pushed' }];
+    expect((await commitsOf(SESSION, [])).commits).toMatchObject(pushed);
+    roots.length = 0;
+    rmSync(clone, { recursive: true, force: true });
+
+    expect((await commitsOf(SESSION, [])).commits).toMatchObject(pushed);
   });
 
   it('skips the replay of a call it dealt with, over a restart', async () => {
@@ -537,42 +662,51 @@ describe.skipIf(!gitOnPath)('checksMainPart', { timeout: 30_000 }, () => {
 
   // The part's hook-up: chat's events record, and closing the session drops
   // its runs and roots but not its commits.
-  it('answers pushStateOf for a session since closed', async () => {
+  it('answers commitsOf for a session since closed', async () => {
     const clone = newClone();
     const { harness, checks, runGitCall } = startedChecks(clone);
 
     const sha = runGitCall(clone);
     harness.emit('sessions.closed', { sessionId: SESSION });
 
-    expect(await checks.pushStateOf(SESSION, [])).toEqual({
-      unpushed: [{ sha, subject: 'mine', branch: 'main', reason: 'unpushed' }],
+    expect(await checks.commitsOf(SESSION, [])).toEqual({
+      commits: [
+        {
+          sha,
+          latestSha: sha,
+          subject: 'mine',
+          branch: 'main',
+          repo: clone,
+          state: 'unpushed',
+        },
+      ],
       unread: [],
     });
   });
 
-  it('answers pushStateOf with the commit of a call that still runs when asked', async () => {
+  it('answers commitsOf with the commit of a call that still runs when asked', async () => {
     const clone = newClone();
     const { checks, startCall, endCall } = startedChecks(clone);
     startCall();
 
-    const asked = checks.pushStateOf(SESSION, []);
+    const asked = checks.commitsOf(SESSION, []);
     // Time for an answer that does not wait to miss the commit.
     await new Promise((resolve) => setTimeout(resolve, 0));
     const sha = commit(clone, 'mine');
     endCall();
 
-    expect((await asked).unpushed).toMatchObject([{ sha }]);
+    expect((await asked).commits).toMatchObject([{ sha }]);
   });
 
-  it('answers pushStateOf with the commit of a replayed call', async () => {
+  it('answers commitsOf with the commit of a replayed call', async () => {
     const clone = newClone();
     const sha = commit(clone, 'mine');
     const { checks, replayCall } = startedChecks(clone);
 
     replayCall();
 
-    expect(await checks.pushStateOf(SESSION, [])).toMatchObject({
-      unpushed: [{ sha }],
+    expect(await checks.commitsOf(SESSION, [])).toMatchObject({
+      commits: [{ sha }],
       unread: [],
     });
   });
@@ -583,8 +717,11 @@ describe.skipIf(!gitOnPath)('checksMainPart', { timeout: 30_000 }, () => {
     const { checks, runGitCall } = startedChecks(clone);
     const sha = runGitCall(clone);
     run(clone, 'push', '--quiet', 'origin', 'feat');
-    const allPushed = { unpushed: [], unread: [] };
-    expect(await checks.pushStateOf(SESSION, [])).toEqual(allPushed);
+    const allPushed = {
+      commits: [{ sha, latestSha: sha, state: 'pushed' }],
+      unread: [],
+    };
+    expect(await checks.commitsOf(SESSION, [])).toMatchObject(allPushed);
 
     run(clone, 'switch', '--quiet', 'main');
     run(clone, 'merge', '--quiet', '--squash', 'feat');
@@ -592,7 +729,7 @@ describe.skipIf(!gitOnPath)('checksMainPart', { timeout: 30_000 }, () => {
     run(clone, 'push', '--quiet', 'origin', 'main', ':feat');
     run(clone, 'branch', '--quiet', '-D', 'feat');
 
-    expect(await checks.pushStateOf(SESSION, [sha.slice(0, 7)])).toEqual(
+    expect(await checks.commitsOf(SESSION, [sha.slice(0, 7)])).toMatchObject(
       allPushed,
     );
   });
@@ -601,20 +738,20 @@ describe.skipIf(!gitOnPath)('checksMainPart', { timeout: 30_000 }, () => {
     const { harness, checks } = startedChecks(newFolder());
     harness.emit('sessions.closed', { sessionId: SESSION });
 
-    const closed = await checks.pushStateOf(SESSION, []);
-    const neverOpened = await checks.pushStateOf('row-2', []);
+    const closed = await checks.commitsOf(SESSION, []);
+    const neverOpened = await checks.commitsOf('row-2', []);
 
-    expect(closed).toEqual({ unpushed: [], unread: [] });
+    expect(closed).toEqual({ commits: [], unread: [] });
     expect(neverOpened.unread).toHaveLength(1);
   });
 
-  it('answers pushStateOf unknown for a printed sha no clone holds', async () => {
+  it('answers commitsOf unknown for a printed sha no clone holds', async () => {
     const { checks, startCall, printLine } = startedChecks(newFolder());
     startCall();
     printLine('abc1234');
 
-    expect((await checks.pushStateOf(SESSION, [])).unpushed).toMatchObject([
-      { sha: 'abc1234', reason: 'unknown' },
+    expect((await checks.commitsOf(SESSION, [])).commits).toMatchObject([
+      { sha: 'abc1234', state: 'unknown' },
     ]);
   });
 
@@ -623,28 +760,28 @@ describe.skipIf(!gitOnPath)('checksMainPart', { timeout: 30_000 }, () => {
   it.each<{
     name: string;
     request: (cwd: string) => unknown;
-    isRecorded: boolean;
+    isFoundThere: boolean;
   }>([
     {
       name: 'a whole request',
       request: (cwd) => ({ toolUseId: 'use-1', cwd }),
-      isRecorded: true,
+      isFoundThere: true,
     },
-    { name: 'no object', request: () => null, isRecorded: false },
+    { name: 'no object', request: () => null, isFoundThere: false },
     {
       name: 'no tool use id',
       request: (cwd) => ({ cwd }),
-      isRecorded: false,
+      isFoundThere: false,
     },
     {
       name: 'a cwd that is no string',
       request: () => ({ toolUseId: 'use-1', cwd: 5 }),
-      isRecorded: false,
+      isFoundThere: false,
     },
     {
       name: 'an empty cwd',
       request: () => ({ toolUseId: 'use-1', cwd: '' }),
-      isRecorded: false,
+      isFoundThere: false,
     },
   ])('answers the Bash call hook for $name', async (row) => {
     const other = newClone();
@@ -654,7 +791,7 @@ describe.skipIf(!gitOnPath)('checksMainPart', { timeout: 30_000 }, () => {
     const sha = runGitCall(other);
 
     expect(
-      (await checks.pushStateOf(SESSION, [])).unpushed.map((each) => each.sha),
-    ).toEqual(row.isRecorded ? [sha] : []);
+      (await checks.commitsOf(SESSION, [])).commits.map((each) => each.sha),
+    ).toEqual(row.isFoundThere ? [sha] : []);
   });
 });

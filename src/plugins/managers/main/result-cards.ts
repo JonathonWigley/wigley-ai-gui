@@ -3,7 +3,7 @@ import {
   FINAL_RESULT_LABELS,
   finalResultFields,
 } from '../../../shared/final-result';
-import type { UnpushedCommit } from '../../checks/contract';
+import type { SessionCommit } from '../../checks/contract';
 import type { MailboxMainExports } from '../../mailbox/contract';
 import type { CardId } from '../contract';
 import type { CardSync, EventTries, EventTry } from './card-sync';
@@ -271,17 +271,17 @@ export function commitsClaimOf(text: string): {
 
 // The line that says why one commit keeps a result from counting as pushed.
 export function unpushedReasonOf({
-  sha,
+  latestSha,
   subject,
   branch,
-  reason,
-}: UnpushedCommit): string {
-  const shown = `commit ${sha.slice(0, SHOWN_SHA_LENGTH)}`;
-  if (reason === 'unknown') {
+  state,
+}: SessionCommit): string {
+  const shown = `commit ${latestSha.slice(0, SHOWN_SHA_LENGTH)}`;
+  if (state === 'unknown') {
     return `${shown} is in no clone the worker used`;
   }
   const commit = subject === null ? shown : `${shown} "${subject}"`;
-  if (reason === 'lost') {
+  if (state === 'lost') {
     return `${commit} is on no branch, and no copy of it was found`;
   }
   const on = branch === null ? '' : ` on ${branch}`;

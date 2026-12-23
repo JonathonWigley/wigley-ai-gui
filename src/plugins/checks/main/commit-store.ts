@@ -17,20 +17,43 @@ export interface OwnCommit {
   mainClone: string | null;
   branch: string | null;
   at: number;
-  // It once reached a remote, whatever became of it since.
-  pushed?: true;
+  // The sha it once reached a remote as, itself or a copy, whatever became of
+  // it since.
+  pushedAs?: string;
 }
 
-// `unresolved`: `id` is a printed sha no known clone holds. `call`: `id` is the
-// tool-use id of a commit-making call whose commits are dealt with.
+// A printed sha no known clone held, with the branch its line named.
+export interface UnresolvedSha {
+  sha: string;
+  branch: string | null;
+  at: number;
+}
+
+// `unresolved`: `id` is a printed sha no known clone holds, until `dropped`.
+// `call`: `id` is the tool-use id of a commit-making call whose commits are
+// dealt with.
 interface Note {
   kind: 'unresolved' | 'call';
   row: string;
   id: string;
   at: number;
+  branch?: string | null;
+  dropped?: true;
 }
 
-type SavedLine = OwnCommit | Note;
+// When the record first started; never expired.
+interface Started {
+  kind: 'started';
+  at: number;
+}
+
+// A commit's sha and the sha it was pushed as.
+export interface PushedAs {
+  sha: string;
+  latestSha: string;
+}
+
+type SavedLine = OwnCommit | Note | Started;
 
 export interface CommitStoreDeps {
   data: Pick<Files, 'read' | 'append' | 'write'>;
@@ -44,16 +67,23 @@ export interface CommitStore {
   readonly loaded: Promise<void>;
   // The saved file could not be read, so commits may be missing.
   isLoadFailed(): boolean;
+  // Null when the file could not be loaded.
+  startedAt(): number | null;
   commitsOf(row: string): OwnCommit[];
-  unresolvedOf(row: string): string[];
-  // Whether any session's commit is `sha`.
-  isRecorded(sha: string): boolean;
+  unresolvedOf(row: string): UnresolvedSha[];
   isDealtWith(row: string, toolUseId: string): boolean;
   // Does nothing for a commit the row already has.
   keep(commit: OwnCommit): void;
-  keepUnresolved(row: string, sha: string): void;
-  markDealtWith(row: string, toolUseId: string): void;
-  markPushed(row: string, shas: readonly string[]): void;
+  keepUnresolved(
+    row: string,
+    sha: string,
+    branch: string | null,
+    at: number,
+  ): void;
+  // The sha is unresolved no longer, for good.
+  dropUnresolved(row: string, sha: string): void;
+  markDealtWith(row: string, toolUseId: string, at: number): void;
+  markPushed(row: string, pushed: readonly PushedAs[]): void;
   // Waits for every file write.
   settled(): Promise<void>;
 }
@@ -62,8 +92,9 @@ const FILE = 'commits.jsonl';
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 // The sessions' commits, one JSON line each in `commits.jsonl`, with the
-// printed shas no clone holds and the calls dealt with, each kept 30 days. The
-// last line for a commit wins; a load rewrites the file without the others.
+// printed shas no clone holds and the calls dealt with, each kept 30 days, and
+// the time the record started, kept for good. The last line for a commit wins;
+// a load rewrites the file without the others.
 export function createCommitStore(deps: CommitStoreDeps): CommitStore {
   const { data, log } = deps;
   const saved = new Map<string, SavedLine>();
@@ -78,12 +109,16 @@ export function createCommitStore(deps: CommitStoreDeps): CommitStore {
         const value = savedLineOf(line);
         if (value === null) {
           unreadable += 1;
-        } else if (value.at >= oldest) {
+        } else if (value.at >= oldest || isStarted(value)) {
           saved.set(keyOf(value), value);
         }
       }
       if (unreadable > 0) {
         log(`${String(unreadable)} saved commit lines dropped as unreadable`);
+      }
+      const started: Started = { kind: 'started', at: deps.now() };
+      if (!saved.has(keyOf(started))) {
+        saved.set(keyOf(started), started);
       }
       const kept = [...saved.values()].map(textOf).join('');
       if (kept !== text) {
@@ -104,9 +139,7 @@ export function createCommitStore(deps: CommitStoreDeps): CommitStore {
     writes = writes
       .then(() => data.append(FILE, textOf(line)))
       .catch((error: unknown) => {
-        const what =
-          'kind' in line ? `${line.kind} ${line.id}` : `commit ${line.sha}`;
-        log(`${line.row}: ${what} not saved: ${errorText(error)}`);
+        log(`${nameOf(line)} not saved: ${errorText(error)}`);
       });
   };
   const saveNew = (line: SavedLine): void => {
@@ -116,33 +149,51 @@ export function createCommitStore(deps: CommitStoreDeps): CommitStore {
   };
   const allCommits = (): OwnCommit[] =>
     [...saved.values()].filter((line): line is OwnCommit => !('kind' in line));
+  const unresolvedNotes = (row: string): Note[] =>
+    [...saved.values()].filter(
+      (line): line is Note =>
+        'kind' in line &&
+        line.kind === 'unresolved' &&
+        line.row === row &&
+        line.dropped !== true,
+    );
 
   return {
     loaded,
     isLoadFailed: () => isLoadFailed,
+    startedAt() {
+      const line = saved.get(keyOf({ kind: 'started', at: 0 }));
+      return isLoadFailed || line === undefined ? null : line.at;
+    },
     commitsOf: (row) => allCommits().filter((commit) => commit.row === row),
     unresolvedOf: (row) =>
-      [...saved.values()].flatMap((line) =>
-        'kind' in line && line.kind === 'unresolved' && line.row === row
-          ? [line.id]
-          : [],
-      ),
-    isRecorded: (sha) => allCommits().some((commit) => commit.sha === sha),
+      unresolvedNotes(row).map(({ id, branch = null, at }) => ({
+        sha: id,
+        branch,
+        at,
+      })),
     isDealtWith: (row, id) =>
       saved.has(keyOf({ kind: 'call', row, id, at: 0 })),
     keep: saveNew,
-    keepUnresolved: (row, id) =>
-      saveNew({ kind: 'unresolved', row, id, at: deps.now() }),
-    markDealtWith: (row, id) =>
-      saveNew({ kind: 'call', row, id, at: deps.now() }),
-    markPushed(row, shas) {
+    keepUnresolved: (row, id, branch, at) =>
+      saveNew({ kind: 'unresolved', row, id, branch, at }),
+    dropUnresolved(row, sha) {
+      for (const note of unresolvedNotes(row)) {
+        if (note.id === sha) {
+          save({ ...note, dropped: true });
+        }
+      }
+    },
+    markDealtWith: (row, id, at) => saveNew({ kind: 'call', row, id, at }),
+    markPushed(row, pushed) {
       for (const commit of allCommits()) {
+        const found = pushed.find(({ sha }) => sha === commit.sha);
         const isNewlyPushed =
           commit.row === row &&
-          commit.pushed !== true &&
-          shas.includes(commit.sha);
+          commit.pushedAs === undefined &&
+          found !== undefined;
         if (isNewlyPushed) {
-          save({ ...commit, pushed: true });
+          save({ ...commit, pushedAs: found.latestSha });
         }
       }
     },
@@ -150,10 +201,27 @@ export function createCommitStore(deps: CommitStoreDeps): CommitStore {
   };
 }
 
+function isStarted(line: SavedLine): line is Started {
+  return 'kind' in line && line.kind === 'started';
+}
+
 function keyOf(line: SavedLine): string {
+  if (isStarted(line)) {
+    return line.kind;
+  }
   return 'kind' in line
     ? `${line.kind}\n${line.row}\n${line.id}`
     : `commit\n${line.row}\n${line.sha}`;
+}
+
+// How a log names the line.
+function nameOf(line: SavedLine): string {
+  if (isStarted(line)) {
+    return 'the record’s start';
+  }
+  return 'kind' in line
+    ? `${line.row}: ${line.kind} ${line.id}`
+    : `${line.row}: commit ${line.sha}`;
 }
 
 function textOf(line: SavedLine): string {
@@ -170,6 +238,9 @@ function savedLineOf(line: string): SavedLine | null {
   }
   if (!isJsonObject(value)) {
     return null;
+  }
+  if (value.kind === 'started') {
+    return typeof value.at === 'number' ? (value as unknown as Started) : null;
   }
   const isWhole =
     'kind' in value

@@ -1,8 +1,8 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UnpushedCommit } from '../contract';
-import { unpushedCommits } from './commit-push-state';
+import type { SessionCommit } from '../contract';
+import { judgedCommits } from './commit-push-state';
 import {
   call,
   commit,
@@ -19,19 +19,25 @@ import {
 const SESSION = 'row-1';
 
 // The session's record over one clone: `record` notes the commits `folder`'s
-// HEAD got by the subjects given, and `judge` asks what no remote holds.
+// HEAD got by the subjects given, `judge` judges them and the shas given, and
+// `held` is what it did not find pushed.
 function session(clone: string) {
   const { own } = ownCommits();
   const root = { root: clone, mainClone: null };
+  const judge = async (named: string[] = [], unresolved: string[] = []) => {
+    const recorded = await own.commitsOf(SESSION);
+    const shas = unresolved.map((sha) => ({ sha, branch: null, at: 0 }));
+    return judgedCommits({ git, files }, recorded, shas, named, [root]);
+  };
   return {
     record(folder: string, ...subjects: string[]) {
       const command = subjects.map((s) => `git commit -m '${s}'`).join(' && ');
       own.bashCall(SESSION, call(folder, command));
     },
-    async judge(named: string[] = [], unresolved: string[] = []) {
-      const recorded = await own.commitsOf(SESSION);
-      const deps = { git, files };
-      return unpushedCommits(deps, recorded, named, unresolved, [root]);
+    judge,
+    async held(named: string[] = []) {
+      const commits = await judge(named);
+      return commits.filter(({ state }) => state !== 'pushed');
     },
     recorded: () => own.commitsOf(SESSION),
   };
@@ -42,10 +48,15 @@ type Session = ReturnType<typeof session>;
 const head = (folder: string): string => run(folder, 'rev-parse', 'HEAD');
 
 const unpushed = (
-  sha: string,
+  latestSha: string,
   subject: string,
   branch = 'main',
-): UnpushedCommit => ({ sha, subject, branch, reason: 'unpushed' });
+): Partial<SessionCommit> => ({
+  latestSha,
+  subject,
+  branch,
+  state: 'unpushed',
+});
 
 // A worktree of `clone` on branch `feat`, whose commit `work` is rebased onto a
 // moved main, merged into it, and the worktree and branch removed.
@@ -91,7 +102,7 @@ async function autosquash(clone: string, test: Session): Promise<void> {
 }
 
 // Each test runs real git: a second or two alone, past 5 s on a busy machine.
-describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
+describe.skipIf(!gitOnPath)('judgedCommits', { timeout: 30_000 }, () => {
   afterEach(removeRepos);
 
   it("leaves out another session's unpushed commit on the shared main", async () => {
@@ -103,20 +114,20 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
     run(clone, 'push', '--quiet', 'origin', 'main');
     commit(clone, 'theirs');
 
-    expect((await test.judge()).unpushed).toEqual([]);
+    expect(await test.held()).toEqual([]);
   });
 
   it('finds a commit pushed after a rebase, its worktree and branch removed', async () => {
     const test = await landFromWorktree(newClone(), true);
 
-    expect((await test.judge()).unpushed).toEqual([]);
+    expect(await test.held()).toEqual([]);
   });
 
   it('names the rebased copy of a commit whose push never landed', async () => {
     const clone = newClone();
     const test = await landFromWorktree(clone, false);
 
-    expect((await test.judge()).unpushed).toEqual([
+    expect(await test.held()).toMatchObject([
       unpushed(head(clone), 'work', 'feat'),
     ]);
   });
@@ -130,7 +141,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
     await test.recorded();
     run(clone, 'switch', '--quiet', 'main');
 
-    expect((await test.judge()).unpushed).toEqual([
+    expect(await test.held()).toMatchObject([
       unpushed(sha, 'left behind', 'side'),
     ]);
   });
@@ -138,7 +149,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
   it.each<{
     name: string;
     after: (clone: string, sha: string, test: Session) => void | Promise<void>;
-    expected: (sha: string, clone: string) => Partial<UnpushedCommit>[];
+    expected: (sha: string, clone: string) => Partial<SessionCommit>[];
   }>([
     {
       name: 'finds a commit amended with a new message, then pushed',
@@ -153,7 +164,9 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
       after: (clone) => {
         run(clone, 'commit', '--quiet', '--amend', '-m', 'reworded');
       },
-      expected: (_sha, clone) => [{ sha: head(clone), reason: 'unpushed' }],
+      expected: (_sha, clone) => [
+        { latestSha: head(clone), state: 'unpushed' },
+      ],
     },
     {
       name: 'finds a commit reset and made again, then pushed',
@@ -172,7 +185,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
         commit(clone, 'fix');
         run(clone, 'push', '--quiet', 'origin', 'main');
       },
-      expected: (sha) => [{ sha, reason: 'unpushed' }],
+      expected: (sha) => [{ latestSha: sha, state: 'unpushed' }],
     },
     {
       name: 'names an amend of a pushed commit that was not pushed',
@@ -183,7 +196,59 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
         run(clone, 'commit', '--quiet', '-a', '--amend', '--no-edit');
         test.record(clone, 'fix');
       },
-      expected: (_sha, clone) => [{ sha: head(clone), reason: 'unpushed' }],
+      expected: (_sha, clone) => [
+        { latestSha: head(clone), state: 'unpushed' },
+      ],
+    },
+    {
+      name: 'names an amend of a pushed commit that was then rebased',
+      after: async (clone, _sha, test) => {
+        pushMain(clone);
+        writeFileSync(path.join(clone, 'fix.txt'), 'amended\n');
+        commitLater();
+        run(clone, 'commit', '--quiet', '-a', '--amend', '--no-edit');
+        test.record(clone, 'fix');
+        await test.recorded();
+        run(clone, 'switch', '--quiet', '-c', 'side', 'HEAD~1');
+        commit(clone, 'peer moved on');
+        run(clone, 'rebase', '--quiet', '--onto', 'side', 'main~1', 'main');
+      },
+      expected: (_sha, clone) => [
+        { latestSha: head(clone), state: 'unpushed' },
+      ],
+    },
+    {
+      name: 'names an amend made in the same second as its pushed original',
+      after: (clone, sha, test) => {
+        pushMain(clone);
+        const at = run(clone, 'log', '-1', '--format=%ct', sha);
+        vi.stubEnv('GIT_COMMITTER_DATE', `@${at} +0000`);
+        writeFileSync(path.join(clone, 'fix.txt'), 'amended\n');
+        run(clone, 'commit', '--quiet', '-a', '--amend', '--no-edit');
+        test.record(clone, 'fix');
+      },
+      expected: (_sha, clone) => [
+        { latestSha: head(clone), state: 'unpushed' },
+      ],
+    },
+    {
+      name: 'finds an amend dropped by a reset back to its pushed original',
+      after: async (clone, sha, test) => {
+        pushMain(clone);
+        commitLater();
+        run(
+          clone,
+          'commit',
+          '--quiet',
+          '--allow-empty',
+          '--amend',
+          '--no-edit',
+        );
+        test.record(clone, 'fix');
+        await test.recorded();
+        run(clone, 'reset', '--quiet', '--hard', sha);
+      },
+      expected: () => [],
     },
     {
       name: 'names an unpushed cherry-pick of a pushed commit',
@@ -194,7 +259,9 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
         run(clone, 'cherry-pick', sha);
         test.record(clone, 'fix');
       },
-      expected: (_sha, clone) => [{ sha: head(clone), branch: 'release' }],
+      expected: (_sha, clone) => [
+        { latestSha: head(clone), branch: 'release' },
+      ],
     },
     {
       name: 'keeps a local commit of the same author second as a pushed one',
@@ -206,7 +273,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
         run(clone, 'commit', '--quiet', '--allow-empty', date, '-m', 'other');
         test.record(clone, 'other');
       },
-      expected: (_sha, clone) => [{ sha: head(clone), subject: 'other' }],
+      expected: (_sha, clone) => [{ latestSha: head(clone), subject: 'other' }],
     },
     {
       name: 'finds a rebased copy pushed while an old branch holds the commit',
@@ -214,6 +281,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
         run(clone, 'branch', '--quiet', 'old');
         run(clone, 'reset', '--quiet', '--hard', 'HEAD~1');
         commit(clone, 'peer moved main');
+        commitLater();
         run(clone, 'cherry-pick', sha);
         pushMain(clone);
       },
@@ -228,23 +296,26 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
       expected: () => [],
     },
     {
-      name: 'names the unpushed commit a fixup was squashed into',
+      name: 'names the unpushed commit a fixup was squashed into, for both',
       after: (clone, _sha, test) => autosquash(clone, test),
-      expected: (_sha, clone) => [{ sha: head(clone), reason: 'unpushed' }],
+      expected: (sha, clone) => [
+        { sha, latestSha: head(clone), state: 'unpushed' },
+        { subject: 'fixup! fix', latestSha: head(clone), state: 'unpushed' },
+      ],
     },
     {
       name: 'calls a dropped commit lost',
       after: (clone) => {
         run(clone, 'reset', '--quiet', '--hard', 'HEAD~1');
       },
-      expected: (sha) => [{ sha, reason: 'lost' }],
+      expected: (sha) => [{ sha, state: 'lost' }],
     },
     {
       name: 'calls a commit of a clone no longer on disk lost',
       after: (clone) => {
         rmSync(clone, { recursive: true, force: true });
       },
-      expected: (sha) => [{ sha, reason: 'lost' }],
+      expected: (sha) => [{ sha, state: 'lost' }],
     },
   ])('$name', async ({ after, expected }) => {
     const clone = newClone();
@@ -255,7 +326,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
 
     await after(clone, sha, test);
 
-    const { unpushed: found } = await test.judge();
+    const found = await test.held();
     const wanted = expected(sha, clone);
     expect(found).toHaveLength(wanted.length);
     expect(found).toMatchObject(wanted);
@@ -270,14 +341,21 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
 
     const named = [pushed, sha.slice(0, 8), 'feedface', '12345'];
 
-    expect(await test.judge(named, ['feedface', '1234567'])).toEqual({
-      unpushed: [
-        { sha, subject: 'by script', branch: null, reason: 'unpushed' },
-        { sha: 'feedface', subject: null, branch: null, reason: 'unknown' },
-        { sha: '1234567', subject: null, branch: null, reason: 'unknown' },
-      ],
-      pushed: [],
-    });
+    const unknown = { subject: null, repo: null, state: 'unknown' };
+    expect(await test.judge(named, ['feedface', '1234567'])).toMatchObject([
+      { ...unknown, sha: 'feedface', latestSha: 'feedface' },
+      { ...unknown, sha: '1234567', latestSha: '1234567' },
+      { sha: pushed, latestSha: pushed, state: 'pushed' },
+      { sha, latestSha: sha, subject: 'by script', state: 'unpushed' },
+    ]);
+  });
+
+  it('leaves out a named sha only a clone with no remote holds', async () => {
+    const clone = newClone();
+    const sha = commit(clone, 'local only');
+    run(clone, 'remote', 'remove', 'origin');
+
+    expect(await session(clone).judge([sha])).toEqual([]);
   });
 
   it('lists the recorded commits that reached a remote as pushed', async () => {
@@ -290,10 +368,10 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
     const kept = commit(clone, 'kept local');
     test.record(clone, 'kept local');
 
-    expect(await test.judge()).toEqual({
-      unpushed: [unpushed(kept, 'kept local')],
-      pushed: [sent],
-    });
+    expect(await test.judge()).toMatchObject([
+      { sha: sent, latestSha: sent, state: 'pushed' },
+      unpushed(kept, 'kept local'),
+    ]);
   });
 
   it('returns a recorded commit named again once', async () => {
@@ -302,7 +380,7 @@ describe.skipIf(!gitOnPath)('unpushedCommits', { timeout: 30_000 }, () => {
     const sha = commit(clone, 'mine');
     test.record(clone, 'mine');
 
-    expect((await test.judge([sha.slice(0, 8), sha])).unpushed).toEqual([
+    expect(await test.judge([sha.slice(0, 8), sha])).toMatchObject([
       unpushed(sha, 'mine'),
     ]);
   });
