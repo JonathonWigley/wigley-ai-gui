@@ -8994,6 +8994,7 @@ describe('createChatSessions restoring hosted processes', () => {
       attaches: 0,
       notices: [{ kind: 'notice', tone: 'info', text: QUIT_NOTICE }],
       running: false,
+      lost: true,
     },
     {
       given: 'not listed',
@@ -9001,6 +9002,15 @@ describe('createChatSessions restoring hosted processes', () => {
       hosted: [],
       attaches: 0,
       notices: [{ kind: 'notice', tone: 'info', text: QUIT_NOTICE }],
+      running: false,
+      lost: true,
+    },
+    {
+      given: 'ended with no turn running',
+      fields: { busy: false },
+      hosted: [hostedP1({ running: false })],
+      attaches: 0,
+      notices: [],
       running: false,
     },
     {
@@ -9035,7 +9045,7 @@ describe('createChatSessions restoring hosted processes', () => {
     },
   ])(
     'restore_HostedProcess_PicksThePath given $given',
-    async ({ fields, hosted, attaches, notices, running }) => {
+    async ({ fields, hosted, attaches, notices, running, lost = false }) => {
       const test = setUp();
       test.harness.scriptAttach('p1', {
         outcome: 'process',
@@ -9055,6 +9065,9 @@ describe('createChatSessions restoring hosted processes', () => {
         });
       }
       expect(noticesOf(test)).toEqual(notices);
+      expect(emittedOf(test, 'turnLost')).toEqual(
+        lost ? [{ sessionId: ROW_ID, hostSessionId: 'host-a' }] : [],
+      );
       expect(test.chat.sessions()[0].running).toBe(running);
     },
   );
@@ -9729,16 +9742,18 @@ describe('createChatSessions attaching', () => {
       script: { outcome: 'null' as const },
       logged: `session ${ROW_ID} not re-attached: process p1 is not running`,
       notices: [QUIT_NOTICE],
+      lost: [{ sessionId: ROW_ID, hostSessionId: 'host-a' }],
     },
     {
       given: 'a rejection, whose turn may still run',
       script: { outcome: 'reject' as const, message: 'host gone' },
       logged: `session ${ROW_ID} not re-attached: host gone`,
       notices: [],
+      lost: [],
     },
   ])(
     'attach_NullOrRejects_RestsWithQuitNoticeOnlyOnNull given $given',
-    async ({ script, logged, notices }) => {
+    async ({ script, logged, notices, lost }) => {
       const test = setUp();
       test.harness.scriptAttach('p1', script);
       const attach = test.harness.attach.bind(test.harness);
@@ -9789,6 +9804,7 @@ describe('createChatSessions attaching', () => {
         { sessionId: ROW_ID, error: null },
       ]);
       expect(noticesOf(test).map((notice) => notice.text)).toEqual(notices);
+      expect(emittedOf(test, 'turnLost')).toEqual(lost);
       expect(test.logged).toContain(logged);
       expect(test.harness.lastUsageCalls).toEqual(['host-a']);
       test.sessionHost.setList([]);

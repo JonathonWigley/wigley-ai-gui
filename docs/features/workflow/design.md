@@ -521,8 +521,8 @@ ahead of $0.36 of spend: the log compares levels. A level whose runs are often o
 written at the turn's end before its cost can be compared.
 
 A re-attach replays its process's whole log, each event flagged `replayed`, over the saved flow. `flows.json` holds each
-flow's save time, stamped by a change from a live event or from Make in new session or Dismiss, not by a plan read, a
-replay or a countdown's Cancel or firing. A replayed event
+flow's save time, stamped by a change from a live event or from Make in new session, Dismiss or a review send-back, not
+by a plan read, a replay or a countdown's Cancel or firing. A replayed event
 at or before that time is already in the flow, so it updates only the running turn and subagents; a later one, from a
 turn that ended while the app was closed, folds as usual. A flow saved without the time counts as saved when it loaded.
 
@@ -643,6 +643,9 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
     subject; with no reviewer route it is held for the reviewer it names, its mail waiting for the next re-check that
     finds a reviewer. While its workflow is turned off or not yet declared it holds with its subject unchanged, its mail
     waiting for the workflow.
+  - A `revising` record whose turn died with its process while the app was closed also holds on `chat.turnLost`, which
+    ends the flow's running subagents and turn as replayed events, so no countdown starts. The event changes no flow
+    without a `revising` record.
   - Leaving the stage, a workflow change or a stage that no longer declares `review` clears the record. `reviewSendBacks`
     stays.
 - **Saving.** `review` and `reviewSendBacks` are saved in `flows.json` with the flow, so a hold outlasts a stopped manager
@@ -655,7 +658,8 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   switch-off) is not an unlink and changes no record, so a hold survives a restart; the next open, route change or
   demo end re-checks it. A declared-workflow sync re-checks only the flows that have a reviewer, so it releases none.
 - **Demo guard.** While the managers demo runs (`demo.run` reads `running`), the workflow ignores presenter-route changes, so
-  the demo cannot release a real hold, and a `revising` record keeps its reviewer. A worker that enters a reviewed stage
+  the demo cannot release a real hold, and a `revising` record keeps its reviewer. A revision that ends during the demo is
+  held for the record's own reviewer, and its `stage-held` is sent. A worker that enters a reviewed stage
   during the demo waits with no record, because `presenterOf` answers with the demo's links and the real
   reviewer is unknown. Its countdown shows during the demo but does not fire: a timer that ends then leaves the countdown
   set and runs nothing, and the demo's end arms it again. When the demo ends, the workflow re-checks every record, and

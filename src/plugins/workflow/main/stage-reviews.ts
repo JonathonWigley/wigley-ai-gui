@@ -37,7 +37,8 @@ export type ReviewOutcome =
 // `reviewersChanged` re-check records against `reviewerOf` and send a held
 // record with no hand-off its `stage-held` (none while the demo runs);
 // `workflowsChanged` does so for the flows with a reviewer only, so it releases
-// none. A hold that begins with no reviewer waits for one to send. `acted`
+// none. A hold that begins with no reviewer waits for one to send; one that
+// begins while the demo runs sends to its record's own reviewer. `acted`
 // ends the record before a main-run action runs; the returned settle takes
 // whether the action ran. The three decisions refuse unless the flow is held
 // for `callerId`. Every record written back outside a fold is re-checked at
@@ -74,6 +75,12 @@ export interface StageReviewsDeps {
   clock: Clock;
   flowOf(sessionId: string): SessionFlow | null;
   flows(): readonly SessionFlow[];
+  // Writes these fields with no fold as a live change, which stamps the save
+  // time, so a replay of anything earlier folds nothing into them.
+  setReviewNow(
+    sessionId: string,
+    patch: Partial<Pick<SessionFlow, 'review' | 'reviewSendBacks'>>,
+  ): void;
   // Writes these fields with no fold, keeping the save time.
   setReview(
     sessionId: string,
@@ -428,7 +435,10 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         record.handOff === null &&
         (before.review?.state !== 'held' ||
           before.review.heldAt !== record.heldAt);
-      if (holdBegan && deps.reviewerOf(after.sessionId) !== null) {
+      if (
+        holdBegan &&
+        (deps.isDemoRunning() || deps.reviewerOf(after.sessionId) !== null)
+      ) {
         sendHandOff(after.sessionId);
       }
     },
@@ -580,7 +590,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         };
       }
       const left = Math.max(0, cap - (used + 1));
-      deps.setReview(sessionId, {
+      deps.setReviewNow(sessionId, {
         review: { ...record, state: 'revising', handOff: null },
         reviewSendBacks: {
           ...flow.reviewSendBacks,

@@ -3956,6 +3956,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
+  // Shows that the row's turn ended with its process while the app was closed,
+  // and tells the parts that wait on its end.
+  function noteTurnLost(session: HeldSession) {
+    addNotice(session, QUIT_DURING_TURN_TEXT, 'info');
+    if (session.hostId !== null) {
+      deps.emit('turnLost', {
+        sessionId: session.sessionId,
+        hostSessionId: session.hostId,
+      });
+    }
+  }
+
   // Rests a row whose attach found no process to hold, with no exit notice,
   // dropping a restart waiting (with its dropped notice), and shows each
   // permission card the replay left waiting as cancelled. A
@@ -3989,7 +4001,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     showRestingIdle(session);
     send('sessionRested', { sessionId, error: null });
     if (busy) {
-      addNotice(session, QUIT_DURING_TURN_TEXT, 'info');
+      noteTurnLost(session);
     }
     if (session.sent && session.waiting === null) {
       restoreSavedUsageOrLog(session, profile);
@@ -5771,7 +5783,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const isKnownNotRunning = hosted !== null && !runsHere && !runsElsewhere;
     if (record.busy && isKnownNotRunning) {
-      addNotice(session, QUIT_DURING_TURN_TEXT, 'info');
+      noteTurnLost(session);
     }
     if (harness === null) {
       showWaitingNotice(session);

@@ -3863,6 +3863,165 @@ describe('workflowMainPart › stage review', () => {
     expect(mailOf(workflow)).toEqual([['stage-held', ['m1']]]);
   });
 
+  // Breaks if a send-back keeps the save time, so the replay after a restart
+  // folds the old turn end again and holds the unrevised plan.
+  it('Restart_AfterASendBackOfAReplayedHold_StaysRevisingUntilALaterTurnEnd', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      stage: 'plan',
+      plan: SAVED_PLAN,
+    });
+    const workflow = startWithLarge({ data });
+    workflow.presenters.set('s1', 'm1');
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
+    await settled();
+    await workflow.commands.sendBackReview({
+      arg: 'split task 3',
+      targetSessionId: 's1',
+      callerSessionId: 'm1',
+    });
+    await settled();
+    await workflow.dispose();
+    const restarted = startWithLarge({ data, project: workflow.project });
+    restarted.presenters.set('s1', 'm1');
+    await restarted.openS1();
+
+    await restarted.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
+
+    expect(restarted.lastFlow()?.review?.state).toBe('revising');
+    expect(mailOf(restarted)).toEqual([]);
+    await restarted.agentEvent({ type: 'turnStarted', at: START });
+    await restarted.agentEvent({ type: 'turnEnded', at: START });
+    expect(restarted.lastFlow()?.review?.state).toBe('held');
+    expect(mailOf(restarted)).toEqual([['stage-held', ['m1']]]);
+  });
+
+  const SAVED_REVISING: StageReview = {
+    ...SAVED_HOLD,
+    state: 'revising',
+    handOff: null,
+  };
+
+  // Breaks if a revision whose process died with the app is never held again,
+  // or a turn cut off elsewhere is folded as ended.
+  it.each<{
+    name: string;
+    saved: Partial<SessionFlow>;
+    before?: AgentEvent[];
+    hostSessionId?: string;
+    stage: string;
+    state: StageReview['state'] | null;
+    mail: unknown[];
+  }>([
+    {
+      name: 'a revising record holds',
+      saved: { stage: 'planReady', review: SAVED_REVISING },
+      stage: 'planReady',
+      state: 'held',
+      mail: [['stage-held', ['m1']]],
+    },
+    {
+      name: 'a revising record with a replayed subagent holds',
+      saved: { stage: 'planReady', review: SAVED_REVISING },
+      before: [
+        {
+          type: 'agentSpawned',
+          at: SAVED_AT,
+          agentId: 'a1',
+          parentAgentId: 'main',
+          agentType: 'x',
+          description: 'x',
+          name: 'x',
+          model: null,
+          effort: null,
+        },
+      ],
+      stage: 'planReady',
+      state: 'held',
+      mail: [['stage-held', ['m1']]],
+    },
+    {
+      name: 'another host id',
+      saved: { stage: 'planReady', review: SAVED_REVISING },
+      hostSessionId: 'h9',
+      stage: 'planReady',
+      state: 'revising',
+      mail: [],
+    },
+    {
+      name: 'a released record',
+      saved: {
+        stage: 'planReady',
+        review: { ...SAVED_REVISING, state: 'released', reviewer: null },
+      },
+      stage: 'planReady',
+      state: 'released',
+      mail: [],
+    },
+  ])(
+    'TurnLost_AfterARestart: $name',
+    async ({
+      saved,
+      before = [],
+      hostSessionId = 'h1',
+      stage,
+      state,
+      mail,
+    }) => {
+      const data = await savedFlowData({
+        workflow: LARGE_ID,
+        plan: SAVED_PLAN,
+        ...saved,
+      });
+      const workflow = startWithLarge({ data, autoStart: AUTO_START });
+      workflow.presenters.set('s1', 'm1');
+      await workflow.project.write(PLAN_FILE, PLAN);
+      await workflow.openS1();
+      await workflow.replayBurst(before);
+
+      await workflow.emit('chat.turnLost', {
+        sessionId: 's1',
+        hostSessionId,
+      });
+      await settled();
+
+      expect(workflow.lastFlow()?.stage).toBe(stage);
+      expect(workflow.lastFlow()?.review?.state ?? null).toBe(state);
+      expect(workflow.lastFlow()?.countdownEndsAt).toBeNull();
+      expect(mailOf(workflow)).toEqual(mail);
+      workflow.time.advance(10_000);
+      await settled();
+      expect(workflow.chatCalls).toEqual([]);
+    },
+  );
+
+  // Breaks if a turn cut off outside a revision is folded as ended.
+  it('TurnLost_WithNoRevision_ChangesNothing', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      plan: SAVED_PLAN,
+      stage: 'plan',
+    });
+    const workflow = startWithLarge({ data, autoStart: AUTO_START });
+    workflow.presenters.set('s1', 'm1');
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+    await workflow.replayBurst([]);
+    const flow = workflow.lastFlow();
+    const mail = mailOf(workflow);
+
+    await workflow.emit('chat.turnLost', {
+      sessionId: 's1',
+      hostSessionId: 'h1',
+    });
+    await settled();
+
+    expect(workflow.lastFlow()).toEqual(flow);
+    expect(mailOf(workflow)).toEqual(mail);
+  });
+
   it('PresenterAppears_IdleOnTheReviewedStage_Holds', async () => {
     const workflow = await startAtPlanReady(null);
     expect(workflow.lastFlow()?.countdownEndsAt).toBe(START + 10_000);

@@ -147,7 +147,9 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // Manager flows and every declared workflow `workflow.off` leaves on (published
 // in `workflow.declared`), holds each session's `setBase` base for the app run,
 // folding it into every flow the session opens until its flow goes, folds a
-// `/clear` (chat's `sessionCleared`) as `conversationCleared`, answers the
+// `/clear` (chat's `sessionCleared`) as `conversationCleared`, ends the running
+// subagents and turn of a flow under review revision whose turn chat lost
+// (`turnLost`), answers the
 // `workflow.checklist` hook and the `workflow.approvalStop` hook (a
 // classifier-denied turn that ends with no form open, sent back once) and the
 // `workflow.staleListGate` hook, runs declared actions for the page and the
@@ -651,6 +653,12 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       flowOf: (sessionId) => store.get(sessionId),
       flows: () => store.all(),
       setReview: (sessionId, patch) => setFlowFields(sessionId, patch),
+      setReviewNow: (sessionId, patch) => {
+        const flow = store.get(sessionId);
+        if (flow !== null) {
+          store.put({ ...flow, ...patch });
+        }
+      },
       cancelCountdown: (sessionId) => autoStart.cancel(sessionId),
       specOf: reviewSpecOf,
       declOf: (flow) => {
@@ -988,6 +996,28 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
               { type: 'conversationCleared', at: clock.now() },
               'live',
             );
+            return null;
+          }),
+        undefined,
+      );
+    });
+    // A revision whose turn died with its process ends as replayed events, so
+    // no countdown starts.
+    events.on('chat.turnLost', ({ sessionId, hostSessionId }) => {
+      void whenReady(
+        () =>
+          foldInOrder(sessionId, () => {
+            const flow = store.get(sessionId);
+            const isLostRevision =
+              flow?.review?.state === 'revising' &&
+              store.hostIdOf(sessionId) === hostSessionId;
+            if (flow === null || !isLostRevision) {
+              return null;
+            }
+            for (const agentId of flow.runningSubagents) {
+              apply(sessionId, { type: 'subagentFinished', agentId }, 'replay');
+            }
+            apply(sessionId, { type: 'turnEnded' }, 'replay');
             return null;
           }),
         undefined,

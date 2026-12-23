@@ -108,6 +108,12 @@ function startReviews(
     clock: { now: () => NOW },
     flowOf: (sessionId) => flows.get(sessionId) ?? null,
     flows: () => [...flows.values()],
+    setReviewNow: (sessionId, patch) => {
+      const held = flows.get(sessionId);
+      if (held !== undefined) {
+        flows.set(sessionId, { ...held, ...patch });
+      }
+    },
     setReview: (sessionId, patch) => {
       const held = flows.get(sessionId);
       if (held !== undefined) {
@@ -306,6 +312,25 @@ describe('createStageReviews › hand-off', () => {
     await settle();
 
     expect(subject.mail.sent.map((request) => request.body)).toEqual([body]);
+  });
+
+  // Breaks if the demo's links, which answer no reviewer, leave a held record
+  // with no hand-off, which the manager reads as a lost one.
+  it('folded_RevisionEndsWhileTheDemoRuns_SendsStageHeldToTheRecordsReviewer', async () => {
+    const before = { ...READY, turnRunning: true, review: REVISING };
+    const subject = startReviews(before, { reviewer: null, demo: true });
+    const after = subject.reviews.afterFold(
+      before,
+      { ...READY, review: REVISING },
+      TURN_ENDED,
+    );
+    subject.setFlow(after);
+
+    subject.reviews.folded(before, after);
+    await settle();
+
+    expect(mailOf(subject)).toEqual([['stage-held', ['m1']]]);
+    expect(subject.flow()?.review).toEqual(HELD_NOW_SENT);
   });
 
   it('HandOff_Refused_KeepsTheHeldRecordAndLogs', async () => {

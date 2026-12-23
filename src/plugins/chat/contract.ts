@@ -851,6 +851,9 @@ export type HistoryLoad =
 // `unblocked`: the row's `blocked` ended with no turn of its own, at its reset
 // time or a sign-in to its profile. Every other end of it comes with a
 // `userSent`, a `contextReset` or a turn.
+// `turnLost`: a restored row's saved turn ended with its process while the app
+// was closed, so no turn end of it arrives. Once, with the row's
+// quit-during-turn notice.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -896,6 +899,7 @@ export interface ChatMainEvents extends EventShape {
     ephemeral?: true;
   };
   processStarted: { sessionId: string };
+  turnLost: { sessionId: string; hostSessionId: string };
   mailTakenInLate: { sessionId: string; ids: readonly number[]; turn: number };
   mailKept: { sessionId: string; ids: readonly number[] };
   contextReset: { sessionId: string };
