@@ -195,12 +195,12 @@ async function tryHoldDrags(
 
 // Presses the left button at the centre of the first element `selector`
 // matches, moved by `(offsetX, offsetY)`, and moves by `(dx, dy)` in ten even
-// steps a key gap apart with the button held, leaving it held; resolves to the end point, where `release`
-// lifts it. An HTML5 drag the press starts moves with the pointer, its
-// `dragenter` and `dragover` at each move after it began, as an OS drag
-// session would send them; one that begins on the last move enters at the end
-// point. Throws as `pressPointOf` does before sending anything; a later throw
-// lifts the button first.
+// steps a key gap apart with the button held, leaving it held; resolves to the
+// end point, where `release` lifts it. An HTML5 drag the press starts moves
+// with the pointer, its `dragenter` and `dragover` at each move after it began,
+// as an OS drag session would send them; one that begins on the last move
+// enters at the end point. Throws as `pressPointOf` does before sending
+// anything; a later throw lifts the button first.
 export async function dragAndHold(
   window: DrivenWindow,
   { selector, dx, dy, offsetX, offsetY }: PageDrag,

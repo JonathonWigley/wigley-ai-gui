@@ -31,7 +31,7 @@ const BOSS_PROFILE = 'work';
 const STEP_TO_ROW_PRESSES_MAX = 13;
 
 const MANAGER_CARD = '[data-section="managers"] .session-row--brief';
-const CARD_DRAG_DY = 104;
+const CARD_DRAG_DY = -90;
 
 const GROUPS: SelfTestGroup[] = [
   {
@@ -187,9 +187,13 @@ const GROUPS: SelfTestGroup[] = [
         alsoExpect: [/^\[managers\] section: managers 2, workers 1$/],
       },
       {
-        drag: { selector: MANAGER_CARD, dx: 0, dy: CARD_DRAG_DY },
+        drag: {
+          selector: `${MANAGER_CARD} ~ .session-row--brief`,
+          dx: 0,
+          dy: CARD_DRAG_DY,
+        },
         keys: [],
-        expect: `[sessions] moved ${BOSS_FOLDER} to managers 1`,
+        expect: `[sessions] moved ${WORKER_FOLDER} to managers 0`,
         screenshot: 'dragged-card',
       },
     ],
