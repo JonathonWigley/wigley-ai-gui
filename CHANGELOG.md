@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.126.0 — 2026-12-23
+
 ### Changed
 
 - Text the app or another agent writes into a session no longer shows as your message: app notes, such as the changed pinned instructions, and launch briefs draw as collapsed rows reading "from the app" or "from" the session that wrote them, and open to the full text. Row titles skip app notes and show a brief's own words.
