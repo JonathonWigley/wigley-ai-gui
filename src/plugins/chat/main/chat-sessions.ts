@@ -1063,6 +1063,7 @@ interface HeldSession {
   restart: RestartRun | null;
   sendWait: SendWait | null;
   noteTurn: NoteTurn | null;
+  workStarts: number;
   swap: SwapState | null;
   finishedSwap: CarriedSwap | null;
   noteTurnMark: NoteTurnMark | null;
@@ -1630,6 +1631,10 @@ function processEndReasonOf(
     return 'stopped';
   }
   return isCleanExit ? 'clean' : 'crash';
+}
+
+function runningNoteTurnOf({ noteTurn }: HeldSession): NoteTurn | null {
+  return noteTurn === null || noteTurn.isOver ? null : noteTurn;
 }
 
 // The `ephemeral` key a row's events carry: present only for an ephemeral row.
@@ -2873,7 +2878,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // only when one ran. A note turn's deadline outlives a compaction inside it.
   function forgetCompaction(session: HeldSession) {
     session.compactionReason = null;
-    if (session.noteTurn === null) {
+    if (runningNoteTurnOf(session) === null) {
       clearCompactionDeadline(session);
     }
     if (session.slots.info().compaction !== null) {
@@ -2941,7 +2946,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       reason: event.trigger === 'app' ? session.compactionReason : null,
       startedAt: event.at,
     });
-    if (session.compactionDeadline === null && session.noteTurn === null) {
+    const mayArm =
+      session.compactionDeadline === null &&
+      runningNoteTurnOf(session) === null;
+    if (mayArm) {
       armCompactionDeadline(session);
     }
   }
@@ -3351,7 +3359,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           beginMarkedNoteTurn(session, entry);
         }
         session.noteTurn?.entry(entry);
-        if (session.noteTurn !== null && entry.kind !== 'compaction') {
+        if (
+          runningNoteTurnOf(session) !== null &&
+          entry.kind !== 'compaction'
+        ) {
           return;
         }
         if (replay.isReplaying && isInNoteSpan(session, entry)) {
@@ -3384,12 +3395,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           return;
         }
         const requestId = request.entry.id;
-        if (session.noteTurn !== null) {
+        const noteTurn = runningNoteTurnOf(session);
+        if (noteTurn !== null) {
           answerRequest(session, processStart, requestId, {
             allowed: false,
             reason: NOTE_TURN_DENIAL_REASON,
           });
-          session.noteTurn.fail(
+          noteTurn.fail(
             `it asked for permission to use ${request.entry.toolName}`,
           );
           return;
@@ -3423,12 +3435,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
-        if (session.noteTurn !== null) {
+        const noteTurn = runningNoteTurnOf(session);
+        if (noteTurn !== null) {
           if (session.noteTurnMark !== null) {
             session.noteTurnMark.isWorking = activity !== 'idle';
           }
-          session.noteTurn.activity(activity);
+          noteTurn.activity(activity);
           return;
+        }
+        if (activity !== 'idle' && session.harnessActivity === 'idle') {
+          session.workStarts += 1;
         }
         const isHiddenBySwap =
           isSwapping(session) &&
@@ -3526,7 +3542,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           !isDetached &&
           session.restartedProcessStart !== processStart;
         const isLiveEvent = isLive(session, processStart);
-        const noteTurn = isLiveEvent ? session.noteTurn : null;
+        const noteTurn = isLiveEvent ? runningNoteTurnOf(session) : null;
         // A replayed call too, so a subagent's call from while the app was
         // closed still reads as that subagent's.
         if (isLiveEvent && event.type === 'toolStarted') {
@@ -3990,6 +4006,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       restart: null,
       sendWait: null,
       noteTurn: null,
+      workStarts: 0,
       swap: null,
       finishedSwap: null,
       noteTurnMark: null,
@@ -6227,14 +6244,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   function goOnAfterNoteTurn(session: HeldSession) {
-    const isIdle =
+    const mayGoOn =
       held.get(session.sessionId) === session &&
       session.process !== null &&
-      session.harnessActivity === 'idle' &&
-      !session.isStopRequested;
-    const mayGoOn = isIdle && session.sendWait === null;
-    if (mayGoOn && !runPendingRestart(session)) {
-      writeFirstUnlessInterrupted(session);
+      !session.isStopRequested &&
+      session.sendWait === null;
+    if (mayGoOn) {
+      goOnAttached(session);
     }
   }
 
@@ -6318,6 +6334,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     request: SwapRequest,
     startedAt: number,
   ) {
+    const workStartsBeforeTheBuild = session.workStarts;
     const start = await request.build();
     if (!isSwapOn(session, swap)) {
       return;
@@ -6347,8 +6364,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     requireSwapRow(session, swap);
-    if (session.harnessActivity !== 'idle') {
-      throw new Error('its process works');
+    if (session.workStarts !== workStartsBeforeTheBuild) {
+      throw new Error('its process worked since the build began');
+    }
+    if (hasWorkOutsideTurn(session)) {
+      throw new Error('background work or a permission card');
     }
     swap.oldEnd = endForRestart(session, { termAfterMs: SWAP_TERM_AFTER_MS });
     await swap.oldEnd;
@@ -7501,8 +7521,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       if (held.get(session.sessionId) !== session) {
         return;
       }
-      if (session.noteTurn !== null) {
-        session.noteTurn.fail(`it passed its ${deadlineMs} ms deadline`);
+      const noteTurn = runningNoteTurnOf(session);
+      if (noteTurn !== null) {
+        noteTurn.fail(`it passed its ${deadlineMs} ms deadline`);
         return;
       }
       if (!isCompacting) {
@@ -9695,7 +9716,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       stopSwap(session);
       return;
     }
-    if (stopNoteTurnOrSkipWait(session)) {
+    const isTurnBesideNote =
+      session.noteTurn?.isOver === true && isTurnRunning(session);
+    if (stopNoteTurnOrSkipWait(session) && !isTurnBesideNote) {
       return;
     }
     if (isHoldUp(session)) {
@@ -9764,7 +9787,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     swapConversation,
     isInNoteTurn(sessionId) {
       const session = held.get(sessionId);
-      return session !== undefined && session.noteTurn !== null;
+      return session !== undefined && runningNoteTurnOf(session) !== null;
     },
     hostSessionIdSettled(sessionId) {
       const session = held.get(sessionId);

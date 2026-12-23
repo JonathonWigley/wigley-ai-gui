@@ -141,8 +141,10 @@ describe('createNoteTurn', () => {
     const { turn, interrupt } = startedTurn();
 
     feed(turn);
+    const wasOverBeforeTheIdle = turn.isOver;
     turn.activity('idle');
 
+    expect([wasOverBeforeTheIdle, turn.isOver]).toEqual([false, true]);
     await expect(turn.ended).resolves.toMatchObject(end);
     expect(interrupt).not.toHaveBeenCalled();
   });

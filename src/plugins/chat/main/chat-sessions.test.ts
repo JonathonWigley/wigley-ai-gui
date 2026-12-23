@@ -19303,6 +19303,81 @@ describe('createChatSessions note turn', () => {
     ]);
   });
 
+  it.each<{ given: string; endsBeforeTheSave: boolean }>([
+    { given: 'and ends before the save settles', endsBeforeTheSave: true },
+    { given: 'and outlasts the save', endsBeforeTheSave: false },
+  ])(
+    'writeNote_TurnStartsWhileItSaves_HoldsTheQueueForBoth: $given',
+    async ({ endsBeforeTheSave }) => {
+      const save = Promise.withResolvers<boolean>();
+      const test = await startedWithNote({ save: () => save.promise });
+      const asked = textsAskedAtTheGate(test);
+      await test.chat.send(ROW_ID, LATER);
+      test.process.events.agentEvent({ type: 'turnStarted', at: 3000 });
+      test.activity('working');
+      test.process.events.entry(assistant('woke', 'the task ended'));
+      const shownInTheTurn = test.chat.sessions()[0];
+      const isInNoteTurn = test.chat.isInNoteTurn(ROW_ID);
+      if (endsBeforeTheSave) {
+        test.activity('idle');
+      }
+      await flushRestart();
+      const sentInTheSave = sentTexts(test.process);
+
+      save.resolve(true);
+      await flushRestart();
+      const sentAfterTheSave = sentTexts(test.process);
+      if (!endsBeforeTheSave) {
+        test.activity('idle');
+        await flushRestart();
+      }
+
+      expect(shownInTheTurn.activity).toBe('working');
+      expect(shownInTheTurn.entries).toContainEqual(
+        expect.objectContaining({ text: 'the task ended' }),
+      );
+      expect(isInNoteTurn).toBe(false);
+      expect(sentInTheSave).toEqual([IDLE_SEND.text, NOTE_PROMPT]);
+      expect(sentAfterTheSave).toEqual(
+        endsBeforeTheSave
+          ? [IDLE_SEND.text, NOTE_PROMPT, LATER.text]
+          : [IDLE_SEND.text, NOTE_PROMPT],
+      );
+      expect(sentTexts(test.process)).toEqual([
+        IDLE_SEND.text,
+        NOTE_PROMPT,
+        LATER.text,
+      ]);
+      expect(asked).toEqual([LATER.text]);
+      expect(await test.note.outcome).toBe('saved');
+    },
+  );
+
+  it('writeNote_TurnStartsWhileItSaves_TakesCardsAndTheStop', async () => {
+    const save = Promise.withResolvers<boolean>();
+    const test = await startedWithNote({ save: () => save.promise });
+    test.process.events.agentEvent({ type: 'turnStarted', at: 3000 });
+    test.activity('working');
+
+    void test.harness.askPermission(ROW_ID, {
+      toolName: 'Bash',
+      input: { command: 'ls' },
+      toolUseId: 'tu-1',
+    });
+    await flushRestart();
+    const shownWithTheCard = test.chat.sessions()[0];
+    test.chat.interrupt(ROW_ID);
+    save.resolve(true);
+    await flushRestart();
+
+    expect(shownWithTheCard.activity).toBe('waiting');
+    expect(shownWithTheCard.entries).toContainEqual(
+      expect.objectContaining({ kind: 'permission', answer: null }),
+    );
+    expect(interruptsOf(test.process)).toEqual([INTERRUPT]);
+    expect(await test.note.outcome).toBe('stopped');
+  });
+
   it.each<{
     given: string;
     act(test: SetUp, waitingId: string): void;

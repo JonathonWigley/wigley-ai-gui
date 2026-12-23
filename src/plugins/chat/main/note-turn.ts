@@ -16,6 +16,7 @@ export interface NoteTurn {
   readonly from: number;
   readonly ended: Promise<NoteTurnEnd>;
   readonly isStopped: boolean;
+  readonly isOver: boolean;
   entry(entry: ChatEntry): void;
   event(event: AgentEvent): void;
   activity(activity: ProcessActivity): void;
@@ -108,6 +109,9 @@ export function createNoteTurn(deps: NoteTurnDeps): NoteTurn {
     ended,
     get isStopped() {
       return isStopped;
+    },
+    get isOver() {
+      return isOver;
     },
     entry(entry) {
       if (isOver || !isMainAgentEntry(entry)) {

@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  AgentProcess,
-  AgentProcessEvents,
-  ChatEntry,
-  UserMessage,
+import {
+  type AgentProcess,
+  type AgentProcessEvents,
+  type ChatEntry,
+  MAIN_AGENT_ID,
+  type UserMessage,
 } from '../../../contracts/agent';
 import type { HostedProcessInfo } from '../../../contracts/session-host';
 import { harnessRegistryOf } from '../../../shared/agent-harness-registry.test-support';
@@ -716,7 +717,7 @@ describe('swapConversation', () => {
       given: string;
       build?: (test: Started) => Promise<CarriedStart | null>;
       arrange?: (test: Started) => void;
-      activity: 'idle' | 'working';
+      activity: 'idle' | 'working' | 'waiting';
     }
 
     it.each<RefusedRow>([
@@ -742,6 +743,44 @@ describe('swapConversation', () => {
           return Promise.resolve(START);
         },
         activity: 'working',
+      },
+      {
+        given: 'a turn the old agent starts and finishes during the build',
+        build: (test) => {
+          startTurn(test.old);
+          test.old.events.activity('idle');
+          return Promise.resolve(START);
+        },
+        activity: 'idle',
+      },
+      {
+        given: 'a background task the old agent starts during the build',
+        build: (test) => {
+          test.old.events.agentEvent({
+            type: 'taskStarted',
+            at: 1000,
+            taskId: 'task-1',
+            agentId: MAIN_AGENT_ID,
+            description: 'watch the build',
+            command: null,
+            background: true,
+          });
+          return Promise.resolve(START);
+        },
+        activity: 'idle',
+      },
+      {
+        given: 'a permission card the old agent raises during the build',
+        build: async (test) => {
+          void test.harness.askPermission(ROW_ID, {
+            toolName: 'Bash',
+            input: { command: 'ls' },
+            toolUseId: 'tu-1',
+          });
+          await flush();
+          return START;
+        },
+        activity: 'waiting',
       },
       {
         given: 'a turn the old agent starts during the write',
