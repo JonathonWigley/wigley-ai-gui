@@ -13,7 +13,6 @@ import {
 import {
   sessionsPageKey,
   sessionsRowsSlot,
-  type SessionTabHandle,
   type SessionTabView,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
@@ -90,13 +89,14 @@ function fakeSessions(seen: Seen) {
       seen.tabs.push(tab);
       seen.liveTabs.set(sessionId, tab);
       return {
+        select: () => undefined,
         isVisible: () => seen.visibleTabs.has(sessionId),
         dispose() {
           seen.liveTabs.delete(sessionId);
           seen.disposed.push(`tab ${sessionId}`);
           throwFromDispose();
         },
-      } as unknown as SessionTabHandle;
+      };
     },
   }));
 }
