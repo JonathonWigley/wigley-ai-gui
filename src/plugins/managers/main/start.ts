@@ -313,7 +313,8 @@ function ledgerStatesOf(
 // state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
 // flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
-// worker's note at its process start reads the published state, the launching manager's before the launch link lands.
+// worker's note at its process start reads the state holding its row, else the one holding its starter, the launching
+// manager's before the launch link lands.
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
 // `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
 // the reconcile.
@@ -367,6 +368,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // saved.
     let demo: ManagersState | null = null;
     let published: ManagersState = EMPTY_MANAGERS_STATE;
+    // The state that owns the row: the demo's while a demo holds it, else the
+    // real one.
+    const stateOf = (rowId: string): ManagersState =>
+      demo !== null && isHeld(demo, rowId) ? demo : real;
     // Set by a load that failed: the file is the user's state, so this run writes none.
     let savesNothing = false;
     let isStopped = false;
@@ -394,10 +399,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const forms = api.dependency(formsMainKey);
 
-    // The Answers forms switch line reads the published state when a hand-off is written.
+    // The Answers forms switch line reads the manager's state when a hand-off is written.
     const hooks = createManagerHooks({
       answersForms: (managerId) =>
-        published.managers[managerId]?.answersForms ?? false,
+        stateOf(managerId).managers[managerId]?.answersForms ?? false,
     });
     // `realDomainsOf` is declared below; the section reads it only when a hand-off is written.
     const decisionSection = createDecisionSection({
@@ -407,10 +412,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       parentOf: (domain) => listedInitiatives.parents[domain] ?? null,
     });
     const route = sessions.addPresenterRoute((ownerSessionId) => {
-      if (!Object.hasOwn(published.workers, ownerSessionId)) {
+      const { workers } = stateOf(ownerSessionId);
+      if (!Object.hasOwn(workers, ownerSessionId)) {
         return null;
       }
-      const managerId = published.workers[ownerSessionId];
+      const managerId = workers[ownerSessionId];
       return {
         presentIn: managerId,
         reviews: true,
@@ -663,8 +669,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rowId
       ] ?? [];
 
-    const publishedDomainsOf = (rowId: string): readonly string[] =>
-      domainsOf(published, rowId);
+    const rowDomainsOf = (rowId: string): readonly string[] =>
+      domainsOf(stateOf(rowId), rowId);
 
     // The manager's worker rules in `state`: the rules block, then the brief block, of each node on its domains' chains,
     // owned or not, root first, joined with a blank line, `''` when none holds either; `settled` once the first good
@@ -695,9 +701,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     // Whether the ledgers are listed, or none can be, and every worker-rules node, worker brief and research index the
-    // manager's published domains pin has ended a read.
+    // manager's domains pin has ended a read.
     const workerBlocksSettled = (managerId: string): boolean => {
-      const domains = publishedDomainsOf(managerId);
+      const domains = rowDomainsOf(managerId);
       return (
         (listedInitiatives.listed || initiatives.scanned) &&
         nodesOfDomains(listedInitiatives.parents, domains).every(
@@ -708,9 +714,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       );
     };
 
-    // The research index blocks of the manager's published domains as last read, root first; null when none holds one.
+    // The research index blocks of the manager's domains as last read, root first; null when none holds one.
     const researchIndexOf = (managerId: string): string | null => {
-      const texts = publishedDomainsOf(managerId)
+      const texts = rowDomainsOf(managerId)
         .map((domain) => researchIndex.textOf(domain))
         .filter((text) => text !== null);
       return texts.length === 0 ? null : texts.join('\n\n');
@@ -731,19 +737,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           .find((each) => each.id === card) ?? null,
     });
 
-    // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
-    // starts with the manager role is never a worker, so a manager's launch of one carries no note. The note carries
-    // the worker's packet, the research index and the worker rules as last read, and at a start `linkNotes` records
-    // the rules and packet a real manager's worker was given. A launch's cards link to its row only once the row
-    // opens, after its first start, so that start reads the cards the launch named; a card node's decisions not read
-    // yet are read for the next start or link note. A changed-pins read waits until every block is read.
+    // Read from the state holding the row, else its starter's: a demo worker shows the note in a demo, a real one keeps
+    // its own meanwhile, and the note grants nothing. A row that starts with the manager role is never a worker, so a
+    // manager's launch of one carries no note. The note carries the worker's packet, the research index and the worker
+    // rules as last read, and at a start `linkNotes` records the rules and packet a real manager's worker was given. A
+    // launch's cards link to its row only once the row opens, after its first start, so that start reads the cards the
+    // launch named; a card node's decisions not read yet are read for the next start or link note. A changed-pins read
+    // waits until every block is read.
     const rowInstructions = chat.addRowInstructions(
       ({ rowId, startedBy, cards, start }) => {
-        const managerId = managerAtStart(published, rowId, startedBy);
+        const isInAState = isHeld(real, rowId) || stateOf(rowId) === demo;
+        const state = stateOf(isInAState ? rowId : (startedBy ?? rowId));
+        const managerId = managerAtStart(state, rowId, startedBy);
         if (managerId === null || isManagerRole(rowId)) {
           return null;
         }
-        const composed = composedRulesOf(published, managerId);
+        const composed = composedRulesOf(stateOf(managerId), managerId);
         const rules = composed.text;
         const linkedCards = workerCardsOf(rowId);
         const workerCards = linkedCards.length > 0 ? linkedCards : cards;
@@ -772,7 +781,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then the
     // standing instructions of each node on its domains' chains, root first, which at a start `standingNotes` records
     // as what the row was given, then the domain pending note while no domain charter names it, each its own block; a
-    // row the published state does not hold yet has no domain. A changed-pins read waits until every node is read.
+    // row its state does not hold yet has no domain. A changed-pins read waits until every node is read.
     const managerRulesInstructions = chat.addRowInstructions(
       ({ rowId, start }) => {
         if (!isManagerRole(rowId)) {
@@ -780,7 +789,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         const rowNodes = nodesOfDomains(
           listedInitiatives.parents,
-          publishedDomainsOf(rowId),
+          rowDomainsOf(rowId),
         );
         if (
           !start &&
@@ -1461,8 +1470,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     // A row of the demo step's managers and links: the page's calls leave it alone.
-    const isDemoRow = (rowId: string): boolean =>
-      demo !== null && isHeld(demo, rowId);
+    const isDemoRow = (rowId: string): boolean => stateOf(rowId) === demo;
 
     // Refuses a page call naming a demo row, then one whose row `sessions.rows` does not hold.
     const refuseDemoOrUnknownRow = (

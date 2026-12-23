@@ -3877,6 +3877,59 @@ describe('managersMainPart', () => {
     },
   );
 
+  // Breaks if a demo hides a real worker's note or a real manager's standing blocks, or a demo worker loses its note.
+  it('rowInstructions_Demo_LeavesRealRowsTheirOwn', async () => {
+    const part = await startPart({
+      rows: [...ROWS, ...DEMO_ROWS],
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      pinnedRules: true,
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.script(
+      'decision',
+      workerRulesArgs('harness'),
+      exitedZero(`${HARNESS_RULES}\n`),
+    );
+    processes.script(
+      'decision',
+      STANDING_ARGS,
+      exitedZero(`${STANDING_LINES}\n`),
+    );
+    await scriptLedger(part, 'harness', 'Docs', []);
+    await settleRuns();
+    const reads = () => ({
+      workerStart: part.rowNote({ rowId: 'w', startedBy: null }),
+      workerChanged: part.noteRead('w'),
+      managerStart: part.rowNote({ rowId: 'm', startedBy: null }),
+      managerChanged: part.noteRead('m'),
+    });
+
+    const before = reads();
+    await part.enterDemo();
+    const during = reads();
+    const demoWorker = part.rowNote({ rowId: 'd2', startedBy: null });
+
+    expect({ before, during, demoWorker }).toEqual({
+      before: {
+        ...before,
+        workerStart: workerNote(
+          { title: 'Docs', rowId: 'm', rules: HARNESS_RULES_BLOCK },
+          PINNED_WORKER,
+          null,
+        ).join('\n\n'),
+        managerStart: `${PINNED_MANAGER_READ}\n\nStanding instructions (harness)\n${STANDING_LINES}`,
+      },
+      during: before,
+      demoWorker: workerNote(
+        { title: 'Auri Build Master', rowId: 'd1', rules: '' },
+        PINNED_WORKER,
+        null,
+      ).join('\n\n'),
+    });
+  });
+
   // Breaks if a worker's note misses a node's worker rules, takes them out of root-first order, repeats one, or heads
   // them other than by node.
   it('rowInstructions_WorkerNote_CarriesRulesFromEachNodeRootFirst', async () => {
