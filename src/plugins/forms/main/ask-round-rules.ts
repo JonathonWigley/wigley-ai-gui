@@ -241,7 +241,7 @@ function titleOf(item: unknown): string | null {
 function shownTexts(round: Round, skipped: readonly string[]): ShownText[] {
   const roundFields = (['heading', 'overview'] as const).map((field) => ({
     name: field,
-    item: field,
+    item: `${field} "${round.heading}"`,
     text: round[field],
   }));
   const itemFields = Object.entries(round.items).flatMap(([kind, items]) =>
@@ -250,7 +250,7 @@ function shownTexts(round: Round, skipped: readonly string[]): ShownText[] {
       const itemName = `${kind} ${i + 1}${title === null ? '' : ` "${title}"`}`;
       return stringsUnder(item, '', skipped).map(({ path, text }) => ({
         name: `${itemName} ${path}`,
-        item: itemName,
+        item: title === null ? itemName : `${kind} "${title}"`,
         text,
       }));
     }),

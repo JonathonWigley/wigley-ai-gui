@@ -11,20 +11,27 @@ const DAY_NUMBERS: ReadonlySet<string> = new Set(
   [1, 3, 7, 14, 21, 28, 30, 45, 60, 90, 120, 180, 360, 365].map(String),
 );
 
-const ID_END = String.raw`(?![\w/-]|\.\w)`;
+const LEDGER = '[a-z][a-z0-9-]*\\/';
+const NUMBERED = String.raw`[DRI][1-9]\d*(?:\.\d+)?`;
+const TEXT_START = String.raw`(?<![A-Za-z0-9/.#-]_*)`;
+const WORD_END = String.raw`(?!_*[A-Za-z0-9]|\.\w)`;
+const JOINED_ID = String.raw`[/-]${NUMBERED}${WORD_END}`;
+const AFTER_JOINED_ID = String.raw`(?<=${TEXT_START}(?:${LEDGER})?(?:${NUMBERED}[/-])+)`;
+const LEDGER_ID_END = String.raw`${WORD_END}(?:(?=${JOINED_ID})|(?![/-]\w))`;
+const BARE_ID_END = String.raw`${WORD_END}(?:(?=${JOINED_ID})|(?!\/|-[\w-]*[./]\w))`;
 
 const LEDGER_ID = new RegExp(
-  String.raw`(?<![\w/.-])[a-z][a-z0-9-]*\/[DRI][1-9]\d*(?:\.\d+)?${ID_END}`,
+  `${TEXT_START}${LEDGER}${NUMBERED}${LEDGER_ID_END}`,
   'g',
 );
 const MESSAGE_ID =
-  /\b(?:messages?|mailbox|handoff)(?: ids?)?[ (`]{1,2}(#\d{2,})\b/gi;
+  /\b(?:messages?|mailbox|handoff)(?: ids?)?[ (`]{1,2}(#\d+)\b/gi;
 const BARE_ID = new RegExp(
-  String.raw`(?<![\w/.#-])([DRI])([1-9]\d*)(\.\d+)?${ID_END}`,
+  String.raw`(?:${TEXT_START}|${AFTER_JOINED_ID})([DRI])([1-9]\d*)(\.\d+)?${BARE_ID_END}`,
   'g',
 );
 const RECORD_WORD_BEFORE =
-  /\b(?:research|decisions?|records?|intake|cards?|reports?|findings?|items?|ids?)[ (`:*]{1,3}$/i;
+  /\b(?:research|decisions?|records?|intake|cards?|reports?|findings?|items?|ids?)[ (`:*_]{1,3}$/i;
 
 function isCertainBareId(match: RegExpExecArray): boolean {
   const [, letter, digits, dotted] = match;
@@ -112,6 +119,7 @@ export function recordIdError(
     problem: `sent back ${list}: the user cannot tell what a record id points to.`,
     detail:
       `Give the point in plain words and put the id in ${idPlace}, which ` +
-      `only agents read.${possibleText}`,
+      'only agents read. Reword a term that only looks like an id, such as ' +
+      `"day-7 retention" for "card D7 retention".${possibleText}`,
   });
 }

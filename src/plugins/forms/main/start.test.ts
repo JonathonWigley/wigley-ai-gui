@@ -9,6 +9,7 @@ import { readIfPresent } from '../../../contracts/files';
 import type { MainPart } from '../../../contracts/plugin';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
 import { appNoteBlock } from '../../../shared/app-note';
+import { escapeRegExp } from '../../../shared/escape-reg-exp';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
@@ -2458,9 +2459,11 @@ describe('presenter route', () => {
             `${shownText(roundId)} 1 item settled is left out of the form.`,
           )
         : errorResult(
-            `sent back ${refused}: the user cannot tell what a record id ` +
-              'points to. Give the point in plain words and put the id in ' +
-              "research, or a settle's cite, which only agents read.",
+            expect.stringMatching(
+              new RegExp(
+                `^sent back ${escapeRegExp(refused)}: .*research, or a settle's cite`,
+              ),
+            ),
           ),
     );
     expect(shownRounds(routed.harness.sent)).toHaveLength(

@@ -545,15 +545,39 @@ describe('recordIdInText', () => {
       sends: [DAY_METRIC, question({ context: 'D7 and D30 retention.' })],
       problems: [idSentBackContext('D7'), idSentBackContext('D30')],
     },
+    {
+      case: 'possible, moved up as an item before it left',
+      sends: [[question({ title: 'Pick a colour' }), DAY_METRIC], [DAY_METRIC]],
+      problems: [idSentBack('question 2 "Pick a name" context (D7)'), null],
+    },
   ])('recordIdInText_ $case', ({ sends, problems }) => {
     const memory = new Set<string>();
 
     const results = sends.map((sent) => {
-      const round = parseRound(BUILT_IN_KINDS, argsOf([sent]));
+      const round = parseRound(BUILT_IN_KINDS, argsOf([sent].flat()));
       return recordIdInText.refusals(round, memory)[0]?.problem ?? null;
     });
 
     expect(results).toEqual(problems);
+  });
+
+  it('recordIdInText_PossibleInTheOverviewOfAnotherForm_IsRefusedAgain', () => {
+    const memory = new Set<string>();
+    const isRefused = (heading: string) =>
+      recordIdInText.refusals(
+        parseRound(BUILT_IN_KINDS, {
+          heading,
+          overview: 'Settles D7.',
+          questions: [question({})],
+        }),
+        memory,
+      ).length > 0;
+
+    expect(['Pick', 'Pick', 'Choose'].map(isRefused)).toEqual([
+      true,
+      false,
+      true,
+    ]);
   });
 });
 

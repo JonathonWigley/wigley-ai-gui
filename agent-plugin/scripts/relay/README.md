@@ -107,11 +107,13 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
     number right after a record word (research, decision, record, intake, card, report, finding, item, id); and a
     `#` number right after message, mailbox or handoff.
   - **Possible**, refused once per item and id in a forms session, then let through: every other `D`, `R` or `I`
-    number, since `D7` may be day-7 retention. When it is no record id, send the item again as it was.
+    number, since `D7` may be day-7 retention. When it is no record id, send the item again as it was. An item is
+    known by its kind and `title`, and `heading` and `overview` by the form's heading, so a new title is a new item.
 
   The day numbers are 1, 3, 7, 14, 21, 28, 30, 45, 60, 90, 120, 180, 360 and 365, held in one constant, `DAY_NUMBERS` in
   `src/plugins/forms/main/record-ids.ts`. A path, a file name, a hex colour, a ticket key (`ENG-123`), a model name
-  (`GPT-5`) and a pull request number (`PR #154`) are never taken as ids.
+  (`GPT-5`) and a pull request number (`PR #154`) are never taken as ids, except a two-part path shaped as a ledger's id,
+  such as `docs/R2`.
 
   A question may also carry three optional fields that feed the probes. A question without them is drawn, saved
   and fingerprinted exactly as one sent before they existed.
