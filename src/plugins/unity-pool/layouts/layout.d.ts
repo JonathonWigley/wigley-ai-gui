@@ -42,8 +42,9 @@ export interface HolderInput {
 
 // One clone of the pool. `branch` reads `detached` on a detached HEAD and `unknown` for a clone never probed;
 // `editor` is the editor's state in words (`editor ready`, `in Play Mode`). `blocking` is true only while the queue
-// has a long wait, on each clone that keeps the queue waiting: held, handed off, stranded or dirty. `action` is Hold
-// on a free clone and Release on the user's hold, null otherwise: `kit.button(parent, label, command, { arg })` runs it.
+// has a long wait, on each clone that keeps the queue waiting: claimed, held, handed off, or stranded with a mark no
+// claim takes. `action` is Hold on a free clone and Release on the user's hold, null otherwise:
+// `kit.button(parent, label, command, { arg })` runs it.
 // `open` is on every clone: its command holds a free clone for the user, then brings the clone's editor to the front,
 // or starts it when none runs. Hold, Release and Open run one at a time per clone, so `open.running` and
 // `action.running` are true together. `result` is the last Hold, Release or Open's outcome.
