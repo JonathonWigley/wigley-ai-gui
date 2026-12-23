@@ -438,6 +438,7 @@ interface PartOptions {
   // Writes the research store's ledger and scripts `research root` to print its folder, then restarts so the start
   // watches it.
   researchStore?: boolean;
+  openWork?: readonly string[];
   // Chat's `defaultRole`; `worker` when not given.
   defaultRole?: string;
   // The fake chat's `setRole` tells no role listener, as a delivery that has not come yet.
@@ -569,6 +570,7 @@ async function startPart(options: PartOptions = {}) {
   // Each chat `notice` call, as [session id, text, tone].
   const notices: [string, string, string][] = [];
   const openForms = new Set<string>();
+  const openWork = new Set(options.openWork ?? []);
   let mail: readonly RowMail[] = [
     {
       message: {
@@ -776,6 +778,7 @@ async function startPart(options: PartOptions = {}) {
           });
         },
         reviewerAtTurnEnd: () => null,
+        hasOpenWork: async (sessionId: string) => openWork.has(sessionId),
       })),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
         factsOf: options.factsOf ?? (async () => ({ roots: [], checks: [] })),
@@ -2056,13 +2059,16 @@ function resultMail(
 }
 
 // A `result` the worker `w`'s main agent sent its manager `m` at `at`.
-function workerResultMail(at: number): RowMail[] {
+function workerResultMail(
+  at: number,
+  kind: 'result' | 'answer' = 'result',
+): RowMail[] {
   return [
     {
       message: {
         id: RESULT_ID,
         at,
-        kind: 'result',
+        kind,
         from: { agent: { rowId: 'w', agentId: null } },
         to: ['m'],
         body: 'Done.',
@@ -2886,6 +2892,8 @@ describe('managersMainPart', () => {
     given: string;
     turnStartAt?: number;
     resultAt?: number;
+    kind?: 'answer';
+    openWork?: true;
     planHeldAt?: number;
     compactsAfter?: true;
     stops: unknown[];
@@ -2901,6 +2909,27 @@ describe('managersMainPart', () => {
           waitingOn: null,
         },
       ],
+    },
+    {
+      given: 'an answer sent mid-turn with no open work',
+      turnStartAt: 1_000,
+      resultAt: 1_500,
+      kind: 'answer',
+      stops: [
+        {
+          needsManager: false,
+          terminal: { on: 'answer', message: RESULT_ID },
+          waitingOn: null,
+        },
+      ],
+    },
+    {
+      given: 'an answer sent mid-turn with open work',
+      turnStartAt: 1_000,
+      resultAt: 1_500,
+      kind: 'answer',
+      openWork: true,
+      stops: [{ needsManager: true, terminal: null, waitingOn: null }],
     },
     {
       given: 'a result from before the turn',
@@ -2943,6 +2972,7 @@ describe('managersMainPart', () => {
   ])('stopReport_TerminalActionOfTheRun: $given', async (row) => {
     const part = await startPart({
       rows: ['m', 'w'],
+      openWork: row.openWork === true ? ['w'] : [],
       file: JSON.stringify(LINKED),
     });
     await flush();
@@ -2979,7 +3009,7 @@ describe('managersMainPart', () => {
         );
     }
     if (row.resultAt !== undefined) {
-      part.setMail(workerResultMail(row.resultAt));
+      part.setMail(workerResultMail(row.resultAt, row.kind));
     }
     moveTo(2_000);
     await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });

@@ -234,7 +234,7 @@ function researchLinesOf(
 }
 
 // The Next line's last sentence on every form hand-off: a manager often picks its review tool from this message before
-// it reads any rule, so the broken test check (manager rules, A form hand-off step 1) rides here too.
+// it reads any rule, so the broken test check (manager rules, Reviewing a held form step 1) rides here too.
 const BROKEN_RUN_SENTENCE =
   ' An item whose choices or evidence rest on a test of agent docs or agent ' +
   'behaviour (a doc-trial or an agent eval) goes back when a run it rests on ' +

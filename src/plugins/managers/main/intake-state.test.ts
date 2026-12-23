@@ -64,6 +64,15 @@ function initiative(
   });
 }
 
+// A line `intake show <ledger> --json` printed, its keys in the tool's order: I1 links two decisions, the second one
+// ended since, I2 links none, and I3 is an item as a tool that links no decisions prints it.
+const TOOL_LINE =
+  '{"version": 3, "ledger": "managers", "manager_session": "Harness", "items": [' +
+  '{"id": "I1", "received": "2026-12-23T07:17:49Z", "source": null, "request": "Request I1", "title": null, "route": "worker", "owner": null, "state": "routed", "waits": [], "rows": [], "until": null, "rank": null, "origin": null, "evidence": [], "decisions": ["managers/D54", "auri-engine/D70"], "corrects": null, "covers": null, "due": null, "when": null, "note": null, "verdict": null, "moved_from": null, "updated": "2026-12-02T10:00:00Z", "closed": null, "open": true, "captured": false}, ' +
+  '{"id": "I2", "received": "2026-12-23T07:17:50Z", "source": null, "request": "Request I2", "title": null, "route": "worker", "owner": null, "state": "routed", "waits": [], "rows": [], "until": null, "rank": null, "origin": null, "evidence": [], "decisions": [], "corrects": null, "covers": null, "due": null, "when": null, "note": null, "verdict": null, "moved_from": null, "updated": "2026-12-02T10:00:00Z", "closed": null, "open": true, "captured": false}, ' +
+  '{"id": "I3", "received": "2026-12-23T07:17:51Z", "source": null, "request": "Request I3", "title": null, "route": "worker", "owner": null, "state": "routed", "waits": [], "rows": [], "until": null, "rank": null, "origin": null, "evidence": [], "corrects": null, "covers": null, "due": null, "when": null, "note": null, "verdict": null, "moved_from": null, "updated": "2026-12-02T10:00:00Z", "closed": null, "open": true, "captured": false}' +
+  '], "renamed": []}';
+
 function shown(
   initiatives: Initiative[],
   skipped: string[] = [],
@@ -865,6 +874,19 @@ describe('readLedgerShow', () => {
           'items.2.origin is not an object of string ledger, id and words',
           'items.3.closed is not a time',
         ],
+        'managers',
+      ),
+    },
+    {
+      case: "the tool's own line",
+      stdout: TOOL_LINE,
+      read: shown(
+        [
+          card('I1', { decisions: ['managers/D54', 'auri-engine/D70'] }),
+          card('I2'),
+          card('I3'),
+        ],
+        [],
         'managers',
       ),
     },

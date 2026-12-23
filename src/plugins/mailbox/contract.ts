@@ -103,10 +103,10 @@ export interface StoppedWorker {
 }
 
 // What ended a worker's run: a `result`, `blocker` or `question` its main
-// agent sent its manager in the run, by message id; an open form of its own;
-// or a plan hold the run began.
+// agent sent its manager in the run, or an `answer` with no open work left, by
+// message id; an open form of its own; or a plan hold the run began.
 export type TerminalAction =
-  | { on: 'result' | 'blocker' | 'question'; message: number }
+  | { on: 'result' | 'blocker' | 'question' | 'answer'; message: number }
   | { on: 'open-form' }
   | { on: 'plan-hold' };
 

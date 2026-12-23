@@ -384,7 +384,8 @@ The `auri` plugin's skills, in `agent-plugin/skills/<name>/`:
 | `auri:terminal`                | Typing a command into the session's terminal for the user to run, and reading its output.          |
 
 The app pins two rules files from `agent-plugin/rules/` at each process start, in place of a skill: `manager.md` on
-every manager session, and `worker-of-manager.md` in the note a worker of a manager carries.
+every manager session, and `worker-of-manager.md` in the note a worker of a manager carries. `manager.md` is the
+manager's core: a manager reads the `rules/manager-reference/` files on the triggers the core's table names.
 
 ## Hooks
 
@@ -402,7 +403,7 @@ The `auri` plugin's hooks, in `agent-plugin/hooks/hooks.json`. Each runs a Pytho
 | `Stop`             | —                                            | `scripts/hold-reminder/`     | On a held manager's stop whose reply does not name the stop hold, sends the manager back once.                                                                                                                                                              |
 | `Stop`             | —                                            | `scripts/completion-check/`  | On a manager's turn that worker messages alone started and that took in a worker's result or stop, sends the manager back once when it called neither `tell_user` nor a form.                                                                               |
 | `Stop`             | —                                            | `scripts/route-gate/`        | On a manager, blocks a stop twice at most while a message the user sent it is still captured and not routed.                                                                                                                                                |
-| `Stop`             | —                                            | `scripts/stop-gate/`         | On a manager's worker, blocks a stop twice at most while the work since its last stop changed a clone and reported nothing, or a check the change needs failed, went stale or never ran, or ends with no result, blocker, question, open form or plan hold. |
+| `Stop`             | —                                            | `scripts/stop-gate/`         | On a manager's worker, blocks a stop twice at most while the work since its last stop changed a clone and reported nothing, or a check the change needs failed, went stale or never ran, or ends with nothing sent, open or held for its manager to act on. |
 | `PermissionDenied` | —                                            | `scripts/approval-stop/`     | In an app session's main agent, tells the app which tool the auto-mode classifier denied this turn.                                                                                                                                                         |
 | `Stop`             | —                                            | `scripts/approval-stop/`     | In an app session's main agent, sends a turn whose call the auto-mode classifier denied back once when it ends with no form open, to ask for the approval in a form.                                                                                        |
 | `Stop`             | —                                            | `scripts/stale-list-gate/`   | In an app session's main agent, blocks a stop twice at most while the task list is stale: tasks still running past the run's close, every task pending after a write in a work folder, or none running while the turn works.                                |

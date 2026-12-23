@@ -37,6 +37,9 @@ export const MAIL_DEADLINE_MS = 2_000;
 export const SILENT_STOP_LINE =
   'You ended your turn with no result, blocker, question, open form or plan hold. Send your manager a result, blocker or question, or ask the user in a form.';
 
+export const ANSWERED_WITH_OPEN_WORK_LINE =
+  'You answered your manager, but your task list still has open items. Go on with them, mark the finished ones done, or send your manager a result, blocker or question.';
+
 // The mail that asks the manager for help, which lets a worker stop with a check not passing.
 const HELP_KINDS: ReadonlySet<MailKind> = new Set<MailKind>([
   'blocker',
@@ -49,6 +52,7 @@ const TERMINAL_MAIL_KINDS: readonly MailKind[] = [
   'result',
   'blocker',
   'question',
+  'answer',
 ] satisfies readonly TerminalMailKind[];
 
 const NO_BLOCK = { remind: false };
@@ -61,6 +65,7 @@ export interface StopGateDeps {
   ownsOpenForm(rowId: string): boolean;
   // The reviewer the row's flow is held for once its turn ends now; null when it would not be held.
   reviewerAtTurnEnd(rowId: string): string | null;
+  hasOpenWork(rowId: string): Promise<boolean>;
   // The row's own subagents and background tasks still running.
   background(rowId: string): number;
   // The plan boxes the row's flow has ticked; null with no plan read.
@@ -121,6 +126,7 @@ interface WorkRead {
 interface StopRead {
   work: WorkRead | null;
   sent: readonly MailMessage[];
+  hasOpenWork: boolean;
 }
 
 // A read within its deadline: its value, or whether it timed out and why it missed.
@@ -293,9 +299,12 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       sent: read.sent,
       ownsOpenForm: ownsForm,
       planHeld: reviewer !== null,
+      hasOpenWork: read.hasOpenWork,
     });
-    const silentLines =
-      terminal === null && !runsOwnWork ? [SILENT_STOP_LINE] : [];
+    const silentLine = hasAnswer(read.sent)
+      ? ANSWERED_WITH_OPEN_WORK_LINE
+      : SILENT_STOP_LINE;
+    const silentLines = terminal === null && !runsOwnWork ? [silentLine] : [];
     if (read.work === null) {
       return silentLines;
     }
@@ -397,14 +406,27 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       }
       const window = windowOf(session.id);
       const title = deps.title(session.id);
-      const [work, mail] = await Promise.all([
+      const sentRead = deps
+        .messagesOf(managerId, deps.now())
+        .then((mail) =>
+          sentToManager(
+            mail,
+            session.id,
+            managerId,
+            deps.runStartOf(session.id),
+          ),
+        );
+      const [work, mail, openWork] = await Promise.all([
         readWithin(
           readWork(session.id, window),
           deps.timers,
           FACTS_DEADLINE_MS,
         ),
+        readWithin(sentRead, deps.timers, MAIL_DEADLINE_MS),
         readWithin(
-          deps.messagesOf(managerId, deps.now()),
+          sentRead.then(
+            (sent) => hasAnswer(sent) && deps.hasOpenWork(session.id),
+          ),
           deps.timers,
           MAIL_DEADLINE_MS,
         ),
@@ -421,18 +443,19 @@ export function createStopGate(deps: StopGateDeps): StopGate {
         deps.log(`stop gate: mail of ${title} not read: ${mail.reason}`);
         return NO_BLOCK;
       }
+      if (!openWork.ok) {
+        deps.log(
+          `stop gate: open work of ${title} not read: ${openWork.reason}`,
+        );
+      }
       // A forget or a finished turn during the read closed the window.
       if (windows.get(session.id) !== window) {
         return NO_BLOCK;
       }
       return judge(session.id, window, {
         work: work.ok ? work.value : null,
-        sent: sentToManager(
-          mail.value,
-          session.id,
-          managerId,
-          deps.runStartOf(session.id),
-        ),
+        sent: mail.value,
+        hasOpenWork: openWork.ok && openWork.value,
       });
     },
     outcomeOf: (workerId) => outcomes.get(workerId) ?? null,
@@ -477,15 +500,21 @@ function isTerminalMailKind(kind: MailKind): kind is TerminalMailKind {
   return TERMINAL_MAIL_KINDS.includes(kind);
 }
 
-// What ended the run, the first that holds: the newest result, blocker or question in `sent`, an open form of the
-// worker's own, a plan hold; null for none.
+export function hasAnswer(sent: readonly MailMessage[]): boolean {
+  return sent.some(({ kind }) => kind === 'answer');
+}
+
+// What ended the run, the first that holds: the newest result, blocker, question, or answer with no open work, in
+// `sent`, an open form of the worker's own, a plan hold; null for none.
 export function terminalActionOf(facts: {
   sent: readonly MailMessage[];
   ownsOpenForm: boolean;
   planHeld: boolean;
+  hasOpenWork: boolean;
 }): TerminalAction | null {
   for (const { kind, id } of facts.sent.toReversed()) {
-    if (isTerminalMailKind(kind)) {
+    const isMidTaskAnswer = kind === 'answer' && facts.hasOpenWork;
+    if (isTerminalMailKind(kind) && !isMidTaskAnswer) {
       return { on: kind, message: id };
     }
   }

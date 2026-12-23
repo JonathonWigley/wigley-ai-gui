@@ -1509,7 +1509,7 @@ export function createReviewTools(deps: {
         `Round ${roundId} "${heading}" has used its ${MAX_SEND_BACKS} ` +
           `send-backs: call ${ROUND_PASS_TOOL} with the findings cited, and ` +
           'the user decides. An item that rests on a broken or oversized ' +
-          'test of agent docs or agent behaviour (A form hand-off, step 1) ' +
+          'test of agent docs or agent behaviour (Reviewing a held form, step 1) ' +
           `never passes: call ${ROUND_SEND_BACK_TOOL} again with ` +
           'broken_run: true.',
       );

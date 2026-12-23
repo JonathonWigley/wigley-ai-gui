@@ -538,8 +538,8 @@ User-facing features, those other work builds on first.
   an open manager holds moves only when that manager starts the hand-over (`auri:manager-handoff` § Handing over one
   domain), which starts a new manager session. A domain pending manager, or any running manager, has no route to take
   one domain, and its workers, from another open manager itself, so the manager rules' § Setting up a domain
-  (`agent-plugin/rules/manager.md`) leaves a domain in use out of the choices. Add a route the receiving manager can
-  run: the domain's rebind, its workers' links and its open forms moved from the holder. Source: the
+  (`agent-plugin/rules/manager-reference/domains.md`) leaves a domain in use out of the choices. Add a route the
+  receiving manager can run: the domain's rebind, its workers' links and its open forms moved from the holder. Source: the
   manager-domain-mandate review.
 - **Two open managers sharing one title split its domains** — *needs a feature plan*: a domain charter names its
   manager by session title, and `ledgerByRow` (`src/plugins/managers/main/initiatives-watch.ts`) gives a title's

@@ -14,8 +14,8 @@ description: 'Handing a manager session''s domains and workers to a new manager 
 - **A manager still domain pending** — a manager with no domain sets one up before it hands over, and a successor taking over from one sets up its own first.
 
 Every manager owns a domain; a manager whose title no domain charter names is domain pending (the manager rules,
-Becoming a manager), and the app refuses to start or attach its workers until its domain is bound and read. A
-successor is pending from its start until a domain charter names its title and the app has read it, so each place
+`manager-reference/domains.md`), and the app refuses to start or attach its workers until its domain is bound and read.
+A successor is pending from its start until a domain charter names its title and the app has read it, so each place
 below that starts or attaches a worker waits for that.
 
 A manager may own several domains (`decision domain --session` prints one line each). Every step below that runs
@@ -112,8 +112,8 @@ order; each one writes a store the successor reads.
 1. **Standing instructions.** Find every standing instruction the user gave this session that has no `process`
    record and no change card the user declined: a rule for how you work from now on, in a message or a form note.
    `decision show <domain> --kind process` lists the recorded ones. Show each missing one on a change card and record
-   it on approval, as the manager rules' Standing instructions say; one whose change card is still open gets no
-   second one.
+   it on approval, as the manager rules' `manager-reference/recording-rules.md` § Standing instructions says; one
+   whose change card is still open gets no second one.
 2. **Duties and relays.** Record each timed duty you hold as `intake add <ledger> --route duty --request "<the duty>"
    --due <time>` or `--when "<condition>"`. Record each relay you owe another manager as a `relay` item. Skip each
    one the ledger already holds.
@@ -172,8 +172,9 @@ already did changes nothing.
    your own row. The app then sends you the manager rules as a note, in this turn or your next; follow them from
    there. A connected session has no role and is refused: tell the user to start the session from the app. A session
    the takeover prompt started is a manager already. Either way you are domain pending until a domain charter names
-   your title and the app has read it (step 6); the manager rules' domain-pending note and § Setting up a domain send you here instead of to a
-   form. Pending refuses `start_session` of a worker, so step 5 starts a New worker only after step 6.
+   your title and the app has read it (step 6); the manager rules' domain-pending note and
+   `manager-reference/domains.md` § Setting up a domain send you here instead of to a form.
+   Pending refuses `start_session` of a worker, so step 5 starts a New worker only after step 6.
 3. **Read the brief.** Run `handoff brief <domain>… --from <old host session id>`, naming every domain of step 1, and
    keep its output, one set of sections per domain: the charter, standing instructions, decisions in force, duties,
    relays, open items with owners and notes, the worker brief's path, research cards, the old manager's user messages
@@ -245,8 +246,9 @@ one the domains' charters name; until then the brief's Standing instructions sec
 ## Handing over one domain
 
 The user moves one of a manager's several domains to a new manager, or agrees to the old manager's recommendation of
-one for a domain that work keeps moving into (the manager rules, Intake). The old manager keeps its row, its other
-domains and their workers. For example, the `auri-engine` domain, split out of the Managers manager.
+one for a domain that work keeps moving into (the manager rules, `manager-reference/routing.md` § Another manager's
+domain). The old manager keeps its row, its other domains and their workers. For example, the `auri-engine` domain,
+split out of the Managers manager.
 
 **The old manager** writes that domain's stores: Handing over steps 1 to 3 for that domain only. It skips step 4,
 since the app pins the worker files by domain. Then it starts the successor as step 5 does, with `start_session` (role
@@ -279,19 +281,19 @@ Take over the domain "<domain>" as manager from "<your title>" (row <your row id
 
 ## A manager still domain pending
 
-A manager owns a domain (the manager rules, Becoming a manager), so both sections start from one. A manager that has
-none yet is domain pending and sets one up first, as the manager rules' § Setting up a domain says.
+A manager owns a domain (the manager rules, `manager-reference/domains.md`), so both sections start from one. A
+manager that has none yet is domain pending and sets one up first, as the manager rules'
+`manager-reference/domains.md` § Setting up a domain says.
 
 - **Handing over**: a manager that is domain pending sets up its domain with the user before step 1 (Handing over,
   step 0), so the hand-over always moves stores and the successor's prompt carries no notes.
 - **Taking over** from an old manager that had no domain (`decision domain --session "<old title>"` prints nothing:
   it handed over before the domain rule, or cannot run): you are pending too, and this skill is no exemption. Before
-  step 3, set up a domain per the manager rules' § Setting up a domain, from its step 2, asking the user in a form of
-  its own, and wait
-  until `managers.domainPending` no longer lists your row. Then skip step 3, and read the old manager's asks with
-  `transcript-recall <old host session id> --all --kind prompts --kind forms`. Audit them as step 4 does, against
-  your new ledger: add each ask no item tracks, re-ask each open one in your first form, and show each standing
-  instruction the old chat holds on a change card, as Handing over step 1 does. Your title is the one your domain
-  names, so run `managers.takeOver` in step 6 with `title` your own current title, not `""`: an empty title would
-  give you the old manager's title, which no charter names. Workers come from the takeover in steps 5 and 6, and
-  their resume points from `handoff worker`.
+  step 3, set up a domain per the manager rules' `manager-reference/domains.md` § Setting up a domain, from its step
+  2, asking the user in a form of its own, and wait until `managers.domainPending` no longer lists your row. Then skip
+  step 3, and read the old manager's asks with `transcript-recall <old host session id> --all --kind prompts --kind
+  forms`. Audit them as step 4 does, against your new ledger: add each ask no item tracks, re-ask each open one in
+  your first form, and show each standing instruction the old chat holds on a change card, as Handing over step 1
+  does. Your title is the one your domain names, so run `managers.takeOver` in step 6 with `title` your own current
+  title, not `""`: an empty title would give you the old manager's title, which no charter names. Workers come from
+  the takeover in steps 5 and 6, and their resume points from `handoff worker`.

@@ -56,6 +56,7 @@ import {
   type ChecklistHookDeps,
   checklistHookHandler,
   checklistReplyOf,
+  hasOpenWork,
 } from '../declared/checklist-hook';
 import { autoStartSettingsLine, createAutoStart } from '../declared/countdown';
 import {
@@ -1404,6 +1405,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         flowOf: (sessionId) => store.get(sessionId),
         flows: () => store.all(),
         reviewerAtTurnEnd,
+        hasOpenWork: (sessionId) => hasOpenWork(checklistDeps, sessionId),
         setBase,
         stageFinishes,
         ready,

@@ -152,7 +152,8 @@ process-scoped: a new process's start does not drop it, and a batch returned unr
 
 A worker's stop needs its manager only when the worker went silent (managers/D38; `docs/features/managers/design.md`
 § Worker stop events). A **terminal action** is a message the worker already sends that hands the work on: a `result`,
-a `blocker` or a `question` to its manager in the turn that just ended, a form of its own still open, or its plan held
+a `blocker` or a `question` to its manager in the turn that just ended, an `answer` to it when the worker has no open
+work left (`docs/features/worker-stop-gates/design.md`), a form of its own still open, or its plan held
 for review. The policy reads one field, the event's `data.needsManager`, which managers sets:
 
 - `worker-stopped` needs the manager when the turn ended, its own stop gate having let it through, with no terminal
@@ -169,7 +170,7 @@ for review. The policy reads one field, the event's `data.needsManager`, which m
 A `review-reminder` is `interrupt`, and managers sends it only when it is due: none of the manager's own subagents or
 background tasks still run (`docs/features/managers/design.md` § The reminder).
 
-The terminal action reaches the manager on its own path: a `result`, `blocker` or `question` is `interrupt` itself, so
+The terminal action reaches the manager on its own path: a `result`, `blocker`, `question` or `answer` is `interrupt` itself, so
 it starts a resting manager, and a plan hold sends `stage-held`. In 3 days managers took 98 worker-stop wakes for $27,
 89 of which needed nothing (R46.4).
 
