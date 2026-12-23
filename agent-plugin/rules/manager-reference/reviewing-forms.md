@@ -33,7 +33,7 @@ you need to see it. When the hand-off has a `Looks:` block, read `reviewing-look
 5. End the review:
    - Any item `send_back`: `send_back_round`, its `note` naming what to research, settle or re-ask. A form heading takes
      two per worker; past them, pass it.
-   - Every item settled, or forked and small: `answer_round` (Answering a form yourself).
+   - Every item qualifies: `answer_round` (Answering a form yourself).
    - Otherwise `pass_round`, with `settle` on each settled item and the changed field on a changed recommendation. Its
      `note` holds one short line the user needs about the whole form.
 
@@ -85,6 +85,9 @@ sure of as its `recommend`, the reason in its `rationale` in plain words.
 Check the user's answers against their earlier decisions, the form's notes, and what each pick leaves undefined for the
 worker. With nothing to question, `release_round`. Otherwise `return_round`, one callout per item you question, saying
 what to check and never a pick of yours.
+
+When the user leaves items blank and a note asks you to answer them, call `release_round` with `answers`: one entry per
+such item, with your pick, its `research` and a cite line.
 
 A form the user answered with no review sends you one line: `The user answered "<worker>"'s form "<heading>": …`. Act
 on it as the user's decision for that worker.
