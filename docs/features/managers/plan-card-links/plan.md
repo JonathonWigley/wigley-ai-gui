@@ -256,5 +256,8 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - merge · 3a5633648 · origin/main 1.131.2; one test row of main fixed after it, c0b1db255 (its card was listed nowhere)
 - fix range 3 · 7a0c56ef4 · tier Medium: ordering of card writes against ledger reads, one module, one test table · hard, design settled in the form answer · re-review: correctness, that change only
 - re-review 3 · fe1cee01f · NEEDS FIXES (2 important, one cause: a failed write that may have landed is judged on an older show; behaviour older than this range). Settled without a form on the terms of the manager answer to the same rule: internal, one module, fixed in the one function
+- fix range 4 · c3c8d7703 · tier Medium: ordering of card writes against ledger reads, one module · hard · re-review: correctness, that commit only
+- re-review 4 · c3c8d7703 · PASS (1 minor, older: a verdict sent under an alias does not guard the card under its folder id; fixed in the last fix pass)
+- last fix pass · tier Low: the answer guards compare folder ids, one module, three new table rows · no re-review per the last fix pass rule
 
 ### Test gate

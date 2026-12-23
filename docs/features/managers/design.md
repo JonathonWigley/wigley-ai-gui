@@ -338,7 +338,8 @@ domain's aliases, so the sync knows where every card it holds stands:
 
 - **Aliases**: a card id written with a domain's old name (`harness/I5`) is renamed to its folder's name
   (`auri-engine/I5`) at each listed snapshot, as a renumber renames it, so the read of the folder judges it. A move
-  sent between reads under the alias id is renamed at the next read.
+  sent between reads under the alias id is renamed at the next read. The guards that hold back an `answer` move know a
+  card by its folder's name from the start, so a verdict sent under the alias guards the folder's card too.
 - **Unreadable ledgers**: the first time the sync holds a write for a ledger while it is unreadable, it sends the
   ledger's manager one `ledger-unreadable` mailbox event (`next-turn`): the ledger, the reason the watch logged, and
   that the app holds the ledger's card writes until it reads again. A ledger that reads again and later turns

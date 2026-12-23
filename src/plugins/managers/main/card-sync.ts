@@ -211,11 +211,11 @@ export function createCardSync(deps: {
 
   const isOnReadLedger = (card: CardId) => ledgerOf(card)?.kind === 'read';
 
-  const shownOf = (card: CardId): Initiative | undefined => {
-    const folderId =
-      lastRead === null ? null : folderCardIdOf(card, lastRead.aliases);
-    return lastShown.get(folderId ?? card);
-  };
+  const folderIdOf = (card: CardId): CardId =>
+    folderCardIdOf(card, lastRead?.aliases ?? new Map()) ?? card;
+
+  const shownOf = (card: CardId): Initiative | undefined =>
+    lastShown.get(folderIdOf(card));
 
   const rereadLedgerOf = (card: CardId) => {
     const ref = cardRefOf(card);
@@ -226,13 +226,13 @@ export function createCardSync(deps: {
 
   const markWritten = (card: CardId) => {
     landed++;
-    writtenAt.set(card, landed);
+    writtenAt.set(folderIdOf(card), landed);
     rereadLedgerOf(card);
   };
 
   const markFailed = (card: CardId) => {
     landed++;
-    failedAt.set(card, landed);
+    failedAt.set(folderIdOf(card), landed);
   };
 
   const isLastReadOlderThan = (
@@ -251,25 +251,27 @@ export function createCardSync(deps: {
   // True when the last read of the card's ledger began before the card's last `written` write was answered, so it says
   // nothing about the card.
   const isStale = (card: CardId) =>
-    isLastReadOlderThan(card, writtenAt.get(card));
+    isLastReadOlderThan(card, writtenAt.get(folderIdOf(card)));
 
   const isFailurePending = (card: CardId) =>
-    isLastReadOlderThan(card, failedAt.get(card));
+    isLastReadOlderThan(card, failedAt.get(folderIdOf(card)));
 
   const isVerdictFailurePending = (card: CardId) =>
-    isLastReadOlderThan(card, failedVerdictAt.get(card));
+    isLastReadOlderThan(card, failedVerdictAt.get(folderIdOf(card)));
 
   const isVerdictRunning = (card: CardId) =>
     events.some(
       ({ move, state }) =>
-        state === 'running' && move.kind === 'verdict' && move.card === card,
+        state === 'running' &&
+        move.kind === 'verdict' &&
+        folderIdOf(move.card) === folderIdOf(card),
     );
 
   const mustAnswersWait = (card: CardId) =>
     isStale(card) ||
     isVerdictFailurePending(card) ||
     isVerdictRunning(card) ||
-    answersWithheld.has(card);
+    answersWithheld.has(folderIdOf(card));
 
   const withholdAnswers = (
     card: CardId,
@@ -278,7 +280,7 @@ export function createCardSync(deps: {
     if (!mustAnswersWait(card) || !moves.some(isAnswerMove)) {
       return moves;
     }
-    answersWithheld.add(card);
+    answersWithheld.add(folderIdOf(card));
     return moves.filter((move) => !isAnswerMove(move));
   };
 
@@ -298,12 +300,15 @@ export function createCardSync(deps: {
     const isReleased =
       trigger === 'answer' &&
       !isVerdictRunning(card) &&
-      answersWithheld.delete(card);
+      answersWithheld.delete(folderIdOf(card));
     if (isReleased) {
-      const owed = [
-        ...wants.lacking(card, shown, ledger.isOwned),
-        ...wants.endsOf(card, shown),
-      ];
+      const owed = wants
+        .cards()
+        .filter((each) => folderIdOf(each) === folderIdOf(card))
+        .flatMap((each) => [
+          ...wants.lacking(each, shown, ledger.isOwned),
+          ...wants.endsOf(each, shown),
+        ]);
       send(owed.filter(isAnswerMove));
     }
     const isRecordChanged =
@@ -572,7 +577,7 @@ export function createCardSync(deps: {
         pending.state = 'failed';
         markFailed(move.card);
         if (move.kind === 'verdict') {
-          failedVerdictAt.set(move.card, landed);
+          failedVerdictAt.set(folderIdOf(move.card), landed);
         }
         return;
       case 'refused':
@@ -599,16 +604,19 @@ export function createCardSync(deps: {
       if (shown !== undefined) {
         lastShown.set(to, shown);
       }
-      for (const cards of [changedWhileHeld, answersWithheld]) {
-        if (cards.delete(from)) {
-          cards.add(to);
-        }
+      if (changedWhileHeld.delete(from)) {
+        changedWhileHeld.add(to);
+      }
+      const fromFolderId = folderIdOf(from);
+      const toFolderId = folderIdOf(to);
+      if (answersWithheld.delete(fromFolderId)) {
+        answersWithheld.add(toFolderId);
       }
       for (const counts of [writtenAt, failedAt, failedVerdictAt]) {
-        const at = counts.get(from);
+        const at = counts.get(fromFolderId);
         if (at !== undefined) {
-          counts.delete(from);
-          counts.set(to, Math.max(at, counts.get(to) ?? 0));
+          counts.delete(fromFolderId);
+          counts.set(toFolderId, Math.max(at, counts.get(toFolderId) ?? 0));
         }
       }
     }

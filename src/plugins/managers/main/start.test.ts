@@ -6298,6 +6298,7 @@ describe('managersMainPart', () => {
         "a launch whose link is refused on a card under a listed ledger's alias, the card's workers of two managers",
       docsAliases: ['old-docs'],
       cards: ['old-docs/I2'],
+      items: [HAND_LINKED_I2],
       outcomes: [
         [
           ['link', 'old-docs', 'I2', '--row', 'n', ...writeTail(0)],
