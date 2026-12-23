@@ -109,6 +109,25 @@ function cleared(
   };
 }
 
+function carried(
+  fromHostSessionId: string,
+  toHostSessionId: string,
+  fields: Partial<Extract<QueueEvent, { kind: 'carried' }>> = {},
+): QueueEvent {
+  return {
+    kind: 'carried',
+    sessionId: `row-${fromHostSessionId}`,
+    fromHostSessionId,
+    toHostSessionId,
+    at: T1,
+    profile: 'work',
+    titles: TITLES,
+    sent: true,
+    isManager: false,
+    ...fields,
+  };
+}
+
 function compacted(
   hostSessionId: string,
   at: number,
@@ -422,6 +441,62 @@ describe('nextQueue', () => {
         launched: ['r2'],
         queued: [B],
       }),
+    },
+    {
+      case: "a worker's carried conversation that sent queues the id it ended",
+      start: EMPTY_QUEUE,
+      events: [carried('h0', 'h1', { at: T2 })],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({ queued: [queuedItem('h0', 'clear', T2)] }),
+    },
+    {
+      case: "a worker's carried conversation that sent nothing queues nothing",
+      start: EMPTY_QUEUE,
+      events: [carried('h0', 'h1', { sent: false })],
+      policy: EVERY_TRIGGER,
+      expected: EMPTY_QUEUE,
+    },
+    {
+      case: "a manager's carried conversation queues a stretch to its at",
+      start: EMPTY_QUEUE,
+      events: [carried('hm', 'hm2', { isManager: true, sent: false, at: T2 })],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [queuedItem('hm', 'managerCompaction', T2)],
+      }),
+    },
+    {
+      case: "a manager's carried conversation merges into its queued stretch",
+      start: queueOf({
+        queued: [queuedItem('hm', 'managerCompaction', T1)],
+      }),
+      events: [carried('hm', 'hm2', { isManager: true, at: T2 })],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [queuedItem('hm', 'managerCompaction', T2)],
+      }),
+    },
+    {
+      case: 'a carried retro row keeps its run and queues nothing, a manager included',
+      start: queueOf({
+        running: { items: [A], hostSessionId: 'r1' },
+        launched: ['r1'],
+        queued: [B],
+      }),
+      events: [carried('r1', 'r2', { isManager: true })],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        running: { items: [A], hostSessionId: 'r2' },
+        launched: ['r2'],
+        queued: [B],
+      }),
+    },
+    {
+      case: 'a carry of a row opening with a retro command queues nothing',
+      start: EMPTY_QUEUE,
+      events: [carried('r0', 'r1', { titles: RETRO_TITLES })],
+      policy: EVERY_TRIGGER,
+      expected: EMPTY_QUEUE,
     },
     {
       case: "a start returns every item of a launch the quit cut short to the queue's head, in order",

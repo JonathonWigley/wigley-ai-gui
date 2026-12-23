@@ -130,8 +130,10 @@ type RetroPick = StrategyPick<RetroContribution>;
 
 // Registers the `retro` reader with `contributions`, then queues a retro for each session the user closes, and each
 // conversation a `/clear` ends, after it sent a message, each finished live compaction of a row `managers.everyRow` lists
-// as a manager, and each `retroNow` run, when the picked retro strategy's `on` holds that trigger, in `queue.json` in
-// the plugin data. A closing worker's item carries its manager, from `managers.workerClosed` or the link in
+// as a manager, each conversation chat carries on under a new host id (a worker's or plain row's as a `/clear` ends
+// one, a manager's as its compaction does), and each `retroNow` run, when the picked retro strategy's `on` holds that
+// trigger, in `queue.json` in the plugin data. A closing worker's item carries its manager, from
+// `managers.workerClosed` or the link in
 // `managers.everyRow`, whichever the close finds. It launches one unattended row at a time, in the picked strategy's
 // folder with its command: the queued items, asked ones included, as one row per profile once the batch is due,
 // `batchLeadMinutes` before the scheduled retro task in `scheduling.state` runs, held while that task is paused or
@@ -809,6 +811,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       return true;
     };
 
+    const isManagerRow = (rowId: string) =>
+      managersSlot.get()?.managers[rowId] !== undefined;
+
     // Read at the emit: before the step runs, chat deletes the row's `chat.session` entry right after the emit, and
     // `endClosed` ends a session that is not running at once, dropping its sessions row; either clears the wait.
     // The manager is read here too: the managers part drops the link from `managers.everyRow` in its own step.
@@ -842,8 +847,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         if (replayed || event.type !== 'compactionEnded') {
           return;
         }
-        const isManager = managersSlot.get()?.managers[sessionId] !== undefined;
-        if (event.outcome !== 'done' || !isManager) {
+        if (event.outcome !== 'done' || !isManagerRow(sessionId)) {
           return;
         }
         const row = rowsSlot.get(sessionId);
@@ -898,6 +902,25 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           titles: event.titles,
           sent: event.sent,
           at,
+        }),
+      );
+    });
+    api.events.on('chat.conversationCarried', (event) => {
+      if (skipsDemoSession(event)) {
+        return;
+      }
+      const isManager = isManagerRow(event.sessionId);
+      serial(() =>
+        applyLoggingQueued({
+          kind: 'carried',
+          sessionId: event.sessionId,
+          fromHostSessionId: event.fromHostSessionId,
+          toHostSessionId: event.toHostSessionId,
+          profile: event.profile,
+          titles: event.titles,
+          sent: event.sent,
+          at: event.at,
+          isManager,
         }),
       );
     });

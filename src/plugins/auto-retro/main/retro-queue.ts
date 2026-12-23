@@ -70,7 +70,8 @@ export const EMPTY_QUEUE: RetroQueue = {
 };
 
 // `sessionId` is the app row id and `at` epoch ms. `managerCompacted` is a manager row's finished compaction, `asked`
-// a row's `auto-retro.retroNow`, and `workerClosed` a closing worker's manager. `started` carries the names of every
+// a row's `auto-retro.retroNow`, `workerClosed` a closing worker's manager, and `carried` a row's conversation carried
+// on under a new host id, `isManager` whether managers lists the row. `started` carries the names of every
 // registered harness's profiles at the part's start; `restoreMissed` drops a running retro whose row did not come
 // back after a start, or whose restored row's history chat can never read. `launching`'s `batch` is the scheduled
 // retro's batch state, and `served` marks the occurrence at `at` served.
@@ -113,6 +114,17 @@ export type QueueEvent =
       profile: string;
       titles: SessionTitles;
     }
+  | {
+      kind: 'carried';
+      sessionId: string;
+      fromHostSessionId: string;
+      toHostSessionId: string;
+      at: number;
+      profile: string;
+      titles: SessionTitles;
+      sent: boolean;
+      isManager: boolean;
+    }
   | { kind: 'workerClosed'; sessionId: string; manager: ManagerRef }
   | { kind: 'launching'; batch: BatchKind }
   | { kind: 'launched'; hostSessionId: string }
@@ -126,11 +138,13 @@ export type QueueEvent =
 // its trigger, unless the row is a retro row: one in `launched`, or one whose first message opens with one of
 // `policy.prefixes`, which covers a retro row `launched` lost. A compaction or an ask for the host of a queued stretch
 // (a `managerCompaction` or `asked` item) merges into it, and a close or clear of that host turns it into a close or
-// clear item. `workerClosed` sets the manager of a queued close item of that row that has none. One retro runs at a
-// time: `launching` with a `due` batch marks every queued item batched, and with a `due` or `waits` batch it runs the
-// batched items of the first batched one's profile as one batch, asked items with their notes included. So a batch
-// spanning profiles finishes after its occurrence is served, an item queued after the batch launched waits for the
-// next one, and a `held` batch runs nothing. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
+// clear item. A carried conversation queues the one it ended as a `/clear` does, or for a manager as a compaction
+// does; a retro row's carry moves its host id in `launched` and `running`. `workerClosed` sets the manager of a queued
+// close item of that row that has none. One retro runs at a time: `launching` with a `due` batch marks every queued item
+// batched, and with a `due` or `waits` batch it runs the batched items of the first batched one's profile as one batch,
+// asked items with their notes included. So a batch spanning profiles finishes after its occurrence is served, an item
+// queued after the batch launched waits for the next one, and a `held` batch runs nothing. Only `closed`, `cleared`,
+// `carried`, `managerCompacted` and `asked` read the policy.
 export function nextQueue(
   queue: RetroQueue,
   event: QueueEvent,
@@ -166,6 +180,8 @@ export function nextQueueStep(
     case 'managerCompacted':
     case 'asked':
       return afterStretch(queue, event, policy);
+    case 'carried':
+      return afterCarried(queue, event, policy);
     case 'workerClosed':
       return addingNone(
         afterWorkerClosed(queue, event.sessionId, event.manager),
@@ -287,6 +303,44 @@ function afterClear(
     trigger: 'clear',
     until: item.until,
   }));
+}
+
+function afterCarried(
+  queue: RetroQueue,
+  carried: Extract<QueueEvent, { kind: 'carried' }>,
+  policy: RetroPolicy,
+): QueueStep {
+  const { sessionId, at, profile, titles, sent } = carried;
+  const from = carried.fromHostSessionId;
+  const isManagerStretch = carried.isManager && !queue.launched.includes(from);
+  if (isManagerStretch) {
+    return afterStretch(
+      queue,
+      {
+        kind: 'managerCompacted',
+        sessionId,
+        hostSessionId: from,
+        at,
+        profile,
+        titles,
+      },
+      policy,
+    );
+  }
+  return afterClear(
+    queue,
+    {
+      kind: 'cleared',
+      sessionId,
+      oldHostSessionId: from,
+      newHostSessionId: carried.toHostSessionId,
+      at,
+      profile,
+      titles,
+      sent,
+    },
+    policy,
+  );
 }
 
 // A compaction or an ask needs no sent message: either proves the conversation ran.

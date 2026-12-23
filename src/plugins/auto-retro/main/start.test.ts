@@ -224,6 +224,25 @@ function clearedEvent(
   };
 }
 
+const CARRIED_AT = 3000;
+
+function carriedEvent(
+  sessionId: string,
+  fromHostSessionId: string,
+  toHostSessionId: string,
+): ChatMainEvents['conversationCarried'] {
+  return {
+    sessionId,
+    fromHostSessionId,
+    toHostSessionId,
+    projectDir: '/home/me/project',
+    profile: 'work',
+    titles: { user: 'Fix login', agent: null, firstMessage: 'hi' },
+    sent: true,
+    at: CARRIED_AT,
+  };
+}
+
 function sessionInfo(
   sessionId: string,
   activity: ProcessActivity,
@@ -1570,6 +1589,11 @@ describe('autoRetroMainPart', () => {
       qualified: 'chat.sessionCleared',
       payload: { ...clearedEvent('h0', 'h1', true), ephemeral: true },
     },
+    {
+      event: 'carry',
+      qualified: 'chat.conversationCarried',
+      payload: { ...carriedEvent('row-h1', 'h0', 'h1'), ephemeral: true },
+    },
   ])('demoSession_$event_QueuesNoRetro', async ({ qualified, payload }) => {
     const part = startPart();
     await settled();
@@ -1786,6 +1810,65 @@ describe('autoRetroMainPart', () => {
     await settled();
 
     expect(part.launches).toEqual([]);
+  });
+
+  it.each([
+    {
+      role: 'worker',
+      sessionId: 'row-hw',
+      host: 'hw',
+      trigger: 'clear',
+      until: null,
+    },
+    {
+      role: 'manager',
+      sessionId: 'm',
+      host: 'hm',
+      trigger: 'managerCompaction',
+      until: new Date(CARRIED_AT).toISOString(),
+    },
+  ])(
+    'conversationCarried_QueuesByItsRules: $role',
+    async ({ sessionId, host, trigger, until }) => {
+      const part = await withDueBatch(await startWithManager());
+
+      part.harness.emit(
+        'chat.conversationCarried',
+        carriedEvent(sessionId, host, `${host}-new`),
+      );
+      await settled();
+
+      expect(part.texts()).toEqual([
+        `/wigley:retro auto ${host} --request "/data/auto-retro/requests/${host}.json"`,
+      ]);
+      expect((await part.requestFile(host))?.sessions).toMatchObject([
+        { hostId: host, trigger, until },
+      ]);
+    },
+  );
+
+  it('conversationCarried_RunningRetroRow_StillClosesDone', async () => {
+    const part = await withDueBatch(startPart());
+    await part.close('h1');
+    part.rows.set('retro-1', rowOf('retro-1', 'retro-host-1-carried'));
+
+    part.harness.emit(
+      'chat.conversationCarried',
+      carriedEvent('retro-1', 'retro-host-1', 'retro-host-1-carried'),
+    );
+    await settled();
+    part.harness.emit('chat.sessionClosed', {
+      ...closedEvent('retro-host-1-carried', 'finished'),
+      sessionId: 'retro-1',
+    });
+    await settled();
+
+    expect(await part.queueFile()).toMatchObject({
+      running: null,
+      launched: [],
+      queued: [],
+    });
+    expect(part.launches).toHaveLength(1);
   });
 
   const runRetroNow = async (
