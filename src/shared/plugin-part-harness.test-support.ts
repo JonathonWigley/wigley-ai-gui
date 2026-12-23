@@ -1085,6 +1085,7 @@ function fakeMainApi(
       runMode: 'selfTest',
       selfTest: null,
       appInstance: DEV_APP,
+      appVersion: '0.0.0',
       appBuild: null,
       cloneDir: null,
       appDir: '/app',

@@ -1,6 +1,6 @@
 # 03 — Two paths, one plan folder
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none

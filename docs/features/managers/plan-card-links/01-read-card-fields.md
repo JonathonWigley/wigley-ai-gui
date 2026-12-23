@@ -1,6 +1,6 @@
 # 01 — Read the new card fields
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none

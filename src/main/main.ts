@@ -1335,6 +1335,7 @@ function createWindow(
       images: nativeImageEncoder,
       runMode,
       appInstance,
+      appVersion: app.getVersion(),
       appBuild: appBuildOf(
         WIGLEY_BUILD_COMMIT,
         inputs.repoDir,

@@ -1,6 +1,6 @@
 # 02 — Which install cards the running app satisfies
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
