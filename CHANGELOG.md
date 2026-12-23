@@ -9,6 +9,7 @@ changes for the user.
 ### Fixed
 
 - An agent that reads a form's answers back from its saved file gets the answers its manager filled in when it released the form, still marked as the reviewer's, instead of blanks.
+- A card that waits on the user, such as an install, no longer shows under "Follow-ups not started" in a worker's result.
 
 ## 1.138.1 — 2026-12-23
 

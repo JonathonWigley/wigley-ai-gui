@@ -743,8 +743,8 @@ describe('staleCards', () => {
 });
 
 describe('unstartedFollowUps', () => {
-  // Breaks if a started, parked or worker-route card is listed, or the order is not rank, unranked last, then id
-  // number, then the ledgers' root-first order.
+  // Breaks if a started, parked or worker-route card, or one that waits on the user, is listed, or the order is not
+  // rank, unranked last, then id number, then the ledgers' root-first order.
   it.each<{ given: string; cards: Initiative[]; listed: string[] }>([
     {
       given: 'cards of every kind',
@@ -758,6 +758,15 @@ describe('unstartedFollowUps', () => {
           state: 'routed',
           rank: 1,
           ask: { kind: 'install', target: 'Auri 1.2.3' },
+        }),
+        card('managers/I11', {
+          state: 'routed',
+          rank: 1,
+          waits: [{ kind: 'install', text: 'Auri 1.2.3' }],
+        }),
+        card('managers/I12', {
+          rank: 1,
+          waits: [{ kind: 'answer', text: null }],
         }),
       ],
       listed: ['managers/I3', 'managers/I5'],

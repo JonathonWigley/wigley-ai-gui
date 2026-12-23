@@ -304,7 +304,7 @@ the result and its stop in one message (`managers/main/result-hold.ts`; the mail
   - `not landed after 60 s`: the cap
 
   Then comes `Follow-ups not started:`, a fresh read of the manager's cards on the `follow-up` route in state `new` or `routed` with no worker
-  row, by `rank`, unranked last, ties by id number. A gate-blocked turn is no stop, so it waits for the final one.
+  row and nothing waiting on the user (no `ask`, no `waits`), by `rank`, unranked last, ties by id number. A gate-blocked turn is no stop, so it waits for the final one.
 - **The cap**: 60 s from the first held result of a turn, per turn. A result still held then releases with `Stop of this turn: not landed
   after 60 s`.
 - **Every recipient waits, one gets the blocks**: each recipient of a held result waits for the same release, but only
