@@ -47,21 +47,17 @@ const DECIDE_FACTS: DecideFacts = {
 const LIVE_FACTS: LiveFacts = {
   version: 1,
   row: 'row-1',
-  title: PRIVATE,
   role: 'worker',
-  manager: null,
-  cards: [],
   ledgers: [],
   workflow: null,
   forms: [],
   approvals: [],
   claims: [],
   workers: [],
-  needsUser: [],
+  needsUser: [PRIVATE],
   hosts: [{ id: 'host-1', transcript: '/logs/host-1.jsonl' }],
   configDir: '/config',
   cwd: '/repo',
-  directories: ['/repo'],
 };
 
 const VERDICT = { version: 1, action: 'note', reason: 'auto', checkAt: 7000 };
@@ -444,7 +440,10 @@ describe('createCarryOver', () => {
 
   it('build_Unread_LoggedAndAnswered', async () => {
     const test = setUp();
-    const unread = ['records: intake: exit 1', 'hooks: timed out'];
+    const unread = [
+      'records: memory resume --row d10c0f57: unavailable: memory: not found',
+      'hooks: timed out',
+    ];
     test.processes.script(
       'carry-over',
       ARGS.build,

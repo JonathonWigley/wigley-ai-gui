@@ -531,6 +531,49 @@ describe('mail of a row whose block ends', () => {
     },
   );
 
+  it('undoneSwap_KeepsOwedMail', async () => {
+    const store = createMemoryMailStore();
+    for (const [id, kind] of [
+      [1, 'question'],
+      [2, 'signed-in'],
+    ] as const) {
+      await store.appendMessage(
+        mailMessage({ id, kind, to: [WORKER], toTitles: ['Worker'] }),
+      );
+    }
+    const test = freeable({ store });
+    test.block('limit');
+    await settle();
+    const moveTo = (hostSessionId: string) =>
+      test.harness.emit('sessions.hostSessionChanged', {
+        id: WORKER,
+        info: {
+          sessionId: hostSessionId,
+          projectDir: '/r/app',
+          harness: 'claude',
+          rowId: WORKER,
+        },
+        carried: true,
+      });
+
+    moveTo('host-new');
+    test.harness.emit('chat.contextReset', {
+      sessionId: WORKER,
+      isNewConversation: false,
+    });
+    test.harness.emit('chat.processStarted', { sessionId: WORKER });
+    moveTo('host-old');
+    test.harness.emit('chat.processStarted', { sessionId: WORKER });
+    await settle();
+    const writesWhileBlocked = await test.writes();
+    await test.unblock('limit');
+    await test.unblock('limit');
+
+    expect(writesWhileBlocked).toEqual([]);
+    expect(await test.writes()).toEqual([['question', 'signed-in']]);
+    await test.harness.stop();
+  });
+
   it('stores one sign-in message for two sign-ins in a row', async () => {
     const test = freeable({ turn: null });
     await settle();

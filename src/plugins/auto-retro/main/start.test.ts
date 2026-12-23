@@ -1871,6 +1871,52 @@ describe('autoRetroMainPart', () => {
     expect(part.launches).toHaveLength(1);
   });
 
+  it('undoneSwap_QueuesNoRetro', async () => {
+    const part = await withDueBatch(startPart());
+    const rowId = 'row-h1';
+    const moveTo = (hostSessionId: string) => {
+      part.rows.set(rowId, rowOf(rowId, hostSessionId));
+      part.harness.emit('sessions.hostSessionChanged', {
+        id: rowId,
+        info: {
+          sessionId: hostSessionId,
+          projectDir: '/home/me/wigley-agents',
+          harness: 'claude',
+          rowId,
+        },
+        carried: true,
+      });
+    };
+    part.rows.set(rowId, rowOf(rowId, 'h1'));
+    await settled();
+
+    moveTo('h2');
+    part.harness.emit('chat.contextReset', {
+      sessionId: rowId,
+      isNewConversation: false,
+    });
+    part.harness.emit('chat.processStarted', { sessionId: rowId });
+    moveTo('h1');
+    part.harness.emit('chat.processStarted', { sessionId: rowId });
+    await settled();
+    const afterUndo = {
+      texts: part.texts(),
+      queue: await part.queueFile(),
+    };
+    await part.close('h1');
+
+    expect(afterUndo).toMatchObject({
+      texts: [],
+      queue: { queued: [], launched: [] },
+    });
+    expect(part.texts()).toEqual(['/wigley:retro auto h1']);
+    expect(
+      part
+        .messages()
+        .filter((message) => message.startsWith('queued retro of')),
+    ).toEqual(['queued retro of h1 (1 queued)']);
+  });
+
   const runRetroNow = async (
     part: ReturnType<typeof startPart>,
     callerSessionId: string | undefined,

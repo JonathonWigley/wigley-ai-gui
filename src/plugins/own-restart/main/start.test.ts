@@ -64,7 +64,6 @@ const FACTS: RestartFacts = {
   harness: FAKE_HARNESS_ID,
   profileDir: '/profile',
   projectDir: '/repo',
-  title: 'Long work',
   role: null,
   model: 'fake-model',
   isUnattended: true,
@@ -594,7 +593,6 @@ describe('ownRestartMainPart', () => {
     const agentHarness = plannedHarness();
     agentHarness.setTranscriptPath('h0', '/logs/h0.jsonl');
     agentHarness.setTranscriptPath('h1', '/logs/h1.jsonl');
-    agentHarness.setExtraFolders('/repo', ['/extra']);
     const part = startPart({ agentHarness });
     const { state, files } = part.harness;
     await restartWithNote(part, READY_NOTE);
@@ -625,10 +623,7 @@ describe('ownRestartMainPart', () => {
       {
         version: 1,
         row: ROW,
-        title: 'Long work',
         role: 'manager',
-        manager: null,
-        cards: ['factory/I1'],
         ledgers: ['factory'],
         workflow: {
           flow: 'sample',
@@ -642,7 +637,6 @@ describe('ownRestartMainPart', () => {
         workers: [
           {
             title: 'Title of row-2',
-            row: 'row-2',
             step: 'review',
             tasksDone: 2,
             tasksTotal: 3,
@@ -656,7 +650,6 @@ describe('ownRestartMainPart', () => {
         ],
         configDir: '/profile',
         cwd: '/repo',
-        directories: ['/repo', '/extra'],
       },
     ]);
   });

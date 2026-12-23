@@ -38,7 +38,6 @@ export interface LiveInput {
   managers: ManagersState;
   transcripts: ReadonlyMap<string, string | null>;
   configDir: string;
-  extraFolders: readonly string[];
   flows: ReadonlyMap<string, SessionFlow>;
   initiatives: ReadonlyMap<string, readonly Initiative[]>;
   domains: readonly string[];
@@ -82,10 +81,7 @@ export function liveFacts(input: LiveInput): LiveFacts {
   return {
     version: 1,
     row,
-    title: facts.title,
     role,
-    manager: managerOf(row, managers, boardRows),
-    cards: cardsLinkedTo(row, input.initiatives),
     ledgers: isManager ? input.domains : [],
     workflow: flow === undefined ? null : liveWorkflowOf(flow, boardRows),
     forms: input.forms,
@@ -104,10 +100,6 @@ export function liveFacts(input: LiveInput): LiveFacts {
     })),
     configDir: input.configDir,
     cwd: facts.projectDir,
-    directories: [
-      facts.projectDir,
-      ...input.extraFolders.filter((folder) => folder !== facts.projectDir),
-    ],
   };
 }
 
@@ -135,29 +127,6 @@ function liveWorkflowOf(
   };
 }
 
-function managerOf(
-  row: string,
-  managers: ManagersState,
-  boardRows: BoardRowsById,
-): LiveFacts['manager'] {
-  if (!Object.hasOwn(managers.workers, row)) {
-    return null;
-  }
-  const managerRow = managers.workers[row];
-  return { title: titleOf(managerRow, boardRows), row: managerRow };
-}
-
-function cardsLinkedTo(
-  row: string,
-  initiatives: ReadonlyMap<string, readonly Initiative[]>,
-): string[] {
-  const linked = [...initiatives.values()]
-    .flat()
-    .filter(({ rows }) => rows.includes(row))
-    .map(({ id }) => id);
-  return [...new Set(linked)];
-}
-
 function workersOf(
   row: string,
   managers: ManagersState,
@@ -171,7 +140,6 @@ function workersOf(
       const tasks = flow?.checklist ?? [];
       return {
         title: titleOf(worker, boardRows),
-        row: worker,
         step: flow === undefined ? null : shownStepOf(flow).step,
         tasksDone: tasks.filter(({ done }) => done).length,
         tasksTotal: tasks.length,

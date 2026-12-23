@@ -135,10 +135,9 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
       if (harness === null) {
         throw new Error(`no harness ${facts.harness}`);
       }
-      const [rowForms, transcripts, extraFolders] = await Promise.all([
+      const [rowForms, transcripts] = await Promise.all([
         forms.formsOf(rowId),
         transcriptsOf(harness, facts),
-        harness.extraFolders(facts.projectDir),
       ]);
       return {
         row: rowId,
@@ -147,7 +146,6 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
         managers: managers.get() ?? EMPTY_MANAGERS_STATE,
         transcripts,
         configDir: harness.configRoots(facts.profileDir).configDir,
-        extraFolders,
         flows: flows.all(),
         initiatives: initiatives.all(),
         domains: domains.get(rowId) ?? [],

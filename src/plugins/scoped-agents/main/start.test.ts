@@ -50,23 +50,28 @@ function specOf(
 }
 
 // The scoped-agents main part over the harness, chat faked: `launch` resolves
-// `row-1` and holds no row. `exportsFor` is the exports a consumer gets.
-function startScopedAgents() {
+// `row-1`, chat holds only the rows in `heldRows`, and `send` records into
+// `sends`. `exportsFor` is the exports a consumer gets.
+function startScopedAgents(heldRows: readonly string[] = []) {
   const launches: LaunchRequest[] = [];
+  const sends: [string, string][] = [];
   const chat = {
     async launch(request: LaunchRequest) {
       launches.push(request);
       return 'row-1';
     },
     defaultProfile: () => 'default',
-    profileOf: () => null,
+    profileOf: (rowId: string) => (heldRows.includes(rowId) ? 'default' : null),
+    async send(rowId: string, message: { text: string }) {
+      sends.push([rowId, message.text]);
+    },
   };
   const harness = startMainPart(scopedAgentsMainPart, {
     dependencies: [fakeDependency(chatMainKey, () => chat)],
   });
   const exportsFor = (consumer: ReturnType<typeof createRegistrations>) =>
     harness.started().exports?.(consumer) as ScopedAgentsMainExports;
-  return Object.assign(harness, { launches, exportsFor });
+  return Object.assign(harness, { launches, sends, exportsFor });
 }
 
 describe('scoped-agents main part', () => {
@@ -146,6 +151,55 @@ describe('scoped-agents main part', () => {
         record: { sessionId: 'row-1', hostSessionId: 'host-2' },
       }),
     );
+  });
+
+  it('undoneSwap_KeepsTheAgent', async () => {
+    const harness = startScopedAgents(['row-1']);
+    const interviewer = memoryStore();
+    const record = { sessionId: 'row-1', hostSessionId: 'host-1' };
+    await interviewer.store.write('s', record);
+    const agent = harness
+      .exportsFor(createRegistrations())
+      .addScopedAgent(specOf('practice', 'interviewer', interviewer.store));
+    const moveTo = (hostSessionId: string) =>
+      harness.emit('sessions.hostSessionChanged', {
+        id: 'row-1',
+        info: {
+          sessionId: hostSessionId,
+          projectDir: '/work/s',
+          harness: 'claude',
+          rowId: 'row-1',
+        },
+        carried: true,
+      });
+
+    moveTo('host-2');
+    harness.emit('chat.contextReset', {
+      sessionId: 'row-1',
+      isNewConversation: false,
+    });
+    harness.emit('chat.processStarted', { sessionId: 'row-1' });
+    moveTo('host-1');
+    harness.emit('chat.processStarted', { sessionId: 'row-1' });
+
+    expect(
+      await harness.invoke('ask', 'practice', 'interviewer', 's', 'hi'),
+    ).toBe('row-1');
+    expect(harness.sends).toEqual([['row-1', 'hi']]);
+    expect(harness.launches).toEqual([]);
+    expect(await agent.sessionOf('s')).toBe('row-1');
+    expect(
+      await agent.scopeOf({
+        id: 'row-1',
+        info: {
+          sessionId: 'host-1',
+          projectDir: '/work/s',
+          harness: 'claude',
+          rowId: 'row-1',
+        },
+      }),
+    ).toBe('s');
+    expect(interviewer.writes).toEqual([{ scope: 's', record }]);
   });
 
   it('a registration ends with its consumer', async () => {

@@ -18,7 +18,6 @@ const FACTS: RestartFacts = {
   harness: 'claude-code',
   profileDir: '/profile',
   projectDir: '/repo',
-  title: 'Custom Compaction',
   role: 'manager-role',
   model: 'opus',
   isUnattended: true,
@@ -224,7 +223,6 @@ const LIVE_INPUT: LiveInput = {
     ['host-a', '/logs/host-a.jsonl'],
   ]),
   configDir: '/config',
-  extraFolders: ['/extra', '/repo'],
   flows: new Map([['row-1', flowOf('row-1', { plan: PLAN_STATE })]]),
   initiatives: new Map([
     [
@@ -368,10 +366,7 @@ describe('liveFacts', () => {
     expect(throughJson(liveFacts(LIVE_INPUT))).toEqual({
       version: 1,
       row: 'row-1',
-      title: 'Custom Compaction',
       role: 'worker',
-      manager: { title: 'Title of boss', row: 'boss' },
-      cards: ['factory/I1'],
       ledgers: [],
       workflow: {
         flow: 'wigley:feature',
@@ -407,7 +402,6 @@ describe('liveFacts', () => {
       ],
       configDir: '/config',
       cwd: '/repo',
-      directories: ['/repo', '/extra'],
     });
   });
 
@@ -419,14 +413,13 @@ describe('liveFacts', () => {
     {
       given: 'no manager and no flow',
       input: { ...LIVE_INPUT, managers: NO_MANAGERS, flows: new Map() },
-      expected: { role: 'none', manager: null, ledgers: [], workflow: null },
+      expected: { role: 'none', ledgers: [], workflow: null },
     },
     {
       given: 'a manager with a base flow over its run',
       input: MANAGER_INPUT,
       expected: {
         role: 'manager',
-        manager: null,
         workflow: {
           flow: 'manager',
           step: 'waiting',
@@ -436,7 +429,7 @@ describe('liveFacts', () => {
       },
     },
     {
-      given: 'a manager with cards, ledgers and needs of its own',
+      given: 'a manager with ledgers and needs of its own',
       input: {
         ...MANAGER_INPUT,
         initiatives: new Map([
@@ -446,7 +439,6 @@ describe('liveFacts', () => {
               initiativeOf('factory/I1', {
                 title: 'Pick a name',
                 waits: [{ kind: 'answer', text: null }],
-                rows: ['boss'],
               }),
               initiativeOf('factory/I2', {
                 waits: [{ kind: 'review', text: null }],
@@ -469,7 +461,6 @@ describe('liveFacts', () => {
         ]),
       },
       expected: {
-        cards: ['factory/I1'],
         ledgers: ['factory'],
         needsUser: [
           'factory/I1: Pick a name',
@@ -478,30 +469,12 @@ describe('liveFacts', () => {
       },
     },
     {
-      given: 'a card in the lists of two managers',
-      input: {
-        ...LIVE_INPUT,
-        initiatives: new Map([
-          [
-            'other-boss',
-            [
-              initiativeOf('other/I9', { rows: ['row-1'] }),
-              initiativeOf('factory/I1', { rows: ['row-1'] }),
-            ],
-          ],
-          ['boss', [initiativeOf('factory/I1', { rows: ['row-1'] })]],
-        ]),
-      },
-      expected: { cards: ['other/I9', 'factory/I1'] },
-    },
-    {
       given: 'a worker with no board row and no flow',
       input: MANAGER_INPUT,
       expected: {
         workers: [
           {
             title: 'Title of row-1',
-            row: 'row-1',
             step: 'make',
             tasksDone: 2,
             tasksTotal: 3,
@@ -509,7 +482,6 @@ describe('liveFacts', () => {
           },
           {
             title: 'row-2',
-            row: 'row-2',
             step: null,
             tasksDone: 0,
             tasksTotal: 0,
@@ -592,7 +564,6 @@ describe('liveFacts', () => {
         ],
       },
       expected: {
-        manager: { title: 'boss', row: 'boss' },
         claims: ['resource:selftest'],
       },
     },

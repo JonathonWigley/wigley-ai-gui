@@ -73,10 +73,7 @@ export interface DecideFacts {
 export interface LiveFacts {
   version: 1;
   row: string;
-  title: string;
   role: CarryRole;
-  manager: { title: string; row: string } | null;
-  cards: readonly string[];
   ledgers: readonly string[];
   workflow: {
     flow: string;
@@ -89,7 +86,6 @@ export interface LiveFacts {
   claims: readonly string[];
   workers: readonly {
     title: string;
-    row: string;
     step: string | null;
     tasksDone: number;
     tasksTotal: number;
@@ -99,7 +95,6 @@ export interface LiveFacts {
   hosts: readonly { id: string; transcript: string }[];
   configDir: string;
   cwd: string;
-  directories: readonly string[];
 }
 
 export interface CarryOver {
