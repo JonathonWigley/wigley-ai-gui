@@ -107,6 +107,7 @@
             {
               "skill": "wigley:build",
               "planFromArgs": true,
+              "clearsPlan": true,
               "from": [
                 "idle",
                 "primer",
@@ -132,7 +133,7 @@
           "enter": [
             {
               "step": "interview",
-              "from": ["planning"]
+              "from": ["planning", "make"]
             },
             {
               "tool": "ask_round",

@@ -72,6 +72,6 @@ forces a rollback.
 
 A worker running a plan's make step hands up a group its plan cannot settle as an escalation ticket: a `question` when its
 other groups go on meanwhile, a `blocker` when none can. The ticket's fields and what each holds are in the `wigley`
-plugin's `skills/build/escalation.md` § Ticket. Answer it in the turn it arrives, since the work waits on you: settle it
+plugin's `escalation.md` § Ticket. Answer it in the turn it arrives, since the work waits on you: settle it
 by the settle test (`auri:forms` § The settle test), or ask the user in your own form. Send the ruling as an `answer`
 with `replyTo` the ticket.

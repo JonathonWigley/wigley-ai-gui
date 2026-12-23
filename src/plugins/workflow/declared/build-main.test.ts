@@ -237,10 +237,10 @@ describe('buildMainWorkflow › trigger rules', () => {
       expected: { stage: 'interview' },
     },
     {
-      name: 'a from group keeps interview out from make',
-      flow: buildIn('make'),
+      name: 'a from list keeps interview out from review',
+      flow: buildIn('review'),
       signal: step('interview'),
-      expected: { stage: 'make' },
+      expected: { stage: 'review' },
     },
     {
       name: 'planReady enters on an idle turn end with tasks',

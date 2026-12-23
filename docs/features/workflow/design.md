@@ -111,8 +111,8 @@ Running means the flow is busy: a turn or a subagent at any depth runs. A permis
   its plan folder again at each turn or subagent start or end and each file write.
 
 The last `plan.md` written in a session is its plan. `wigley:build`'s argument names the plan when it is a plan
-folder; a `wigley:build` start that names none keeps the plan the flow holds. A skill trigger that carries both
-`clearsPlan` and `planFromArgs` drops the old plan unless its argument names a plan. Only the main agent moves the
+folder. Its trigger carries both `clearsPlan` and `planFromArgs`, so a start that enters explore drops the plan the flow
+holds unless the argument names one; a reload in make, review or fix keeps it. Only the main agent moves the
 stage, with one exception: a subagent's write of a `plan-*/plan.md` names the plan, since `wigley:build` drafts the plan
 in a subagent. Any other skill or write by a subagent is not a signal, and a subagent's `set_workflow_step` call
 succeeds and changes nothing (§ Signals).
@@ -481,8 +481,8 @@ moves only on the facts above (Inferred steps).
 - An unknown step answers with a tool error naming the accepted values.
 - A report the stage rules ignore, or one for a session with no flow, succeeds and says it was ignored, so a skill run
   outside the app's workflow carries on.
-- A plan survives a report, so a report back to explore keeps the plan the run wrote. `wigley:feature-primer` starting
-  and a return to idle forget it (`clearsPlan`), as do a claim by another workflow and resumed work.
+- A plan survives a report, so a report back to explore keeps the plan the run wrote. `wigley:feature-primer` starting,
+  a `wigley:build` start that names no plan and a return to idle forget it (`clearsPlan`), as do a claim by another workflow and resumed work.
 
 **The run log.** When a fold enters a stage with `finishes`, main appends one JSON line to `runs.jsonl` in the engine's
 plugin data. The keys are pinned: `at`, `sessionId`, `projectDir`, `workflow`, `movedUpFrom`, `activeMs`, `costUsd` and

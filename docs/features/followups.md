@@ -673,8 +673,8 @@ User-facing features, those other work builds on first.
   `movedUpFrom`, `activeMs`, `costUsd` and `fixCycles`: compare Build's lines against the `wigley:medium` ones logged before it. Plan it when the file
   holds 20 Build lines, so that one odd run does not set the answer. The options: keep Build's agents as they are;
   reduce the plan drafters and cold readers in `wigley:build`; reduce the review lanes in `wigley:review`. It waited
-  because of `docs/features/workflow-levels/design.md` § Decisions, "Large stays exactly as it was": published guidance
-  against many agents on coding work is vendor evidence, and the log gives the user's own.
+  because the published guidance against many agents on coding work is vendor evidence, and the log gives the user's
+  own.
 - **An image, video, HTML and artifact viewer** — *needs a feature plan*: a viewer in the app, so a render or page
   the agent asks the user to look at is visible inside the gui. Reference for the set of file kinds: Orca's viewers
   (https://orca.dev/docs/editing/viewers) cover sandboxed HTML, Mermaid with pan and zoom, PDF, images with a

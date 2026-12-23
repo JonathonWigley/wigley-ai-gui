@@ -441,10 +441,11 @@ describe('sample Build › stage rules', () => {
       stage: 'make',
     },
     {
-      name: 'wigley:build from closed keeps the plan, so a turn end in plan finds it ready',
+      name: 'wigley:build from closed clears the plan, so a turn end in plan finds none ready',
       flow: { stage: 'closed' },
       signals: [skillStarted('wigley:build'), step('plan'), TURN_ENDED],
-      stage: 'planReady',
+      stage: 'plan',
+      clearsPlan: true,
     },
     {
       name: 'wigley:feature-primer from closed clears the plan',
@@ -654,6 +655,7 @@ describe('sample Build › a reported step', () => {
     { from: 'interview', step: 'explore', stage: 'explore' },
     { from: 'planReady', step: 'plan', stage: 'plan' },
     { from: 'make', step: 'fix', stage: 'fix' },
+    { from: 'make', step: 'interview', stage: 'interview' },
     { from: 'review', step: 'fix', stage: 'fix' },
     { from: 'idle', step: 'interview', stage: 'idle' },
     { from: 'idle', step: 'explore', stage: 'idle' },
@@ -843,10 +845,10 @@ describe('sample Build › foldFlow over Build', () => {
       },
     },
     {
-      name: 'wigley:build with no plan in its argument keeps the plan',
+      name: 'wigley:build with no plan in its argument drops the plan',
       flow: flowIn('done', { plan: planX(READ) }),
       signal: skillStarted('wigley:build'),
-      expected: { stage: 'explore', plan: planX(READ) },
+      expected: { stage: 'explore', plan: null },
     },
     {
       name: 'wigley:build of a new folder follows it',
@@ -862,12 +864,6 @@ describe('sample Build › foldFlow over Build', () => {
       flow: flowIn(IN_C, { plan: planX(READ) }),
       signal: skillStarted('wigley:feature-primer'),
       expected: { stage: 'primer', plan: null },
-    },
-    {
-      name: 'wigley:build reloaded in explore keeps the stage and the plan',
-      flow: flowIn('explore', { plan: planX(READ) }),
-      signal: skillStarted('wigley:build'),
-      expected: { stage: 'explore', plan: planX(READ) },
     },
     {
       name: "entering make records the plan's review rounds",

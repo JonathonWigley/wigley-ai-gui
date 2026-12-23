@@ -141,7 +141,7 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // fold and a sample workflow's enable as drive actions. A demo session (an
 // ephemeral open, or a row on the demo harness) opens no flow, so nothing of it
 // reaches `flows.json`; registers the main halves of the `workflow.engine` demo
-// step and the four sample workflows' steps. Exports `addWorkflow`, `signal`,
+// step and the two sample workflows' steps. Exports `addWorkflow`, `signal`,
 // `observe`, and `stageFinishes` for whether a flow sits in a stage that
 // finishes its run. Under the self-test, hands the two sample workflows'
 // scripts, each adding its sample declaration. Registers the `workflows` and

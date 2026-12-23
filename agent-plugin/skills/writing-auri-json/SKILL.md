@@ -179,6 +179,9 @@ A minimal workflow:
 }
 ```
 
+For the plan named in the argument to be followed, the file also needs `planFormat` with `folder`, such as
+`"planFormat": { "folder": "plan-*" }`.
+
 ## planFormat
 
 How a workflow with the plan capability reads its plan. Every knob is optional; with none, the reader reads a plain
