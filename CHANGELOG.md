@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.131.2 — 2026-12-23
+
 ### Fixed
 
 - `/status` on a signed-out Claude profile says it is not signed in, instead of showing an error, and a sign-in you cancel or that fails no longer ends with that error.
