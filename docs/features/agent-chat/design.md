@@ -515,7 +515,8 @@ interview on 2026-10-23; this file is the record of both.
   clear's fresh process, cannot be found again, so chat ends that process instead of detaching it, logs it, and the
   row waits with none. A record whose host id is already open, or whose open throws, is skipped and logged; a skipped record that holds queued or returned messages stays in the saved file, so the next start tries it again. A restored
   row that was ever sent to has its earlier conversation read from its transcript once, on the first show of its Chat
-  tab or the first send, whichever comes first, while its harness declares its profile, so start reads no transcripts; a
+  tab or the first send, whichever comes first, while its harness declares its profile, so start reads no transcripts,
+  except for a row whose turn was lost (**Lost turn**, below); a
   send reads it before starting the process, so the read never holds the new turn. A plugin that needs the history
   read (auto-retro, for a restored retro row) waits on chat's `loadHistory` export, which resolves `read` only once
   chat has read it, trying again after each read, harness return, harness refresh (a profile coming back), row close
@@ -561,8 +562,21 @@ interview on 2026-10-23; this file is the record of both.
   A session whose process exits while the app runs rests the same way, a notice in its chat giving the exit and its
   reason. `ChatSessionInfo.userStopped` is true from the exit of a process the user stopped (`chat.stopAll`) until the
   row's next process start, and false for every other rest, a row restored at app start and not started since
-  included; it is not saved. The mailbox reads it to leave a row the user stopped resting (`docs/features/mailbox/design.md` § The recipient's state). A restored session whose turn was running when its process was lost (a reboot or a host crash, since quit
-  ends none) gets a notice that the app quit during that turn; one whose
+  included; it is not saved. The mailbox reads it to leave a row the user stopped resting (`docs/features/mailbox/design.md` § The recipient's state).
+  **Lost turn**: a row whose turn was running when chat let go of its process, at quit or as its harness left, and
+  whose process ended before chat held it again. Chat emits `turnLost` once for it, and `finished` says how the turn
+  ended:
+  - `true` when the process was last seen in an older app version's host, which ends a process only once it is idle,
+    or when the main agent's last transcript entry, notices and compactions aside, is a reply: the host ends an idle
+    process after the keep window, so a turn often finishes while the app is closed. The row shows no notice.
+  - `false` for any other last entry, no history, a failed read, or a missing harness or profile. The row gets the
+    notice that the app quit during that turn.
+
+  Chat reads that transcript as the row's one history read, as soon as it learns the process ended. While the process
+  may still run unheld, the row stays saved as busy, so another relaunch keeps the turn, and chat checks the host by
+  itself (`session-host/design.md` § Re-attach). A clear, a close or a new process start drops the turn untold.
+
+  A restored session whose
   profile its harness no longer declares gets a notice naming both, and a send there toasts that the message was not sent
   because the profile is missing, instead of starting. A message main refuses goes back into the box, above anything
   typed since, with its images ahead of any attached since. A resting row looks like an idle one in the sidebar. A file
