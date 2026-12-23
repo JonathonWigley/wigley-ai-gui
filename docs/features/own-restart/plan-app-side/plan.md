@@ -320,7 +320,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 
 ### Wave 8
 - [x] [Doc re-read](21-doc-re-read.md) — after 18, 19, 20
-- [ ] [Final verification](22-final-verification.md)
+- [x] [Final verification](22-final-verification.md)
 
 ## Run log
 
@@ -348,6 +348,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 18 · hard · d7137c793 · chain-history 16, carried-conversations 21, chat-sessions 1,069, chat start 155 and conversation-swap 102 tests pass, each file alone; typecheck passes; the whole run follows · concerns: agent-chat/design.md, Taken in late, still says mailTakenInLate fires once and names no recovered mail (goes to 21); an unread-history notice made in the very millisecond a note span ends is left out; adopting a carried-away run with no open row opens the old half, as the plan says
 - 21 · standard: call bound twice → standard · 5edb0bb4b 2c6315515 · both greps print nothing; lint passes; readme-coverage passes 292; both diffs read · concerns: claude-stream.md needed no edit; mailbox, workflow, scoped-agents and managers design docs changed though the task did not list them; that /clear in a gate wait drops the wait was read from code, not run
 - 19 · standard: call bound → standard · 0df3e605a 3d427201a · both filtered self-tests exit 0 (own-restart after its expected line was corrected, demo); whole npm test 28,026 pass; typecheck and lint pass · concerns: the stand-in copies CARRIED_TEXT_END_LINE; self-test waits poll every 20 ms; an undone swap also logs compaction ended, so the entries-read line and the result check tell the two apart
+- 22 · main agent · ce0324e3d · fake harness and real Claude (tool 2451591c9, wigley 5.6.1): by size and by /restart, open form answered, manager with a worker form held, app restart and hard kill mid-swap, resume list, switch off; re-run after the fixes: Sonnet kept, go-on as an app note, pane kept after an app start, before size after a hard kill (79k to 37k). Dropped: none · concerns: a plain /restart under the size limit still loses a typed model, as on main
 ### Contract changes
 - NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
 - ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
@@ -508,6 +509,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - live fixes · Medium: the swap start and end order of one plugin seam, behind a setting that is off, each rule held by a test and shown live · main agent diff read, no re-review · 3c1fcd031, 8d3673b61, 305b774ac, 6c503d195
 ### Test gate
 - High: message delivery, conversation identity and saved state, reached by every session · the whole npm test, since every session's path changed · 8ade8530d · skipped: none · known: own-commits.test.ts can fail under heavy load, passed here · passed: 28,082 tests in 1,105 files with no type errors, typecheck, lint, check step, relay 121 (3 skipped), checklist 7
+- after the live fixes, 6c503d195 with main 1.138.2: npm test 28,185 of 28,185 in 1,106 files; typecheck, lint pass; Python relay 121 (3 skipped), checklist 7; self-test own-restart, chat, forms, managers, demo, workflow exit 0
 
 ## Hand-off
 

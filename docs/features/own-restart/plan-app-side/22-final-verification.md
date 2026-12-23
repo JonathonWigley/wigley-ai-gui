@@ -1,6 +1,6 @@
 # 22 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 8 · Depends on: 21 (it checks the whole committed run)
 Plan: [plan.md](plan.md)
@@ -61,3 +61,7 @@ triggers and the failure count (17).
 Tests:     none new (verification only)
 Done when: every check passes, or is named in the final result's `not checked` part with its reason
 Commit:    only for a fix a check forced, one commit per fix
+
+## Proof
+
+Commit ce0324e3d · proof: fake harness and real Claude (tool 2451591c9, wigley 5.6.1): by size and by /restart, open form answered, manager with a worker form held, app restart and hard kill mid-swap, resume list, switch off; re-run after the fixes: Sonnet kept, go-on as an app note, pane kept after an app start, before size after a hard kill (79k to 37k). Dropped: none · concerns: a plain /restart under the size limit still loses a typed model, as on main
