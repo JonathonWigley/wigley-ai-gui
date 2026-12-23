@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.134.0 — 2026-12-23
+
 ### Changed
 
 - A manager's Initiatives list shows what needs you, what is in progress with its newest session, and what starts next in rank order, the first five with the rest behind a fold. Parked work and card ids are gone from the list.
