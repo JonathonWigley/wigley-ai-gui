@@ -1168,15 +1168,48 @@ describe('foldFlow on runWritten', () => {
   });
 });
 
-const SAMPLE_LARGE = sampleDeclared('large');
-const SAMPLE_MEDIUM = sampleDeclared('medium');
+const BUILD = 'wigley:build';
+
+const sampleBuild = sampleDeclared('build');
+const BUILD_ENTERING_MAKE_BY_SKILL = {
+  ...sampleBuild,
+  decl: {
+    ...sampleBuild.decl,
+    stages: sampleBuild.decl.stages.map((stage) => {
+      if (stage.id === 'explore') {
+        const enter = stage.enter.filter((trigger) => !('skill' in trigger));
+        return { ...stage, enter };
+      }
+      if (stage.id === 'make') {
+        const bySkill = {
+          skill: BUILD,
+          planFromArgs: true as const,
+          from: ['primer', 'idle', 'planning', 'make', 'closed'],
+        };
+        return { ...stage, enter: [bySkill, ...stage.enter] };
+      }
+      return stage;
+    }),
+  },
+};
+
+const sampleSpike = sampleDeclared('spike');
+const SPIKE_WITH_A_CLAIM_RESET_COUNTER = {
+  ...sampleSpike,
+  decl: {
+    ...sampleSpike.decl,
+    counters: { rounds: { counts: 'check', resetOn: 'claim' as const } },
+  },
+};
+
 const CARRYING = [
   SMALL,
-  ...[SAMPLE_MEDIUM, SAMPLE_LARGE].map((declared) =>
-    buildMainWorkflow(declared, {
-      planFold: createPlanFold(),
-      paths: posixPaths,
-    }),
+  ...[SPIKE_WITH_A_CLAIM_RESET_COUNTER, BUILD_ENTERING_MAKE_BY_SKILL].map(
+    (declared) =>
+      buildMainWorkflow(declared, {
+        planFold: createPlanFold(),
+        paths: posixPaths,
+      }),
   ),
 ];
 
@@ -1184,7 +1217,6 @@ const CARRIED: WorkflowSignal = { type: 'carried', restoredReloadsDue: null };
 const UNDONE: WorkflowSignal = { type: 'carried', restoredReloadsDue: [] };
 
 const PRIMER = 'wigley:feature-primer';
-const MAKE = 'wigley:make';
 const PLAN_F = '/r/plan-f';
 const PLAN_G = '/r/plan-g';
 
@@ -1195,12 +1227,12 @@ const planWithRounds = (recorded: number) =>
   );
 
 const MAKING = flowWith({
-  workflow: SAMPLE_LARGE.id,
+  workflow: BUILD_ENTERING_MAKE_BY_SKILL.id,
   stage: 'make',
   ...READ,
-  runStart: { ...decided(3, 'Large', 1_000), written: true },
+  runStart: { ...decided(3, 'Build', 1_000), written: true },
   checklistReported: true,
-  claimedSkills: [PRIMER, MAKE],
+  claimedSkills: [PRIMER, BUILD],
   plan: planWithRounds(1),
   counters: { n: 1 },
   enteredFrom: 'review',
@@ -1216,55 +1248,55 @@ describe('foldFlow after a carried change', () => {
     {
       name: 'a reload named in full',
       flow: MAKING,
-      signals: [CARRIED, skill(MAKE)],
+      signals: [CARRIED, skill(BUILD)],
       expected: { reloadsDue: [PRIMER] },
     },
     {
       name: 'a reload by its bare name',
       flow: MAKING,
-      signals: [CARRIED, skill('make')],
+      signals: [CARRIED, skill('build')],
       expected: { reloadsDue: [PRIMER] },
     },
     {
       name: 'a reload in full of a skill claimed by its bare name',
-      flow: { ...MAKING, claimedSkills: ['make'] },
-      signals: [CARRIED, skill(MAKE)],
+      flow: { ...MAKING, claimedSkills: ['build'] },
+      signals: [CARRIED, skill(BUILD)],
       expected: { reloadsDue: [] },
     },
     {
       name: 'a reload naming the plan the flow follows',
       flow: MAKING,
-      signals: [CARRIED, skill(MAKE, PLAN_F)],
+      signals: [CARRIED, skill(BUILD, PLAN_F)],
       expected: { reloadsDue: [PRIMER] },
     },
     {
       name: 'a reload whose skill trigger has no from',
       flow: MAKING,
       signals: [CARRIED, skill(PRIMER)],
-      expected: { reloadsDue: [MAKE] },
+      expected: { reloadsDue: [BUILD] },
     },
     {
       name: 'a reload on a clear run',
       flow: { ...MAKING, runStart: CLEAR_RUN },
-      signals: [CARRIED, skill(MAKE)],
+      signals: [CARRIED, skill(BUILD)],
       expected: { reloadsDue: [PRIMER] },
     },
     {
       name: 'a reload of a skill whose claim resets a counter',
       flow: flowWith({
-        workflow: SAMPLE_MEDIUM.id,
+        workflow: SPIKE_WITH_A_CLAIM_RESET_COUNTER.id,
         stage: 'interview',
         checklistReported: true,
-        claimedSkills: ['wigley:medium'],
-        counters: { fix: 2 },
+        claimedSkills: ['wigley:spike'],
+        counters: { rounds: 2 },
       }),
-      signals: [CARRIED, skill('wigley:medium')],
+      signals: [CARRIED, skill('wigley:spike')],
       expected: { reloadsDue: [] },
     },
     {
       name: 'a second load of one name',
       flow: MAKING,
-      signals: [CARRIED, skill(MAKE), skill(MAKE)],
+      signals: [CARRIED, skill(BUILD), skill(BUILD)],
       expected: {
         reloadsDue: [PRIMER],
         checklistReported: false,
@@ -1276,13 +1308,13 @@ describe('foldFlow after a carried change', () => {
       flow: {
         ...MAKING,
         stage: 'planReady',
-        claimedSkills: ['wigley:feature'],
+        claimedSkills: [PRIMER],
       },
-      signals: [CARRIED, skill(MAKE)],
+      signals: [CARRIED, skill(BUILD)],
       expected: {
         stage: 'make',
-        claimedSkills: ['wigley:feature', MAKE],
-        reloadsDue: ['wigley:feature'],
+        claimedSkills: [PRIMER, BUILD],
+        reloadsDue: [PRIMER],
         checklistReported: false,
         plan: planWithRounds(2),
       },
@@ -1290,7 +1322,7 @@ describe('foldFlow after a carried change', () => {
     {
       name: 'another plan in the arguments',
       flow: MAKING,
-      signals: [CARRIED, skill(MAKE, PLAN_G)],
+      signals: [CARRIED, skill(BUILD, PLAN_G)],
       expected: {
         reloadsDue: [PRIMER],
         checklistReported: false,
@@ -1306,14 +1338,14 @@ describe('foldFlow after a carried change', () => {
     {
       name: 'a finished stage',
       flow: { ...MAKING, stage: 'closed' },
-      signals: [CARRIED, skill(MAKE)],
+      signals: [CARRIED, skill(BUILD)],
       expected: {
         stage: 'make',
-        runStart: decided(4, 'Large'),
+        runStart: decided(4, 'Build'),
         taskLedger: null,
         checklist: null,
         checklistReported: false,
-        claimedSkills: [MAKE],
+        claimedSkills: [BUILD],
         reloadsDue: [],
         plan: planWithRounds(2),
       },
@@ -1324,7 +1356,7 @@ describe('foldFlow after a carried change', () => {
       signals: [CARRIED, skill('wigley:small')],
       expected: {
         workflow: 'small',
-        movedUpFrom: SAMPLE_LARGE.id,
+        movedUpFrom: BUILD_ENTERING_MAKE_BY_SKILL.id,
         stage: 'scope',
         runStart: decided(4, 'Small'),
         taskLedger: null,
@@ -1340,7 +1372,7 @@ describe('foldFlow after a carried change', () => {
     {
       name: 'an undo',
       flow: MAKING,
-      signals: [CARRIED, UNDONE, skill(MAKE)],
+      signals: [CARRIED, UNDONE, skill(BUILD)],
       expected: { checklistReported: false, plan: planWithRounds(2) },
     },
     {
@@ -1356,13 +1388,13 @@ describe('foldFlow after a carried change', () => {
     {
       name: 'a clear',
       flow: MAKING,
-      signals: [CARRIED, CONVERSATION_CLEARED, skill(MAKE)],
+      signals: [CARRIED, CONVERSATION_CLEARED, skill(BUILD)],
       expected: {
-        runStart: decided(5, 'Large'),
+        runStart: decided(5, 'Build'),
         taskLedger: null,
         checklist: null,
         checklistReported: false,
-        claimedSkills: [MAKE],
+        claimedSkills: [BUILD],
         plan: planWithRounds(2),
       },
     },
