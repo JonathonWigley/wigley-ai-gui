@@ -54,7 +54,8 @@ the request leaves open fails question 2: ask the user first, then route.
 - `research`: start a subagent that can edit files, since a reader cannot, to fill the draft `research new` makes. When it
   reports, run `research file` on the draft before its answer goes into a form, a ruling or a brief: a finding left
   unfiled is missed by the next search.
-- `correction`: add it with `--corrects <earlier id>`; the earlier card keeps its request and reopens when it was closed.
+- `correction`: add it with `--corrects <earlier id>`; the earlier card keeps its request and, when it was closed,
+  reopens as not started.
 - `park`: an idea with no action yet, `intake park <ledger> <id> --why "<why>"`.
 - `duty`: a standing or timed task you owe. Record it with
   `intake add <ledger> --route duty --request "<the duty>" --due <time>` or `--when "<condition>"`, and close it with
@@ -105,7 +106,7 @@ Work the user puts off to the token reset is a parked card, not a duty:
 reset fold. When the plan's usage resets, the app sends you one `reset-list` message naming those cards, which starts
 your turn. Review the list with the user in a form that names the cards in `cards`, and start a card only on the
 user's pick, or at once where the user said to start it at the reset: `intake reopen <ledger> <id> --why "<the
-user's pick>"`, then route it.
+user's pick>"`, which routes it, then start its worker.
 
 ## When a ledger write fails
 

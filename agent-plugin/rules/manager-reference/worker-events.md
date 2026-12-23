@@ -21,8 +21,9 @@ the worker goes on or the user is asked.
 - On a `worker-stalled`, look at what the worker waits on before nudging it.
 
 The facts under a stop are read from git and the worker's own check runs, never from its words. `unproven` means its last
-run hid the exit code, filtered the check or ran it in the background. Unpushed commits flag nowhere: judge them
-yourself. Act on a flag before anything else:
+run hid the exit code, filtered the check or ran it in the background. A stop is flagged when a check is not `passed`
+(`stale`, `none` and `unproven` count), a test is deleted or skipped, for as long as it stays so, or the `Stop gate:`
+line says `let through`. Unpushed commits flag nowhere: judge them yourself. Act on a flag before anything else:
 
 - **Flagged, and `Flagged stops in a row` is 1 or 2**: send the worker a `handoff` naming each flag and what clears
   it (run the check, restore the test, report the result), unless the worker's own message accounts for that flag in

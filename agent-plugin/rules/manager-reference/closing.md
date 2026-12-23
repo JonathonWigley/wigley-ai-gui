@@ -65,11 +65,12 @@ On each worker `result` message, and on each `worker-stopped` event of finished 
    cards, and re-rank others with `intake update --rank` when the new card moves them. Settle each rank without
    asking.
 3. A `later` from the user parks the card: `intake park <ledger> <id> --why "<the user's words>"`. Every other card
-   starts now.
+   starts now, apart from one the user gave a time.
 4. Batch every follow-up card not started and not parked: one batch per domain and repo, in rank order. Start one
    fresh worker per batch with `start_session`, naming the cards in `cards` (`starting-workers.md`). Its start message
    holds each item's own section, and it starts with their spec. Hold back only a card that would edit what a worker in
    flight is editing; it starts in the batch after that worker finishes.
-5. Suggest parked cards to the user in a form at each worker finish: a parked card is no user-picked work.
+5. Suggest parked cards to the user in a form at each worker finish: a parked card is no user-picked work. Leave out a
+   card parked until the reset: it waits for the `reset-list` message.
 6. Name the follow-ups you started and held in the finished run's `tell_user`. That message is where the user learns of
    them.

@@ -26,8 +26,9 @@ user's own words, sits at the level its subject belongs to, and is linked to the
 - Link a new decision to each open card it bears on: `intake update <ledger> <id> --decision <domain>/D<n>`. Tell a worker
   already running on that card with a `decision` message.
 - Guidance for one piece of work goes on its card's note and its brief; record only a rule meant to outlive the work.
-- A `direction` or `priority` decision is refused until you answer each active `process` record. A new direction is when a
-  standing instruction most often goes stale, so judge each one against it.
+- A `direction` or `priority` decision is refused until you answer each standing instruction it overlaps and each record
+  that ends on an event. The refusal lists them; check the others yourself. A new direction is when a standing
+  instruction most often goes stale, so judge each one against it.
 
 ## Standing instructions
 
@@ -73,7 +74,7 @@ each worker and sends a running one the new text.
 
 ## Retros
 
-`auto-retro.retroNow` runs first in the turn the user corrects you or sets how you work (the manager rules, Decisions and
-rules). A message with several corrections makes one retro run, its note naming the main one. A denied call, a re-asked
-question or a worker found stopped late starts none: every retro looks for them. When `retroNow` is refused, say so in
-one line and do not retry.
+`auto-retro.retroNow` runs first in the turn the user corrects you, in a message or a form note, or sets how you work (the
+manager rules, Decisions and rules). A message with several corrections makes one retro run, its note naming the main
+one. A denied call, a re-asked question or a worker found stopped late starts none: every retro looks for them. When
+`retroNow` is refused, say so in one line and do not retry.

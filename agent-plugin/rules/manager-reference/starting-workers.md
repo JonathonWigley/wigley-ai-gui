@@ -24,15 +24,16 @@ first turn goes to its spec. What the app pins in its note is not said again.
   leave `role` out: the worker takes the default role. Another manager takes role `manager`, and is never your worker. A
   page to publish takes role `artifact-publisher`.
 - **Title.** Name a 2 to 4 word `title` on every worker.
-- **Model and effort.** Name `model` and `effort` on every start: the user's word or a standing decision first, else the
-  routing table in the `wigley` plugin's `roles.md` § Starting an agent. A model named in the prompt does nothing, and a left-out one falls to the profile's
-  default, Opus on a Claude profile, whatever the work: the user cancelled such workers.
+- **Model and effort.** Name `model` and `effort` on every start: the user's word or a standing decision first, else what the
+  manager role's rules, § Starting a worker, give. A model named in the prompt does nothing, and a left-out one falls to
+  the profile's default, Opus on a Claude profile, whatever the work: the user cancelled such workers.
 
 ## The start message
 
 The start message carries only the worker's ask, its `Task research:` line, and what its pinned note lacks. The note
-already holds the worker rules, the domain's `worker-brief.md`, the cards and their decisions: repeat none of it, and tell
-the worker to read or run nothing at start, apart from what the manager role's rules, § Starting a worker, have you name.
+already holds the worker rules, the domain's `worker-brief.md`, its research index, the cards' titles and the pinned
+decisions, and the worker reads the decisions linked to its cards itself: repeat none of it, and tell the worker to
+read or run nothing at start, apart from what the manager role's rules, § Starting a worker, have you name.
 
 - A new worker's start message states the ask and tells the worker to start with its size skill's interview. It may
   add checks, never narrow which designs get a form: those forms are the user's spec, and a message that allowed forms
