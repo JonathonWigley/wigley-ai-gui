@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.137.0 — 2026-12-23
+
 ### Added
 
 - A manager now does an intent check every 50 turns: it looks back over the work for drift, contradictions and lost asks, and asks you about anything that needs changing or reconfirming. It also runs the free manager check scripts and cards each real miss.
