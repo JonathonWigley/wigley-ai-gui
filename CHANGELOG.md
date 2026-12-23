@@ -8,7 +8,7 @@ changes for the user.
 
 ### Fixed
 
-- Signing in to Claude anywhere, a terminal included, now wakes every session of that profile that stopped when its login expired, and the messages held for them go out.
+- Signing in to Claude anywhere, a terminal included, now wakes every session of that profile that stopped when its login expired: each carries on by itself, even with no message waiting, and held messages go out.
 - When a worker stops because its login expired or its limit was reached, its manager is told that reason instead of only that the worker ended its turn with nothing to show.
 
 ## 1.129.1 — 2026-12-23

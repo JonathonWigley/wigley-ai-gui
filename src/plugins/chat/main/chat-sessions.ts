@@ -1825,14 +1825,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Ends the row's block with no turn of its own, and says so.
   function unblock(session: HeldSession, why: string) {
-    if (session.slots.info().blocked === null) {
+    const { blocked } = session.slots.info();
+    if (blocked === null) {
       return;
     }
     session.unblockedAt = deps.clock.now();
     setBlocked(session, null);
     save();
     log(`${session.sessionId} unblocked: ${why}`);
-    deps.emit('unblocked', { sessionId: session.sessionId });
+    deps.emit('unblocked', {
+      sessionId: session.sessionId,
+      reason: blocked.reason,
+    });
   }
 
   function isSignedOutOf(session: HeldSession, profileDir: string): boolean {

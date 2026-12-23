@@ -39,6 +39,7 @@ export const EVENT_KINDS = [
   'card-refused',
   'ledger-unreadable',
   'verdict-refused',
+  'signed-in',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -229,6 +230,7 @@ export type EventData =
       // The line the board read logged for it.
       reason: string;
     }
+  | { kind: 'signed-in' }
   | {
       kind: 'verdict-refused';
       // The entry of the worker's `Judged:` line, as written.

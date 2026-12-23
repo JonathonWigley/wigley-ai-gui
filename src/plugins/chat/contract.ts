@@ -11,6 +11,7 @@ import type {
   ProcessActivity,
   SessionControl,
   TurnBlock,
+  TurnBlockReason,
   UserMessage,
 } from '../../contracts/agent';
 import type { CommandKey } from '../../contracts/commands';
@@ -908,7 +909,7 @@ export interface ChatMainEvents extends EventShape {
   userSent: { sessionId: string };
   typedSent: { sessionId: string; text: string; images: number };
   turnInterrupted: { sessionId: string };
-  unblocked: { sessionId: string };
+  unblocked: { sessionId: string; reason: TurnBlockReason };
   sessionRestarted: { sessionId: string; compacted: boolean };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };

@@ -64,8 +64,8 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`, `verdict-refused`. Each event kind has a typed `data` record
-  (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build, the cards
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`, `verdict-refused`, `signed-in`. Each event kind has a typed `data` record
+  (the worker's row and stage for a stop, plus on a `worker-stopped` the provider's refusal of the turn, `refusal`, a `TurnBlock | null` that is null when none; the round id for a hand-off, the build and outcome for a build, the cards
   for a reset list, the card and move for a refused card move, the ledger and reason for an unreadable ledger, the entry and reasons for a refused verdict), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
   `important` is the sender's mark that a message needs its recipient, or the manager a copy goes to, now.
@@ -134,7 +134,7 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 
 | Delivery | Kinds | What happens |
 |---|---|---|
-| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
+| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `signed-in` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
 | `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `card-refused`, `ledger-unreadable`, `verdict-refused`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
@@ -204,9 +204,9 @@ was started again hundreds of times over one message.
 - **A refusal that lasts**: a usage or spend limit, a full context, a sign-in. The harness adapter reports it as
   `turnBlocked` and chat keeps it on the row as `ChatSessionInfo.blocked` (`reason`, `message`, `resetsAt`), which the
   transport reads: a blocked row takes no mail. The block ends when the user sends a message, compacts, clears or signs
-  in (a sign-in made anywhere, below), or one minute after `resetsAt`, when the waiting mail is tried once; another refusal blocks the row again. Chat
-  checks the block again at the write, so mail picked before a re-attach showed it, or queued behind a compaction, comes
-  back unsent. A block that a sign-in or a reset ended stays ended over an app restart (`unblockedAt`, saved with the
+  in (a sign-in made anywhere, below), or one minute after `resetsAt`, when the waiting mail is tried once; another
+  refusal blocks the row again. Chat checks the block again at the write, so mail picked before a re-attach showed it,
+  or queued behind a compaction, comes back unsent. A block that a sign-in or a reset ended stays ended over an app restart (`unblockedAt`, saved with the
   row). A compaction the app runs ends the block only once it is done. A full context whose automatic compaction failed
   is read by why it failed: a limit and a sign-in as themselves, a server or connection error as one to try again.
 - **A sign-in made anywhere**, a terminal included, ends a `signIn` block on each row of that profile. The proof is a
@@ -214,10 +214,17 @@ was started again hundreds of times over one message.
   no usage report, while `claude auth status` still reads `loggedIn: true`, so account status proves nothing (measured
   on 2.1.356). The usage plugin reports each good poll to `chat.loginWorked` with the time the poll started, and chat
   frees each row refused before then. A turn that ends on a profile with a signed-out row brings the next poll forward,
-  at most one a minute, so the other rows wake in seconds after the user signs in and chats in one; otherwise they wake
-  within `usage.pollIntervalSeconds`. A row refused for `signIn` again after a poll freed it (a provider that answers
+  at most one a minute, so the other rows wake within about a minute after the user signs in and chats in one; otherwise
+  they wake within `usage.pollIntervalSeconds`. A row refused for `signIn` again after a poll freed it (a provider that answers
   usage yet refuses turns) waits 5 minutes from that refusal before a poll frees it again, doubled for each further one
   in a row, at most 1 hour; a turn that goes through, or a block ended any other way, starts the waits over.
+  Chat's `unblocked` event carries the block's `reason` (`limit`, `contextFull` or `signIn`). For `signIn`, the app's
+  own sign-in included, the mailbox sends the freed row one `signed-in` event (from the app, `interrupt`, `data` holding
+  only `kind`) and then releases its held mail, so both go in one write. The event says the login works again, to carry
+  on from where the refused turn stopped, and to check the subagents that were running, so the row starts again even
+  with no mail held. A row still owed a `signed-in` from an earlier refusal gets no second one. A row the user
+  interrupted keeps it held with its other mail, and it does not start a row the user stopped. The other reasons send
+  nothing.
 - **Any other return**: the row's mail waits 30 seconds, then twice as long after each return in a row, up to 15
   minutes. A batch taken in starts the waits over.
 - **One copy in the conversation**: a refused message stays in the conversation, so each retry sent whole would add a
@@ -308,7 +315,7 @@ Every message the app sends a session on its own behalf goes through the mailbox
   manager's latest turn from chat's `turnStarted`.
 - `builds`: `build-finished` to the session that queued the build.
 - `board`: `claim-conflict` to the manager of two overlapping workers; the board sends it and folds repeats.
-- `mailbox` itself: `question-unanswered`.
+- `mailbox` itself: `question-unanswered`, and `signed-in` to a row a working login frees (§ A refused turn).
 
 These stay on chat's own path, because they carry the user's word or the user's own ask:
 

@@ -721,9 +721,10 @@ On a stop that wakes you, read the lines, then do one of these:
 - **The worker's work looks done but it sent no `result`**: ask it for its `result` with a `handoff`. The app closes
   its cards on that `result`.
 - **The event says its turn was refused**: nothing is wrong with the work, and a message to it now is held, not lost.
-  Send one `handoff` saying to go on from where it stopped; the app delivers it when the refusal lifts (the line says
-  what lifts it). Only the user can sign in: ask once per profile, not once per worker. Leave the stop's flags until the
-  worker has run again.
+  After a sign-in refusal the app starts the worker again by itself once the login works, so send no `handoff`. Only the
+  user can sign in: ask once per profile, not once per worker. After any other refusal, send one `handoff` saying to go
+  on from where it stopped; the app delivers it when the refusal lifts (the line says what lifts it). Leave the stop's
+  flags until the worker has run again.
 
 When a worker's `result` arrives, its work is done: take in the result, close the worker (Closing a worker), then go
 on to its follow-ups (Follow-ups, below). The app delivers a result once the stop of its turn has landed, with that

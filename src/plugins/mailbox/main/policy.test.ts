@@ -52,6 +52,7 @@ describe('deliveryOf', () => {
     { kind: 'decision', copy: false, expected: 'interrupt' },
     { kind: 'progress', copy: false, expected: 'record' },
     { kind: 'note', copy: false, expected: 'next-turn' },
+    { kind: 'signed-in', copy: false, expected: 'interrupt' },
     {
       kind: 'worker-stopped',
       copy: false,

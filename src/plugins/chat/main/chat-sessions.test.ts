@@ -16104,7 +16104,9 @@ describe('a row whose turns are refused', () => {
 
     expect(atReset).not.toBeNull();
     expect(blockedOf(test)).toBeNull();
-    expect(eventsOf(test, 'unblocked')).toHaveLength(1);
+    expect(eventsOf(test, 'unblocked')).toEqual([
+      { event: 'unblocked', data: { sessionId: ROW_ID, reason: 'limit' } },
+    ]);
   });
 
   // Breaks if a limit still refusing past the reset it names is tried for ever,
@@ -16383,7 +16385,11 @@ describe('a row whose turns are refused', () => {
 
     expect(signedOutBefore).toBe(isSignedOut);
     expect(blockedOf(test) === null).toBe(frees);
-    expect(eventsOf(test, 'unblocked')).toHaveLength(frees ? 1 : 0);
+    const freed = {
+      event: 'unblocked',
+      data: { sessionId: ROW_ID, reason: 'signIn' },
+    };
+    expect(eventsOf(test, 'unblocked')).toEqual(frees ? [freed] : []);
   });
 
   // A row a working login freed at 2000 and refused again at 3000.
