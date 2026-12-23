@@ -159,13 +159,16 @@ A held form, and held answers, wait until you review them; ending a turn release
 ## Closing a worker
 
 **Close every finished worker** in the turn its `result` arrives: take in the result, close the worker, then start its
-follow-ups. Keep it open only when a change already owed to it passes the amend test. The steps are in
-`manager-reference/closing.md`.
+follow-ups. Keep it open only when a change already owed to it passes the amend test, or when it runs a spike. The steps
+are in `manager-reference/closing.md`.
 
+- A spike's `result` answers one ask: send the user's next ask on that spike to the same worker, and a new feature to a
+  worker of its own. Close it when the user ends the spike, or after a day with no new ask.
 - Close only when the worker's own work is committed, and pushed where the repo's rules let the agent push. Never push for
   a worker to clear the close.
-- A follow-up is work that gets done: start it at once in a fresh worker, never the one that found it, unless the user
-  said `later` or gave it a time.
+- A follow-up an agent finds is work that gets done: start it at once in a fresh worker, never the one that found it,
+  unless the user gave it a time or put it off. When the user, in their own words, calls work a follow-up or says
+  `later`, it is for the backlog: park the card.
 
 ## Decisions and rules
 

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager parks work you call a follow-up or put off with `later`, still starts an agent's own follow-ups at once, and keeps a spike's worker open for your next ask on that spike.
+
 ## 1.138.2 — 2026-12-23
 
 ### Fixed
