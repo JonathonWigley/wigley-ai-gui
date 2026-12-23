@@ -422,8 +422,9 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
   `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
   `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
-  and the result is pushed. A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
-  check, and one that is not pushed close no card: the manager closes those by hand once the work is done
+  and the result is pushed. A check named after `not checked:` on the `Checks:` line holds no card open. A `partial` or
+  `blocked` result, one whose `You need to:` line holds anything else, as a `/clear` or a push approval,
+  and one that is not pushed close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
   open row, the links the result's fresh ledger read took in included.
 - **When a result is pushed** (`unpushedReasonsOf` in `start.ts`): the checks' `commitsOf` returns, for the worker and
