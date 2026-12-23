@@ -161,11 +161,11 @@ for review. The policy reads one field, the event's `data.needsManager`, which m
   `managers.flaggedWakeStreak` setting (3 by default, 0 for never; managers/D58). Every other `worker-stopped` is `next-turn`: it leads the manager's next turn, beside the card the
   board already moved, and never starts one. The stall timer still turns a long wait on the worker's own subagents or
   background tasks into a `worker-stalled` event (R26.3, managers/D6).
-- `worker-ended` needs the manager when the process died mid-turn with no terminal action in that turn; one that died
-  after a terminal action is `next-turn`.
+- `worker-ended` needs the manager when the process died with no terminal action, mid-turn or while the worker waited
+  on its own work; one that died after a terminal action, or a waiting one the user stopped, is `next-turn`.
 - `worker-stalled` needs the manager once per wait at the first stall mark where the worker made no commit since its
-  last stop, so the turn its held stops lead does come, and once per wait at the first mark where nothing it waits on
-  still runs; every other one is `next-turn` (managers/D58).
+  last stop, so the turn its held stops lead does come, and once per finished turn that still waits at the first mark
+  where nothing it waits on still runs; every other one is `next-turn` (managers/D58).
 
 A `review-reminder` is `interrupt`, and managers sends it only when it is due: none of the manager's own subagents or
 background tasks still run (`docs/features/managers/design.md` § The reminder).

@@ -1040,9 +1040,10 @@ each event is delivered (§ Delivery there).
   - A turn end whose mail to the manager could not be read (the read failed or took over 5 s): the run's terminal
     action is unknown, so the `worker-stopped` leads the manager's next turn and never starts one. It names no
     terminal action and its body adds `Mail not read: <reason>.`
-  - `worker-ended`: a process that died mid-turn with no terminal action wakes the manager (`interrupt`); any other
-    process end leads its next turn. `worker-stalled` is `next-turn`, except the stall marks below that wake the
-    manager: once per wait for no commit (managers/D58), and once per wait when nothing it waits on still runs.
+  - `worker-ended`: a process that died with no terminal action, mid-turn or while the worker waited on its own work,
+    wakes the manager (`interrupt`); any other process end, a user's stop of a waiting worker among them, leads its next
+    turn. `worker-stalled` is `next-turn`, except the stall marks below that wake the manager: once per wait for no
+    commit (managers/D58), and once per finished turn that still waits when nothing it waits on still runs.
 - **Why so few wakes**: in 3 days managers took 98 worker-stop wakes for $27; 89 needed nothing, at $0.20–0.30 each,
   since manager contexts run 150–175k (R46.4; R26.3 found the same shape earlier at lower cost). A stop that moves a
   card tells the manager nothing the board does not already show. The mailbox's policy delivers each kind
@@ -1058,8 +1059,11 @@ each event is delivered (§ Delivery there).
   turn the held stops lead does come, and a failed or timed-out read wakes nothing. A wait that ends while the worker
   is idle and no turn follows within 60 s runs the mark at once: the worker gets its `worker-stopped` event, the body
   adding `What it waited on ended, and no turn of its own followed.` The 60 s is because, of 1,060 waits that ended,
-  the worker's own turn followed within 53 s in all but one. A turn end that is not held, its process end, its close
-  and its clear drop the timer.
+  the worker's own turn followed within 53 s in all but one; a stall mark that comes due inside them is put off to the
+  next one, and the event is dropped when the worker is no longer idle with nothing waited on once its mail and facts
+  are read. A worker whose process has ended by then gets `worker-ended` instead: after a user's stop it leads the
+  manager's next turn, and otherwise it carries `The work it waited on ended with it.` and wakes the manager unless the
+  run had a terminal action. A turn end that is not held, its process end, its close and its clear drop the timer.
 - **Waited items**: `waited-work.ts` holds, in memory, the subagents and background tasks each worker waits on, from
   chat's agent events. Each item's line says `running`, `no longer running` or `unknown if it still runs`, and when it
   was last active. A task is looked up when a wait begins, at each later held turn end and at each mark, so a task
@@ -1069,8 +1073,11 @@ each event is delivered (§ Delivery there).
   running task, else `unknown if it still runs`, never `no longer running`; of 355,373 gaps between a subagent's
   events in the app's logs, only 188 were longer than 10 minutes. Items are listed `no longer running` first, then
   unknown, then running, the quietest first, at most 10, and a count the app has no record of is named as unknown.
-  When every item is no longer running and they cover chat's running count, the body adds
-  `Nothing it waits on still runs.` and the mark wakes the manager, once per wait, whatever its commits.
+  A subagent is
+  also `running` when a subagent under it that was not launched in the background is, through every level, since it
+  has no events of its own while it waits on that call. When every item is no longer running and they cover chat's
+  running count, the body adds `Nothing it waits on still runs.` and the mark wakes the manager, once per finished turn
+  that still waits, whatever its commits.
 - **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the
   same manager — the same way of stopping, the same stage, the same last reply entry, the same last message sent to
   the worker, the same terminal action, the same need of the manager, the same refusal reason and, for a stall, the

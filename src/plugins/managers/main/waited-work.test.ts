@@ -13,12 +13,17 @@ const OUTPUT_AT = NOW - 41 * MINUTE;
 
 const SHELL: TaskProcesses = { rootPid: 71, outputPath: '/tasks/b1.output' };
 
-function spawned(agentId: string, description: string, at: number): AgentEvent {
+function spawned(
+  agentId: string,
+  description: string,
+  at: number,
+  parentAgentId = 'main',
+): AgentEvent {
   return {
     type: 'agentSpawned',
     at,
     agentId,
-    parentAgentId: 'main',
+    parentAgentId,
     agentType: 'general-purpose',
     description,
     name: description,
@@ -266,6 +271,44 @@ describe('createWaitedWork', () => {
           null,
         ],
         ['subagent', 'Subagent "Write docs"', 'running', NOW - MINUTE, 'Read'],
+      ],
+    },
+    {
+      given: 'a quiet parent whose foreground child is active',
+      events: [
+        spawned('a1', 'Parent', NOW - 40 * MINUTE),
+        spawned('a2', 'Child', NOW - 40 * MINUTE, 'a1'),
+        toolStarted('a2', 't1', 'Read', NOW - MINUTE),
+      ],
+      items: [
+        ['subagent', 'Subagent "Parent"', 'running', NOW - 40 * MINUTE, null],
+        ['subagent', 'Subagent "Child"', 'running', NOW - MINUTE, 'Read'],
+      ],
+    },
+    {
+      given: 'a quiet parent whose launched child is active',
+      events: [
+        spawned('a1', 'Parent', NOW - 40 * MINUTE),
+        spawned('a2', 'Child', NOW - 40 * MINUTE, 'a1'),
+        { type: 'agentLaunched', at: NOW - 40 * MINUTE, agentId: 'a2' },
+        toolStarted('a2', 't1', 'Read', NOW - MINUTE),
+      ],
+      items: [
+        ['subagent', 'Subagent "Parent"', 'unknown', NOW - 40 * MINUTE, null],
+        ['subagent', 'Subagent "Child"', 'running', NOW - MINUTE, 'Read'],
+      ],
+    },
+    {
+      given: 'a quiet line down to an active grandchild',
+      events: [
+        spawned('a1', 'Parent', NOW - 40 * MINUTE),
+        spawned('a2', 'Child', NOW - 40 * MINUTE, 'a1'),
+        spawned('a3', 'Grandchild', NOW - MINUTE, 'a2'),
+      ],
+      items: [
+        ['subagent', 'Subagent "Parent"', 'running', NOW - 40 * MINUTE, null],
+        ['subagent', 'Subagent "Child"', 'running', NOW - 40 * MINUTE, null],
+        ['subagent', 'Subagent "Grandchild"', 'running', NOW - MINUTE, null],
       ],
     },
     {

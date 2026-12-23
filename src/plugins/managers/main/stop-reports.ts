@@ -86,7 +86,7 @@ type Liveness = 'dead' | 'quiet' | 'running';
 // the epoch ms its wait began, and whether it wakes the manager (decided once its commits are read).
 type Stop =
   | { how: 'idle'; wait: StopWait | null; waitEnded?: true }
-  | { how: 'rested'; midTurn: boolean }
+  | { how: 'rested'; midTurn: boolean; waitEnded?: true }
   | {
       how: 'stalled';
       minutes: number;
@@ -309,10 +309,11 @@ export function stopReportText(report: {
   const stallReportLines =
     report.stall === undefined ? [] : stallLines(report.stall);
   const waitLines = report.wait === undefined ? [] : [waitLine(report.wait)];
-  const endedLines =
-    report.waitEnded === true
-      ? ['What it waited on ended, and no turn of its own followed.']
-      : [];
+  const endedLine =
+    report.how === 'rested'
+      ? 'The work it waited on ended with it.'
+      : 'What it waited on ended, and no turn of its own followed.';
+  const endedLines = report.waitEnded === true ? [endedLine] : [];
   const flowLines =
     report.flow === null
       ? []
@@ -552,7 +553,8 @@ interface RunEnd {
 
 // Whether `stop` needs the manager, each case with no terminal action: a finished turn whose run ended with no own work
 // still running; a finished turn that waits on own work, is flagged itself (`isFlagged`), and follows `flagged`
-// flagged run-ending stops in a row that reached `wakeStreak` (0 for never); or a process that ended mid-turn.
+// flagged run-ending stops in a row that reached `wakeStreak` (0 for never); or a process that ended mid-turn or
+// crashed while the worker waited.
 function needsManagerOf(
   stop: Exclude<Stop, { how: 'stalled' }>,
   terminal: TerminalAction | null,
@@ -562,7 +564,7 @@ function needsManagerOf(
     return false;
   }
   if (stop.how === 'rested') {
-    return stop.midTurn;
+    return stop.midTurn || stop.waitEnded === true;
   }
   if (stop.wait === null) {
     return true;
@@ -770,6 +772,13 @@ export function createStopReports(deps: StopReportsDeps): {
       tell(notReported('forgotten or unlinked'));
       return;
     }
+    if (stop.waitEnded === true && hasMovedOn(workerId, stop.how)) {
+      log(
+        `stop report dropped: ${workerTitle} moved on while its ended wait was read`,
+      );
+      tell(notReported('moved on'));
+      return;
+    }
     const terminal = terminalActionOf({
       sent: mail.sent,
       ownsOpenForm: ownsOpenForm(deps.held, deps.sessions, workerId),
@@ -794,6 +803,15 @@ export function createStopReports(deps: StopReportsDeps): {
     };
     const turnRead = read === null ? null : { read, gate, earlier, isCurrent };
     sendStop(workerId, managerId, stop, run, turnRead, tell);
+  }
+
+  function hasMovedOn(workerId: string, how: 'idle' | 'rested'): boolean {
+    const info = deps.chatSessions.get(workerId);
+    if (info === undefined) {
+      return false;
+    }
+    const isBusy = info.activity !== 'idle' || info.background !== 0;
+    return isBusy || (how === 'rested' && info.running);
   }
 
   // Sends a stall mark's event, which wakes the manager once per wait when the worker made no commit since its last
@@ -952,7 +970,7 @@ export function createStopReports(deps: StopReportsDeps): {
         how: stop.how,
         stall: stop.how === 'stalled' ? stop : undefined,
         wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
-        waitEnded: stop.how === 'idle' ? stop.waitEnded : undefined,
+        waitEnded: stop.how === 'stalled' ? undefined : stop.waitEnded,
         terminal: terminalOfReport(run),
         refusal: refusal === null ? null : { block: refusal, now: deps.now() },
         flow,
@@ -1139,7 +1157,8 @@ export function createStopReports(deps: StopReportsDeps): {
   // At a stall mark: a worker that owns an open form, or is held for its manager's review, is left be, its timer not
   // armed again and the held one's stop counted as reported; a worker in a turn is left to that turn's end, and one
   // still waiting gets its manager a stall event, the timer armed for the next mark either way; a wait that ended with
-  // no turn after it is the worker's real stop, sent as a finished turn of the last run that says so.
+  // no turn after it is the worker's real stop, sent as a finished turn of the last run that says so, or as its process
+  // end when the process has ended.
   function stallTimeReached(workerId: string, heldAt: number): void {
     clearStallTimer(workerId);
     const managerId = managerOf(workerId);
@@ -1161,12 +1180,7 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     const backgroundRunning = info?.background ?? 0;
     if (backgroundRunning === 0) {
-      void report(
-        workerId,
-        managerId,
-        { how: 'idle', wait: null, waitEnded: true },
-        NO_TELL,
-      );
+      void report(workerId, managerId, endedWaitStop(info), NO_TELL);
       return;
     }
     const minutes = Math.round((deps.now() - heldAt) / MS_PER_MINUTE);
@@ -1188,15 +1202,27 @@ export function createStopReports(deps: StopReportsDeps): {
     armStallTimer(workerId, heldAt);
   }
 
+  function endedWaitStop(info: ChatSessionInfo | undefined): Stop {
+    if (info?.running === true) {
+      return { how: 'idle', wait: null, waitEnded: true };
+    }
+    return info?.userStopped === true
+      ? { how: 'rested', midTurn: false }
+      : { how: 'rested', midTurn: false, waitEnded: true };
+  }
+
   function armStallTimer(workerId: string, heldAt: number): void {
     const minutes = deps.stallMinutes();
     if (minutes <= 0) {
       return;
     }
-    const handle = deps.timers.set(
-      () => stallTimeReached(workerId, heldAt),
-      minutes * MS_PER_MINUTE,
-    );
+    const handle = deps.timers.set(() => {
+      if (endedWaitTimers.has(workerId)) {
+        armStallTimer(workerId, heldAt);
+        return;
+      }
+      stallTimeReached(workerId, heldAt);
+    }, minutes * MS_PER_MINUTE);
     stallTimers.set(workerId, { handle, heldAt });
   }
 
@@ -1236,6 +1262,7 @@ export function createStopReports(deps: StopReportsDeps): {
       armStallTimer(workerId, deps.now());
     }
     if (wait !== null) {
+      deadWoke.delete(workerId);
       void deps.waitedWork.look(workerId);
     }
     void report(workerId, managerId, { how: 'idle', wait }, tell);

@@ -54,6 +54,8 @@ export interface WaitedWorkDeps {
 }
 
 interface Subagent {
+  parentAgentId: string;
+  isLaunched: boolean;
   description: string;
   lastAt: number;
   openTools: Map<string, string>;
@@ -215,12 +217,22 @@ export function createWaitedWork(deps: WaitedWorkDeps): WaitedWork {
         case 'agentSpawned':
           if (event.agentId !== MAIN_AGENT_ID) {
             rowOf(sessionId).subagents.set(event.agentId, {
+              parentAgentId: event.parentAgentId,
+              isLaunched: false,
               description: event.description,
               lastAt: event.at,
               openTools: new Map(),
             });
           }
           return;
+        case 'agentLaunched': {
+          const subagent = rows.get(sessionId)?.subagents.get(event.agentId);
+          if (subagent !== undefined) {
+            subagent.isLaunched = true;
+          }
+          noteActivity(sessionId, event);
+          return;
+        }
         case 'agentFinished':
           rows.get(sessionId)?.subagents.delete(event.agentId);
           return;
@@ -302,17 +314,36 @@ function itemsOf(
       tool: null,
     },
   }));
+  const isActive = (id: string, subagent: Subagent): boolean =>
+    now - subagent.lastAt <= SUBAGENT_QUIET_MS ||
+    tasks.some(
+      ({ agentId, item }) => agentId === id && item.state === 'running',
+    );
+  const isAlive = (
+    id: string,
+    subagent: Subagent,
+    seen: Set<string>,
+  ): boolean => {
+    if (seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+    return (
+      isActive(id, subagent) ||
+      [...row.subagents].some(
+        ([childId, child]) =>
+          child.parentAgentId === id &&
+          !child.isLaunched &&
+          isAlive(childId, child, seen),
+      )
+    );
+  };
   const subagents = [...row.subagents].map(([id, subagent]): WaitedItem => {
-    const isRunning =
-      now - subagent.lastAt <= SUBAGENT_QUIET_MS ||
-      tasks.some(
-        ({ agentId, item }) => agentId === id && item.state === 'running',
-      );
     return {
       id,
       kind: 'subagent',
       label: `Subagent "${descriptionOf(subagent.description)}"`,
-      state: isRunning ? 'running' : 'unknown',
+      state: isAlive(id, subagent, new Set()) ? 'running' : 'unknown',
       lastAt: subagent.lastAt,
       tool: [...subagent.openTools.values()].at(-1) ?? null,
     };

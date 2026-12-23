@@ -588,6 +588,8 @@ function reportsFixture(
     now: NOW,
     background: 0,
     activity: 'idle' as ProcessActivity,
+    processRuns: true,
+    userStopped: false,
     // What the provider refused the worker's turn for.
     blocked: null as TurnBlock | null,
     held: options.held ?? [],
@@ -655,7 +657,8 @@ function reportsFixture(
         }
         return key === 'row-w'
           ? ({
-              running: true,
+              running: fake.processRuns,
+              userStopped: fake.userStopped,
               activity: fake.activity,
               background: fake.background,
               blocked: fake.blocked,
@@ -1516,6 +1519,41 @@ describe('createStopReports', () => {
     ).toEqual(row.wakes);
   });
 
+  it('stallTime_DeadAgainAfterAFurtherTurn_WakesAgain', async () => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 1;
+    fake.facts = {
+      roots: [
+        rootFacts(APP, {
+          commits: [{ sha: 'abc1234', subject: 'Work', pushed: false }],
+        }),
+      ],
+      checks: [],
+    };
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.now = NOW + 30 * 60_000;
+    fake.waited = [ENDED_TASK];
+    fireTimers();
+    await flush();
+
+    reports.started('row-w');
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.waited = [waitedItem('Background task "Again"', 'ended')];
+    fireTimers();
+    await flush();
+
+    expect(
+      sends()
+        .filter(([, kind]) => kind === 'worker-stalled')
+        .map(
+          ([, , , detail]) =>
+            (detail as { needsManager: boolean }).needsManager,
+        ),
+    ).toEqual([true, true]);
+  });
+
   it('stallTime_DeadWait_SaysNothingStillRuns', async () => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 1;
@@ -1632,6 +1670,133 @@ describe('createStopReports', () => {
       armed: row.armed,
       sends: row.sends,
     });
+  });
+
+  it.each<{
+    given: string;
+    userStopped?: true;
+    reported?: true;
+    runsAgain?: true;
+    sent: [MailKind, boolean, boolean];
+  }>([
+    {
+      given: 'the user stopped it',
+      userStopped: true,
+      sent: ['worker-ended', false, false],
+    },
+    { given: 'it crashed', sent: ['worker-ended', true, true] },
+    {
+      given: 'it crashed after its result',
+      reported: true,
+      sent: ['worker-ended', false, true],
+    },
+    {
+      given: 'it runs again by the time the timer fires',
+      runsAgain: true,
+      sent: ['worker-stopped', true, false],
+    },
+  ])('waitEnded_WithItsProcessEnded: $given', async (row) => {
+    const { reports, sends, fake, chatChanged } = reportsFixture();
+    fake.background = 2;
+    if (row.reported === true) {
+      fake.mail = [workerMail('result', NOW)];
+      reports.started('row-w');
+    }
+    reports.finished(WORKER_IDLE);
+    await flush();
+    const sentAtTheHeldEnd = sends().length;
+
+    fake.processRuns = false;
+    fake.userStopped = row.userStopped === true;
+    fake.background = 0;
+    chatChanged();
+    fake.processRuns = row.runsAgain === true;
+    [...fake.timers.values()].find((timer) => timer.ms === 60_000)?.run();
+    await flush();
+
+    expect(
+      sends()
+        .slice(sentAtTheHeldEnd)
+        .map(([, kind, body, detail]) => [
+          kind,
+          (detail as { needsManager: boolean }).needsManager,
+          body.includes(
+            'its process ended.\nThe work it waited on ended with it.',
+          ),
+        ]),
+    ).toEqual([row.sent]);
+  });
+
+  it('stallMark_InsideTheSettleTime_LeavesTheEndedWaitToDecide', async () => {
+    const { reports, sends, fake, chatChanged } = reportsFixture();
+    const run = (ms: number): void => {
+      [...fake.timers].forEach(([handle, timer]) => {
+        if (timer.ms === ms) {
+          fake.timers.delete(handle);
+          timer.run();
+        }
+      });
+    };
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    const sentAtTheHeldEnd = sends().length;
+    fake.background = 0;
+    chatChanged();
+
+    run(1_800_000);
+    await flush();
+    const atTheMark = sends().slice(sentAtTheHeldEnd);
+    const armed = [...fake.timers.values()].map((timer) => timer.ms);
+    run(60_000);
+    await flush();
+
+    expect({
+      atTheMark,
+      armed,
+      sends: sends().slice(sentAtTheHeldEnd),
+    }).toEqual({
+      atTheMark: [],
+      armed: [60_000, 1_800_000],
+      sends: [
+        ['row-m', 'worker-stopped', ENDED_WAIT_REPORT, expect.anything()],
+      ],
+    });
+  });
+
+  it.each([
+    { given: 'a turn started', processRuns: true, after: 'working' as const },
+    {
+      given: 'its process runs again',
+      processRuns: false,
+      after: 'idle' as const,
+    },
+  ])('waitEnded_MovedOnDuringTheRead_SendsNothing: $given', async (row) => {
+    const { reports, sends, fake, chatChanged } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    const sentAtTheHeldEnd = sends().length;
+    fake.processRuns = row.processRuns;
+    fake.background = 0;
+    chatChanged();
+    let settleFacts: (facts: SessionFacts) => void = () => undefined;
+    fake.factsWait = new Promise((resolve) => {
+      settleFacts = resolve;
+    });
+    let settleMail: (mail: readonly RowMail[]) => void = () => undefined;
+    fake.mailWait = new Promise((resolve) => {
+      settleMail = resolve;
+    });
+
+    [...fake.timers.values()].find((timer) => timer.ms === 60_000)?.run();
+    fake.processRuns = true;
+    fake.activity = row.after;
+    settleFacts(NO_FACTS_FOUND);
+    settleMail([]);
+    await flush();
+
+    expect(sends().slice(sentAtTheHeldEnd)).toEqual([]);
   });
 
   // Breaks if a stall mark whose wait ended while its commits were read is still sent.

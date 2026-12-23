@@ -222,7 +222,7 @@ export const managersManifest = definePlugin({
     stallMinutes: {
       label: 'Worker stall minutes',
       description:
-        "How long a worker whose turn ended may wait on its own subagents or background tasks before its manager gets a stall event. The event leads the manager's next turn, and wakes it once per wait when the worker made no commit since its last stop, and once when nothing it waits on still runs. 0 sends none.",
+        "How long a worker whose turn ended may wait on its own subagents or background tasks before its manager gets a stall event. The event leads the manager's next turn, and wakes it once per wait when the worker made no commit since its last stop, and once per finished turn that still waits when nothing it waits on still runs. 0 sends none.",
     },
     flaggedWakeStreak: {
       label: 'Flagged stops that wake',
