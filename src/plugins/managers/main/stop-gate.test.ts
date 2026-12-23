@@ -182,9 +182,25 @@ const OUTCOME_READ = 'outcomeRead';
 const EVENT_SENT = 'eventSent';
 // The worker's turn finishes, `factsOf` answering as at the last stop.
 const TURN_FINISHED = 'turnFinished';
+// The worker is unlinked from its manager.
+const UNLINK = 'unlink';
+// The worker is linked to its manager again.
+const LINK = 'link';
+
+// A turn that ends with no stop, as an interrupted one does, and what `factsOf` answers when it finishes.
+interface Interrupted {
+  interrupted: Promise<SessionFacts>;
+}
+
+// A `factsOf` answer held back until now arrives.
+type Arrive = () => void;
 
 type Step =
   | Stop
+  | Interrupted
+  | Arrive
+  | typeof UNLINK
+  | typeof LINK
   | typeof FORGET
   | typeof OUTCOME_READ
   | typeof EVENT_SENT
@@ -221,14 +237,14 @@ async function expectGateRun(row: GateRow): Promise<void> {
   let ownsForm = false;
   let heldFor: string | null = null;
   let background = 0;
-  let factsAnswer: SessionFacts | 'never' = facts([]);
+  let factsAnswer: SessionFacts | Promise<SessionFacts> | 'never' = facts([]);
+  let linked = row.worker ?? true;
   let factsCalls = 0;
   const mail: RowMail[] = [];
   const logs: string[] = [];
   const { timers, fireAll } = fakeTimers();
   const gate = createStopGate({
-    managerOf: (rowId) =>
-      (row.worker ?? true) && rowId === WORKER ? MANAGER : undefined,
+    managerOf: (rowId) => (linked && rowId === WORKER ? MANAGER : undefined),
     factsOf: () => {
       factsCalls += 1;
       return factsAnswer === 'never'
@@ -267,6 +283,22 @@ async function expectGateRun(row: GateRow): Promise<void> {
   const replies: Record<string, unknown>[] = [];
   let readOutcome: GateOutcome | null = null;
   for (const step of row.steps) {
+    if (typeof step === 'function') {
+      step();
+      await flush();
+      continue;
+    }
+    if (step === UNLINK || step === LINK) {
+      linked = step === LINK;
+      continue;
+    }
+    if (typeof step === 'object' && 'interrupted' in step) {
+      gate.note(WORKER, { type: 'turnStarted' });
+      factsAnswer = step.interrupted;
+      gate.note(WORKER, { type: 'turnFinished' });
+      await flush();
+      continue;
+    }
     if (step === FORGET) {
       gate.forget(WORKER);
       continue;
@@ -318,7 +350,7 @@ async function expectGateRun(row: GateRow): Promise<void> {
   }
 
   const stops = row.steps.filter(
-    (step): step is Stop => typeof step === 'object',
+    (step): step is Stop => typeof step === 'object' && 'at' in step,
   );
   expect({
     replies,
@@ -335,6 +367,8 @@ async function expectGateRun(row: GateRow): Promise<void> {
 }
 
 describe('createStopGate', () => {
+  const slowRead = Promise.withResolvers<SessionFacts>();
+
   // Breaks if a written file, a moved HEAD or content goes unseen, the window's start read sets no baseline or
   // overwrites one, a first-seen root counts as changed, a report from before the window, a subagent or with no plan
   // tick, form or running work exempts nothing, a check line skips a state, a never-ran line drops its first path or
@@ -342,8 +376,9 @@ describe('createStopGate', () => {
   // a pass or a forget, the outcome is not kept, not cleared by the event that carried it or cleared by an earlier one,
   // lines leave root order, an unknown root adds lines, a failed read or one across a forget blocks or records
   // anything, a later window reads its roots again at its start, a turn that finished with its window open leaves
-  // the window open, its baselines unread or its block standing as not let through, or a report sent since the part
-  // started stops counting when no turn start was heard.
+  // the window open, its baselines unread or its block standing as not let through, a report sent since the part
+  // started stops counting when no turn start was heard, a worker linked again keeps its nudges or baselines, or a
+  // baselines read that lands after a newer one records.
   it.each<GateRow>([
     {
       given:
@@ -1048,6 +1083,76 @@ describe('createStopGate', () => {
       ],
       // The first window's start read and one read per stop; a turn the gate let through reads nothing at its end.
       factsCalls: 3,
+    },
+    {
+      given: 'a block, the worker unlinked as the turn finishes, then linked',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
+        },
+        UNLINK,
+        TURN_FINISHED,
+        LINK,
+        {
+          at: at(2),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
+    },
+    {
+      given: 'a commit in a turn while unlinked, then linked',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
+        UNLINK,
+        {
+          interrupted: Promise.resolve(facts([rootFacts(APP, { head: 'h2' })])),
+        },
+        LINK,
+        {
+          at: at(2),
+          startFacts: facts([rootFacts(APP, { head: 'h2' })]),
+          facts: facts([rootFacts(APP, { head: 'h2' })]),
+          blocked: [SILENT_STOP_LINE, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [SILENT_STOP_LINE] },
+    },
+    {
+      given: 'a baselines read that lands after a newer one',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
+        { interrupted: slowRead.promise },
+        {
+          interrupted: Promise.resolve(facts([rootFacts(APP, { head: 'h2' })])),
+        },
+        () => slowRead.resolve(APP_ONLY),
+        {
+          at: at(2),
+          facts: facts([rootFacts(APP, { head: 'h2' })]),
+          blocked: [SILENT_STOP_LINE, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [SILENT_STOP_LINE] },
     },
     {
       given: 'a block, a forget, then the same problem',
