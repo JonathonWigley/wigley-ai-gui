@@ -273,8 +273,6 @@ export interface ChatSessions {
   isTitledAtLaunch(sessionId: string): boolean;
   // The role a session takes when nothing picks one.
   defaultRole(): string;
-  // The role's rules, read again from disk; null for none or an unknown role.
-  roleRules(role: string): Promise<string | null>;
   // Hears each `setRole` that changed a row's role. A listener that throws is
   // logged and breaks no other.
   onRoleChanged(
@@ -672,11 +670,12 @@ export interface ChatSessions {
   // launch's first start has not yet opened. It is also asked, with `start`
   // false, when a row's changed-pins note is read: such a read changes no
   // record of what the row was given. A list's texts are separate blocks,
-  // which the note compares one by one; undefined holds the note back until
+  // whose lines the note compares; undefined holds the note back until
   // the reader has read what it pins, and counts as none at a start. A reader
   // that throws is logged and counts as null. Disposing the registration drops
   // it from later reads; a second dispose does nothing.
   addRowInstructions(read: RowInstructionsReader): Disposable;
+  pinsMoved(sessionId: string): void;
   // Calls `listener` after each `addInstructions` or `addRowInstructions`
   // registration and after each disposal that drops one, until the returned
   // handle is disposed. A listener that throws is logged, and the other
@@ -1023,6 +1022,7 @@ interface HeldSession {
   // start passed, and whether its next turn compares them with the current
   // ones (`row-pins.ts`). Saved with the row.
   pins: RowPins;
+  pinMoves: number;
   // A process start records the row's folder in the recent folders; false for
   // a row started from a project, whose folder the Project step already offers,
   // and for an ephemeral row.
@@ -3403,6 +3403,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       owner,
       unblockedAt: opening.unblockedAt,
       pins: opening.pins,
+      pinMoves: 0,
       recordsRecentFolder: opening.recordsRecentFolder,
       ephemeral: opening.ephemeral,
     };
@@ -7033,7 +7034,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Chat's own send prefix, read before every `addSendPrefix` reader: a due
-  // row's next turn leads with its changed pinned blocks.
+  // row's next turn leads with what changed in its pinned blocks.
   function pinsPrefixOf(rowId: string): SendPrefix | null {
     const session = held.get(rowId);
     if (session === undefined) {
@@ -7048,10 +7049,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       save();
       return null;
     }
+    const movesAtRead = session.pinMoves;
     return {
       text: appNoteBlock('chat', note.text),
       delivered: () => {
-        session.pins = pinsTaken(session.pins, note.current);
+        const taken = pinsTaken(session.pins, note.current);
+        session.pins = { ...taken, due: session.pinMoves !== movesAtRead };
         log(`session ${rowId} took in its changed pins`);
         save();
       },
@@ -7250,10 +7253,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     isTitledAtLaunch: (sessionId) =>
       held.get(sessionId)?.isTitledAtLaunch ?? false,
     defaultRole: () => deps.roles.defaultRole(),
-    async roleRules(role) {
-      await deps.roles.refresh();
-      return deps.roles.resolve(role)?.rules ?? null;
-    },
     onRoleChanged(listener) {
       return roleListeners.add(({ sessionId, role }) => {
         try {
@@ -7608,6 +7607,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           }
         },
       };
+    },
+    pinsMoved(sessionId) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        return;
+      }
+      session.pinMoves += 1;
+      if (!session.pins.due) {
+        session.pins = { ...session.pins, due: true };
+        save();
+      }
     },
     onInstructionsChanged(listener) {
       return instructionListeners.add(() => {

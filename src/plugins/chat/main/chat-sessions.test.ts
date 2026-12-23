@@ -1533,18 +1533,6 @@ describe('createChatSessions', () => {
     expect(test.logged).toContain('role listener threw: boom');
   });
 
-  // Breaks if `roleRules` answers from a stale read.
-  it('roleRules_ReadsTheRolesFolderAgain', async () => {
-    const test = setUp({ rolesFolder: '/roles', roles: { manager: 'old' } });
-    test.roleFiles.set('manager', 'new');
-
-    expect({
-      manager: await test.chat.roleRules('manager'),
-      ghost: await test.chat.roleRules('ghost'),
-      defaultRole: test.chat.defaultRole(),
-    }).toEqual({ manager: 'new', ghost: null, defaultRole: 'worker' });
-  });
-
   // Breaks if a roles setting change leaves prepared runs on the old rules.
   it('roleSettingsChanged_TellsTheInstructionsListeners', () => {
     const test = setUp();
@@ -8183,6 +8171,95 @@ describe('createChatSessions restart', () => {
       `${appNoteBlock('chat', pinsChangedNote(null, ['rules', 'standing']) ?? '')}\n\n${LATER.text}`,
     ]);
   });
+
+  it('pinsMoved_TwiceBeforeATurn_GivesOneNote', async () => {
+    let rules = 'rules v1';
+    const test = setUp();
+    test.chat.addRowInstructions(() => rules);
+    await startWithSend(test);
+
+    rules = 'rules v2';
+    test.chat.pinsMoved(ROW_ID);
+    rules = 'rules v3';
+    test.chat.pinsMoved(ROW_ID);
+    test.chat.pinsMoved('no such row');
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'after', images: [] });
+    await flush();
+
+    expect(sentTexts(test.harness.processes[0]).slice(-2)).toEqual([
+      `${pinsNote('rules v3', 'rules v1')}\n\n${LATER.text}`,
+      'after',
+    ]);
+  });
+
+  it('pinsMoved_BetweenTheReadAndTheDelivery_NotesAgainNextTurn', async () => {
+    let rules = 'rules v1';
+    const test = setUp();
+    test.chat.addRowInstructions(() => rules);
+    await startWithSend(test);
+    rules = 'rules v2';
+    test.chat.pinsMoved(ROW_ID);
+    test.chat.addSendPrefix(() => {
+      if (rules === 'rules v2') {
+        rules = 'rules v3';
+        test.chat.pinsMoved(ROW_ID);
+      }
+      return null;
+    });
+
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'after', images: [] });
+    await flush();
+
+    expect(sentTexts(test.harness.processes[0]).slice(-2)).toEqual([
+      `${pinsNote('rules v2', 'rules v1')}\n\n${LATER.text}`,
+      `${pinsNote('rules v3', 'rules v2')}\n\nafter`,
+    ]);
+  });
+
+  it.each([
+    { name: 'unchanged', line: '- Never push.', note: null },
+    {
+      name: 'one line changed',
+      line: '- Push when asked.',
+      note: 'Changed in "# Rules":\n- Push when asked.\n\nNo longer in force in this block:\n- Never push.',
+    },
+  ])(
+    'pinsMoved_RowReopenedAfterAnAppRestart: $name',
+    async ({ line, note }) => {
+      const rules = (last: string) =>
+        [
+          '# Rules',
+          '- Read the file before you change any line of it.',
+          '- Report what blocked you and stop there.',
+          '- Run the touched tests and say what they printed.',
+          last,
+        ].join('\n');
+      const held = [rules('- Never push.')];
+      const test = setUp({ restartCompacts: false });
+      test.chat.addRowInstructions(() => rules(line));
+      restoreOne(
+        test,
+        record('host-a', {
+          sent: true,
+          pins: { held, launch: held, due: false },
+        }),
+        [],
+      );
+      test.chat.pinsMoved(ROW_ID);
+
+      await test.chat.send(ROW_ID, LATER);
+      await flushRestart();
+
+      const [sent] = sentTexts(test.harness.processes[0]);
+      expect(sent.endsWith(LATER.text)).toBe(true);
+      expect(sent.includes(note ?? 'Pinned instructions')).toBe(note !== null);
+      expect(sent.includes('Read the file')).toBe(false);
+    },
+  );
 
   // Breaks if the swap drops the row's owner, role or headless flag.
   it('restart_RowFlags_KeptAcrossTheSwap', async () => {

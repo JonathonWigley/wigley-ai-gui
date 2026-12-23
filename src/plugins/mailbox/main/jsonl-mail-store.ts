@@ -68,16 +68,9 @@ function isMailRef(value: unknown): boolean {
   );
 }
 
-// `data` is checked down to its kind, which names the message's kind.
-function isEventDataOf(value: unknown, kind: unknown): boolean {
-  return (
-    isJsonObject(value) &&
-    value.kind === kind &&
-    EVENT_KIND_NAMES.includes(kind as string)
-  );
-}
-
-function isMailMessage(value: unknown): value is MailMessage {
+function isWholeMessage(
+  value: unknown,
+): value is JsonObject & { id: number; kind: string } {
   if (!isJsonObject(value)) {
     return false;
   }
@@ -86,13 +79,15 @@ function isMailMessage(value: unknown): value is MailMessage {
     isStringArray(value.toTitles) &&
     isStringArray(value.copies);
   const hasRefs = Array.isArray(value.refs) && value.refs.every(isMailRef);
-  const hasData = value.data === null || isEventDataOf(value.data, value.kind);
+  const hasData =
+    value.data === null ||
+    (isJsonObject(value.data) && value.data.kind === value.kind);
   return (
     isIndex(value.id) &&
     typeof value.at === 'number' &&
     isSender(value.from) &&
     hasRecipients &&
-    MAIL_KINDS.includes(value.kind as string) &&
+    typeof value.kind === 'string' &&
     typeof value.subject === 'string' &&
     typeof value.body === 'string' &&
     hasRefs &&
@@ -103,6 +98,14 @@ function isMailMessage(value: unknown): value is MailMessage {
     isStringOrNull(value.onNoAnswer) &&
     isStringOrNull(value.key) &&
     hasData
+  );
+}
+
+function isMailMessage(value: unknown): value is MailMessage {
+  return (
+    isWholeMessage(value) &&
+    MAIL_KINDS.includes(value.kind) &&
+    (value.data === null || EVENT_KIND_NAMES.includes(value.kind))
   );
 }
 
@@ -175,6 +178,7 @@ export function createJsonlMailStore(deps: {
     folder: string,
     isRecord: (value: unknown) => value is T,
     noun: string,
+    isPassedOver: (value: unknown) => boolean = () => false,
   ): Promise<T[]> => {
     const read: T[] = [];
     for (const day of await dayFiles(folder)) {
@@ -187,7 +191,7 @@ export function createJsonlMailStore(deps: {
         const value = parsedJson(line);
         if (isRecord(value)) {
           read.push(value);
-        } else {
+        } else if (!isPassedOver(value)) {
           deps.log(`${path} line ${index + 1} skipped: not a whole ${noun}`);
         }
       }
@@ -196,14 +200,32 @@ export function createJsonlMailStore(deps: {
   };
 
   // The messages in id order, the first of two with one id kept, each worker
-  // event saved before facts or a refusal given none.
+  // event saved before facts or a refusal given none. The messages of a kind
+  // the app does not have share one log line, and no new message takes the id
+  // of one.
   const loadedMessages = async (): Promise<MailMessage[]> => {
     const byId = new Map<number, MailMessage>();
-    for (const message of await records(
+    let unknownKinds = 0;
+    const isOfUnknownKind = (value: unknown): boolean => {
+      if (!isWholeMessage(value) || MAIL_KINDS.includes(value.kind)) {
+        return false;
+      }
+      unknownKinds += 1;
+      highestId = Math.max(highestId, value.id);
+      return true;
+    };
+    const messages = await records(
       MESSAGES_FOLDER,
       isMailMessage,
       'message',
-    )) {
+      isOfUnknownKind,
+    );
+    if (unknownKinds > 0) {
+      deps.log(
+        `${unknownKinds} messages of kinds the app no longer has skipped`,
+      );
+    }
+    for (const message of messages) {
       if (byId.has(message.id)) {
         deps.log(`message #${message.id} skipped: its id is already loaded`);
       } else {

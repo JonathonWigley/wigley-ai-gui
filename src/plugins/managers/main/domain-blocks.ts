@@ -1,5 +1,8 @@
 import type { PluginLog } from '../../../contracts/log';
-import type { ProgramName } from '../../../contracts/platform';
+import type {
+  ProgramCandidate,
+  ProgramName,
+} from '../../../contracts/platform';
 import type {
   ProcessResult,
   ProcessRunner,
@@ -11,12 +14,14 @@ import { createHeldReads, type ReadOutcome } from './held-reads';
 const RUN_TIMEOUT_MS = 30_000;
 
 // What one kind of domain block reads and how it builds and logs the block: the program run for a domain, its args
-// after the program's own, the name its log lines give a run, whether a run's result means the program does not know
-// the domain, the block built from a run's stdout, and the line logged when a domain's block changed.
+// after the program's own, the flag that makes the run print the records it leaves out too, when it leaves any out, the
+// name its log lines give a run, whether a run's result means the program does not know the domain, the block built from
+// a run's stdout, and the line logged when a domain's block changed.
 export interface DomainBlockSource {
   program: ProgramName;
   runName(domain: string): string;
   args(domain: string): readonly string[];
+  everyRecordFlag?: string;
   knowsNoDomain(result: ProcessResult): boolean;
   block(domain: string, output: string): string | null;
   changedLine(domain: string, block: string | null): string;
@@ -36,18 +41,21 @@ export function recordCount(block: string | null): number {
   if (block === null) {
     return 0;
   }
-  return block
-    .split('\n')
-    .slice(1)
-    .filter((line) => line.trim() !== '').length;
+  return filledLineCount(block) - 1;
+}
+
+function filledLineCount(text: string): number {
+  return text.split('\n').filter((line) => line.trim() !== '').length;
 }
 
 // Holds each domain's block, read by running the source's program, so a synchronous reader can pin it at a process
-// start; its reads are held as `createHeldReads` holds them, a run killed at `dispose`. Exit 0 holds the source's
-// block, and logs the source's changed line when the block changed; a result the source reads as an unknown domain, or
-// no program, holds null; any other exit, a timeout or a failed run keeps the last good block. Each failure line is
-// logged once. `changed` hears each domain whose held block was set for the first time or to another value, once the
-// new block is held.
+// start; its reads are held as `createHeldReads` holds them, a run killed at `dispose`. A source with an
+// `everyRecordFlag` runs twice per read, the second time with the flag, and holds how many records that run printed
+// beyond the first. Exit 0 of each run holds the source's block, and logs the source's changed line when the block
+// changed; a result the source reads as an unknown domain, or no program, holds null; any other exit, a timeout or a
+// failed run, of either run, keeps the last good block and count. Each failure line is logged once. `changed` hears
+// each domain whose held block was set for the first time or to another value, once the new block is held; a change of
+// the count alone tells nothing.
 export interface DomainBlocks {
   refresh(domains: readonly string[]): void;
   ensure(domains: readonly string[]): void;
@@ -55,9 +63,8 @@ export interface DomainBlocks {
   textOf(domain: string): string | null;
   // Whether the domain holds a value, null included: false before its first read and once it is forgotten.
   isRead(domain: string): boolean;
-  // Whether the domain's last good read knew the domain and built no block: false before a read, after one the source
-  // reads as an unknown domain or no program, and once it is forgotten.
-  isEmpty(domain: string): boolean;
+  // How many records in force the domain's block leaves out; 0 before its first read and once it is forgotten.
+  notShownOf(domain: string): number;
   // Whether the domain holds null because its last good read found no program.
   isProgramMissing(domain: string): boolean;
   // Whether a run for the domain has ended, failed or not: false before its first run ends and once it is forgotten.
@@ -65,10 +72,11 @@ export interface DomainBlocks {
   dispose(): void;
 }
 
-// What a domain holds: its block, and whether a run built it, the source read the domain as unknown, or no program was
-// found.
+// What a domain holds: its block, how many records in force it leaves out, and whether a run built it, the source read
+// the domain as unknown, or no program was found.
 interface HeldBlock {
   block: string | null;
+  notShown: number;
   from: 'run' | 'unknown-domain' | 'no-program';
 }
 
@@ -85,24 +93,17 @@ export function createDomainBlocks(deps: {
 }): DomainBlocks {
   const { processes, log, source } = deps;
 
-  const readDomain = async (
-    domain: string,
+  const runFor = async (
+    program: ProgramCandidate,
+    name: string,
+    args: readonly string[],
     signal: AbortSignal,
-  ): Promise<ReadOutcome<HeldBlock>> => {
-    const name = source.runName(domain);
-    const program = await processes.resolveProgram(source.program);
-    if (program === null) {
-      return {
-        kind: 'held',
-        value: { block: null, from: 'no-program' },
-        line: programNotFoundMessage(source.program),
-      };
-    }
+  ): Promise<{ stdout: string } | ReadOutcome<HeldBlock>> => {
     let result: ProcessResult;
     try {
       result = await processes.run(
         program.command,
-        [...program.args, ...source.args(domain)],
+        [...program.args, ...args],
         { timeoutMs: RUN_TIMEOUT_MS, signal },
       );
     } catch (error) {
@@ -111,16 +112,57 @@ export function createDomainBlocks(deps: {
     if (!result.timedOut && source.knowsNoDomain(result)) {
       return {
         kind: 'held',
-        value: { block: null, from: 'unknown-domain' },
+        value: { block: null, notShown: 0, from: 'unknown-domain' },
         line: `${name} ${exitText(result)}`,
       };
     }
     if (result.code !== 0 || result.timedOut) {
       return { kind: 'kept', line: `${name} ${exitText(result)}` };
     }
+    return { stdout: result.stdout };
+  };
+
+  const readDomain = async (
+    domain: string,
+    signal: AbortSignal,
+  ): Promise<ReadOutcome<HeldBlock>> => {
+    const name = source.runName(domain);
+    const args = source.args(domain);
+    const program = await processes.resolveProgram(source.program);
+    if (program === null) {
+      return {
+        kind: 'held',
+        value: { block: null, notShown: 0, from: 'no-program' },
+        line: programNotFoundMessage(source.program),
+      };
+    }
+    const shown = await runFor(program, name, args, signal);
+    if ('kind' in shown) {
+      return shown;
+    }
+    let notShown = 0;
+    if (source.everyRecordFlag !== undefined) {
+      const every = await runFor(
+        program,
+        `${name} ${source.everyRecordFlag}`,
+        [...args, source.everyRecordFlag],
+        signal,
+      );
+      if ('kind' in every) {
+        return every;
+      }
+      notShown = Math.max(
+        0,
+        filledLineCount(every.stdout) - filledLineCount(shown.stdout),
+      );
+    }
     return {
       kind: 'held',
-      value: { block: source.block(domain, result.stdout), from: 'run' },
+      value: {
+        block: source.block(domain, shown.stdout),
+        notShown,
+        from: 'run',
+      },
       line: null,
     };
   };
@@ -150,10 +192,7 @@ export function createDomainBlocks(deps: {
     ensure: (domains) => reads.ensure(domains),
     textOf: (domain) => reads.valueOf(domain)?.block ?? null,
     isRead: (domain) => reads.valueOf(domain) !== undefined,
-    isEmpty(domain) {
-      const held = reads.valueOf(domain);
-      return held?.from === 'run' && held.block === null;
-    },
+    notShownOf: (domain) => reads.valueOf(domain)?.notShown ?? 0,
     isProgramMissing: (domain) => reads.valueOf(domain)?.from === 'no-program',
     isSettled: (domain) => reads.isSettled(domain),
     dispose: () => reads.dispose(),

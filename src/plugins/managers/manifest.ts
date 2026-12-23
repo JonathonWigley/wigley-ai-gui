@@ -17,10 +17,11 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // unreviewed, sends a held manager back once through the `hold-reminder` Stop hook when its reply does not name the
 // stop hold, gives each worker a note naming its manager, with the worker rules of each node on its manager's domains'
 // chains, root first (`decision worker-rules <node> --show`, read only, rerun at each change the ledgers' watch hears),
-// with its cards line and a block of each card in full, at each of the worker's process starts, and tells a worker
-// whose process runs once when its link or its manager's
-// worker rules change, a node's first read included, as a link event through the mailbox that leads its next turn and
-// never wakes it; a resting worker is told nothing, since its next start carries it. A row is a manager exactly while
+// with its cards line, a block of each card in full and a block of each node's pinned and open decisions on its cards'
+// domains' chains, at each of the worker's process starts, and tells chat that a running row's pins moved
+// (`pinsMoved`) when its link, its role, its worker rules or its nodes' decisions change, a node's first read included,
+// so chat's changed-pins note leads its next turn and never wakes it; a resting row is not marked, since its next start
+// carries its pins. A row is a manager exactly while
 // its chat role is the `role` setting: the tag command sets that role, or chat's default role on a manager, and each
 // role change, a launch's start, the restore and a change of the setting bring the record in line, a manager saved with
 // no role taking the setting's. A connected session has no chat role, so it is never a manager: the tag command refuses
@@ -46,8 +47,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // from the `usage` snapshot), pins at each manager row's process start, after the manager rules, one standing
 // instructions block per node on its domains' chains, root first (`decision show <node> --own --kind process --brief`
 // for a node it owns, with `--passed-down` for an ancestor it does not, read only, rerun at each change the ledgers'
-// watch hears), tells a running manager of a changed block, a node's first read included, as a `standing-changed` event
-// through the mailbox that leads its next turn, publishes each manager's domains (`managers.domains`) and, once a good
+// watch hears), then one block per node of its other pinned and open decisions (`--not-kind process`), each block
+// saying how many records in force it does not show, publishes each manager's domains (`managers.domains`) and, once a good
 // list has gone through, the managers no domain charter names (`managers.domainPending`), both from the last good list,
 // telling each once per pending spell, running or resting, as a `domain-pending` event through the mailbox that leads
 // its next turn, and pinning that note at each of its process starts while it is pending, puts each manager row on
@@ -64,15 +65,16 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // connected sessions and the title a takeover sets (`setTitle`), and `chat` for the launch, close, clear and turn-end
 // events, a row's process start, its running process, its own running subagents and tasks and its process end in
 // `chat.session`, the end of chat's restore, a worker's replies, a manager's controls and their pick, the row
-// instructions that carry a worker's note and a manager's rules and standing instructions, the agent that called
+// instructions that carry a worker's note and a manager's rules, standing instructions and decisions, the mark that those moved
+// (`pinsMoved`), the agent that called
 // `move_on`, the chat-only manager rows, the launch check that refuses a domain-pending manager's `start_session` of a
 // non-manager and a real manager's start of a non-manager, outside the `cardFreeRoles` roles, that names no cards
-// (`addLaunchCheck`), a row's role, its change and its rules, the messages the user typed in a manager's
+// (`addLaunchCheck`), a row's role and its change, the messages the user typed in a manager's
 // chat (`userTyped`) and each one's write to the agent (`typedSent`, which captures it), a worker's transcript entries
 // (`entries`), the send of a forwarded approval (`sendIntoTurn`, else
 // `send`), the close of the manager a takeover ends (`close`), and the profile a hand-off launches its successor on and
-// a manager's close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role, link,
-// standing, domain pending, cards stopped and review reminder events it sends (`send`), the mail a manager took in and
+// a manager's close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role,
+// domain pending, cards stopped and review reminder events it sends (`send`), the mail a manager took in and
 // a worker sent
 // its manager (`messagesOf`), and the stop hold it puts on a manager and releases (`hold`, `release`). It names
 // `checks` for a worker's check runs and git facts at its stop (`factsOf`) and the commits its result leaves on no

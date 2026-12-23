@@ -15,9 +15,6 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'form-handoff': 'interrupt',
   'review-reminder': 'interrupt',
   'role-changed': 'next-turn',
-  'link-changed': 'next-turn',
-  'standing-changed': 'next-turn',
-  'decisions-pinned': 'next-turn',
   'domain-pending': 'next-turn',
   'build-finished': 'interrupt',
   'question-unanswered': 'interrupt',
@@ -41,12 +38,8 @@ const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [
   'decision',
 ];
 
-// The instructions a new process starts with carry the current role, link and standing instructions.
-const PROCESS_SCOPED_KINDS: readonly MailKind[] = [
-  'role-changed',
-  'link-changed',
-  'standing-changed',
-];
+// The instructions a new process starts with carry the current role.
+const PROCESS_SCOPED_KINDS: readonly MailKind[] = ['role-changed'];
 
 // Whether `message` is owed only to the process it was sent to: a new
 // process's start drops it, whether a mailbox write started it or not.

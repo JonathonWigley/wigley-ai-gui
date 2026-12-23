@@ -6,7 +6,6 @@ import {
   type SessionsMainExports,
 } from '../../sessions/contract';
 import type { EndedManager, ManagersState } from '../contract';
-import type { createLinkNotes } from './link-notes';
 import {
   type FormerWorkerSkip,
   formerWorkerSkip,
@@ -30,7 +29,7 @@ export interface TakeOverDeps {
   isOpenRow(rowId: string): boolean;
   // The row's title now, else the last one read.
   titleOf(rowId: string): string;
-  // Sets the real state, publishing, routing and saving it.
+  // Sets the real state, publishing, routing and saving it, and marks the pins of each running row it changed.
   commit(state: ManagersState): void;
   // Marks the row so its coming close records no ended manager; the returned call clears the mark.
   markTakenOver(rowId: string): () => void;
@@ -38,7 +37,6 @@ export interface TakeOverDeps {
   runStep(step: () => Promise<void>): Promise<void>;
   chat: Pick<ChatMainExports, 'close'>;
   sessions: Pick<SessionsMainExports, 'setTitle'>;
-  linkNotes: Pick<ReturnType<typeof createLinkNotes>, 'changed'>;
   log: PluginLog;
 }
 
@@ -56,12 +54,10 @@ function workersText(workerIds: readonly string[]): string {
 // The caller manager takes over `from` in one step on the change queue. From an open manager: it takes `from`'s
 // workers and answers switch and publishes them, so held forms route to it before `from` closes; closes
 // `from` as the user's close, which then releases no worker and records no ended manager; takes `from`'s title, or
-// `title`; and only then tells each moved worker, so the note names the final title. From an ended manager: it links
-// each former worker `formerWorkerSkip` passes, takes the ended switch and drops the ended entry, closes
-// nothing, takes the ended title, or `title`, then tells each linked worker. Each refusal, a title that normalizes to
-// empty included, changes nothing. A failed close or title still tells the workers, whose links already moved, and
-// rejects; nothing is rolled back but the taken-over mark, which a failed close clears. It logs its reply line, since a
-// command returns no result.
+// `title`. From an ended manager: it links each former worker `formerWorkerSkip` passes, takes the ended switch and
+// drops the ended entry, closes nothing and takes the ended title, or `title`. Each refusal, a title that normalizes to
+// empty included, changes nothing. A failed close or title rejects; nothing is rolled back but the taken-over mark,
+// which a failed close clears. It logs its reply line, since a command returns no result.
 export function createTakeOver(
   deps: TakeOverDeps,
 ): (run: { arg: TakeOverArg; callerSessionId?: string }) => Promise<void> {
@@ -92,12 +88,8 @@ export function createTakeOver(
     return callerSessionId;
   };
 
-  // Sets the caller's title, then tells the workers whatever the title did, and rejects when the title did not take.
-  const retitle = (
-    callerId: string,
-    title: string,
-    tellWorkers: () => void,
-  ): void => {
+  // Sets the caller's title, and rejects when the title did not take.
+  const retitle = (callerId: string, title: string): void => {
     let failure: string | null = null;
     try {
       deps.sessions.setTitle(callerId, 'user', title);
@@ -107,21 +99,12 @@ export function createTakeOver(
     } catch (error) {
       failure = errorText(error);
     }
-    tellWorkers();
     if (failure !== null) {
       fail(
         `setting the title of row ${callerId} to "${title}" failed: ${failure}`,
       );
     }
   };
-
-  const tellerOf = (
-    before: ManagersState,
-    outcome: ManagersOutcome,
-  ): (() => void) =>
-    outcome.kind === 'changed'
-      ? () => deps.linkNotes.changed(before, outcome.state, null)
-      : () => undefined;
 
   const takeOverManager = async (
     before: ManagersState,
@@ -134,7 +117,6 @@ export function createTakeOver(
     const movedIds = Object.keys(before.workers).filter(
       (workerId) => before.workers[workerId] === fromId,
     );
-    const tellWorkers = tellerOf(before, outcome);
     if (outcome.kind === 'changed') {
       deps.commit(outcome.state);
     }
@@ -143,10 +125,9 @@ export function createTakeOver(
       await deps.chat.close(fromId, 'user');
     } catch (error) {
       unmarkTakenOver();
-      tellWorkers();
       fail(`closing row ${fromId} failed: ${errorText(error)}`);
     }
-    retitle(callerId, title, tellWorkers);
+    retitle(callerId, title);
     log(
       `Took over from "${fromTitle}" (row ${fromId}): moved ${workersText(movedIds)}, copied the answers switch, closed row ${fromId}, this row is now "${deps.titleOf(callerId)}".`,
     );
@@ -187,7 +168,7 @@ export function createTakeOver(
       }
     }
     deps.commit(outcome.state);
-    retitle(callerId, title, tellerOf(before, outcome));
+    retitle(callerId, title);
     const skippedText =
       skipped.length === 0 ? '' : `, skipped ${skipped.join(', ')}`;
     log(

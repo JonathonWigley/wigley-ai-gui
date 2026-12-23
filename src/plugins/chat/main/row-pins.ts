@@ -1,10 +1,12 @@
 import { isJsonObject } from '../../../shared/json';
+import { pinnedChanges } from './pinned-units';
 
 // The pinned instruction blocks of a row's conversation: a resumed Claude Code process keeps its conversation's system
 // prompt, and a compaction rewrites it from the blocks its process started with (R36.1, R36.2).
 // `held`: the blocks the conversation holds, from its system prompt and the notes posted since; null when unknown.
 // `launch`: the blocks the row's last process start passed; null before the first.
-// `due`: the conversation may hold older blocks than the current ones, so the row's next turn compares them.
+// `due`: the conversation may hold older blocks than the current ones, by a resume, a compaction or a `pinsMoved`, so
+// the row's next turn compares them.
 export interface RowPins {
   held: readonly string[] | null;
   launch: readonly string[] | null;
@@ -29,13 +31,13 @@ export function pinsAtCompaction(pins: RowPins): RowPins {
   return { held: pins.launch, launch: pins.launch, due: true };
 }
 
-// The conversation now holds `current`: a note carrying the changed blocks reached it, or none differed.
+// The conversation now holds `current`: a note carrying what changed reached it, or nothing differed.
 export function pinsTaken(pins: RowPins, current: readonly string[]): RowPins {
   return { held: current, launch: pins.launch, due: false };
 }
 
 const LEAD_LINE =
-  'Pinned instructions changed since your system prompt was written. Each block below is in force now and replaces the block of the same heading in your system prompt.';
+  'Pinned instructions changed since your system prompt was written. A whole block below replaces the block of the same heading. Under `Changed in "…":`, each entry replaces the one with the same record id or opening, or is new. Everything not named still holds.';
 
 const UNKNOWN_LEAD_LINE =
   'Your system prompt may hold older pinned instructions. The blocks below are in force now and replace the blocks of the same heading there.';
@@ -43,32 +45,65 @@ const UNKNOWN_LEAD_LINE =
 const GONE_LINE =
   'No longer in force: the blocks of your system prompt that open with these lines.';
 
-// The note telling a conversation holding `held` which of the `current` blocks it lacks, and the opening line of each
-// held block with no current block opening on the same line; null when the two hold the same blocks. An unknown
-// `held` gets every current block.
+const GONE_UNITS_LINE = 'No longer in force in this block:';
+
+// The note telling a conversation holding `held` what differs in the `current` blocks, blocks matched by their first
+// line: a block under a first line not held whole, one under a held first line as its changed and gone units
+// (`pinned-units.ts`) or whole when that is no longer, and each held first line with no current block. Null when
+// nothing differs. An unknown `held` gets every current block.
 export function pinsChangedNote(
   held: readonly string[] | null,
   current: readonly string[],
 ): string | null {
-  const heldSet = new Set(held ?? []);
-  const added = current.filter((block) => !heldSet.has(block));
-  const currentHeads = new Set(current.map(firstLineOf));
-  const gone = (held ?? []).filter(
-    (block) => !currentHeads.has(firstLineOf(block)),
-  );
-  if (added.length === 0 && gone.length === 0) {
-    return null;
+  if (held === null) {
+    return current.length === 0
+      ? null
+      : [UNKNOWN_LEAD_LINE, ...current].join('\n\n');
   }
-  const goneLines = gone.map((block) => `- ${firstLineOf(block)}`);
-  return [
-    held === null ? UNKNOWN_LEAD_LINE : LEAD_LINE,
-    ...added,
-    ...(goneLines.length === 0 ? [] : [[GONE_LINE, ...goneLines].join('\n')]),
-  ].join('\n\n');
+  const heldByHead = byFirstLine(held);
+  const currentByHead = byFirstLine(current);
+  const parts = [...currentByHead].flatMap(([head, blocks]) => {
+    const heldBlocks = heldByHead.get(head);
+    return heldBlocks === undefined
+      ? blocks
+      : changedParts(head, heldBlocks, blocks);
+  });
+  const goneLines = [...heldByHead.keys()]
+    .filter((head) => !currentByHead.has(head))
+    .map((head) => `- ${head}`);
+  if (goneLines.length > 0) {
+    parts.push([GONE_LINE, ...goneLines].join('\n'));
+  }
+  return parts.length === 0 ? null : [LEAD_LINE, ...parts].join('\n\n');
 }
 
-function firstLineOf(block: string): string {
-  return block.trimStart().split('\n', 1)[0];
+function changedParts(
+  head: string,
+  held: readonly string[],
+  current: readonly string[],
+): readonly string[] {
+  const { changed, gone } = pinnedChanges(held, current);
+  if (changed === '' && gone.length === 0) {
+    return [];
+  }
+  const goneSection =
+    gone.length === 0
+      ? ''
+      : [GONE_UNITS_LINE, ...gone.map((name) => `- ${name}`)].join('\n');
+  const body = [changed, goneSection]
+    .filter((section) => section !== '')
+    .join('\n\n');
+  const part = `Changed in "${head}":\n${body}`;
+  return part.length < current.join('\n\n').length ? [part] : current;
+}
+
+function byFirstLine(blocks: readonly string[]): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  for (const block of blocks) {
+    const head = block.trimStart().split('\n', 1)[0].trimEnd();
+    groups.set(head, [...(groups.get(head) ?? []), block]);
+  }
+  return groups;
 }
 
 // Whether `value` is a saved `RowPins`.
