@@ -10,6 +10,19 @@ changes for the user.
 
 - On macOS, the app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
 
+## 1.130.0 — 2026-12-23
+
+### Changed
+
+- The Unity pool panel says `Resetting`, with a blue dot, on a clone a reset is running on, in place of `Free`, and leaves it out of the free count, so you can see why it blocks a waiting session.
+
+### Fixed
+
+- Changing a key binding or the leader key while text is selected in vim's visual mode keeps the selection, and `@:` still repeats your own last command.
+- A turn that ended while the app could not see its process is noticed by itself, without you opening the session, so a plan revision cut off that way goes back to its manager.
+- The notice that the app quit during a turn no longer shows for a turn that finished while the app was closed.
+- A session that died while writing its plan stays in planning when you open it, instead of showing ready to make.
+
 ## 1.129.2 — 2026-12-23
 
 ### Fixed

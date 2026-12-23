@@ -10,6 +10,7 @@ import {
   type ChatEntry,
   type HarnessProfile,
   type InterruptOptions,
+  MAIN_AGENT_ID,
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
@@ -175,7 +176,8 @@ export interface ChatSessionsDeps {
   // Stamps the `at` of the notices chat makes itself, and times each
   // session's active time.
   clock: Clock;
-  // Times the retry of a history read the host's list refused.
+  // Times the retry of a history read the host's list refused, and the checks
+  // on unheld rows whose saved turn has no end yet.
   timers: Timers;
   // Mints a prepared launch's host session and row ids: the run starts
   // later, without the app, so no harness reports an id first.
@@ -185,6 +187,8 @@ export interface ChatSessionsDeps {
   // `loadHistoryWhenReadable` call round again, since a list refused before
   // it may answer now; a refusal also retries after `HOST_LIST_RETRY_MS`,
   // since a reply that timed out on a link that stays up brings no connect.
+  // Also listed on a timer and on each `onConnected` while an unheld row's
+  // saved turn has no end yet.
   sessionHost: Pick<SessionHost, 'list' | 'onConnected'>;
   // Refreshed here before each process start: `start`, `launch`, `clear`, a
   // send that starts a resting row, `resume`, `adopt` and `prepareLaunch`.
@@ -973,6 +977,13 @@ interface HeldSession {
   unheldProcessId: string | null;
   // The running guard step for `unheldProcessId`.
   unheldSettling: Promise<void> | null;
+  // A saved turn whose end chat has not heard: 'elsewhere' when its process was
+  // last seen in another app version's host, 'quit' otherwise. Saved as `busy`
+  // while set. Null once a process is held, the lost turn is told, or the row
+  // is cleared.
+  unheldTurn: 'quit' | 'elsewhere' | null;
+  // Attaches rejected in a row.
+  attachRejections: number;
   // The start of the resting row's process that sends to it share; true when
   // it started one.
   restingStart: Promise<boolean> | null;
@@ -1069,6 +1080,13 @@ const RUNS_ELSEWHERE_REASON = 'its process runs in another app version';
 // How long a history try the host's list refused waits before the waiting
 // `loadHistoryWhenReadable` calls try again, when no host connect comes first.
 export const HOST_LIST_RETRY_MS = 5_000;
+
+// How often the host is listed while an unheld row's saved turn has no end yet;
+// the first check after launch comes after `HOST_LIST_RETRY_MS`.
+export const UNHELD_CHECK_MS = 30_000;
+
+// Attaches rejected in a row after which the checks stop re-attaching a row.
+export const UNHELD_ATTACH_LIMIT = 5;
 
 const QUIT_DURING_TURN_TEXT =
   'The app quit during this turn. Your next message resumes this session.';
@@ -1425,6 +1443,20 @@ function reportedSent(session: HeldSession): boolean {
   return session.pendingClear?.sent ?? session.sent;
 }
 
+// Whether the main agent's last entry is a reply, so its turn came to its own
+// end; notices, compactions and lines outside the conversation say nothing of
+// the turn.
+function endsWithReply(entries: readonly ChatEntry[]): boolean {
+  const last = entries.findLast(
+    (entry) =>
+      entry.kind !== 'notice' &&
+      entry.kind !== 'compaction' &&
+      !('outsideConversation' in entry && entry.outsideConversation === true) &&
+      !('agentId' in entry && entry.agentId !== MAIN_AGENT_ID),
+  );
+  return last?.kind === 'assistant';
+}
+
 // The session's record under `hostId`, its held host id.
 function savedSessionOf(
   session: HeldSession,
@@ -1440,7 +1472,7 @@ function savedSessionOf(
     harness,
     profile,
     sent: reportedSent(session),
-    busy: activity !== 'idle',
+    busy: activity !== 'idle' || session.unheldTurn !== null,
     titles,
     // A clear's fresh process runs a conversation other than `hostId`.
     processId: session.pendingClear === null ? session.processId : null,
@@ -1584,9 +1616,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   let historyChance = Promise.withResolvers<void>();
   // A list the host refused (not started, a dropped link) may answer once the
   // host connects again.
-  const hostConnection = deps.sessionHost.onConnected(() =>
-    historyMayBeReadable(),
-  );
+  const hostConnection = deps.sessionHost.onConnected(() => {
+    historyMayBeReadable();
+    void checkUnheldTurns();
+  });
   // Each blocked row's reset time.
   const blockResets = createBlockResets({
     clock: deps.clock,
@@ -1603,6 +1636,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // since a reply timeout on a link that stays up brings no connect; null while
   // no try saw a refusal since it last fired.
   let hostListRetry: number | null = null;
+  // The one timer of the checks on unheld turns; null while no row needs one.
+  let unheldCheck: number | null = null;
+  let hasCheckedUnheld = false;
   // Records the restore skipped that hold queued or returned messages, saved
   // unchanged so the next app start tries them again.
   let skippedRecords: SavedSession[] = [];
@@ -2031,7 +2067,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
   // owed send prefix texts. A crossing from idle that `countsCrossing` counts
-  // numbers the row's next turn.
+  // numbers the row's next turn. A stretch's end, replayed included, that ran
+  // more than an app compaction marks the process as having ended a turn.
   function updateActivity(session: HeldSession, isReplayed = false) {
     const previous = session.slots.info().activity;
     const activity = shownActivity(session);
@@ -2049,6 +2086,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const turnEnd = turnFinished ? readTurnEnd(session) : null;
     const mailOnly = turnEnd?.mailOnly ?? false;
     if (turnFinished) {
+      const isFirstEndedTurn =
+        !session.isOnlyAppCompaction && !session.slots.info().endedTurn;
+      if (isFirstEndedTurn) {
+        session.slots.setInfo({ endedTurn: true });
+      }
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
     }
@@ -2821,6 +2863,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     loginRetries.forget(session.sessionId);
     session.slots.close();
     held.delete(session.sessionId);
+    updateUnheldCheck();
     historyMayBeReadable();
     clearCompactionDeadline(session);
     forgetRestart(session);
@@ -3283,6 +3326,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         worktrees: [],
         headless: opening.headless,
         userStopped: false,
+        endedTurn: false,
         blocked: null,
         chatOnly: chatOnlyOf(sessionId),
       }),
@@ -3343,6 +3387,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       replay: { isReplaying: false },
       isStopRequested: false,
       unheldProcessId: null,
+      unheldTurn: null,
+      attachRejections: 0,
       unheldSettling: null,
       restingStart: null,
       waiting: null,
@@ -3681,9 +3727,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Numbers the row's next process. A pick still pending, the background work,
-  // a stop request and the user's stop, an interrupt's hold on the queue, a
-  // hold's stretch and the title candidates belong to the old process and are
-  // dropped.
+  // a stop request and the user's stop, an ended turn, an interrupt's hold on
+  // the queue, a hold's stretch and the title candidates belong to the old
+  // process and are dropped.
   function beginProcess(session: HeldSession) {
     session.processStarts += 1;
     session.interruptHold = null;
@@ -3694,6 +3740,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.isStopRequested = false;
     if (session.slots.info().userStopped) {
       session.slots.setInfo({ userStopped: false });
+    }
+    if (session.slots.info().endedTurn) {
+      session.slots.setInfo({ endedTurn: false });
     }
     session.isOnlyAppCompaction = false;
   }
@@ -3711,6 +3760,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ) {
     const { sessionId, projectDir } = session.slots.info();
     beginProcess(session);
+    session.unheldTurn = null;
     const started: { process: AgentProcess | null } = { process: null };
     const profileDir = profileDirOf(profile);
     session.processProfileDir = profileDir;
@@ -3882,14 +3932,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Attaches the row to the process the host lists as `hosted`, replaying what
   // it has done so far. The returned promise, also held as `attaching` until it
   // settles, never rejects: it resolves once the result is applied, to a
-  // rejection's error text, or null when the attach did not reject. `busy` adds
-  // the quit-during-turn notice when no process stays.
+  // rejection's error text, or null when the attach did not reject. The row's
+  // `unheldTurn` ends once a process is held, since the replay tells the turn; it
+  // stays through a rejection, and is told lost when no process stays.
   function attachProcess(
     session: HeldSession,
     harness: AgentHarness,
     profile: HarnessProfile,
     hosted: HostedProcessInfo,
-    busy: boolean,
   ): Promise<string | null> {
     const { sessionId, projectDir } = session.slots.info();
     beginProcess(session);
@@ -3941,11 +3991,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
               session,
               profile,
               `process ${hosted.id} is not running`,
-              busy,
             );
             replay.isReplaying = false;
           } else {
             replay.isReplaying = false;
+            session.attachRejections = 0;
+            endUnheldTurn(session);
             holdAttached(session, process, started);
           }
           return null;
@@ -3954,11 +4005,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           session.attaching = null;
           const reason = errorText(error);
           // The host may still run the process, whatever the row does next, so
-          // the turn may still run and no quit notice is added.
+          // the turn may still run and is not told lost.
           if (!isDetached && session.exit === null) {
             session.unheldProcessId = hosted.id;
+            noteAttachRejected(session);
           }
-          restAfterFailedAttach(session, profile, reason, false);
+          restAfterFailedAttach(session, profile, reason);
           replay.isReplaying = false;
           return reason;
         },
@@ -4009,14 +4061,74 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  function noteTurnLost(session: HeldSession) {
-    addNotice(session, QUIT_DURING_TURN_TEXT, 'info');
+  function noteAttachRejected(session: HeldSession) {
+    session.attachRejections += 1;
+    if (session.attachRejections === UNHELD_ATTACH_LIMIT) {
+      log(
+        `session ${session.sessionId} no longer re-attached by itself: ${UNHELD_ATTACH_LIMIT} attaches rejected`,
+      );
+    }
+  }
+
+  // The row's turn is heard from its process again, so it is saved busy only
+  // while that process works.
+  function endUnheldTurn(session: HeldSession) {
+    if (session.unheldTurn === null) {
+      return;
+    }
+    session.unheldTurn = null;
+    updateUnheldCheck();
+    save();
+  }
+
+  // Tells the end of a saved turn whose process is gone: `turnLost`, with the
+  // quit-during-turn notice unless the turn finished. An older host ends a
+  // process only once it is idle, so a turn last seen there finished; any other
+  // is judged by the row's transcript, read as its pending history. A row
+  // waiting on its harness, or with a missing harness or profile, reads nothing
+  // and counts as cut. Nothing is told once the row closed, cleared or started
+  // again during the read, or chat stopped.
+  async function settleLostTurn(session: HeldSession) {
+    updateUnheldCheck();
+    if (session.unheldTurn === null) {
+      return;
+    }
+    let finished = session.unheldTurn === 'elsewhere';
+    const reader = finished ? null : loadedHarnessOf(session);
+    if (reader !== null) {
+      await historyReadOf(session, reader.profile, reader.harness);
+      const isRowGone = held.get(session.sessionId) !== session || isDetached;
+      if (isRowGone || session.unheldTurn === null) {
+        return;
+      }
+      finished = endsWithReply(session.slots.entries());
+    }
+    session.unheldTurn = null;
+    if (!finished) {
+      addNotice(session, QUIT_DURING_TURN_TEXT, 'info');
+    }
     if (session.hostId !== null) {
       deps.emit('turnLost', {
         sessionId: session.sessionId,
         hostSessionId: session.hostId,
+        finished,
       });
     }
+    save();
+  }
+
+  // The row's harness and profile; null while it waits on its harness or either
+  // is missing.
+  function loadedHarnessOf(
+    session: HeldSession,
+  ): { harness: AgentHarness; profile: HarnessProfile } | null {
+    const { harness: harnessId, profile: profileName } = session.slots.info();
+    const harness = deps.harnesses.get(harnessId);
+    const profile = registeredProfile(harnessId, profileName);
+    if (session.waiting !== null || harness === null || profile === undefined) {
+      return null;
+    }
+    return { harness, profile };
   }
 
   // Rests a row whose attach found no process to hold, with no exit notice,
@@ -4028,14 +4140,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session: HeldSession,
     profile: HarnessProfile,
     reason: string,
-    busy: boolean,
   ) {
     if (isDetached) {
       return;
     }
     const { sessionId } = session;
     log(`session ${sessionId} not re-attached: ${reason}`);
-    if (held.get(sessionId) !== session || session.exit !== null) {
+    if (held.get(sessionId) !== session) {
+      return;
+    }
+    if (session.exit !== null) {
+      endUnheldTurn(session);
       return;
     }
     session.slots.setInfo({ running: false, pid: null });
@@ -4051,13 +4166,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     cancelWaitingCards(session);
     showRestingIdle(session);
     send('sessionRested', { sessionId, error: null });
-    if (busy) {
-      noteTurnLost(session);
+    if (session.unheldProcessId === null) {
+      void settleLostTurn(session);
     }
     if (session.sent && session.waiting === null) {
       restoreSavedUsageOrLog(session, profile);
     }
     save();
+    updateUnheldCheck();
   }
 
   // Lets go of the row's process, which keeps running on the session host as
@@ -4076,6 +4192,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       process.detach();
       running.delete(process);
       session.unheldProcessId = session.processId;
+      if (session.slots.info().activity !== 'idle') {
+        session.unheldTurn = 'quit';
+      }
     }
     session.slots.setInfo({ running: false, pid: null });
     session.process = null;
@@ -4179,6 +4298,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.process !== null) {
       restDetached(session, session.process);
     }
+    updateUnheldCheck();
     showWaitingNotice(session);
   }
 
@@ -4225,9 +4345,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.unheldProcessId === null) {
       return;
     }
-    session.slots.replaceEntries([]);
-    session.historyPending = session.sent;
-    session.historyBefore = null;
+    session.attachRejections = 0;
+    dropShownConversation(session);
     const settled = await settleUnheld(session, harness, profile);
     if (settled.runsElsewhere) {
       addNotice(session, OLDER_HOST_NOTICE_TEXT, 'info');
@@ -4236,6 +4355,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     await historyReadOf(session, profile, harness);
+  }
+
+  // Empties the row's entries and leaves its history pending, for the next read
+  // and replay to build them again.
+  function dropShownConversation(session: HeldSession) {
+    session.slots.replaceEntries([]);
+    session.historyPending = session.sent;
+    session.historyBefore = null;
   }
 
   async function harnessReturned(harnessId: string): Promise<void> {
@@ -4262,6 +4389,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       // harness was missing, reads its history only once asked again; a row
       // whose resume rejected strands none of the others.
       historyMayBeReadable();
+      updateUnheldCheck();
     }
   }
 
@@ -4291,6 +4419,106 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }, HOST_LIST_RETRY_MS);
   }
 
+  // Whether only a check can tell the end of the row's saved turn: its process
+  // is unheld and no harness return will settle it.
+  function needsUnheldCheck(session: HeldSession): boolean {
+    return (
+      session.unheldTurn !== null &&
+      session.unheldProcessId !== null &&
+      session.waiting === null
+    );
+  }
+
+  // Arms the check timer while a row needs one, and clears it once none does.
+  function updateUnheldCheck() {
+    const isNeeded = !isDetached && [...held.values()].some(needsUnheldCheck);
+    if (!isNeeded) {
+      if (unheldCheck !== null) {
+        deps.timers.clear(unheldCheck);
+        unheldCheck = null;
+      }
+      return;
+    }
+    if (unheldCheck !== null) {
+      return;
+    }
+    unheldCheck = deps.timers.set(
+      () => {
+        unheldCheck = null;
+        void checkUnheldTurns();
+      },
+      hasCheckedUnheld ? UNHELD_CHECK_MS : HOST_LIST_RETRY_MS,
+    );
+  }
+
+  // Lists the host once for every row that needs a check, and settles each
+  // against that list. The next check is armed first, so a list that never
+  // answers stops none.
+  async function checkUnheldTurns() {
+    const checked = [...held.values()]
+      .filter(needsUnheldCheck)
+      .map((session) => ({ session, unheldId: session.unheldProcessId }));
+    if (checked.length === 0 || isDetached) {
+      return;
+    }
+    hasCheckedUnheld = true;
+    updateUnheldCheck();
+    let listed: readonly HostedProcessInfo[];
+    try {
+      listed = await listHost();
+    } catch {
+      // `listHost` logged it; the next check lists again.
+      return;
+    }
+    for (const { session, unheldId } of checked) {
+      const isUnchanged =
+        !isDetached &&
+        held.get(session.sessionId) === session &&
+        session.unheldProcessId === unheldId &&
+        session.unheldSettling === null &&
+        needsUnheldCheck(session);
+      if (isUnchanged) {
+        settleListed(session, listed);
+      }
+    }
+  }
+
+  // Runs the guard on a row that needs a check against `listed`. A row whose
+  // profile is missing cannot attach, so it settles only once its process ended;
+  // so does one whose attaches keep rejecting.
+  function settleListed(
+    session: HeldSession,
+    listed: readonly HostedProcessInfo[],
+  ) {
+    const entry = listed.find(
+      (hosted) => hosted.id === session.unheldProcessId && hosted.running,
+    );
+    const loaded = loadedHarnessOf(session);
+    if (loaded === null) {
+      if (entry === undefined) {
+        endUnheldProcess(session);
+      } else if (!entry.current) {
+        session.unheldTurn = 'elsewhere';
+      }
+      return;
+    }
+    const isGivenUp = session.attachRejections >= UNHELD_ATTACH_LIMIT;
+    if (entry?.current === true && isGivenUp) {
+      return;
+    }
+    void settleUnheld(session, loaded.harness, loaded.profile, () =>
+      Promise.resolve(listed),
+    );
+  }
+
+  // The row's unheld process ended: takes the row off the guard and tells its
+  // saved turn, if it had one, lost.
+  function endUnheldProcess(session: HeldSession) {
+    session.unheldProcessId = null;
+    removeOlderHostNotice(session);
+    void settleLostTurn(session);
+  }
+
   // Throws `send`'s refusal while the row waits on its harness.
   function refuseWhileWaiting(session: HeldSession) {
     if (session.waiting !== null) {
@@ -4310,25 +4538,32 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // One step of the guard on `unheldId`: lists the host, then takes the row off
-  // the guard and its older-host notice unless the process runs in another app
-  // version, re-attaching when the process runs in the current host. A row
+  // One step of the guard on `unheldId`: reads the host's processes from `list`,
+  // then takes the row off the guard and its older-host notice unless the
+  // process runs in another app version, re-attaching when the process runs in
+  // the current host and telling the row's saved turn lost when it ended. A
+  // conversation the row already shows is dropped and read again, since the
+  // replay would show it twice and the process may have written past it. A row
   // whose harness left while the host was listed is left as it is.
   async function runUnheldStep(
     session: HeldSession,
     harness: AgentHarness,
     profile: HarnessProfile,
     unheldId: string,
+    list: () => Promise<readonly HostedProcessInfo[]>,
   ): Promise<UnheldSettled> {
     let listed: readonly HostedProcessInfo[];
     try {
-      listed = await listHost();
+      listed = await list();
     } catch (error) {
       return {
         readsHistory: false,
         refusal: errorText(error),
         runsElsewhere: false,
       };
+    }
+    if (session.historyRead !== null) {
+      await session.historyRead;
     }
     const isRowElsewhere =
       held.get(session.sessionId) !== session ||
@@ -4341,24 +4576,35 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const entry = listed.find((hosted) => hosted.id === unheldId);
     const isRunning = entry !== undefined && entry.running;
     if (isRunning && !entry.current) {
+      if (session.unheldTurn !== null) {
+        session.unheldTurn = 'elsewhere';
+      }
       return {
         readsHistory: false,
         refusal: OLDER_HOST_REFUSAL_TEXT,
         runsElsewhere: true,
       };
     }
-    session.unheldProcessId = null;
-    removeOlderHostNotice(session);
+    const showsConversation =
+      session.sent &&
+      (!session.historyPending ||
+        session.slots.entries().some((shown) => shown.kind !== 'notice'));
     if (!isRunning) {
+      if (showsConversation && session.unheldTurn === 'quit') {
+        dropShownConversation(session);
+      }
+      endUnheldProcess(session);
       return { readsHistory: true, refusal: null, runsElsewhere: false };
     }
-    const attachError = await attachProcess(
-      session,
-      harness,
-      profile,
-      entry,
-      false,
-    );
+    session.unheldProcessId = null;
+    removeOlderHostNotice(session);
+    if (showsConversation) {
+      dropShownConversation(session);
+    }
+    const attachError = await attachProcess(session, harness, profile, entry);
+    if (showsConversation && session.waiting === null) {
+      void historyReadOf(session, profile, harness);
+    }
     return { readsHistory: true, refusal: attachError, runsElsewhere: false };
   }
 
@@ -4374,12 +4620,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.replaceEntries(kept);
   }
 
-  // Runs the guard on the row's unheld process; a call while a step runs awaits
-  // that step, then checks again.
+  // Runs the guard on the row's unheld process, listed through `list`; a call
+  // while a step runs awaits that step, then checks again.
   async function settleUnheld(
     session: HeldSession,
     harness: AgentHarness,
     profile: HarnessProfile,
+    list = listHost,
   ): Promise<UnheldSettled> {
     while (session.unheldSettling !== null) {
       await session.unheldSettling;
@@ -4388,7 +4635,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (unheldId === null) {
       return { readsHistory: true, refusal: null, runsElsewhere: false };
     }
-    const step = runUnheldStep(session, harness, profile, unheldId);
+    const step = runUnheldStep(session, harness, profile, unheldId, list);
     const clearSettling = () => {
       session.unheldSettling = null;
     };
@@ -4564,7 +4811,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       },
       { select },
     );
-    void attachProcess(session, harness, profile, opening.hosted, false);
+    void attachProcess(session, harness, profile, opening.hosted);
     save();
     return session;
   }
@@ -5802,8 +6049,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // `hosted` lists it running in the current host and its harness and profile
   // are known; otherwise rests it, unheld while the host may still run the
   // process, waiting on its harness when `harness` is null, with the
-  // older-host, quit-during-turn, waiting and missing-profile notices that
-  // apply, and reads its saved usage.
+  // older-host, waiting and missing-profile notices that apply, and reads its
+  // saved usage. A saved turn is kept while the row is unheld, and told lost
+  // when `hosted` shows its process gone.
   function attachOrRest(
     session: HeldSession,
     record: SavedSession,
@@ -5816,8 +6064,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const runsElsewhere =
       entry !== undefined && entry.running && !entry.current;
     const isListUnknown = hosted === null && record.processId !== null;
+    const isKnownNotRunning = hosted !== null && !runsHere && !runsElsewhere;
+    if (record.busy && (isKnownNotRunning || record.processId !== null)) {
+      session.unheldTurn = runsElsewhere ? 'elsewhere' : 'quit';
+    }
     if (runsHere && harness !== null && profile !== undefined) {
-      void attachProcess(session, harness, profile, entry, record.busy);
+      void attachProcess(session, harness, profile, entry);
       return;
     }
     if (runsHere || runsElsewhere || isListUnknown) {
@@ -5832,9 +6084,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         `session ${session.sessionId} waits on process ${record.processId} in another app version`,
       );
     }
-    const isKnownNotRunning = hosted !== null && !runsHere && !runsElsewhere;
-    if (record.busy && isKnownNotRunning) {
-      noteTurnLost(session);
+    if (isKnownNotRunning) {
+      void settleLostTurn(session);
     }
     if (harness === null) {
       showWaitingNotice(session);
@@ -5848,6 +6099,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (record.sent && profile !== undefined) {
       restoreSavedUsageOrLog(session, profile);
     }
+    updateUnheldCheck();
   }
 
   // The row that already holds the run's host session id, logged; null when
@@ -6420,6 +6672,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       session.unheldProcessId = null;
     }
+    session.unheldTurn = null;
+    updateUnheldCheck();
     forgetRestart(session);
     loginRetries.forget(sessionId);
     setBlocked(session, null);
@@ -7257,6 +7511,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         deps.timers.clear(hostListRetry);
         hostListRetry = null;
       }
+      updateUnheldCheck();
       historyMayBeReadable();
       const heldSessions = [...held.values()];
       const heldProcesses = new Set(

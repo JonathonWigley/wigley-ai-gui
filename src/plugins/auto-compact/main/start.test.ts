@@ -59,6 +59,7 @@ const WAITING_FLOW: SessionFlow = {
   turnRunning: false,
   turnStartedAt: null,
   runningSubagents: ['agent-1'],
+  turnCut: false,
   base: null,
   review: null,
   reviewSendBacks: {},

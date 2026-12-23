@@ -8,6 +8,7 @@ import { isJsonObject, isStringArray } from '../../../shared/json';
 import {
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
+  isBusy,
   type RunStart,
   type SessionFlow,
   type StageReview,
@@ -19,7 +20,8 @@ export const FLOWS_FILE = 'flows.json';
 
 // The open sessions' flows, and every flow saved in `flows.json`, keyed by
 // host session id (a row id is fresh on each launch). `load` reads the file
-// once; a flow read from it runs no turn and no subagent, holds no task ledger
+// once; a flow read from it runs no turn and no subagent, has `turnCut` set
+// when it was saved with it or with either running, holds no task ledger
 // read (the file never holds one), no step report and no fact of a turn (the
 // file holds neither), takes the new flow's value for each field it
 // lacks, holds no `runStart` when the saved one is of another shape, and sits
@@ -169,9 +171,11 @@ export function createFlowStore(deps: {
         return;
       }
       for (const { hostSessionId, flow, savedAt } of entries) {
+        const loaded = loadedFlow(flow);
         saved.set(hostSessionId, {
           flow: {
-            ...loadedFlow(flow),
+            ...loaded,
+            turnCut: loaded.turnCut || isBusy(loaded),
             turnRunning: false,
             turnStartedAt: null,
             runningSubagents: [],
@@ -312,6 +316,7 @@ function onChecklistFlow(flow: SessionFlow): SessionFlow {
     checklistReported: flow.checklistReported,
     turnRunning: flow.turnRunning,
     runningSubagents: flow.runningSubagents,
+    turnCut: flow.turnCut,
   };
 }
 
@@ -354,6 +359,7 @@ function isFileFlow(value: unknown): value is FileFlow {
     (value.checklist === null || isChecklist(value.checklist)) &&
     typeof value.turnRunning === 'boolean' &&
     isStringArray(value.runningSubagents) &&
+    isMissingOr(value.turnCut, isBoolean) &&
     isMissingOr(value.unclaimedWork, isBoolean) &&
     isMissingOr(value.turnStartedAt, isNumberOrNull) &&
     isMissingOr(value.checklistReported, isBoolean) &&

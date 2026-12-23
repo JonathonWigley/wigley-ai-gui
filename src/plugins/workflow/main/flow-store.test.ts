@@ -162,6 +162,10 @@ describe('createFlowStore', () => {
       flow: { ...SAVED_H1, reviewSendBacks: { '/r/plan-f/plan.md': '1' } },
     },
     {
+      name: 'a turnCut not a boolean',
+      flow: { ...SAVED_H1, turnCut: 'yes' },
+    },
+    {
       name: 'the old shape',
       flow: {
         sessionId: 's-old',
@@ -228,6 +232,7 @@ describe('createFlowStore', () => {
       sessionId: 's9',
       turnRunning: false,
       runningSubagents: [],
+      turnCut: true,
     });
     expect(store.hostIdOf('s9')).toBe('h1');
     store.rekey('s9', 'h2');
@@ -316,6 +321,42 @@ describe('createFlowStore', () => {
     expect(logs).toEqual([]);
   });
 
+  const AT_REST: SessionFlow = {
+    ...SAVED_H1,
+    turnRunning: false,
+    runningSubagents: [],
+  };
+
+  it.each<{ name: string; flow: Record<string, unknown>; turnCut: boolean }>([
+    {
+      name: 'a running turn',
+      flow: { ...AT_REST, turnRunning: true },
+      turnCut: true,
+    },
+    {
+      name: 'a running subagent alone',
+      flow: { ...AT_REST, runningSubagents: ['a1'] },
+      turnCut: true,
+    },
+    {
+      name: 'a cut saved before this launch',
+      flow: { ...AT_REST, turnCut: true },
+      turnCut: true,
+    },
+    { name: 'nothing running', flow: { ...AT_REST }, turnCut: false },
+    {
+      name: 'nothing running in a file without the field',
+      flow: (({ turnCut: _turnCut, ...rest }) => rest)(AT_REST),
+      turnCut: false,
+    },
+  ])('Load_TurnCut: $name', async ({ flow, turnCut }) => {
+    const { store } = await loadStore(
+      JSON.stringify({ flows: [{ hostSessionId: 'h1', flow }] }),
+    );
+
+    expect(store.open('s9', 'h1', '/r').turnCut).toBe(turnCut);
+  });
+
   // A run partway through a workflow: a stage, a move up and counters.
   const MID_RUN: SessionFlow = {
     ...SAVED_H1,
@@ -342,11 +383,18 @@ describe('createFlowStore', () => {
 
     expect(store.open('s9', 'h1', '/r')).toStrictEqual(
       keepsRun
-        ? { ...flow, sessionId: 's9', turnRunning: false, runningSubagents: [] }
+        ? {
+            ...flow,
+            sessionId: 's9',
+            turnRunning: false,
+            runningSubagents: [],
+            turnCut: true,
+          }
         : {
             ...newFlow('s9', '/r'),
             checklist: flow.checklist,
             checklistReported: true,
+            turnCut: true,
           },
     );
   });
@@ -366,6 +414,7 @@ describe('createFlowStore', () => {
       sessionId: 's9',
       turnRunning: false,
       runningSubagents: [],
+      turnCut: true,
     });
   });
 
@@ -384,6 +433,7 @@ describe('createFlowStore', () => {
       sessionId: 's9',
       turnRunning: false,
       runningSubagents: [],
+      turnCut: true,
     });
     expect(logs).toEqual([]);
   });
@@ -407,6 +457,7 @@ describe('createFlowStore', () => {
       sessionId: 's9',
       turnRunning: false,
       runningSubagents: [],
+      turnCut: true,
     });
     expect(logs).toEqual([]);
   });
@@ -521,6 +572,7 @@ describe('createFlowStore', () => {
     sessionId: 's9',
     turnRunning: false,
     runningSubagents: [],
+    turnCut: true,
   };
   const STALE: SessionFlow = { ...newFlow('s9', '/r'), stage: 'review' };
 

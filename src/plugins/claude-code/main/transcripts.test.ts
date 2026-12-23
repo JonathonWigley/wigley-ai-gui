@@ -363,8 +363,26 @@ describe('transcriptEntries', () => {
       },
       { kind: 'raw', id: 'history:u3-0', at: 0, raw: [u3] },
       { kind: 'raw', id: 'history:line-7', at: 0, raw: ['not json'] },
-      { kind: 'raw', id: 'history:line-9', at: 0, raw: [brandNew] },
+      {
+        kind: 'raw',
+        id: 'history:line-9',
+        at: 0,
+        raw: [brandNew],
+        outsideConversation: true,
+      },
     ]);
+  });
+
+  it.each([
+    'session-owner',
+    'data-flow-records',
+    'api-request-route',
+    'call-started',
+    'tools-used',
+    'derived-from',
+    'data-flow-incomplete',
+  ])('transcriptEntries: a %s line gives no entry', (type) => {
+    expect(transcriptEntries(jsonl([{ type }]))).toEqual([]);
   });
 
   it('transcriptEntries_LocalCommand_AddsNotice', () => {

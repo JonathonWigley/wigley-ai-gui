@@ -57,6 +57,13 @@ const SKIPPED_LINE_TYPES: ReadonlySet<string> = new Set([
   'custom-title',
   'agent-name',
   'cost-state',
+  'session-owner',
+  'data-flow-records',
+  'api-request-route',
+  'call-started',
+  'tools-used',
+  'derived-from',
+  'data-flow-incomplete',
 ]);
 
 const LOCAL_OUTPUT_OPEN = '<local-command-stdout>';
@@ -158,7 +165,8 @@ export function transcriptName(text: string): string | null {
 
 // A transcript as chat entries, oldest first, every id starting `history:`.
 // A line this reader does not know, and a `user` line the CLI wrote, becomes a
-// raw entry; a sidechain line (a subagent's) and the CLI's bookkeeping lines
+// raw entry, `outsideConversation` when its type is neither `user` nor
+// `assistant`; a sidechain line (a subagent's) and the CLI's bookkeeping lines
 // become nothing. Each entry's `at` is its line's `timestamp`, or, when the
 // line has none, that of the last line that had one, entry or not (`0` before
 // any); a tool entry keeps its `tool_use` line's time when its result pairs.
@@ -305,7 +313,14 @@ function addLineEntries(
   const isReadable =
     (typeof content === 'string' || Array.isArray(content)) &&
     typeof line.uuid === 'string';
-  if (!isConversationLine || !isReadable) {
+  if (!isConversationLine) {
+    entries.push({
+      ...lineRaw(lineNumber, line, at),
+      outsideConversation: true,
+    });
+    return;
+  }
+  if (!isReadable) {
     entries.push(lineRaw(lineNumber, line, at));
     return;
   }
@@ -427,7 +442,11 @@ function addAssistantEntries(
   }
 }
 
-function lineRaw(lineNumber: number, raw: unknown, at: number): ChatEntry {
+function lineRaw(
+  lineNumber: number,
+  raw: unknown,
+  at: number,
+): Extract<ChatEntry, { kind: 'raw' }> {
   return {
     kind: 'raw',
     id: `${ID_PREFIX}line-${lineNumber}`,

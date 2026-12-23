@@ -91,6 +91,7 @@ export function createChatPreview(deps: ChatPreviewDeps): ChatPreview {
         worktrees: ['app-session-facts'],
         headless: false,
         userStopped: false,
+        endedTurn: false,
         blocked: null,
         chatOnly: false,
       });

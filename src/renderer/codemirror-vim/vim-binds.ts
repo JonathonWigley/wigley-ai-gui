@@ -6,8 +6,6 @@ import type {
 import { editorBindMode, withLeader } from '../../shared/key-hints';
 import { exBindName } from './ex-command-name';
 
-const MAP_PREFIX: Record<EditorMode, string> = { normal: 'n', insert: 'i' };
-
 // The binds sharing one key sequence in one mode, `<Leader>` spelled as the
 // leader.
 export interface BindGroup {
@@ -34,44 +32,53 @@ export function bindGroups(keymap: EditorKeymap): BindGroup[] {
   return [...groups.values()];
 }
 
-// The engine runs a complete bind at once instead of waiting for a longer one,
-// so the leader's own default bind is unmapped before the binds that use it,
-// when `unmapsLeader` is set; once unmapped, vim has no default left to drop. A
-// bind to an ex command ends in <CR>, or its keys only type into the prompt.
-// Insert-mode groups get no line: in insert mode an ex command's keys would
-// type themselves, so the host maps those groups to vim actions instead.
-export function vimrcLines(
-  keymap: EditorKeymap,
-  groups: BindGroup[],
-  unmapsLeader: boolean,
-): string[] {
+// One non-recursive mapping vim is given: `keys` run `to` in `mode`.
+export interface Noremap {
+  mode: EditorMode;
+  keys: string;
+  to: string;
+}
+
+// Keys and target as vim's `:nnoremap` line reads them: each ends at its first
+// whitespace, and the rest of the line is dropped. With no target there is no
+// mapping.
+function asVimReads(mode: EditorMode, keys: string, to: string): Noremap[] {
+  const [lhs, rhs] = `${keys} ${to}`.trim().split(/\s+/);
+  return rhs === undefined ? [] : [{ mode, keys: lhs, to: rhs }];
+}
+
+// The mappings of `keymap`'s remaps, then of its normal-mode `groups`. A bind
+// to an ex command ends in <CR>, or its keys only type into the prompt.
+// Insert-mode groups get none: in insert mode an ex command's keys would type
+// themselves, so the host maps those groups to vim actions instead.
+export function noremaps(keymap: EditorKeymap, groups: BindGroup[]): Noremap[] {
   return [
-    ...(unmapsLeader ? [`unmap ${keymap.leader}`] : []),
-    ...keymap.remaps.map(
-      (remap) =>
-        `${MAP_PREFIX[remap.mode]}noremap ${withLeader(remap.keys, keymap.leader)} ${remap.to}`,
+    ...keymap.remaps.flatMap((remap) =>
+      asVimReads(remap.mode, withLeader(remap.keys, keymap.leader), remap.to),
     ),
     ...groups.flatMap((group, index) =>
       group.mode === 'normal'
-        ? [`nnoremap ${group.keys} :${exBindName(index)}<CR>`]
+        ? asVimReads('normal', group.keys, `:${exBindName(index)}<CR>`)
         : [],
     ),
   ];
 }
 
-// Every mapping `vimrcLines` and the host's insert actions make for `keymap`
-// and its `groups`, by mode and keys as vim holds them: the remaps, then each
-// group, in `vimrcLines` order. The leader's `unmap` maps nothing, so it is not
-// listed.
+// Keys such as `:w` name an ex command to vim, which maps one in no single mode
+// and throws when given one.
+export function namesExCommand(keys: string): boolean {
+  return keys !== ':' && keys.startsWith(':');
+}
+
+// Every mapping vim holds for `keymap` and its `groups`, by mode and keys as
+// vim holds them: those of `noremaps`, then the host's insert actions. The
+// leader's unmap maps nothing, so it is not listed.
 export function appliedMappings(
   keymap: EditorKeymap,
   groups: BindGroup[],
 ): { keys: string; mode: EditorMode }[] {
   return [
-    ...keymap.remaps.map((remap) => ({
-      keys: withLeader(remap.keys, keymap.leader),
-      mode: remap.mode,
-    })),
-    ...groups.map((group) => ({ keys: group.keys, mode: group.mode })),
-  ];
+    ...noremaps(keymap, groups).filter(({ keys }) => !namesExCommand(keys)),
+    ...groups.filter((group) => group.mode === 'insert'),
+  ].map(({ keys, mode }) => ({ keys, mode }));
 }

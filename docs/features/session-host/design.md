@@ -273,11 +273,18 @@ lines past the last `seq` it read.
   shows twice: transcript entries and live entries have different ids.
 - A row whose process runs but cannot be attached — it lives in another protocol's host, the host list timed out, the
   attach failed, or its profile is missing from the profiles its harness declares — is **unheld**: it refuses a send until that process ends, and before a send or a history read
-  chat lists the host again and re-attaches when it can. `resume` lists the host first too: a process of the session
-  running in the current host (the process id chat last knew for that session, or an id starting with its host session
-  id) has the row open and attach to it, and one in another app version or a list that rejects
-  refuses the resume. So a session never runs two processes, past those § The host names: a process left alone, a
-  live host's child beside a new host, and a relaunch inside a new host's hold, when `list` answers empty.
+  chat lists the host again and re-attaches when it can. While an unheld row's saved turn has no end yet, chat also
+  checks without the user, since the host ends no idle process while the app is connected: one list serves every such
+  row, 5 s after launch (`HOST_LIST_RETRY_MS`), then every 30 s (`UNHELD_CHECK_MS`), and on each host connect. A check
+  re-attaches a process running in the current host, waits on one in another app version, and tells the turn lost when
+  the process ended (`agent-chat/design.md`, **Lost turn**). After 5 attaches rejected in a row (`UNHELD_ATTACH_LIMIT`)
+  the checks stop re-attaching that row and only watch for its process to end; a send or a history read still tries. A
+  row waiting on its harness is settled when the harness returns, and no timer runs while no row needs a check. `resume`
+  lists the host first too: a process of the session running in the current host (the process id chat last knew for that
+  session, or an id starting with its host session id) has the row open and attach to it, and one in another app version
+  or a list that rejects refuses the resume. So a session never runs two processes, past those § The host names: a
+  process left alone, a live host's child beside a new host, and a relaunch inside a new host's hold, when `list`
+  answers empty.
 - Events a replay emits are flagged `replayed`, so the agents log appends nothing twice and no turn-finished mark fires for a
   turn that ended while the app was closed. What a process that exits during the attach fires for that exit, its
   `sessionEnded` included, is not: that exit is real, so the agents log closes. The row still shows the session's current state.
@@ -292,7 +299,8 @@ After an update that changed the protocol, the new app starts or finds its own h
 channel and sends it `drain`. A newer protocol's host is never drained: an older app that finds one lists its processes as not current and
 leaves them running. A row whose process lives in another protocol's host shows a notice that it is finishing in
 another app version and refuses a send until that process has ended; it then rests and resumes under the new host on
-the next message.
+the next message. A turn that was running there counts as finished once its process is gone, since that host ends a
+process by itself only when it is idle; chat's own check finds that end (§ Re-attach) and removes the notice.
 
 A protocol bump drops the old host's pending queue: at `drain` the old host deletes its pending file and takes no
 `setPending` after it. `drain` gets no reply, so the new app follows it with a `list` on the same connection. A host

@@ -158,6 +158,7 @@ function chatSession(
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
     ...overrides,

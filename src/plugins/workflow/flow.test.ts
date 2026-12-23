@@ -462,6 +462,48 @@ describe('foldFlow', () => {
       },
     },
     {
+      name: 'turnStarted ends the cut',
+      flow: flowWith({ turnCut: true }),
+      signal: { type: 'turnStarted', at: 7_000 },
+      expected: { turnCut: false },
+    },
+    {
+      name: 'turnEnded ends the cut',
+      flow: flowWith({ turnCut: true }),
+      signal: { type: 'turnEnded' },
+      expected: { turnCut: false },
+    },
+    {
+      name: 'cleared ends the cut',
+      flow: flowWith({ turnCut: true }),
+      signal: { type: 'cleared' },
+      expected: { turnCut: false },
+    },
+    {
+      name: 'turnCut ends a running turn as cut',
+      flow: flowWith({ turnRunning: true, turnStartedAt: 7_000 }),
+      signal: { type: 'turnCut' },
+      expected: { turnRunning: false, turnStartedAt: null, turnCut: true },
+    },
+    {
+      name: 'turnCut ends a running subagent as cut',
+      flow: flowWith({ runningSubagents: ['a1'] }),
+      signal: { type: 'turnCut' },
+      expected: { runningSubagents: [], turnCut: true },
+    },
+    {
+      name: 'turnCut keeps a cut flow cut',
+      flow: flowWith({ turnCut: true, runningSubagents: ['a1'] }),
+      signal: { type: 'turnCut' },
+      expected: { runningSubagents: [], turnCut: true },
+    },
+    {
+      name: 'turnCut with nothing running changes nothing',
+      flow: flowWith({ turnStartedAt: 7_000 }),
+      signal: { type: 'turnCut' },
+      expected: UNCHANGED,
+    },
+    {
       name: 'a new turn fact is a change',
       flow: flowWith({}),
       signal: { type: 'appToolCalled', tool: 'ask_round' },
