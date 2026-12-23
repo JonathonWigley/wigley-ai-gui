@@ -7,7 +7,7 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { fakeForms } from '../../agent-form-fakes.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import { sessionsMainPart } from '../../sessions/main/start';
 import {
   type Primer,
@@ -37,16 +37,12 @@ describe('primer demo steps', () => {
     const harness = startMainPart(primerMainPart, {
       parts: [sessionsMainPart],
       dependencies: [
-        fakeDependency(
-          chatMainKey,
-          () =>
-            ({
-              profileOf: () => 'claude',
-              isHeadless: () => false,
-              restored: () => Promise.resolve(),
-              send,
-            }) as unknown as ChatMainExports,
-        ),
+        fakeDependency(chatMainKey, () => ({
+          profileOf: () => 'claude',
+          isHeadless: () => false,
+          restored: () => Promise.resolve(),
+          send,
+        })),
         fakeForms().dependency,
       ],
       services: {

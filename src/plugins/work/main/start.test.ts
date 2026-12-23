@@ -8,7 +8,6 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import {
-  type ChatMainExports,
   type ChatProject,
   chatMainKey,
   type ResumeRequest,
@@ -219,7 +218,7 @@ async function open(options: OpenOptions = {}) {
   };
   const harness = startMainPart(workMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => chat as unknown as ChatMainExports),
+      fakeDependency(chatMainKey, () => chat),
       fakeDependency(
         sessionsMainKey,
         () => sessions as unknown as SessionsMainExports,
@@ -322,7 +321,7 @@ describe('workMainPart', () => {
   it('start_emptySlot', async () => {
     const harness = startMainPart(workMainPart, {
       dependencies: [
-        fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
+        fakeDependency(chatMainKey, () => ({})),
         fakeDependency(
           sessionsMainKey,
           () =>

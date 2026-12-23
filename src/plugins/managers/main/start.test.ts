@@ -635,102 +635,91 @@ async function startPart(options: PartOptions = {}) {
             },
           }) as unknown as SessionsMainExports,
       ),
-      fakeDependency(
-        chatMainKey,
-        (consumer) =>
-          ({
-            restored: () => restored.promise,
-            launch: async () => 'launched',
-            close: async (sessionId: string, reason: string) => {
-              closes.push([sessionId, reason]);
+      fakeDependency(chatMainKey, (consumer) => ({
+        restored: () => restored.promise,
+        launch: async () => 'launched',
+        close: async (sessionId: string, reason: string) => {
+          closes.push([sessionId, reason]);
+        },
+        profileOf: (sessionId: string) =>
+          chatSessions.get(sessionId)?.profile ?? null,
+        closeSessionsIn: async () => undefined,
+        addRowInstructions(read: RowReader) {
+          readers.push(read);
+          return consumer.track({
+            dispose: () => {
+              readers.splice(readers.indexOf(read), 1);
             },
-            profileOf: (sessionId: string) =>
-              chatSessions.get(sessionId)?.profile ?? null,
-            closeSessionsIn: async () => undefined,
-            addRowInstructions(read: RowReader) {
-              readers.push(read);
-              return consumer.track({
-                dispose: () => {
-                  readers.splice(readers.indexOf(read), 1);
-                },
-              });
+          });
+        },
+        sendIntoTurn: async (sessionId: string, message: { text: string }) => {
+          intoTurn.push([sessionId, message.text]);
+          return true;
+        },
+        userTyped: (sessionId: string) =>
+          sessionId === 'm' ? ['yes, push it to origin'] : [],
+        notice: (sessionId: string, text: string, tone: string) => {
+          notices.push([sessionId, text, tone]);
+        },
+        restart: async (sessionId: string) => {
+          restarts.push(sessionId);
+          if (sessionId === 'p') {
+            throw new Error('the row is waiting on its harness');
+          }
+        },
+        isMailOnlyTurn: () => true,
+        addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
+          sendPrefixReaders.push(read);
+          return consumer.track({
+            dispose: () => {
+              sendPrefixReaders.splice(sendPrefixReaders.indexOf(read), 1);
             },
-            sendIntoTurn: async (
-              sessionId: string,
-              message: { text: string },
-            ) => {
-              intoTurn.push([sessionId, message.text]);
-              return true;
+          });
+        },
+        addLaunchCheck(check: LaunchCheck) {
+          launchChecks.push(check);
+          // Untracked, so only the part's own dispose removes the check, not the harness's stop.
+          return {
+            dispose: () => {
+              launchChecks.splice(launchChecks.indexOf(check), 1);
             },
-            userTyped: (sessionId: string) =>
-              sessionId === 'm' ? ['yes, push it to origin'] : [],
-            notice: (sessionId: string, text: string, tone: string) => {
-              notices.push([sessionId, text, tone]);
+          };
+        },
+        addChatOnly(read: ChatOnlyReader) {
+          chatOnlyReaders.push(read);
+          return consumer.track({
+            changed: () => {
+              chatOnlyChanges++;
             },
-            restart: async (sessionId: string) => {
-              restarts.push(sessionId);
-              if (sessionId === 'p') {
-                throw new Error('the row is waiting on its harness');
-              }
+            dispose: () => {
+              chatOnlyReaders.splice(chatOnlyReaders.indexOf(read), 1);
             },
-            isMailOnlyTurn: () => true,
-            addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
-              sendPrefixReaders.push(read);
-              return consumer.track({
-                dispose: () => {
-                  sendPrefixReaders.splice(sendPrefixReaders.indexOf(read), 1);
-                },
-              });
+          });
+        },
+        pickControl: (sessionId: string, controlId: string, value: string) => {
+          picks.push([sessionId, controlId, value]);
+        },
+        setRole(rowId: string, role: string | null) {
+          setRoles.push([rowId, role]);
+          if (options.rolesUnheard === true) {
+            roles.set(rowId, role);
+            return;
+          }
+          setRole(rowId, role);
+        },
+        roleOf: (rowId: string) => roles.get(rowId) ?? null,
+        defaultRole: () => options.defaultRole ?? 'worker',
+        roleRules: async (role: string) =>
+          role === 'manager' ? MANAGER_RULES : null,
+        onRoleChanged(listener: RoleListener) {
+          roleListeners.push(listener);
+          return consumer.track({
+            dispose: () => {
+              roleListeners.splice(roleListeners.indexOf(listener), 1);
             },
-            addLaunchCheck(check: LaunchCheck) {
-              launchChecks.push(check);
-              // Untracked, so only the part's own dispose removes the check, not the harness's stop.
-              return {
-                dispose: () => {
-                  launchChecks.splice(launchChecks.indexOf(check), 1);
-                },
-              };
-            },
-            addChatOnly(read: ChatOnlyReader) {
-              chatOnlyReaders.push(read);
-              return consumer.track({
-                changed: () => {
-                  chatOnlyChanges++;
-                },
-                dispose: () => {
-                  chatOnlyReaders.splice(chatOnlyReaders.indexOf(read), 1);
-                },
-              });
-            },
-            pickControl: (
-              sessionId: string,
-              controlId: string,
-              value: string,
-            ) => {
-              picks.push([sessionId, controlId, value]);
-            },
-            setRole(rowId: string, role: string | null) {
-              setRoles.push([rowId, role]);
-              if (options.rolesUnheard === true) {
-                roles.set(rowId, role);
-                return;
-              }
-              setRole(rowId, role);
-            },
-            roleOf: (rowId: string) => roles.get(rowId) ?? null,
-            defaultRole: () => options.defaultRole ?? 'worker',
-            roleRules: async (role: string) =>
-              role === 'manager' ? MANAGER_RULES : null,
-            onRoleChanged(listener: RoleListener) {
-              roleListeners.push(listener);
-              return consumer.track({
-                dispose: () => {
-                  roleListeners.splice(roleListeners.indexOf(listener), 1);
-                },
-              });
-            },
-          }) as unknown as ChatMainExports,
-      ),
+          });
+        },
+      })),
       fakeDependency(
         agentCommandsMainKey,
         (consumer): AgentCommandsMainExports => ({

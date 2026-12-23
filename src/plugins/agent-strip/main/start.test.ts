@@ -7,7 +7,7 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { agentStripMainPart } from './start';
 
@@ -15,13 +15,9 @@ import { agentStripMainPart } from './start';
 const WITH_SELF_TEST = {
   services: { selfTest: { run() {} } },
   dependencies: [
-    fakeDependency(
-      chatMainKey,
-      (consumer) =>
-        ({
-          addInstructions: () => consumer.track({ dispose() {} }),
-        }) as unknown as ChatMainExports,
-    ),
+    fakeDependency(chatMainKey, (consumer) => ({
+      addInstructions: () => consumer.track({ dispose() {} }),
+    })),
   ],
 };
 

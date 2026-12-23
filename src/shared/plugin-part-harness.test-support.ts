@@ -129,9 +129,11 @@ export interface FakeDependency<P extends ProcessName> {
   exports(consumer: Registrations): unknown;
 }
 
-export function fakeDependency<E, P extends ProcessName>(
+// `exports` returns the members the test needs, each typed as the provider's
+// own; a member the provider lacks fails the typecheck.
+export function fakeDependency<E, P extends ProcessName, K extends keyof E>(
   key: DependencyKey<E, P>,
-  exports: (consumer: Registrations) => E,
+  exports: (consumer: Registrations) => Pick<E, K>,
 ): FakeDependency<P> {
   return { key, exports };
 }

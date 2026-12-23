@@ -10,7 +10,7 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type MailboxMainExports,
   mailboxMainKey,
@@ -143,10 +143,7 @@ function startBoard(options: { demo: boolean }) {
             stageFinishes: () => false,
           }) as unknown as WorkflowMainExports,
       ),
-      fakeDependency(
-        chatMainKey,
-        () => ({ toolCaller: async () => null }) as unknown as ChatMainExports,
-      ),
+      fakeDependency(chatMainKey, () => ({ toolCaller: async () => null })),
       fakeDependency(
         mailboxMainKey,
         () =>

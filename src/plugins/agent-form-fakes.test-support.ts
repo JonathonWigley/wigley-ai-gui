@@ -2,11 +2,7 @@ import { vi } from 'vitest';
 import type { UserMessage } from '../contracts/agent';
 import type { PresenterRoute } from '../contracts/presenter-route';
 import { fakeDependency } from '../shared/plugin-part-harness.test-support';
-import {
-  type ChatMainExports,
-  chatMainKey,
-  type ChatSessionInfo,
-} from './chat/contract';
+import { chatMainKey, type ChatSessionInfo } from './chat/contract';
 import { type FormsMainExports, formsMainKey } from './forms/contract';
 import {
   type MailboxMainExports,
@@ -57,29 +53,25 @@ export function fakeChat(
     sent.push({ sessionId, text: message.text, into });
     sends.byUser?.push(message.byUser === true);
   };
-  return fakeDependency(
-    chatMainKey,
-    () =>
-      ({
-        profileOf: sends.profileOf ?? (() => null),
-        isHeadless,
-        restored: () => sends.restored ?? Promise.resolve(),
-        send: (sessionId: string, message: UserMessage) => {
-          record(sessionId, message, false);
-          return Promise.resolve();
-        },
-        sendIntoTurn: (sessionId: string, message: UserMessage) => {
-          record(sessionId, message, true);
-          return Promise.resolve(sends.intoTurn ?? false);
-        },
-        sendForReview: (sessionId: string, message: UserMessage) => {
-          record(sessionId, message, true);
-          return sends.reviewTurn === undefined
-            ? Promise.resolve(1)
-            : sends.reviewTurn(sessionId, message);
-        },
-      }) as unknown as ChatMainExports,
-  );
+  return fakeDependency(chatMainKey, () => ({
+    profileOf: sends.profileOf ?? (() => null),
+    isHeadless,
+    restored: () => sends.restored ?? Promise.resolve(),
+    send: (sessionId: string, message: UserMessage) => {
+      record(sessionId, message, false);
+      return Promise.resolve();
+    },
+    sendIntoTurn: (sessionId: string, message: UserMessage) => {
+      record(sessionId, message, true);
+      return Promise.resolve(sends.intoTurn ?? false);
+    },
+    sendForReview: (sessionId: string, message: UserMessage) => {
+      record(sessionId, message, true);
+      return sends.reviewTurn === undefined
+        ? Promise.resolve(1)
+        : sends.reviewTurn(sessionId, message);
+    },
+  }));
 }
 
 // A fake forms main part holding each `addOpenFormSource` registration until

@@ -5,7 +5,7 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type SessionsMainExports,
   sessionsMainKey,
@@ -31,7 +31,7 @@ const BREAKDOWN: ContextBreakdownAgentEvent = {
 function startOnHarness() {
   return startMainPart(contextSourcesMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
+      fakeDependency(chatMainKey, () => ({})),
       fakeDependency(sessionsMainKey, () => ({}) as SessionsMainExports),
     ],
   });

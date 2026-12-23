@@ -23,11 +23,7 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import {
-  type ChatMainEvents,
-  type ChatMainExports,
-  chatMainKey,
-} from '../../chat/contract';
+import { type ChatMainEvents, chatMainKey } from '../../chat/contract';
 import {
   type SessionsMainEvents,
   sessionsSelectionSlot,
@@ -533,9 +529,7 @@ describe('usageMainPart', () => {
 
   it('start_WritesTheEmptySnapshot', () => {
     const harness = startMainPart(usageMainPart, {
-      dependencies: [
-        fakeDependency(chatMainKey, () => ({}) as unknown as ChatMainExports),
-      ],
+      dependencies: [fakeDependency(chatMainKey, () => ({}))],
     });
 
     expect(harness.state.read(usageSnapshotSlot, 'test').get()).toEqual({
@@ -550,9 +544,7 @@ describe('usageMainPart', () => {
 function startOverSlot(state: SlotStore, harnesses: Partial<AgentHarness>[]) {
   return startMainPart(usageMainPart, {
     state,
-    dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as unknown as ChatMainExports),
-    ],
+    dependencies: [fakeDependency(chatMainKey, () => ({}))],
     services: {
       agentHarnesses: harnessRegistryOf(harnesses as AgentHarness[]),
     },
@@ -654,9 +646,7 @@ function startOnHarness(read: () => Promise<PlanUsage>) {
   const harness = startMainPart(usageMainPart, {
     drive: true,
     state,
-    dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as unknown as ChatMainExports),
-    ],
+    dependencies: [fakeDependency(chatMainKey, () => ({}))],
     services: {
       agentHarnesses: harnessRegistryOf([
         { id: 'claude', planUsage: read } as unknown as AgentHarness,

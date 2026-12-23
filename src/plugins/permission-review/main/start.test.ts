@@ -179,7 +179,7 @@ function startReviewing(
   const claude: Pick<AgentHarness, 'id' | 'ask'> = { id: 'claude', ask };
   const harness = startMainPart(permissionReviewMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => CHAT as ChatMainExports),
+      fakeDependency(chatMainKey, () => CHAT),
       fakeDependency(formsMainKey, () => ({}) as FormsMainExports),
       fakeDependency(sessionsMainKey, () => SESSIONS as SessionsMainExports),
     ],

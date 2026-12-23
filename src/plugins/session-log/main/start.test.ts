@@ -8,11 +8,7 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import {
-  type ChatMainExports,
-  chatMainKey,
-  type ResumeSection,
-} from '../../chat/contract';
+import { chatMainKey, type ResumeSection } from '../../chat/contract';
 import { SESSION_EVENTS_FILE } from './session-event-log';
 import { sessionLogMainPart } from './start';
 
@@ -39,18 +35,14 @@ function startPart(agentHarnesses = harnessRegistryOf([])) {
     settings: setting,
     services: { agentHarnesses },
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        (consumer) =>
-          ({
-            addResumeSection(section: ResumeSection) {
-              sections.add(section);
-              return consumer.track({
-                dispose: () => sections.delete(section),
-              });
-            },
-          }) as unknown as ChatMainExports,
-      ),
+      fakeDependency(chatMainKey, (consumer) => ({
+        addResumeSection(section: ResumeSection) {
+          sections.add(section);
+          return consumer.track({
+            dispose: () => sections.delete(section),
+          });
+        },
+      })),
     ],
   });
   return { setting, sections, harness };

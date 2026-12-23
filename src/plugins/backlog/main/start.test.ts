@@ -589,14 +589,10 @@ function startBacklogOnHarness({ drive = false } = {}) {
         },
       }) as unknown as DocsMainExports,
   );
-  const chat = fakeDependency(
-    chatMainKey,
-    () =>
-      ({
-        restored: async () => undefined,
-        profileOf: () => null,
-      }) as unknown as ChatMainExports,
-  );
+  const chat = fakeDependency(chatMainKey, () => ({
+    restored: async () => undefined,
+    profileOf: () => null,
+  }));
   const scopedAgents = fakeDependency(
     scopedAgentsMainKey,
     (): ScopedAgentsMainExports => ({

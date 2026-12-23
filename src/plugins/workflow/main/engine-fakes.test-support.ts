@@ -6,7 +6,7 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type ContributionsMainExports,
   contributionsMainKey,
@@ -107,15 +107,11 @@ export const FAKE_CONTRIBUTIONS = fakeDependency(
 );
 
 // Chat for a harness's parts: every instruction taken and disposable.
-export const FAKE_CHAT = fakeDependency(
-  chatMainKey,
-  (consumer) =>
-    ({
-      addInstructions: () => consumer.track({ dispose: () => undefined }),
-      activeTime: () => null,
-      workFolders: () => [],
-    }) as unknown as ChatMainExports,
-);
+export const FAKE_CHAT = fakeDependency(chatMainKey, (consumer) => ({
+  addInstructions: () => consumer.track({ dispose: () => undefined }),
+  activeTime: () => null,
+  workFolders: () => [],
+}));
 
 // Forms for a harness's parts: no session holds an open form.
 export const FAKE_FORMS = fakeDependency(

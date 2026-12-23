@@ -21,7 +21,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   type AdoptRequest,
-  type ChatMainExports,
   type ChatProject,
   type ChatSessionInfo,
   chatMainKey,
@@ -353,7 +352,7 @@ function startPart(options: StartOptions = {}) {
         adopt: adoptRequest(`row-${n}`, `host-${n}`),
       };
     },
-    adopt(run: AdoptRequest) {
+    adopt(run: AdoptRequest): Promise<string> {
       note('adopt');
       adopts.push(run);
       return part.answerAdopt(run);
@@ -366,7 +365,7 @@ function startPart(options: StartOptions = {}) {
       instructionsListeners.add(listener);
       return { dispose: () => instructionsListeners.delete(listener) };
     },
-  } as unknown as ChatMainExports;
+  };
 
   const sessions = {
     holdConnects(until: Promise<unknown>) {

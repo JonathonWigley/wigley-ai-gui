@@ -21,7 +21,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   CHAT_PREVIEW_HOST_ID,
-  type ChatMainExports,
   chatEntriesSlot,
   chatMainKey,
 } from '../../chat/contract';
@@ -274,7 +273,7 @@ async function startPart({
   };
   const harness = startMainPart(liveViewMainPart, {
     dependencies: [
-      fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
+      fakeDependency(chatMainKey, () => ({})),
       liveViewStrategies.dependency,
       fakeDependency(
         sessionsMainKey,

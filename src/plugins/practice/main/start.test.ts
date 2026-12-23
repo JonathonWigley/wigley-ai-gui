@@ -5,7 +5,7 @@ import {
   fakeDependency,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type ScopedAgentSpec,
   type ScopedAgentsMainExports,
@@ -45,7 +45,7 @@ function startPractice() {
   const chat = {
     launch: async () => 'row-1',
     defaultProfile: () => 'default',
-  } as unknown as ChatMainExports;
+  };
   const sessions = {
     contributeTools: (
       tools: ToolDefinition[],

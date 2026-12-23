@@ -21,7 +21,6 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import {
-  type ChatMainExports,
   type ChatSessionInfo,
   chatMainKey,
   chatSessionSlot,
@@ -287,7 +286,7 @@ async function startPart(
       },
     },
     dependencies: [
-      fakeDependency(chatMainKey, () => chat as unknown as ChatMainExports),
+      fakeDependency(chatMainKey, () => chat),
       fakeDependency(
         sessionsMainKey,
         () => sessions as unknown as SessionsMainExports,

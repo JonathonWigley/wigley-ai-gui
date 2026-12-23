@@ -6,11 +6,7 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import {
-  type ChatMainExports,
-  chatMainKey,
-  type PoolProvider,
-} from '../../chat/contract';
+import { chatMainKey, type PoolProvider } from '../../chat/contract';
 import {
   type SessionsMainExports,
   sessionsMainKey,
@@ -59,7 +55,7 @@ function startOnHarness(
     },
     services: { demoSteps },
     dependencies: [
-      fakeDependency(chatMainKey, () => chat as unknown as ChatMainExports),
+      fakeDependency(chatMainKey, () => chat),
       fakeDependency(
         sessionsMainKey,
         () => ({}) as unknown as SessionsMainExports,

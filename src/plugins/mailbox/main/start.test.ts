@@ -104,22 +104,18 @@ function startMailbox(options: {
             },
           }) as unknown as SessionsMainExports,
       ),
-      fakeDependency(
-        chatMainKey,
-        () =>
-          ({
-            profileOf: () => 'work',
-            restored: () => options.restored ?? Promise.resolve(),
-            sendForReview: options.sendForReview ?? (async () => 3),
-            addSendPrefix: (
-              read: (row: { rowId: string }) => SendPrefix | null,
-            ) => {
-              readPrefix = read;
-              return { dispose() {} };
-            },
-            addInstructions: () => ({ dispose() {} }),
-          }) as unknown as ChatMainExports,
-      ),
+      fakeDependency(chatMainKey, () => ({
+        profileOf: () => 'work',
+        restored: () => options.restored ?? Promise.resolve(),
+        sendForReview: options.sendForReview ?? (async () => 3),
+        addSendPrefix: (
+          read: (row: { rowId: string }) => SendPrefix | null,
+        ) => {
+          readPrefix = read;
+          return { dispose() {} };
+        },
+        addInstructions: () => ({ dispose() {} }),
+      })),
     ],
     state,
   });

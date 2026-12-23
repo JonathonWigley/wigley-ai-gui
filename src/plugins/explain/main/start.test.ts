@@ -5,7 +5,7 @@ import {
   noCounts,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
-import { type ChatMainExports, chatMainKey } from '../../chat/contract';
+import { chatMainKey } from '../../chat/contract';
 import {
   type SessionsMainExports,
   sessionsMainKey,
@@ -33,22 +33,18 @@ function startOnHarness() {
   const harness = startMainPart(explainMainPart, {
     services: { git },
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        (consumer) =>
-          ({
-            addInstructions(text: string) {
-              notes.add(text);
-              return consumer.track({
-                dispose() {
-                  notes.delete(text);
-                },
-              });
+      fakeDependency(chatMainKey, (consumer) => ({
+        addInstructions(text: string) {
+          notes.add(text);
+          return consumer.track({
+            dispose() {
+              notes.delete(text);
             },
-            launch: async () => 'session',
-            closeSessionsIn: async () => undefined,
-          }) as unknown as ChatMainExports,
-      ),
+          });
+        },
+        launch: async () => 'session',
+        closeSessionsIn: async () => undefined,
+      })),
       fakeDependency(
         sessionsMainKey,
         () => ({ activate: () => undefined }) as unknown as SessionsMainExports,

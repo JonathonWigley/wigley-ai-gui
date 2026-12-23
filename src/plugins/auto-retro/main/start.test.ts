@@ -22,7 +22,6 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import {
   type ChatMainEvents,
-  type ChatMainExports,
   type ChatSessionInfo,
   chatEntriesSlot,
   chatMainKey,
@@ -358,23 +357,20 @@ function startPart(
       demoSteps,
     },
     dependencies: [
-      fakeDependency(
-        chatMainKey,
-        () =>
-          ({
-            launch(request: LaunchRequest) {
-              launches.push(request);
-              return part.answerLaunch(request);
-            },
-            close(sessionId: string, reason: SessionCloseReason) {
-              closes.push([sessionId, reason]);
-              return Promise.resolve();
-            },
-            restored: () => restored,
-            loadHistory: (sessionId: string) => part.loadHistory(sessionId),
-            profileOf: (sessionId: string) => profiles.get(sessionId) ?? null,
-          }) as unknown as ChatMainExports,
-      ),
+      fakeDependency(chatMainKey, () => ({
+        launch(request: LaunchRequest): Promise<string> {
+          launches.push(request);
+          return part.answerLaunch(request);
+        },
+        close(sessionId: string, reason: SessionCloseReason) {
+          closes.push([sessionId, reason]);
+          return Promise.resolve();
+        },
+        restored: () => restored,
+        loadHistory: (sessionId: string): Promise<HistoryLoad> =>
+          part.loadHistory(sessionId),
+        profileOf: (sessionId: string) => profiles.get(sessionId) ?? null,
+      })),
       fakeDependency(
         mailboxMainKey,
         () =>

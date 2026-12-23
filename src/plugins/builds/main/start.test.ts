@@ -169,7 +169,7 @@ async function startOnHarness(options: StartOptions = {}) {
   };
   const harness = startMainPart(createBuildsMainPart(), {
     dependencies: [
-      fakeDependency(chatMainKey, () => chat as unknown as ChatMainExports),
+      fakeDependency(chatMainKey, () => chat),
       fakeDependency(
         mailboxMainKey,
         () => mailbox as unknown as MailboxMainExports,

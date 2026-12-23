@@ -45,7 +45,7 @@ describe('agentCommandsMainPart', () => {
     }[] = [];
     const harness = startMainPart(agentCommandsMainPart, {
       dependencies: [
-        fakeDependency(chatMainKey, () => ({}) as ChatMainExports),
+        fakeDependency(chatMainKey, () => ({})),
         fakeDependency(formsMainKey, () => ({}) as FormsMainExports),
         fakeDependency(
           sessionsMainKey,
@@ -114,16 +114,12 @@ describe('agentCommandsMainPart', () => {
     const harness = startMainPart(agentCommandsMainPart, {
       parts: [docsPart],
       dependencies: [
-        fakeDependency(
-          chatMainKey,
-          () =>
-            ({
-              toolCaller,
-              senderName: (sessionId: string) => `name ${sessionId}`,
-              isHeadless: () => false,
-              isUnattended: () => false,
-            }) as unknown as ChatMainExports,
-        ),
+        fakeDependency(chatMainKey, () => ({
+          toolCaller,
+          senderName: (sessionId: string) => `name ${sessionId}`,
+          isHeadless: () => false,
+          isUnattended: () => false,
+        })),
         fakeDependency(
           formsMainKey,
           () => ({ confirm }) as unknown as FormsMainExports,
