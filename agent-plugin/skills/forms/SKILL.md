@@ -52,7 +52,8 @@ look. This skill gives each item's fields and what each holds; the agent's own s
   an `<html>` tag opening a line) in any field comes back on every send: wrap it in a ` ```html ` fence in a
   block-markdown field such as `context`, since form text renders no raw HTML. A record id (`R68`, `managers/D48`, a
   message number) in text the user reads comes back too: say the point in plain words and put the id in `research`.
-  A bare id that could be a day metric, such as `D7`, comes back once: when it is one, send the item again as it was.
+  A bare id that may be no record id, such as the day metric `D7`, comes back once: when it is no record id, send the
+  item again as it was.
 - The full contract — every field, limit, layout, the saved form files and the relay — is
   [`../../scripts/relay/README.md`](../../scripts/relay/README.md). Read it before using a field this skill does not
   name.

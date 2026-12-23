@@ -2743,6 +2743,12 @@ describe('presenter route', () => {
         'sent back finding 1 "Stale cache": a caused or pre_existing finding with one fix_now choice, recommended, is a determined fix, which you apply rather than ask.',
       againShown: false,
     },
+    {
+      case: 'a record id, sent back every time',
+      args: { ...TWO_QUESTIONS_ARGS, overview: 'R68 says so.' },
+      problem: 'sent back overview (R68)',
+      againShown: false,
+    },
   ])('askRound_AskRoundRules: $case', async ({ args, problem, againShown }) => {
     const routed = startRouted({ route: null });
 
@@ -3385,6 +3391,34 @@ describe('presenter route', () => {
       );
       expect(routed.held.get(WORKER)).toBeUndefined();
     }
+    await routed.harness.stop();
+  });
+
+  it('returnRound_PossibleRecordId_GoesThroughWhenSentAgain', async () => {
+    const routed = startRouted();
+    const { roundId } = await submitHeldAnswers(routed, TWO_QUESTIONS_ARGS);
+    const sendBack = () =>
+      callTool(routed.presenter, 'return_round', {
+        round_id: roundId,
+        callouts: [
+          { kind: 'question', index: 1, text: 'Is D7 retention meant?' },
+        ],
+      });
+
+    const refusal = await sendBack();
+    const again = await sendBack();
+    await flush();
+
+    expect(refusal.isError).toBe(true);
+    expect(refusal.content[0]?.text).toContain(
+      'sent back callouts[1].text (D7)',
+    );
+    expect(again.isError).not.toBe(true);
+    expect(shownRounds(routed.harness.sent).at(-1)).toMatchObject({
+      formId: roundId,
+      sessionId: PRESENTER,
+      form: { callouts: [{ text: 'Is D7 retention meant?' }] },
+    });
     await routed.harness.stop();
   });
 

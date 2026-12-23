@@ -23,7 +23,8 @@ export interface SequenceResult {
 
 // `pendingKeys` are the keys waiting for more, `[]` when none. `hold` keeps
 // them past the timeout until no keys are pending: a bind runs, a break leaves
-// nothing waiting, or `reset`. `isHeld` reads whether a hold is in force.
+// nothing waiting, `setBinds` drops them, or `reset`. `isHeld` reads whether a
+// hold is in force.
 export interface SequenceMatcher {
   setBinds(binds: PageBind[], timeoutMs: number, scope: ViewScope): void;
   feed(key: string, scope: ViewScope, now: number): SequenceResult;
