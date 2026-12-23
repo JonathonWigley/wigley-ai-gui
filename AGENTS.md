@@ -437,9 +437,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   own-restart/   manifest.ts (the `on` setting, off by default), main/ (restarts a long session as a
                  fresh conversation in the same row, holding no rule of when to restart: `facts.ts` collects what the
                  `carry-over` command reads and `carry-over.ts` calls it, which answers when to restart and what to carry;
-                 `row-runs.ts` keeps one timer a row, registers chat's send and restart gates and drives chat's `writeNote`
-                 and `swapConversation`; `note-state.ts` keeps each row's ready note in `note-state.json`, `start-tokens.ts`
-                 each row's starting context size in `start-tokens.json`; `drive-actions.ts`: the `own-restart.prepare` drive
+                 `row-runs.ts` keeps one timer a row, answers chat's send and restart gates, which `start.ts` registers,
+                 and drives chat's `writeNote` and `swapConversation`; `note-state.ts` keeps each row's ready note in
+                 `note-state.json`, `start-tokens.ts` each row's starting context size in `start-tokens.json`;
+                 `drive-actions.ts`: the `own-restart.prepare` drive
                  action; `stand-in.ts`: the stand-in `carry-over` of the self-test and the drive run; `selftest-script.ts`);
                  `docs/features/own-restart/design.md`
   session-log/   manifest.ts, main/ and a page part that draws nothing and registers its demo step (hears chat's and sessions' lifecycle events, a restart's as a `carried` line, appends each to
@@ -664,7 +665,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  heading and text, the names of the units gone, and whether only a `Not shown:` line differs), the restart of a row as a fresh conversation, which the own-restart
                  plugin drives through `addSendGate`, `addRestartGate`, `restartFacts`, `writeNote` and `swapConversation`
                  (`note-turn.ts`: the hidden turn that writes the note; `send-wait.ts`: a gate's `wait`; `conversation-swap.ts`:
-                 the swap's steps, record, undo and recovery; `carried-conversations.ts`: each finished swap and note turn span
+                 the swap's types, time limits and pure helpers, while `chat-sessions.ts` runs its steps, undo and
+                 recovery; `carried-conversations.ts`: each finished swap and note turn span
                  in `carried-conversations.json`; `chain-history.ts`: one history over a row's carried conversations; the events
                  `chat.conversationCarried` and `chat.noteTurnFinished`), preview/: the layout preview's sample session, held with no
                  process), page/ (the Chat tab with its attached images and image viewer, app slash commands and the

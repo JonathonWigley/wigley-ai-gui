@@ -688,7 +688,11 @@ export interface ChatChannel extends ChannelShape {
     // compaction does not count). While a hold is up it skips the compaction
     // and returns nothing: the held row is written when the compaction ends,
     // then the rows behind it. While a note turn runs it only stops that turn,
-    // and the queued messages go out once it has ended.
+    // and the queued messages go out once it has ended. While a gate waits with
+    // no note turn it only skips the wait. While a swap builds it stops it;
+    // after the build the new turn is interrupted once it starts, and during a
+    // recovery it does nothing. Neither a gate's wait nor a swap returns a
+    // queued message.
     interrupt(sessionId: string): void;
     // Ends the session's process and starts a fresh one as a new conversation,
     // whose host session id the harness reports; the entries become one
@@ -697,19 +701,23 @@ export interface ChatChannel extends ChannelShape {
     // every queued message, goes into `chat.returned`, except one carrying
     // `mail` or one a `sendForReview` call followed, which goes nowhere.
     // Rejects when the fresh process cannot start, leaving the row resting,
-    // and while a restart starts its process.
+    // while a restart starts its process, and while a swap runs or recovers.
     clear(sessionId: string): Promise<void>;
     // Starts the session's process again on the same conversation, then
     // compacts it under `Restart: loading current rules`, so it loads the
     // current rules; `chat.session` keeps `running` true, no `processEnded`
     // fires for the swap, and the entries, queue and row flags stay. While a
-    // turn, a compaction, an attach, a resting start, a written message not
-    // yet taken in, background work or a waiting permission card keeps the
-    // row busy it waits, with a notice; queued messages still go while any
-    // background work or card is a cause. A rest drops a waiting restart with a notice, a clear or a close
-    // without one. Resolves once the restarted process has started and its
-    // compaction has begun, or once a pending restart is recorded. Rejects
-    // when the start throws (the row rests, `sessionRested` carries the
+    // turn, a gate's wait, a note turn, a compaction, an attach, a resting
+    // start, a written message not yet taken in, background work or a waiting
+    // permission card keeps the row busy it waits, with a notice; queued
+    // messages still go while any background work or card is a cause. A rest
+    // drops a waiting restart with a notice, a clear or a close without one. A
+    // restart gate is asked first: the restart holds while the gate waits, and
+    // ends there when the gate takes it. Resolves once the restarted process
+    // has started and its compaction has begun, once a gate has taken the
+    // restart, or once a pending restart is recorded. Rejects while a swap runs
+    // or recovers, when the start throws (the row rests, `sessionRested`
+    // carries the
     // error, and a row that was running fires a `crash` `processEnded`), when
     // the row closes while restarting, or for a row waiting on its harness; a
     // session chat does not hold is logged and left alone.
@@ -720,7 +728,9 @@ export interface ChatChannel extends ChannelShape {
     // Takes the queued message out of the queue, into `chat.returned`; does
     // nothing for one already written to the agent or sent now, or for one
     // carrying `mail`. On the held row the compaction goes on, and the rows
-    // behind wait for its end.
+    // behind wait for its end. Pulling the row a gate waits on skips the wait.
+    // Pulling a swap's own row stops the swap while it builds, and does
+    // nothing once the build is over.
     pullBack(sessionId: string, queuedId: string): void;
     // The page put these messages from `chat.returned` into the session's box, so
     // main holds them no longer.
@@ -733,16 +743,19 @@ export interface ChatChannel extends ChannelShape {
     // it. Does nothing for one already written or sent now. On the held row it
     // skips the compaction, as `interrupt` does, and the row is written when
     // the compaction ends; while a note turn runs it stops that turn, and the
-    // row is written once it has ended.
+    // row is written once it has ended. While a gate waits or a swap runs or
+    // recovers it writes nothing at once: it skips the wait or stops a swap
+    // that is still building, and otherwise does nothing.
     sendNow(sessionId: string, queuedId: string): void;
     // While the agent reports the session's turn running, writes every queued
     // message not sent now, oldest first, then `message` as a new last row,
     // each as `sendNow` does; a write that throws leaves that row and every
     // later one unsent; the same while a compaction runs with no hold up. While
-    // a hold is up or a note turn runs it queues `message` last and skips the
-    // compaction or stops the note turn, as `interrupt` does, writing nothing
-    // now. Otherwise sends
-    // `message` as `send` does, and a null `message` does nothing.
+    // a hold is up, a note turn runs, a gate waits or a swap runs or recovers,
+    // it queues `message` last and writes nothing now: it skips the compaction
+    // or the wait, or stops the note turn or a swap that is still building.
+    // Otherwise sends `message` as `send` does, and a null `message` does
+    // nothing.
     // `startedByUser` as `send`'s.
     sendAllNow(
       sessionId: string,
@@ -1136,8 +1149,9 @@ export interface ChatMainExports {
   // arrives `received`, false once its entry arrives `notReceived`, the agent
   // drops it, its process ends, or its harness reports no lifecycle to confirm
   // it; an entry `sent` settles nothing. With no turn running, while a compaction,
-  // a note turn or a swap runs or a hold is up, or when the write fails (logged), it writes
-  // and queues nothing and resolves false: chat never writes the message late. A
+  // a note turn or a swap runs, a gate waits or a hold is up, or when the write
+  // fails (logged), it writes and queues nothing and resolves false: chat never
+  // writes the message late. A
   // line the agent already holds may still fold into the turn after a caller's timeout,
   // or run as a turn of its own after an interrupt. Rejects for a session chat
   // does not hold at the call; resolves false for one that closes while the

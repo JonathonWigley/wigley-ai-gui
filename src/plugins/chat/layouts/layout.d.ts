@@ -193,9 +193,9 @@ export interface ActivityInput {
   now: number;
 }
 
-// What the running turn is doing, the first that holds: `compacting` while a compaction runs, whatever the turn does,
-// `waiting` on an unanswered permission, `working` on a tool with no result, `writing` while the last entry is
-// streaming assistant text, else `thinking`.
+// What the running turn is doing, the first that holds: `restarting` while a restart runs and `compacting` while a
+// compaction runs, whatever the turn does, `waiting` on an unanswered permission, `working` on a tool with no result,
+// `writing` while the last entry is streaming assistant text, else `thinking`.
 export type WorkingState =
   | 'thinking'
   | 'writing'

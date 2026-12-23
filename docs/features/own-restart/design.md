@@ -94,8 +94,9 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
    SIGTERM. Each signal is logged with the row and the conversation id.
 5. Start a process with no resume and no conversation id. When the harness reports the new id, set it as carried and
    save the row: the new id, the past ids and the record's new process id go in one write.
-6. When that write has landed, send the first message. The new conversation has 120 seconds
-   (`SWAP_START_LIMIT_MS`) to start its turn, else the swap is undone.
+6. When that write has landed, send the first message. The new conversation has to start its turn within 120
+   seconds (`SWAP_START_LIMIT_MS`) of the record's save in step 3, the old process's end included, else the swap is
+   undone.
 7. At the agent's own turn start in the new conversation, the swap is done: add the line, unless the row has
    one for this conversation; emit `conversationCarried`; clear the slot; let the queue go; remove the record last. An app
    that quits in between repeats the event at the next start, and loses nothing.
@@ -110,8 +111,10 @@ A failure before the old process is ended gives the swap up, with nothing to und
 A waiting message that is a slash command is never swapped: behind the carried text it would not run as a command. It goes to
 the present conversation, and the next plain message restarts the row.
 
-A swap is busy to every check that asks: a send, a mail into the turn, a send-now, `/clear`, `/restart`, a compaction and a
-pull-back all wait or refuse. A form answer or mail that arrives in a swap waits in the queue and is delivered once, to the
+A swap is busy to every check that asks: a send, a mail into the turn, a send-now, `/clear`, `/restart` and a
+compaction all wait or refuse. While the swap builds, a send-now stops it, and a pull-back of its message is carried
+out and stops it; after the build that pull-back does nothing. A pull-back of any other message is carried out at
+every step. A form answer or mail that arrives in a swap waits in the queue and is delivered once, to the
 conversation that is left standing. No stop or ended event for the old process reaches the row's manager.
 
 ## Quit and recovery
@@ -186,9 +189,9 @@ nothing waits for the turn to start. With no waiting message, as after a `/resta
 - The first message carries no pinned instruction and no decision: the new conversation's system prompt is written at its
   start with the current ones, a manager's standing instructions and pinned and open decisions included. An undo resumes
   the old conversation, whose next message leads with one note of what changed.
-- A manager's own send prefix names, once, each worker form, held answer and held stage a turn of the old conversation took
+- A manager's own send prefix names each worker form, held answer and held stage a turn of the old conversation took
   in, and marks each as reminded. `delivered` removes the mark; `returned` keeps it. An older `review-reminder` mail still
-  owed is dropped.
+  owed is dropped; a reminder already handed to chat can still arrive and name them again.
 - An approval is saved on the row when it is posted, with its round id, which the forms wake and the approval forward pass
   to chat with the send.
 
