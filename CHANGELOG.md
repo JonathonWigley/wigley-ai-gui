@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.131.0 — 2026-12-23
+
 ### Added
 
 - On macOS, the app stops a command that can never finish, such as one waiting for input nothing will send, within about a minute, and tells the session why.
