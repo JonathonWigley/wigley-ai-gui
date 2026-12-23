@@ -674,6 +674,7 @@ describe('panelInput', () => {
       reason: 'switch-failed',
       rowClosed: true,
     }),
+    strandedClone(12, { row: 'row-y', reason: 'session-ended-dirty' }),
   ];
 
   it.each<{
@@ -685,13 +686,24 @@ describe('panelInput', () => {
     {
       name: 'long wait',
       queue: [ticket(), ticket({ session: 'host-z', longWait: true })],
-      blocking: [true, true, true, false, false, true, false, false, true],
+      blocking: [
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        true,
+      ],
       longWait: true,
     },
     {
       name: 'no long wait',
       queue: [ticket()],
-      blocking: Array<boolean>(9).fill(false),
+      blocking: Array<boolean>(10).fill(false),
       longWait: false,
     },
   ])(
@@ -713,7 +725,7 @@ describe('panelInput', () => {
     {
       name: 'long wait',
       queue: [ticket({ longWait: true }), ticket({ session: 'host-z' })],
-      counts: { held: 2, free: 2, queued: 2, blocking: 6 },
+      counts: { held: 2, free: 2, queued: 2, blocking: 7 },
     },
     {
       name: 'no queue',

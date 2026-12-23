@@ -134,6 +134,12 @@ describe('parseDriveArgs', () => {
     });
   });
 
+  it("GIVEN argv ['drag', '.handle', '40', '0', '10'] WHEN parsed THEN it throws naming both offsets", () => {
+    expect(() => parseDriveArgs(['drag', '.handle', '40', '0', '10'])).toThrow(
+      '[<offsetX> <offsetY>]',
+    );
+  });
+
   it("GIVEN argv ['start', '--harness', 'real'] WHEN parsed THEN it throws naming fake and claude", () => {
     const parse = () => parseDriveArgs(['start', '--harness', 'real']);
     expect(parse).toThrow(/fake/);
