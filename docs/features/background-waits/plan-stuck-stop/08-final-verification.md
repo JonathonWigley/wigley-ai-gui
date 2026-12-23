@@ -21,6 +21,7 @@ Live checks:
 5. Low confidence, a restart: start the unfed `cat` in the background, then `npm run drive -- restart` within 30 s. The app stops it after the restart and sends one message.
 6. Low confidence, named pipes: `mkfifo p` in a scratch folder. Then two background commands: `command grep -r x <that folder>` and `cat <that folder>/p`. The `grep` is stopped, and the message names the pipe. The `cat` is not stopped in 90 s, since a writer may come later. Then run `echo done > <that folder>/p`, and the `cat` ends by itself. Use `command grep`: Claude's shell replaces `grep` with a function that skips named pipes.
 7. Low confidence, a subagent's command: a subagent runs the unfed `cat` in the background. The main agent's message names the subagent.
+8. Low confidence, healthy commands that only look stuck, together in the background, each with check 1's heredoc: `timeout 100 cat`, `bash -c 'read -t 100 x'`, and `python3 -c "import sys,threading,time; threading.Thread(target=time.sleep,args=(100,)).start(); sys.stdin.read()"`. None is stopped in 90 s. The first two end by themselves at 100 s; stop the third afterwards.
 
 Dropped: the classes of the stuck test (`stuck-test.test.ts`), the races (`stuck-watch.test.ts`), Monitor's `background` (`stream-decoder.test.ts`).
 

@@ -139,8 +139,10 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - 05 · depth Full · shared contract (ChatMainExports) · cites: +  stopTask(sessionId: string, taskId: string): boolean;
 - 06 · depth Full · rung deep · cites: +    stopStuckTask(task, cause);
 - 07 · depth Full · doc re-read task · cites: +- The stuck watch: built.
+- escalated 04 Standard → Full: a non-shell parent is ignored (critical); the plan-and-design lane had already read its files whole
 ### Review rounds
 - check step · 75fb8df88 · clean; whole npm test, lint and typecheck pass at 75fb8df88
+- review 1 · 97363a62f · NEEDS FIXES: 2 critical, 3 important, 6 minor; 10 fixed, 1 left (a stop with no end is only logged, as designed)
 ### Test gate
 
 ## Hand-off
