@@ -175,10 +175,10 @@ export const determinedFixFinding: AskRoundRule = {
           'finding with one fix_now choice, recommended, is a determined ' +
           'fix, which you apply rather than ask.',
         detail:
-          'Apply the fix instead of asking. When a ' +
-          'deciding.md line keeps the finding in the form, such as one for a ' +
-          'fix that changes what the user or a player sees, set kept_in_form ' +
-          'to that line and send it again.',
+          'Apply the fix instead of asking. When a rule keeps the finding ' +
+          'with the user, such as one for a fix that changes what the user ' +
+          'or a player sees, set kept_in_form to that rule, in one line, and ' +
+          'send it again.',
       }),
     ];
   },

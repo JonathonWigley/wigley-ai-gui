@@ -215,7 +215,7 @@ export const SEVERITIES: readonly Severity[] = [
 ];
 
 // One finding origin, registered unchanged in main and on the page. Card-level
-// fields (card, words, choiceNoun, minChoices, maxChoices, actions) are equal
+// fields (card, words, minChoices, maxChoices, actions) are equal
 // across every origin that shares a card. `id` and `card` are plain strings:
 // a plugin registers its own origins and cards.
 export interface FindingOriginSpec {
@@ -225,8 +225,6 @@ export interface FindingOriginSpec {
   card: string;
   // The card's kind label and its two section titles.
   words: { kind: string; finding: string; proof: string };
-  // What the card's choices are, in the tool text: 'its solutions'.
-  choiceNoun: string;
   // What the origin means, in the tool text.
   meaning: string;
   minChoices: number;

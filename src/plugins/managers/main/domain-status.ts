@@ -52,12 +52,12 @@ export const LAUNCH_REFUSAL =
   "§ Setting up a domain says. If it was just bound, wait until the app's managers.domainPending state no longer lists " +
   'this session, then try again.';
 
-// What `start_session` returns to a manager that starts a session in the default worker role and names no cards.
+// What `start_session` returns to a manager that names no cards and starts a role that needs them: any role but the
+// manager's and those of the `cardFreeRoles` setting.
 export const CARDS_REFUSAL =
-  'This session is a manager, so a start_session in the default worker role needs `cards`: the ids of the ' +
-  'Initiatives cards the worker works on, each `<ledger>/I<n>` (such as managers/I29). When the work has no card ' +
-  'yet, add one with `intake add` first. A start in another named role, such as artifact-publisher, needs no ' +
-  "cards, and the session is still linked as this manager's worker.";
+  'This session is a manager, so a start_session needs `cards`: the ids of the Initiatives cards the worker works ' +
+  'on, each `<ledger>/I<n>` (such as managers/I29). When the work has no card yet, add one with `intake add` first. ' +
+  'Only the manager role and the roles in the managers setting `cardFreeRoles` start without one.';
 
 // Why the page cannot attach a worker to a manager with no domain.
 export function attachRefusal(managerTitle: string): string {

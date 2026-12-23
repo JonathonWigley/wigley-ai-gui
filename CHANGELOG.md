@@ -16,6 +16,19 @@ changes for the user.
 - A form a manager cancelled still says who cancelled it and why after the app restarts.
 - Playing the demo no longer changes what real managers and workers are told: their pinned rules, and where a worker's forms go, stay their own while it runs, and a message between real workers still copies their manager.
 
+## 1.125.0 — 2026-12-23
+
+### Added
+
+- A manager's setting "Roles that need no card" (`managers.cardFreeRoles`, default `artifact-publisher`) names the roles a manager may start without an Initiatives card.
+
+### Changed
+
+- A manager's start in any role but its own and the card-free ones must now name a card, not only a start in the default worker role.
+- The form tool and the app's session notes are shorter, so each session starts with less text.
+- The forms and mailbox skills hold the rules on asking, approvals and shared trees themselves.
+- A change card with no proof reads "Not checked yet against the edit challenges."
+
 ## 1.124.0 — 2026-12-23
 
 ### Added

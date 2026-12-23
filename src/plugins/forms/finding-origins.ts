@@ -10,7 +10,6 @@ import {
 const DEFECT_CARD = {
   card: 'defect',
   words: { kind: 'Defect', finding: 'Finding', proof: 'Proof' },
-  choiceNoun: 'its solutions',
   minChoices: 1,
   maxChoices: MAX_ENTRIES,
   requiresSeverity: true,
@@ -23,14 +22,14 @@ export const FINDING_ORIGIN_SPECS: readonly FindingOriginSpec[] = [
   {
     id: 'caused',
     ...DEFECT_CARD,
-    meaning: 'a defect the change under review introduced',
+    meaning: 'a defect this change introduced',
     chip: 'Caused by this change',
     themeToken: 'forms.origin-caused',
   },
   {
     id: 'pre_existing',
     ...DEFECT_CARD,
-    meaning: 'a real defect in code the change read but did not cause',
+    meaning: 'a real defect in code the change read',
     chip: 'Pre-existing',
     themeToken: 'forms.origin-pre-existing',
   },
@@ -38,8 +37,7 @@ export const FINDING_ORIGIN_SPECS: readonly FindingOriginSpec[] = [
     id: 'design',
     card: 'decision',
     words: { kind: 'Decision', finding: 'Decision', proof: 'Context' },
-    choiceNoun: 'the options a plan would weigh',
-    meaning: 'a design call, options to weigh now or in a feature plan',
+    meaning: 'a design call to weigh',
     minChoices: 2,
     maxChoices: MAX_ENTRIES,
     requiresSeverity: false,
@@ -56,7 +54,6 @@ export const FINDING_ORIGIN_SPECS: readonly FindingOriginSpec[] = [
     id: 'nit',
     card: 'nit',
     words: { kind: 'Nit', finding: 'Finding', proof: "Why it's safe" },
-    choiceNoun: 'the fix',
     meaning: 'nothing builds on it, and it cannot be shown happening',
     minChoices: 1,
     maxChoices: 1,
@@ -83,13 +80,7 @@ export interface FindingOriginRegistry {
 }
 
 // The fields every origin drawing as one card shares.
-const CARD_FIELDS = [
-  'words',
-  'choiceNoun',
-  'minChoices',
-  'maxChoices',
-  'actions',
-] as const;
+const CARD_FIELDS = ['words', 'minChoices', 'maxChoices', 'actions'] as const;
 
 // What is wrong with registering `spec` beside `registered`, or null.
 function registrationProblem(

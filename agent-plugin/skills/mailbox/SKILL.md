@@ -87,8 +87,9 @@ Each of these calls for a message, with its kind:
 
 Before a long hold of a shared resource (a build, an editor's play mode, a full test run, a dev server), before an
 install, and before a merge or push on a branch other sessions work on, `claim` it (The board and claims) so the hold
-shows on the board. After a merge or push on such a branch, send a `note` to each session the board shows on it,
-within your reporting lines, naming the commit and the checks to re-run.
+shows on the board. After a merge or push on such a branch, send a `note` to each session the board shows on it, within
+your reporting lines, naming the commit and the checks to re-run. Build on a peer's unpushed commits at its local tip
+and rebase once they are pushed. A peer pushes only when its own user asks, so never wait on it.
 
 ## What stays out
 
@@ -157,12 +158,13 @@ sender sent this session, recorded ones included, newest first: that is how a se
 
 ## The board and claims
 
-- **Read the board first.** Before asking a peer whether it is done, whose edits a file holds, which branch or clone
-  it works in, or who runs a plan, call `read_board` (`project` narrows it to one project). It lists every live
-  session in attention order with its state, workflow step, folder, branch, pool clone, uncommitted files with the
-  session that wrote each, unpushed paths, claims and manager. Its first line names
-  the session that holds the ledger writer lock (`decision`, `intake` and `research` writes) while one does. A message is for what the board cannot show. The board
-  can lag, so check what an action relies on (a `git status`, the file itself) before acting on it.
+- **Read the board first.** Before asking a peer whether it is done, whose edits a file holds, which branch or clone it
+  works in, or who runs a plan, call `read_board` (`project` narrows it to one project). It lists every live session in
+  attention order with its state, workflow step, folder, branch, pool clone, uncommitted files with the session that
+  wrote each, unpushed paths, claims and manager. Its first line names the session that holds the ledger writer lock
+  (`decision`, `intake` and `research` writes) while one does. A message is for what the board cannot show. The board
+  can lag, so check what an action relies on (a `git status`, the file itself) before acting on it. A peer runs a plan
+  from whatever clone it holds, so an empty worktree proves nothing.
 - **Claim** a path glob, `branch:<name>` or `resource:<name>` with `claim`, giving a `reason` and optional `minutes`
   (the `board.claimMinutes` setting, 30 by default), before work that would collide with a peer's. The reply lists
   any overlapping claims of others. A claim warns and never blocks. Claim again before it runs out when the work runs
@@ -172,5 +174,7 @@ sender sent this session, recorded ones included, newest first: that is how a se
 - **The edit warning.** Before an edit, a write or a `git commit` that touches another session's claim or uncommitted
   files, the `auri` plugin's hook adds a warning line naming the holder. Send the holder a `question`, or go ahead
   when the user directed the edit.
+- **A shared tree.** Read another branch with `git show <ref>:<path>`, never by checking it out in a shared tree. A
+  stray changed file is a peer's until proven otherwise: never revert or commit it.
 - A resource another tool hands out, such as a Unity pool clone, stays that tool's: the board shows its holder, and
   its own tool claims and frees it.

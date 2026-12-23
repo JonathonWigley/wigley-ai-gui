@@ -207,7 +207,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
     sentence on why to take that deferral action. Only an action the origin offers takes
     an entry (a Nit takes no `follow_up`); any other key fails the call, and `null` reads
     as none. The card shows each entry under its action's header.
-  - **`kept_in_form`** — one line quoting the `deciding.md` line that keeps a determined fix in the form. A determined
+  - **`kept_in_form`** — one line quoting the rule that keeps a determined fix in the form. A determined
     fix is a `caused` or `pre_existing` finding with exactly one choice, a `fix_now` choice, and `recommend_action`
     `fix_now`: such a fix is applied without asking instead, so the call fails for one that does not
     carry `kept_in_form`, on every send, in every session, a headless one included. The error names every such

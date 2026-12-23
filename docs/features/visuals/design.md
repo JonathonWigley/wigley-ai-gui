@@ -41,7 +41,7 @@ agent reply ── ```html … ``` ──► markdown adapter (MarkdownRenderer)
 
 Agents learn about visuals from a session note: the visual plugin contributes it through chat's `addInstructions`,
 chat passes it to the harness on every start, and the Claude Code adapter appends it to the system prompt. The note
-points at the `wigley:visuals` skill in wigley-ai-marketplace, which holds the how-to.
+points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), which holds the how-to.
 
 ## Decisions
 

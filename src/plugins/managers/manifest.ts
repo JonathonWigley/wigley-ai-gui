@@ -60,7 +60,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `chat.session`, the end of chat's restore, a worker's replies, a manager's controls and their pick, the row
 // instructions that carry a worker's note and a manager's rules and standing instructions, the agent that called
 // `move_on`, the chat-only manager rows, the launch check that refuses a domain-pending manager's `start_session` of a
-// non-manager and a real manager's worker start that names no cards (`addLaunchCheck`), a row's role, its change and its rules, the messages the user typed in a manager's
+// non-manager and a real manager's start of a non-manager, outside the `cardFreeRoles` roles, that names no cards
+// (`addLaunchCheck`), a row's role, its change and its rules, the messages the user typed in a manager's
 // chat (`userTyped`) and each one's write to the agent (`typedSent`, which captures it), a worker's transcript entries
 // (`entries`), the send of a forwarded approval (`sendIntoTurn`, else
 // `send`), the close of the manager a takeover ends (`close`), and the profile a hand-off launches its successor on and
@@ -188,6 +189,7 @@ export const managersManifest = definePlugin({
     lookupNudgeAfter: 6,
     staleCardHours: 24,
     role: 'manager',
+    cardFreeRoles: ['artifact-publisher'] as string[],
   },
   settingControls: { layout: 'layout' },
   settingInfo: {
@@ -230,6 +232,11 @@ export const managersManifest = definePlugin({
       label: 'Manager role',
       description:
         "The role that makes a session a manager: a role folder name in chat's roles folder. Tagging a session sets this role; picking it at start tags the session.",
+    },
+    cardFreeRoles: {
+      label: 'Roles that need no card',
+      description:
+        "The roles a manager starts without naming an Initiatives card. A start in any other role but the manager's must name one.",
     },
   },
   themeTokens: {},

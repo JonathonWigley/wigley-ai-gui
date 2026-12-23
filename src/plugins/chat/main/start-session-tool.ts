@@ -64,7 +64,7 @@ export const START_SESSION_TOOL: ToolDefinition = {
         type: 'array',
         items: { type: 'string' },
         description:
-          "Ids of the Initiatives cards the new session works on, each `<ledger>/I<n>` (managers/I29), `<ledger>` being the ledger name `intake ledgers` lists, not an alias; a manager's worker is linked to them, and a manager starting a session other than a manager must name at least one.",
+          "Ids of the Initiatives cards the new session works on, each `<ledger>/I<n>` (managers/I29), `<ledger>` being the ledger name `intake ledgers` lists, not an alias; a manager's worker is linked to them, and a manager must name at least one, unless it starts a manager or a role in the managers setting `cardFreeRoles`.",
       },
       title: {
         type: 'string',

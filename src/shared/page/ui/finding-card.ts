@@ -141,8 +141,7 @@ const BUILD_LINE = 'No doc line: this is a build.';
 const BUILD_WITH_EDITS_LINE = 'Needs a build too, beside the doc lines below.';
 const NO_EXACT_EDIT_LINE =
   'No exact edit: the proposal is not a set of edits; its text is under Sources.';
-const NO_CHALLENGES_LINE =
-  'Not checked yet against the edit challenges (decisions.md § Docs).';
+const NO_CHALLENGES_LINE = 'Not checked yet against the edit challenges.';
 const RESULT_MARKS: Record<ChallengeResult, string> = {
   pass: '✓',
   caution: '!',

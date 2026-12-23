@@ -61,8 +61,9 @@ Claude Code defers MCP tools: an agent sees only the tool's name until it loads 
 the tool's description alone does not prompt a rename. Chat registers one instruction
 (`addInstructions`) that every process start it makes passes with `--append-system-prompt`: set the
 title as the first thing in the first turn, before any other work, and again only when the work's focus clearly changes. Both the
-instruction and the tool's description ask for a 2 to 4 word heading naming the topic ("Agent Status Line"),
-not a sentence describing the request, so a title fits the row without a cut. Chat passes
+instruction and the tool's description ask for a 2 to 4 word heading naming the topic, so a title fits the row
+without a cut; only the tool's description adds an example ("Agent Status Line") and "not a sentence describing
+the request". Chat passes
 the instruction on every process start, a resume included (`claude-launch.ts`). `agent-chat/design.md`
 § Saved sessions holds that the Claude CLI keeps the system prompt of a conversation's first request on
 resume, so a conversation first started before this feature may never receive the instruction. Such a

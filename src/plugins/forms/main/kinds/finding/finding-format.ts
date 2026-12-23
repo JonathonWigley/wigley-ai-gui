@@ -48,12 +48,12 @@ import {
 } from '../fields';
 import type { AnswerSubject } from '../item-format';
 import {
-  actionLabelsText,
-  cardChoicesText,
   cardKindsText,
   choiceCountText,
+  decisionActionsText,
   orList,
-  originCardsText,
+  originChoiceCountsText,
+  originMeaningsText,
   unofferedActionsText,
 } from './finding-text';
 import { isJsonObject, type JsonObject } from '../../../../../shared/json';
@@ -122,33 +122,21 @@ function originsText(specs: readonly FindingOriginSpec[]): string {
 }
 
 const FINDINGS_DESCRIPTION =
-  "Review findings and deferred items that need the user's decision — one " +
-  'object per finding. Each draws as its own card before the ' +
-  'questions; its origin sets the card and the fields it takes. ' +
-  'A finding missing a field its origin requires, or carrying one its ' +
-  'origin forbids, fails the call with an error naming each. A finding ' +
-  'already fixed or decided stays out of the form; an open decision that ' +
-  'is not a review finding goes in questions.';
+  'Review findings the user must decide, one object each. Leave out a ' +
+  'finding already fixed or decided. An open decision that is not a ' +
+  'finding goes in questions.';
 
-function originDescription(): string {
-  return 'Sets the card the finding draws as. ' + originCardsText();
-}
-
-// The proof field's description; its first sentence names the origins that
-// require proof, and is left out when none does.
+// The proof field's description, which names the origins that require proof.
 function proofDescription(): string {
   const specs = proofSpecs();
   const rest =
-    'Short bullets naming the file, line, output or behaviour. No prose ' +
-    'paragraphs. Markdown.';
+    'Short bullets naming the file, line, output or behaviour. Markdown.';
   if (specs.length === 0) {
     return `Optional on every origin, where the default card does not draw it. ${rest}`;
   }
-  const titles = orList([...new Set(specs.map((spec) => spec.words.proof))]);
   return (
-    `Required on a ${originsText(specs)} finding (${cardKindsText(specs)}): ` +
-    `why it cannot happen, shown under its ${titles} title. Optional on every ` +
-    `other origin, where the default card does not draw it. ${rest}`
+    `On a ${originsText(specs)} only, and required there: why it cannot ` +
+    `happen. ${rest}`
   );
 }
 
@@ -158,61 +146,45 @@ function severityDescription(): string {
 }
 
 const CHOICE_TEXT_DESCRIPTION =
-  'Opens with one plain sentence saying what the user gets, with a code ' +
-  'name or term of art only where the user needs it to act. Never opens ' +
-  'with an action label. Inline ' +
-  'markdown only.';
+  'Names the fix alone, opening with one plain sentence saying what the ' +
+  "user gets. Never opens with an action's label, such as Fix now or Leave " +
+  'it. Inline markdown.';
 
 function choicesDescription(): string {
-  return (
-    `One object per choice: ${cardChoicesText()}. The card draws ` +
-    'each choice under its action (its action field; fix_now when left out), ' +
-    'and an action with no choices as a header the user picks alone. At least ' +
-    'one choice is a fix_now choice. The card numbers its choices and headers ' +
-    `alike, one number key each, so a finding takes at most ${MAX_ENTRIES} of ` +
-    'them together; one past that fails the call. A choice names a solution ' +
-    'only: a choice ' +
-    "whose text opens with an action's label " +
-    `(${actionWords().join(', ')}) fails the call.`
-  );
+  return `${originChoiceCountsText()}. At least one is a fix_now choice.`;
 }
 
 function choiceActionDescription(): string {
   return (
-    "The action this choice sits under on the card, one the finding's origin " +
-    `offers; fix_now when left out. ${unofferedActionsText()}`
-  );
+    'The action this choice sits under; fix_now when left out. ' +
+    unofferedActionsText()
+  ).trimEnd();
 }
 
 const RECOMMEND_DESCRIPTION =
-  'The 1-based number, in choices, of the recommended choice: a choice of ' +
-  'recommend_action. Leave it out, or send null, only when no choice has ' +
-  'recommend_action.';
+  'The 1-based number of the recommended choice, which carries ' +
+  'recommend_action. Leave it out only when no choice carries that action.';
 
-// Built on each call, since the action labels follow the registered origins;
-// pass_round's items describe recommend_action with it.
+// Built on each call, since it follows the registered origins; pass_round's
+// items describe recommend_action with it.
 export function recommendActionDescription(): string {
-  return (
-    'The recommended action. The values are the same three on every card, ' +
-    'each card labelling them its own way — ' +
-    `${actionLabelsText()}. ${unofferedActionsText()}`.trimEnd()
-  );
+  return [
+    'The recommended action: fix it now, defer it, or drop it.',
+    decisionActionsText(),
+    unofferedActionsText(),
+  ]
+    .filter((sentence) => sentence !== '')
+    .join(' ');
 }
 
-function actionReasonsDescription(): string {
-  return (
-    "Why to take a deferral action, drawn under that action's header. Only an " +
-    'action the origin offers takes an entry. Send the entry for the action ' +
-    `you recommend when it is a deferral; null reads as none. ` +
-    unofferedActionsText()
-  );
-}
+const ACTION_REASONS_DESCRIPTION =
+  'One sentence on why to take each deferral. Send the entry when you ' +
+  'recommend that action.';
 
 const KEPT_IN_FORM_DESCRIPTION =
-  'Optional, one line. A caused or pre_existing finding with one fix_now ' +
-  'choice, recommended, is a determined fix: ask_round sends it back, since ' +
-  'you apply such a fix without asking. To keep one in the ' +
-  'form anyway, quote here the deciding.md line that keeps it with the user.';
+  'A caused or pre_existing finding whose one choice is a recommended ' +
+  'fix_now is sent back: apply that fix without asking. To keep it in the ' +
+  'form, quote in one line the rule that keeps it with the user.';
 
 // What a finding missing a required field is told it needs.
 function missingFieldsDetail(): string {
@@ -553,7 +525,7 @@ function parseKeptInForm(
       path: at,
       problem: 'kept_in_form must be one line; it holds a line break.',
       detail:
-        'Quote the one deciding.md line that keeps the finding in the form.',
+        'Quote, in one line, the rule that keeps the finding with the user.',
     });
   }
   return keptInForm;
@@ -822,14 +794,11 @@ export const findingKind: MainItemKind<
       additionalProperties: false,
       required: [...FINDING_FIELDS],
       properties: {
-        title: {
-          type: 'string',
-          description: 'A short name for the finding.',
-        },
+        title: { type: 'string' },
         origin: {
           type: 'string',
           enum: findingOrigins.list().map((spec) => spec.id),
-          description: originDescription(),
+          description: originMeaningsText(),
         },
         impact: {
           type: 'string',
@@ -886,16 +855,10 @@ export const findingKind: MainItemKind<
           type: 'object',
           additionalProperties: false,
           properties: {
-            follow_up: {
-              type: 'string',
-              description: 'Drawn under the follow-up action. Markdown.',
-            },
-            leave_it: {
-              type: 'string',
-              description: 'Drawn under the leave-it action. Markdown.',
-            },
+            follow_up: { type: 'string' },
+            leave_it: { type: 'string' },
           },
-          description: actionReasonsDescription(),
+          description: ACTION_REASONS_DESCRIPTION,
         },
         kept_in_form: {
           type: 'string',

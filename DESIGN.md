@@ -378,7 +378,7 @@ The primitives, each a builder in `src/shared/page/ui/`:
   diff in `text-12`, its lines wrapping. **Proof**, with a `status-success` left border at `indicator-width`, is a
   `text-12` table of Challenge and Note, each challenge on one line after its mark: `✓` in `status-success` for a
   row passed, `!` in `status-warning` for one failed. With no challenges it reads `Not checked yet against the edit
-  challenges (decisions.md § Docs).` in `fg-tertiary`.
+  challenges.` in `fg-tertiary`.
   - A `small` card shows each exact edit under the panels and only Proof's failed rows; with none failed it draws no
     Proof.
   - A `large` card heads What changes `What changes · overview (<n> places)`, the edits' distinct path and section

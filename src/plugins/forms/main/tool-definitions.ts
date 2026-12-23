@@ -4,9 +4,7 @@ import {
   type ToolDefinition,
 } from '../../sessions/contract';
 import { FINDING_ACTIONS, MAX_ENTRIES, type MainItemKind } from '../contract';
-import { findingOrigins } from '../finding-origins';
 import { recommendActionDescription } from './kinds/finding/finding-format';
-import { cardKindsText, findingCardsText } from './kinds/finding/finding-text';
 import {
   QUESTION_RATIONALE_DESCRIPTION,
   QUESTION_RECOMMEND_DESCRIPTION,
@@ -24,17 +22,8 @@ import { MAX_SEND_BACKS } from './look-verdicts';
 import { eitherList } from './kinds/fields';
 import { reviewResearchSchema } from './kinds/research-field';
 
-// The card sentence's proof clause: the cards whose origin requires proof
-// also show it; '' when no registered origin requires proof.
-function proofClause(): string {
-  const specs = findingOrigins.list().filter((spec) => spec.requiresProof);
-  return specs.length === 0
-    ? ''
-    : `, and ${cardKindsText(specs)} also its proof`;
-}
-
-// Built on each call, since the card list follows the registered origins and
-// the kind sentences the registered kinds, in registration order.
+// Built on each call, since the kind sentences follow the registered kinds, in
+// registration order.
 export function askRoundDescription(kinds: readonly MainItemKind[]): string {
   const nouns = kinds.map((kind) => kind.noun);
   const answerLists = kinds
@@ -42,103 +31,32 @@ export function askRoundDescription(kinds: readonly MainItemKind[]): string {
     .map((kind) => `${kind.noun}s in '${kind.spec.resultKey}'`)
     .join(', ');
   return (
-    'Ask the user interview questions and review findings as one form in ' +
-    'the wigley-ai-gui app. In a session the app started, which the app can ' +
-    "wake, the call returns at once with outcome 'open' and the form's " +
-    "'round_id': carry on with work no answer can change, then end the turn. " +
-    'In a session the app cannot wake, such as a terminal session, the call ' +
-    'waits for the answers. Send every item whose ' +
-    "prerequisites are already settled in one call. How each item's text is " +
-    'worded: the auri:forms skill. The app draws the ' +
-    "not-applicable control, the Notes box, the form note and the Don't ask " +
-    'me this control by itself — do not ' +
-    'describe them as questions or choices. Use ' +
-    "'findings' for review findings that need the user's decision: a " +
-    `finding's origin sets its card — ${findingCardsText()}. A card opens ` +
-    'on a verdict: the origin and severity and the impact; then it shows the ' +
-    `finding${proofClause()}. Under it the card's actions show in order, ` +
-    'each with its ' +
-    'choices and their reasons under it; an action with no choices shows as a ' +
-    'header the user picks alone, with its action_reasons entry when you sent ' +
-    'one. One pick sets the choice and its action. Each choice and header ' +
-    `takes a number key, so a finding holds at most ${MAX_ENTRIES} of them ` +
-    `together and a question at most ${MAX_ENTRIES} choices; more fails the ` +
-    'call. The recommended choice, or ' +
-    "the recommended action's header when it has no choices, is badged; the " +
-    'user takes it with Accept or picks any other entry. A choice never opens ' +
-    "with an action's label. Use 'questions' for any " +
-    'other open decision. When a choice approves an action auto mode gates ' +
-    '(a push past PR protection, an edit to ' +
-    'your own settings or hooks, start_session in another project), tag it ' +
-    "in that question's 'approves' with the exact action in plain words: on " +
-    'submit with that choice picked, the app posts "Approved in form: ' +
-    "<action>\" as the user's own message: into the session's running turn " +
-    'before a waiting call returns the answers, or in the wake when no call ' +
-    "waits. The answer carries 'approval_posted'. When it is true, ask for " +
-    'no separate chat yes. When ' +
-    'it is false (a form in a headless session, a session the app did not start, a ' +
-    'compaction, or a message the turn could not take in), nothing was ' +
-    'posted: ask for the yes in a one-line chat message before the gated ' +
-    'call. ' +
-    'Never bundle a decided ' +
-    'fix into a question or a finding. A form and each item may name a ' +
-    "layout in 'layout', a folder in the app's forms layouts folder: an " +
-    "item's layout draws its card, the form's draws the rest, and the " +
-    "user's own layout draws what neither names. A name the folder lacks " +
-    'fails the call with the names it holds. For a look no layout has, write ' +
-    'a new layout folder, name it in the form, and name each layout file you ' +
-    'wrote or changed, with its path, in one line of the context of an ' +
-    'item in that form. ' +
-    `A form needs at least one ${eitherList(nouns)}, and may carry any mix ` +
-    'of them. Re-sending a form is safe (leave out a layout the folder no ' +
-    'longer holds): the same items re-attach ' +
-    'to the form still open, return the answers of the form just ' +
-    "submitted, or open pre-filled with the user's saved answers. When the " +
-    "result carries 'earlier_heading', those answers belong to an earlier " +
-    'form you never received; read them, then send your form again. ' +
-    `Answers come back in one list per kind: ${answerLists}. ` +
-    "A finding answer's 'action' is " +
-    "the picked action and its 'choice' the picked choice's 1-based number in " +
-    "'choices', 0 when the user picked an action with no choices. An answer " +
-    "may carry 'notes', the " +
-    "user's own answer or reasoning, and 'dont_ask' (true), with " +
-    "'dont_ask_reason' when the user gave one: the user pressed Don't ask me " +
-    'this, so settle that kind of item yourself for the rest of the session. ' +
-    'The choice on that ' +
-    "answer still counts. Outcome 'needs_manual_open' means the relay " +
-    'could not start the app and no form exists: send the same form again ' +
-    'with ask_round once, which tries the start again; if it comes back a ' +
-    "second time, tell the user the reason in its 'summary' and ask the " +
-    "form's items in your reply. collect_last_round is " +
-    "never the answer to it. On outcome 'draft', which only a call that " +
-    "waits returns, call collect_last_round, again after every 'draft'. " +
-    'While the user is still answering another form of this session, ' +
-    'an ask_round that waits, for a different form, waits until the user ' +
-    'submits or cancels that form in the app; if its deadline passes first, ' +
-    "it returns a 'draft' whose 'next' says the form was not opened: send it " +
-    'again with ask_round, not collect_last_round. A send that returns at ' +
-    'once opens beside the open forms, as another tab of the popup, and never ' +
-    "comes back with an earlier form's answers. When the user submits or " +
-    'cancels a form sent at once, the app wakes this session with a message ' +
-    "that names its 'round_id'; then call collect_last_round with that " +
-    "round_id. Outcome 'auto_answered' means the " +
-    'session is headless: the app showed no form and answered every item ' +
-    "with its recommendation; follow its 'next'. A new form " +
-    'never closes an unfinished one: the user cancels a form you abandon.'
+    'Ask the user for decisions, and show review findings, as one form in the ' +
+    `Auri app: at least one ${eitherList(nouns)}. Read the auri:forms skill ` +
+    'first: it words each field and says what to do on each outcome and ' +
+    'answer. Send every item whose prerequisites are settled in one call. In ' +
+    "a session the app started, the call returns outcome 'open' and a " +
+    "'round_id' at once: carry on with work no answer can change, then end " +
+    'the turn, and call collect_last_round with that round_id when the app ' +
+    "wakes you. Any other session waits for the answers. On 'draft', call " +
+    "collect_last_round, unless its 'next' says the form was not opened: " +
+    "then send the form again. On 'needs_manual_open', send the same form " +
+    "once more, then ask it in your reply. On 'auto_answered', follow " +
+    "'next'. Sending the same form again is safe. A result with " +
+    "'earlier_heading' answers an earlier form: read it, then send this one " +
+    `again. A finding holds at most ${MAX_ENTRIES} choices and choice-free ` +
+    `action headers together, a question at most ${MAX_ENTRIES} choices. ` +
+    `Answers come back as ${answerLists}.`
   );
 }
 
 const ROUND_LAYOUT_DESCRIPTION =
-  "The layout that draws this form: a folder name in the app's forms " +
-  "layouts folder. An item's own layout wins over it, and the user's " +
-  'forms.layout setting draws what neither names. A name the folder lacks ' +
-  'fails the call with the names it holds.';
+  "A folder name in the app's forms layouts folder, which draws the form. " +
+  "An item's own layout wins over it.";
 
 const ROUND_CARDS_DESCRIPTION =
-  'Manager sessions: the ids of the Initiatives cards this form asks the ' +
-  'user about (<ledger>/I<n>, such as managers/I29). Each shows in the ' +
-  "user's Needs you while the form is open with the user, until it is " +
-  'answered or cancelled. Other sessions leave it out.';
+  'Manager sessions only: the ids of the Initiatives cards this form asks ' +
+  'about, each `<ledger>/I<n>`.';
 
 const COLLECT_LAST_ROUND_DESCRIPTION =
   "Return a finished form's answers, or re-attach to a form open in the " +
@@ -419,9 +337,8 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
           overview: {
             type: 'string',
             description:
-              'One or two short sentences, low detail, shown under the ' +
-              'heading: the work underway, then what this form focuses on. ' +
-              'Inline markdown only.',
+              'One or two short sentences under the heading: the work ' +
+              'underway, then what this form settles. Inline markdown.',
           },
           layout: { type: 'string', description: ROUND_LAYOUT_DESCRIPTION },
           cards: {

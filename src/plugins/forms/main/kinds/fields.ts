@@ -28,14 +28,9 @@ export function requireText(
   return value;
 }
 
-const ITEM_LAYOUT_DESCRIPTION =
-  "The layout that draws this item's card, over the form's layout: a " +
-  "folder name in the app's forms layouts folder.";
-
 // The optional `layout` of an item in the tool schema.
 export const ITEM_LAYOUT_SCHEMA: Record<string, unknown> = {
   type: 'string',
-  description: ITEM_LAYOUT_DESCRIPTION,
 };
 
 // The round's or an item's layout name, kept as sent, or null when absent or

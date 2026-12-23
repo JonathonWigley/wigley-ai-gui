@@ -183,8 +183,8 @@ export function isOpenState(state: Initiative['state']): boolean {
 // item's request, `title` its few-word name and `owner` the session title of who has it, each null when the ledger
 // gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` holds one entry
 // per kind it waits on from the user, `[]` for nothing. `updated` is the tool's ISO time. `rows` are the app rows of
-// the workers linked to it, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed
-// card, and `closed` is the epoch ms of the close that made it done. `unrouted` is true on a captured card one of whose
+// the workers linked to it, `decisions` are the decisions linked to it, each `<domain>/D<n>`, `[]` when the ledger gives
+// none, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed card, and `closed` is the epoch ms of the close that made it done. `unrouted` is true on a captured card one of whose
 // waits entries `isUnroutedWaits`. `route` is the ledger's route word (`worker`, `follow-up`, …) and `rank` the card's
 // place among its domain's follow-ups, 1 first, each null when the ledger gives none. `when` is the ledger's free-text
 // time the card is next looked at and `due` its due time (a time `Date.parse` reads), each null when the ledger gives
@@ -210,6 +210,7 @@ export interface Initiative {
   waits: readonly InitiativeWaits[];
   updated: string;
   rows: readonly string[];
+  decisions: readonly string[];
   until: 'reset' | null;
   origin: InitiativeOrigin | null;
   closed: number | null;

@@ -335,10 +335,10 @@ domain's aliases, so the sync knows where every card it holds stands:
   for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
 - **A worker start names its cards**: the managers plugin's launch check (`addLaunchCheck` in `start.ts`) refuses a real
-  manager's `start_session` in the default worker role (no role, or chat's default role) with no `cards`, with
-  `CARDS_REFUSAL` (`domain-status.ts`). A launch naming another role, such as `artifact-publisher`, needs no cards, but
-  the session is still linked as the manager's worker (`launched` in `managers-state.ts` links every non-manager row a
-  manager starts), so it may start tied to no card.
+  manager's `start_session` with no `cards`, with `CARDS_REFUSAL` (`domain-status.ts`), unless the role it starts (no
+  role taking chat's default role) is the manager role or one of the `cardFreeRoles` setting, by default
+  `artifact-publisher`. A card-free start is still linked as the manager's worker (`launched` in `managers-state.ts`
+  links every non-manager row a manager starts), so it may start tied to no card.
 - **The worker's note names its cards**: the note's `Your cards:` line lists each card of the worker as `<id> —
   <label>`, the label being the card's title from the last good initiatives list, else its request cut to 80 code
   points, else the id alone (`cardsLine` in `worker-decisions.ts`). A launch's cards link to its row only once the row
@@ -560,7 +560,7 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
   each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
 - **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
-  manager (`LAUNCH_REFUSAL`; a real manager's worker start, in no role or chat's default role, that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
+  manager (`LAUNCH_REFUSAL`; a real manager's start, outside the `cardFreeRoles` roles, that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
   hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
   `attachRefusal(title)`, which the page toasts. `LAUNCH_REFUSAL` tells the manager to set up its domain and, when it
   was just bound, to wait until `managers.domainPending` no longer lists its row; `attachRefusal` says only that the

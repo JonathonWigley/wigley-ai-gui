@@ -2362,6 +2362,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 6,
       staleCardHours: 24,
       role: 'manager',
+      cardFreeRoles: ['artifact-publisher'],
     });
 
     await test.run(part);
@@ -3277,6 +3278,7 @@ describe('managersMainPart', () => {
         lookupNudgeAfter: 6,
         staleCardHours: 24,
         role: 'manager',
+        cardFreeRoles: ['artifact-publisher'],
         ...row.settings,
       });
     }
@@ -3554,6 +3556,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 6,
       staleCardHours: 24,
       role: 'manager',
+      cardFreeRoles: ['artifact-publisher'],
     });
 
     await part.changeRole('p', 'manager');
@@ -3717,6 +3720,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 6,
       staleCardHours: 24,
       role: 'lead',
+      cardFreeRoles: ['artifact-publisher'],
     });
     await flush();
 
@@ -4713,6 +4717,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 3,
       staleCardHours: 24,
       role: 'manager',
+      cardFreeRoles: ['artifact-publisher'],
     });
 
     const replies = await lookupReplies(part, 'm', 5);
@@ -5499,8 +5504,9 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if a real manager's worker start with no cards goes on, a start with cards, with the managers role or another
-  // named role, or by a worker is refused, or a pending manager's start gets the cards refusal or its log line.
+  // Breaks if a real manager's start with no cards goes on in a role that needs them, a start with cards, with the
+  // managers role or a `cardFreeRoles` role, or by a worker is refused, or a pending manager's start gets the cards
+  // refusal or its log line.
   it.each<{
     given: string;
     // The domain ledger's manager session: `Docs` binds `m`, `Other` leaves it pending.
@@ -5509,6 +5515,8 @@ describe('managersMainPart', () => {
     role: string | null;
     // Chat's default role, which a launch with no role takes; `worker` when not given.
     defaultRole?: string;
+    // The `cardFreeRoles` setting; the manifest's default when not given.
+    cardFreeRoles?: string[];
     cards: readonly string[];
     expected: string | null;
     lines: string[];
@@ -5559,11 +5567,41 @@ describe('managersMainPart', () => {
       lines: [],
     },
     {
+      given: 'a bound manager with a role outside the setting and no cards',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: 'reviewer',
+      cards: [],
+      expected: CARDS_REFUSAL,
+      lines: ['start_session refused: Docs named no cards'],
+    },
+    {
+      given: 'a bound manager with a role added to the setting and no cards',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: 'reviewer',
+      cardFreeRoles: ['artifact-publisher', 'reviewer'],
+      cards: [],
+      expected: null,
+      lines: [],
+    },
+    {
       given: 'a bound manager with no role while chat defaults to managers',
       ledgerManager: 'Docs',
       caller: 'm',
       role: null,
       defaultRole: 'manager',
+      cards: [],
+      expected: null,
+      lines: [],
+    },
+    {
+      given:
+        'a bound manager with no role while chat defaults to a card-free role',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: null,
+      defaultRole: 'artifact-publisher',
       cards: [],
       expected: null,
       lines: [],
@@ -5595,6 +5633,19 @@ describe('managersMainPart', () => {
     });
     await flush();
     await scriptLedger(part, 'docs', test.ledgerManager, []);
+    if (test.cardFreeRoles !== undefined) {
+      part.harness.pushSettings({
+        layout: 'default',
+        model: '',
+        effort: '',
+        stallMinutes: 30,
+        flaggedWakeStreak: 3,
+        lookupNudgeAfter: 6,
+        staleCardHours: 24,
+        role: 'manager',
+        cardFreeRoles: test.cardFreeRoles,
+      });
+    }
 
     const refusal = part.launchRefusal({
       callerRowId: test.caller,
@@ -7803,6 +7854,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 6,
       staleCardHours: 24,
       role: 'manager',
+      cardFreeRoles: ['artifact-publisher'],
     });
     const { chatSessions } = part;
     const { processes } = part.harness;
@@ -7896,6 +7948,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 6,
       staleCardHours: 24,
       role: 'manager',
+      cardFreeRoles: ['artifact-publisher'],
     });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     const initiatives = part.harness.state.read(
@@ -7922,6 +7975,7 @@ describe('managersMainPart', () => {
               waits: [],
               updated: '2026-12-02T10:00:00Z',
               rows: [],
+              decisions: [],
               until: null,
               origin: null,
               closed: null,
@@ -8096,6 +8150,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 6,
       staleCardHours: 24,
       role: 'manager',
+      cardFreeRoles: ['artifact-publisher'],
     });
     await flush();
 
@@ -8201,6 +8256,7 @@ describe('managersMainPart', () => {
       lookupNudgeAfter: 6,
       staleCardHours: 24,
       role: 'manager',
+      cardFreeRoles: ['artifact-publisher'],
     });
     await flush();
     const activities = part.state.publish(sessionsActivitySlot);

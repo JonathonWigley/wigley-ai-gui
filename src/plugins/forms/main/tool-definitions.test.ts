@@ -14,7 +14,6 @@ import {
   SECURITY_ORIGIN,
   useBuiltInFindingOrigins,
 } from '../finding-origins.test-support';
-import { findingCardsText } from './kinds/finding/finding-text';
 
 useBuiltInFindingOrigins();
 
@@ -69,16 +68,6 @@ describe('formsTools', () => {
       expect(tool?.inputSchema.required).toEqual(required);
     },
   );
-});
-
-describe('findingCardsText', () => {
-  it('findingCardsText_BuiltIns_ListsEachCard', () => {
-    expect(findingCardsText()).toBe(
-      'a Defect (caused or pre_existing; actions Fix now, Follow-up, Leave ' +
-        'it), a Decision (design; actions Decide now, Plan it, Drop it) or a ' +
-        'Nit (nit; actions Fix anyway, Leave it)',
-    );
-  });
 });
 
 interface ArraySchema {

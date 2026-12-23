@@ -834,10 +834,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
 
-    // A manager with no domain starts no worker with `start_session`, and a manager's worker start, in the default
-    // role, names its cards; a session with the managers role, such as a hand-over's successor, is never its worker,
-    // so it still starts, and one in another named role, such as an artifact publisher, needs no cards though it is
-    // still linked as the manager's worker. A launch that goes ahead starts the decisions reads of each card node not
+    // A manager with no domain starts no worker with `start_session`, and a manager's worker start names its cards; a
+    // session with the managers role, such as a hand-over's successor, is never its worker, so it still starts, and one
+    // in a role of the `cardFreeRoles` setting needs no cards though it is still linked as the manager's worker. A
+    // launch that goes ahead starts the decisions reads of each card node not
     // read yet, so its first start rarely meets that read in flight.
     const launchCheck = chat.addLaunchCheck(({ callerRowId, role, cards }) => {
       const launchedRole = role ?? chat.defaultRole();
@@ -849,8 +849,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`start_session refused: ${titleOf(callerRowId)} has no domain`);
         return LAUNCH_REFUSAL;
       }
-      const isWorkerLaunch = launchedRole === chat.defaultRole();
-      if (isRealManager(callerRowId) && isWorkerLaunch && cards.length === 0) {
+      const needsCards = !api.settings().cardFreeRoles.includes(launchedRole);
+      if (isRealManager(callerRowId) && needsCards && cards.length === 0) {
         log(`start_session refused: ${titleOf(callerRowId)} named no cards`);
         return CARDS_REFUSAL;
       }
