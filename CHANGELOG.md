@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- `/status` on a signed-out Claude profile says it is not signed in, instead of showing an error, and a sign-in you cancel or that fails no longer ends with that error.
+- A session committing in its own worktree no longer raises a file-overlap alert for files another session has open in the shared clone.
+- The Unity pool panel hides Hold on a clone while a reset runs on it, since a hold made then fails the reset.
+- Space, Enter and Backspace in vim's normal and visual modes no longer change the text when no command uses them, for example Space after you move the leader key off it.
+- A vim remap whose keys or target hold a space maps all of it, not only its first word.
+
 ## 1.130.0 — 2026-12-23
 
 ### Changed
