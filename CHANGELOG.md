@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.133.0 — 2026-12-23
+
 ### Added
 
 - A session can clear retros that were already read out of the retro queue while the app runs, with the `auto-retro.removeQueued` command.
