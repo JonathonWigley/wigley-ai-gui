@@ -3903,39 +3903,50 @@ describe('workflowMainPart › stage review', () => {
     expect(mailOf(workflow)).toEqual([['stage-held', ['m1']]]);
   });
 
-  it('Restart_AfterASendBackOfAReplayedHold_StaysRevisingUntilALaterTurnEnd', async () => {
-    const data = await savedFlowData({
-      workflow: LARGE_ID,
-      stage: 'plan',
-      plan: SAVED_PLAN,
-    });
-    const workflow = startWithLarge({ data });
-    workflow.presenters.set('s1', 'm1');
-    await workflow.project.write(PLAN_FILE, PLAN);
-    await workflow.openS1();
-    await workflow.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
-    await settled();
-    await workflow.commands.sendBackReview({
-      arg: 'split task 3',
-      targetSessionId: 's1',
-      callerSessionId: 'm1',
-    });
-    await settled();
-    await workflow.dispose();
-    const restarted = startWithLarge({ data, project: workflow.project });
-    restarted.presenters.set('s1', 'm1');
-    await restarted.openS1();
+  it.each([
+    { name: 'the note taken in before the app closed', takenBefore: true },
+    { name: 'the note taken in after the restart', takenBefore: false },
+  ])(
+    'Restart_AfterASendBackOfAReplayedHold_StaysRevisingUntilALaterTurnEnd: $name',
+    async ({ takenBefore }) => {
+      const data = await savedFlowData({
+        workflow: LARGE_ID,
+        stage: 'plan',
+        plan: SAVED_PLAN,
+      });
+      const workflow = startWithLarge({ data });
+      workflow.presenters.set('s1', 'm1');
+      await workflow.project.write(PLAN_FILE, PLAN);
+      await workflow.openS1();
+      await workflow.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
+      await settled();
+      await workflow.commands.sendBackReview({
+        arg: 'split task 3',
+        targetSessionId: 's1',
+        callerSessionId: 'm1',
+      });
+      await settled();
+      if (takenBefore) {
+        await workflow.emit('mailbox.receipt', NOTE_TAKEN_IN);
+      }
+      await workflow.dispose();
+      const restarted = startWithLarge({ data, project: workflow.project });
+      restarted.presenters.set('s1', 'm1');
+      await restarted.openS1();
 
-    await restarted.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
+      await restarted.replayBurst([{ type: 'turnEnded', at: AFTER_SAVE }]);
 
-    expect(restarted.lastFlow()?.review?.state).toBe('revising');
-    expect(mailOf(restarted)).toEqual([]);
-    await restarted.emit('mailbox.receipt', NOTE_TAKEN_IN);
-    await restarted.agentEvent({ type: 'turnStarted', at: START });
-    await restarted.agentEvent({ type: 'turnEnded', at: START });
-    expect(restarted.lastFlow()?.review?.state).toBe('held');
-    expect(mailOf(restarted)).toEqual([['stage-held', ['m1']]]);
-  });
+      expect(restarted.lastFlow()?.review?.state).toBe('revising');
+      expect(mailOf(restarted)).toEqual([]);
+      if (!takenBefore) {
+        await restarted.emit('mailbox.receipt', NOTE_TAKEN_IN);
+      }
+      await restarted.agentEvent({ type: 'turnStarted', at: START });
+      await restarted.agentEvent({ type: 'turnEnded', at: START });
+      expect(restarted.lastFlow()?.review?.state).toBe('held');
+      expect(mailOf(restarted)).toEqual([['stage-held', ['m1']]]);
+    },
+  );
 
   const SAVED_REVISING: StageReview = {
     ...SAVED_HOLD,
