@@ -1247,6 +1247,14 @@ async function runCli(
   });
 }
 
+function printsSignedOut(stdout: string): boolean {
+  try {
+    return !readAccountStatus(stdout).signedIn;
+  } catch {
+    return false;
+  }
+}
+
 async function readAuthStatus(
   deps: ClaudeCodeHarnessDeps,
   profileDir: string | null,
@@ -1257,7 +1265,7 @@ async function readAuthStatus(
     profileDir,
     null,
   );
-  if (run.code !== 0) {
+  if (run.code !== 0 && !printsSignedOut(run.stdout)) {
     throw new Error(
       withStderr(`claude auth status exited with code ${run.code}`, run.stderr),
     );

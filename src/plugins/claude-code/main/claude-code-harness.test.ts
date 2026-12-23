@@ -3166,6 +3166,29 @@ describe('createClaudeCodeHarness accounts', () => {
     ]);
   });
 
+  it('accountStatus_SignedOutExit1_ResolvesSignedOut', async () => {
+    const child = authChild();
+    const { harness } = authHarness([child]);
+
+    const status = harness.accountStatus(null);
+    await exitWith(child, signedOutStatus, 1);
+
+    expect(await status).toEqual({ signedIn: false, account: null });
+  });
+
+  it('accountStatus_SignedInNonZeroExit_RejectsWithStderr', async () => {
+    const child = authChild();
+    const { harness } = authHarness([child]);
+
+    const rejected = expect(harness.accountStatus(null)).rejects.toThrow(
+      /exited with code 1.*keychain locked/,
+    );
+    child.stderr.write('keychain locked\n');
+    await exitWith(child, signedInStatus, 1);
+
+    await rejected;
+  });
+
   it('logIn_ProcessExitsSignedIn_EndsWithStatus', async () => {
     const before = authChild();
     const login = authChild();
@@ -3175,7 +3198,7 @@ describe('createClaudeCodeHarness accounts', () => {
     const url = 'https://claude.ai/oauth/authorize?code=true';
 
     harness.logIn(null, events);
-    await exitWith(before, signedOutStatus, 0);
+    await exitWith(before, signedOutStatus, 1);
     login.stdout.write(
       `Opening browser to sign in…\nIf the browser didn't open, visit: \x1b]8;;${url}\x07${url}\x1b]8;;\x07\n`,
     );
@@ -3325,7 +3348,7 @@ describe('createClaudeCodeHarness accounts', () => {
   it.each([
     {
       name: 'still signed out ends with the last stderr line',
-      before: { stdout: signedOutStatus, code: 0 },
+      before: { stdout: signedOutStatus, code: 1 },
       login: { stderr: 'Starting sign-in\nInvalid code\n', code: 1 },
       after: signedOutStatus,
       status: { signedIn: false, account: null },
@@ -3333,7 +3356,7 @@ describe('createClaudeCodeHarness accounts', () => {
     },
     {
       name: 'still signed out with no stderr ends naming the exit code',
-      before: { stdout: signedOutStatus, code: 0 },
+      before: { stdout: signedOutStatus, code: 1 },
       login: { stderr: '', code: 3 },
       after: signedOutStatus,
       status: { signedIn: false, account: null },
@@ -3373,7 +3396,7 @@ describe('createClaudeCodeHarness accounts', () => {
     },
     {
       name: 'signed out before and signed in with no account after ends signed in',
-      before: { stdout: signedOutStatus, code: 0 },
+      before: { stdout: signedOutStatus, code: 1 },
       login: { stderr: '', code: 1 },
       after: signedInNoAccountStatus,
       status: { signedIn: true, account: null },
@@ -3393,7 +3416,7 @@ describe('createClaudeCodeHarness accounts', () => {
       await settle();
     }
     loginChild.emitter.emit('close', login.code, null);
-    await exitWith(statusChild, after, 0);
+    await exitWith(statusChild, after, after === signedOutStatus ? 1 : 0);
 
     expect(heard).toEqual([['ended', { status, error }]]);
   });
