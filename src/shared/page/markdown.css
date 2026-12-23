@@ -182,6 +182,10 @@
   color: var(--wg-fg-tertiary);
 }
 
+.md-link .md-image {
+  color: inherit;
+}
+
 /* A local image or video, shown whole within the column and a phone-render
    height; images and videos on one line sit side by side. */
 .md-picture {
