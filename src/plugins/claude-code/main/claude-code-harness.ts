@@ -22,6 +22,7 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import type { Log } from '../../../contracts/log';
 import type { Paths } from '../../../contracts/paths';
 import type { ProgramCandidate } from '../../../contracts/platform';
+import type { ProcessInspector } from '../../../contracts/process-inspector';
 import type {
   ProcessRunner,
   SpawnedProcess,
@@ -107,6 +108,7 @@ import {
   type SessionFoldState,
 } from './session-fold';
 import { type SavedReply, withSavedReplies } from './session-usage';
+import { descendantsOf, STDOUT_FD, taskShellOf } from './task-shell';
 import { projectFolderName } from './transcripts';
 
 // The harness id relay hellos and saved sessions carry for Claude Code.
@@ -158,6 +160,7 @@ export interface ClaudeCodeHarnessDeps {
   log: Log;
   host: SessionHost;
   processes: Pick<ProcessRunner, 'spawn'>;
+  processInspector: ProcessInspector | null;
   files: Files;
   homeDir: string;
   paths: Paths;
@@ -642,6 +645,13 @@ function createClaudeSession(
     }
   };
 
+  const requestTaskStop = (taskId: string) =>
+    writeMessage({
+      type: 'control_request',
+      request_id: nextRequestId(),
+      request: { subtype: 'stop_task', task_id: taskId },
+    });
+
   const agentProcess: AgentProcess = {
     send(userInput, options) {
       requireRunning();
@@ -682,11 +692,7 @@ function createClaudeSession(
       writeMessage(controlRequest('interrupt', nextRequestId()));
       // Claude's interrupt leaves a main agent's background Bash running.
       for (const taskId of stoppedTaskIds) {
-        writeMessage({
-          type: 'control_request',
-          request_id: nextRequestId(),
-          request: { subtype: 'stop_task', task_id: taskId },
-        });
+        requestTaskStop(taskId);
       }
     },
     setControl(id, value) {
@@ -771,6 +777,22 @@ function createClaudeSession(
           `answerPermission for ${requestId} ignored: not waiting`,
         );
       }
+    },
+    stopTask(taskId) {
+      requireRunning();
+      requestTaskStop(taskId);
+    },
+    async findTask(taskId, processes) {
+      const { processInspector } = deps;
+      const { pid } = pipe;
+      if (processInspector === null || pid === null) {
+        return null;
+      }
+      const files = await processInspector.openFiles(
+        descendantsOf(pid, processes),
+        STDOUT_FD,
+      );
+      return taskShellOf(taskId, files, processes);
     },
   };
 

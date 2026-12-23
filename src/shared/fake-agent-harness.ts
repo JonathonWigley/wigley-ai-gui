@@ -190,7 +190,8 @@ export type FakeAgentCall =
       method: 'answerPermission';
       requestId: string;
       decision: PermissionDecision;
-    };
+    }
+  | { method: 'stopTask'; taskId: string };
 
 // `request` and `events` are the very objects `start` or `attach` received;
 // `sessionId` is the id the process reported: the request's, or the
@@ -1066,6 +1067,7 @@ function startFakeTasks(
           : subagents[task.subagent].toolUseId,
       description: task.description,
       command: task.command,
+      background: true,
     });
     return taskId;
   });
@@ -1470,6 +1472,13 @@ export function createFakeAgentHarness(
       });
     };
     permissionRaisers.set(record, raisePermission);
+    const failTask = (taskId: string) =>
+      events.agentEvent({
+        type: 'taskFinished',
+        at: clock.now(),
+        taskId,
+        outcome: 'failed',
+      });
     // Settles the waiting request `id`, emitting its answered entry when
     // `isShown`; does nothing for an id not waiting.
     const settlePermission = (
@@ -2119,12 +2128,7 @@ export function createFakeAgentHarness(
         const finishBackgroundWork = () => {
           const stoppedTasks = keepsBackgroundTasks ? [] : runningTasks;
           for (const taskId of stoppedTasks) {
-            events.agentEvent({
-              type: 'taskFinished',
-              at: clock.now(),
-              taskId,
-              outcome: 'failed',
-            });
+            failTask(taskId);
           }
           runningTasks = keepsBackgroundTasks ? runningTasks : [];
           finishSubagents(events, emitEntry, clock, runningSubagents, {
@@ -2275,6 +2279,16 @@ export function createFakeAgentHarness(
         });
         queueMicrotask(() => settlePermission(requestId, decision, true));
       },
+      stopTask(taskId) {
+        calls.push({ method: 'stopTask', taskId });
+        requireRunning();
+        if (!runningTasks.includes(taskId)) {
+          return;
+        }
+        runningTasks = runningTasks.filter((id) => id !== taskId);
+        queueMicrotask(() => failTask(taskId));
+      },
+      findTask: () => Promise.resolve(null),
     };
   }
 

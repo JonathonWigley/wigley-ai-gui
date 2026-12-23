@@ -98,6 +98,7 @@ const taskStartedA: AgentEvent = {
   agentId: 'toolu_a',
   description: 'npm test --watch',
   command: null,
+  background: true,
 };
 const taskStartedMain: AgentEvent = {
   type: 'taskStarted',
@@ -106,6 +107,7 @@ const taskStartedMain: AgentEvent = {
   agentId: MAIN_AGENT_ID,
   description: 'npm run build',
   command: null,
+  background: true,
 };
 const runningTaskA: RosterTask = {
   taskId: 'task_a',

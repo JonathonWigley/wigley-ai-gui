@@ -20,6 +20,7 @@ import type {
   PipeLine,
   SessionHost,
 } from '../../../contracts/session-host';
+import type { ProcessSample } from '../../../contracts/system-stats';
 import {
   createFakeSessionHost,
   type FakeSessionHost,
@@ -30,6 +31,10 @@ import { NESTED_SESSION_ENV } from '../../../shared/session-env';
 import type { Files } from '../../../contracts/files';
 import type { Paths } from '../../../contracts/paths';
 import type { ProgramCandidate } from '../../../contracts/platform';
+import type {
+  OpenFile,
+  ProcessInspector,
+} from '../../../contracts/process-inspector';
 import type {
   ProcessRunner,
   SpawnedProcess,
@@ -383,6 +388,7 @@ function started(
     log,
     host: childHost(fake, harnessClock, log),
     processes: childProcesses([fake.child]),
+    processInspector: null,
     files,
     homeDir: '/Users/u',
     paths: posixPaths,
@@ -544,6 +550,7 @@ function idleHarness(
     log,
     host: createFakeSessionHost(clock),
     processes: childProcesses([fakeChild().child]),
+    processInspector: null,
     files,
     homeDir,
     paths: posixPaths,
@@ -1380,6 +1387,21 @@ describe('createClaudeCodeHarness', () => {
         expect(written).toHaveLength(1 + stopped.length);
       },
     );
+
+    it('stopTask_WritesOneStopRequest_AndThrowsAfterEnd', async () => {
+      const run = await startedQuiet();
+      const before = run.written.length;
+
+      run.agent.stopTask('b1');
+
+      const written = run.written.slice(before);
+      expect(stopRequests(written)).toEqual(['b1']);
+      expect(written).toHaveLength(1);
+      run.agent.kill();
+      expect(() => run.agent.stopTask('b1')).toThrow(
+        'Claude Code process has ended',
+      );
+    });
 
     it('interrupt_TasksAllEnded_WritesNothingWhileIdle', async () => {
       const run = await startedQuiet();
@@ -2970,6 +2992,7 @@ describe('createClaudeCodeHarness past sessions', () => {
       log: () => {},
       host: createFakeSessionHost(clock),
       processes: childProcesses([fakeChild().child]),
+      processInspector: null,
       files,
       homeDir: '/Users/u',
       paths: posixPaths,
@@ -3016,6 +3039,7 @@ describe('createClaudeCodeHarness past sessions', () => {
         log: () => {},
         host: createFakeSessionHost(clock),
         processes: childProcesses([fakeChild().child]),
+        processInspector: null,
         files: createMemoryFiles(),
         homeDir: '/Users/u',
         paths: posixPaths,
@@ -3094,6 +3118,7 @@ describe('createClaudeCodeHarness accounts', () => {
       log: () => {},
       host: createFakeSessionHost(harnessClock),
       processes,
+      processInspector: null,
       files: createMemoryFiles(),
       homeDir: '/Users/u',
       paths: posixPaths,
@@ -3577,6 +3602,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       permissions?: PermissionRoute;
       log?: Log;
       command?: () => Promise<ProgramCandidate | null>;
+      processInspector?: ProcessInspector;
     } = {},
   ) {
     let uuidCount = 0;
@@ -3594,6 +3620,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       log: overrides.log ?? (() => {}),
       host,
       processes: childProcesses([]),
+      processInspector: overrides.processInspector ?? null,
       files: overrides.files ?? createMemoryFiles(),
       homeDir: overrides.homeDir ?? '/Users/u',
       paths: overrides.paths ?? posixPaths,
@@ -4432,6 +4459,93 @@ describe('createClaudeCodeHarness on the session host', () => {
     await run(host, events);
 
     expect(heard.filter(([name]) => name === 'pid')).toEqual([['pid', 4321]]);
+  });
+
+  describe('findTask', () => {
+    const outputPath = '/tmp/claude-501/proj/tasks/b1.output';
+    const sampled = (pid: number, ppid: number): ProcessSample => ({
+      pid,
+      ppid,
+      name: 'zsh',
+      path: '/bin/zsh',
+      cpuTimeMs: 0,
+      rssBytes: 0,
+      gpuTimeNs: null,
+    });
+    const processes = [
+      sampled(4321, 1),
+      sampled(5000, 4321),
+      sampled(5001, 5000),
+      sampled(6000, 1),
+    ];
+    const stdoutOf = (pid: number): OpenFile => ({
+      pid,
+      fd: 1,
+      kind: 'regularFile',
+      name: outputPath,
+    });
+
+    function inspectorOf(openFiles: ProcessInspector['openFiles']) {
+      const asked: { pids: readonly number[]; lastFd: number }[] = [];
+      const processInspector: ProcessInspector = {
+        openFiles(pids, lastFd) {
+          asked.push({ pids, lastFd });
+          return openFiles(pids, lastFd);
+        },
+        mainThreadCall: () => Promise.resolve(null),
+        pipeMetByGrep: () => Promise.resolve(null),
+      };
+      return { asked, processInspector };
+    }
+
+    it('findTask_ShellAndChildHoldTheOutput_AsksItsDescendantsAndFindsTheShell', async () => {
+      const host = createFakeSessionHost(clock);
+      const { asked, processInspector } = inspectorOf(() =>
+        Promise.resolve([stdoutOf(5001), stdoutOf(5000)]),
+      );
+      const agent = hostHarness(host, clock, { processInspector }).start(
+        request,
+        recordingEvents().events,
+      );
+      await settle();
+      const beforeThePid = await agent.findTask('b1', processes);
+      host.spawned('p-1', 4321);
+
+      const found = await agent.findTask('b1', processes);
+
+      expect(beforeThePid).toBeNull();
+      expect(found).toEqual({ rootPid: 5000, outputPath });
+      expect(asked).toEqual([{ pids: [5000, 5001], lastFd: 1 }]);
+    });
+
+    it('findTask_NoInspector_AnswersNull', async () => {
+      const host = createFakeSessionHost(clock);
+      const agent = hostHarness(host, clock).start(
+        request,
+        recordingEvents().events,
+      );
+      await settle();
+      host.spawned('p-1', 4321);
+
+      expect(await agent.findTask('b1', processes)).toBeNull();
+    });
+
+    it('findTask_InspectorRejects_Rejects', async () => {
+      const host = createFakeSessionHost(clock);
+      const { processInspector } = inspectorOf(() =>
+        Promise.reject(new Error('lsof timed out')),
+      );
+      const agent = hostHarness(host, clock, { processInspector }).start(
+        request,
+        recordingEvents().events,
+      );
+      await settle();
+      host.spawned('p-1', 4321);
+
+      await expect(agent.findTask('b1', processes)).rejects.toThrow(
+        'lsof timed out',
+      );
+    });
   });
 
   it('start_HostSpawnFails_EndsWithHint', async () => {

@@ -3012,6 +3012,7 @@ describe('createChatSessions', () => {
       agentId: MAIN_AGENT_ID,
       description: 'build',
       command: 'npm run build',
+      background: true,
     });
     test.activity('idle');
 
@@ -3287,6 +3288,7 @@ describe('createChatSessions', () => {
       agentId: MAIN_AGENT_ID,
       description: 'server',
       command: null,
+      background: true,
     });
 
     test.process.events.ended({ code: 0, error: null });
@@ -8118,6 +8120,7 @@ function backgroundEvent(at: number, background: 0 | 1): AgentEvent {
         agentId: MAIN_AGENT_ID,
         description: 'server',
         command: null,
+        background: true,
       }
     : { type: 'taskFinished', at, taskId: 'task-1', outcome: 'done' };
 }
@@ -8407,6 +8410,7 @@ describe('createChatSessions active time', () => {
       agentId: MAIN_AGENT_ID,
       description: 'server',
       command: null,
+      background: true,
     });
     events.agentEvent({
       type: 'taskFinished',
@@ -9778,6 +9782,7 @@ describe('createChatSessions attaching', () => {
           agentId: MAIN_AGENT_ID,
           description: 'task',
           command: null,
+          background: true,
         });
         return attach(request, events);
       };
@@ -13705,6 +13710,7 @@ describe('createChatSessions message and turn events', () => {
           agentId: MAIN_AGENT_ID,
           description: 'server',
           command: null,
+          background: true,
         });
         test.activity('idle');
       },
