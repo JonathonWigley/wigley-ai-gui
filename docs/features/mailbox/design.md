@@ -288,6 +288,9 @@ Every message the app sends a session on its own behalf goes through the mailbox
   that does not read or that the intake tool refused (`docs/features/managers/design.md` § Result cards and install
   cards). Its `data` holds `entry`, the entry as written, and `reasons`, why it does not read or each reason line the
   tool printed. It starts nothing: the card keeps the verdict its ledger holds.
+  `background-command` (`interrupt`; planned in `plan-stuck-stop`, not built yet) to the session whose command the app
+  stopped, once per stop (`docs/features/background-waits/design.md`). Its `data` holds `what` (`stopped`), `taskId`,
+  and `agentId`, the agent that started the command.
   `ledger-unreadable` (`next-turn`) to a ledger's manager, the first time the card sync holds a write for the ledger
   while its `show` cannot be read, and once more each time it turns unreadable again after a good read
   (`docs/features/managers/design.md` § Every card's ledger is read). Its `data` holds `ledger`, the ledger's folder

@@ -104,7 +104,7 @@ src/contracts/   interfaces and records crossing a seam, the plugin API among th
                  `plugin-catalog.ts`: `CatalogEntry`, `PluginSource`, the user side's `WatchedPluginSource` and the
                  `PluginCatalog` the host, the plugin switch and the config read;
                  `list-picker.ts`: the shared list picker's contract behind `services.picker`; `system-stats.ts`: the
-                 `SystemStats` service behind `services.systemStats` and its raw sample; `pull-requests.ts`: the `PullRequests` service behind `services.pullRequests`; `screen-capture.ts`: the
+                 `SystemStats` service behind `services.systemStats` and its raw sample; `process-inspector.ts` (planned in `plan-stuck-stop`, not built yet): the `ProcessInspector` behind `services.processInspector`, what one process waits on, null on an OS with no adapter; `pull-requests.ts`: the `PullRequests` service behind `services.pullRequests`; `screen-capture.ts`: the
                  `ScreenCapture` service behind `services.screenCapture`, the windows the OS can stream; `demo.ts`: the demo's step records — `DemoStep` and `DemoMainStep`, the `DemoStepRegistry` behind `services.demoSteps`, `DEMO_SECTIONS` in run order, `DEMO_HARNESS_ID` and `DEMO_PROFILE`; `terminals.ts`: the `TerminalHost` behind main `services.terminals`, a session's shells; `pty.ts`: the pty spawn the session host's terminal table runs over; `terminal-emulator.ts`: the `TerminalEmulator` behind page `services.terminals`, which makes a terminal screen); imports nothing
 src/config/      core commands and scopes, default settings, the core token registry and the built-in
                  themes  → read only by main
@@ -253,6 +253,9 @@ src/main/        core main process; main.ts is its composition root
                  Linux; the badge sums the open counts each source sets. The app raises no system notification: a
                  finished turn or an open form marks its session's row instead
   images/        Electron's nativeImage behind ImageEncoder: re-encodes an image smaller, as PNG or JPEG only
+  process-inspector/ planned in `plan-stuck-stop`, not built yet: the macOS adapter behind ProcessInspector (`lsof`,
+                 `sample`, `ps`, `find`), each parser a pure function over a command's text;
+                 `docs/features/background-waits/design.md`
   system-stats/  the macOS and Windows adapters behind SystemStats, each reading the OS's own commands (`ps`, `vm_stat`,
                  `ioreg`, `netstat`; CIM and performance counters on Windows) and Node's `os.cpus()` into one raw
                  sample of cumulative counters, each parser a pure function over a command's text;
@@ -421,6 +424,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  turn ends while its subagents run and its context is above the `agentWaitMinTokens` setting, the
                  rule in `main/agent-wait.ts`; gives chat the `deadlineMinutes` setting as the deadline of every
                  compaction, past which chat interrupts one still running so the queue behind it goes out); `docs/features/auto-compact/design.md`
+  waits/         planned in `plan-stuck-stop`, not built yet: manifest.ts, main/ (samples the process tree of each
+                 running task every 15 s, stops one that is certainly stuck through chat's `stopTask`, and mails its
+                 session why); `docs/features/background-waits/design.md`
   session-log/   manifest.ts, main/ and a page part that draws nothing and registers its demo step (hears chat's and sessions' lifecycle events, appends each to
                  `session-events.jsonl` in its plugin data, registers the Recently closed resume section through chat's
                  `addResumeSection`, hands its self-test script; `sampleRecentlyClosed` gives the demo step's rows while the demo runs); `docs/features/session-log/design.md`
