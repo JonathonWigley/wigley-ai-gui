@@ -1,8 +1,8 @@
 import type { PresenterHook } from '../../../contracts/presenter-route';
 import { MANAGER_REVIEW_NOTE } from './review-note';
 
-// The behaviours a manager's presenter route registers, in hand-off order; the pinned manager rules read their
-// lines. `before-user`: the Answers forms switch, then the review pointer. `after-user`: the answer review.
+// The behaviours a manager's presenter route registers, in hand-off order; the manager rules read their lines.
+// `before-user`: the Answers forms switch, then the review pointer. `after-user`: the answer review.
 // `turn-end`: the nudge.
 export function createManagerHooks(deps: {
   answersForms(managerId: string): boolean;

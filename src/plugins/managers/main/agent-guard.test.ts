@@ -131,7 +131,7 @@ describe('createAgentGuard', () => {
       request: bash('git push'),
       reply: {
         refuse:
-          'A manager does no repo work, so `git push` is refused here. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (Intake). When the user approved a push, forward that approval to the worker (Forwarding an approval), and the worker runs it and resolves any conflict itself.',
+          'A manager does no repo work, so `git push` is refused here. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (`manager-reference/routing.md`). When the user approved a push, forward that approval to the worker (`manager-reference/approvals.md`), and the worker runs it and resolves any conflict itself.',
       },
     },
     {
@@ -357,7 +357,7 @@ describe('createAgentGuard', () => {
       request: write('/r/src/a.ts'),
       reply: {
         refuse:
-          "A manager does no repo work, so this edit of /r/src/a.ts is refused: it lies in a git working tree outside your domains' folders. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (Intake), a one-line docs or follow-ups fix included.",
+          "A manager does no repo work, so this edit of /r/src/a.ts is refused: it lies in a git working tree outside your domains' folders. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (`manager-reference/routing.md`), a one-line docs or follow-ups fix included.",
       },
     },
     {

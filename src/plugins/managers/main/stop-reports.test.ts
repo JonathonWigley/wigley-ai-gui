@@ -74,6 +74,8 @@ const RESULT_41: TerminalAction = { on: 'result', message: 41 };
 
 const BLOCKER_41: TerminalAction = { on: 'blocker', message: 41 };
 
+const ANSWER_41: TerminalAction = { on: 'answer', message: 41 };
+
 describe('lastReplyLines', () => {
   it.each([
     {
@@ -152,6 +154,14 @@ describe('stopReportText', () => {
       flow: { workflow: 'p:large', stage: 'planReady' },
       lines: ['Done.'],
       text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIts workflow is p:large at stage planReady.\nIt sent you a result (#41) this turn.\nIts last reply ends:\n> Done.\n${NOTE_LINE}`,
+    },
+    {
+      given: 'a finished turn after an answer',
+      how: 'idle',
+      terminal: ANSWER_41,
+      flow: null,
+      lines: ['Done.'],
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIt sent you an answer (#41) this turn.\nIts last reply ends:\n> Done.\n${NOTE_LINE}`,
     },
     {
       given: 'a finished turn waiting on its open form',
@@ -563,6 +573,7 @@ function reportsFixture(
     mailWait: null as Promise<readonly RowMail[]> | null,
     // Whether the mailbox refuses each send while set.
     sendFails: false,
+    openWork: false as boolean | 'rejects',
   };
   let nextHandle = 1;
   const flowsRead = store.read(workflowFlowsSlot, 'test');
@@ -662,6 +673,10 @@ function reportsFixture(
         }
       },
     },
+    hasOpenWork: () =>
+      fake.openWork === 'rejects'
+        ? Promise.reject(new Error('no ledger'))
+        : Promise.resolve(fake.openWork),
     runStartOf: (workerId) => runStarts.of(workerId),
     stopped: (workerId, turn, block) => stops.push([workerId, turn, block]),
     log: (line) => log.push(line),
@@ -2033,6 +2048,7 @@ describe('createStopReports', () => {
     mail?: RowMail[];
     flow?: FlowFields;
     background?: number;
+    openWork?: boolean | 'rejects';
     sends: SendCall[];
   }>([
     {
@@ -2065,6 +2081,33 @@ describe('createStopReports', () => {
             terminal: { on: 'question', message: 9 },
           }),
           { on: 'question', message: 9 },
+        ),
+      ],
+    },
+    {
+      given: 'an answer sent in the run with no open work',
+      mail: [workerMail('answer', NOW + 5)],
+      sends: [
+        answered(
+          stopReportText({ ...BASE_REPORT, terminal: ANSWER_41 }),
+          ANSWER_41,
+        ),
+      ],
+    },
+    {
+      given: 'an answer sent in the run with open work',
+      mail: [workerMail('answer', NOW + 5)],
+      openWork: true,
+      sends: [needsManager(REPORT)],
+    },
+    {
+      given: 'an answer sent in the run and open work not read',
+      mail: [workerMail('answer', NOW + 5)],
+      openWork: 'rejects',
+      sends: [
+        answered(
+          stopReportText({ ...BASE_REPORT, terminal: ANSWER_41 }),
+          ANSWER_41,
         ),
       ],
     },
@@ -2139,6 +2182,7 @@ describe('createStopReports', () => {
     const { reports, sends, fake } = reportsFixture({ flow: row.flow });
     fake.background = row.background ?? 0;
     fake.mail = row.mail ?? [];
+    fake.openWork = row.openWork ?? false;
     if (row.started !== false) {
       reports.started('row-w');
     }

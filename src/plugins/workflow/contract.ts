@@ -786,6 +786,7 @@ export interface WorkflowMainExports {
   // nothing new, a turn end that holds nothing, or a session with no flow.
   // Folds nothing into the real flow.
   reviewerAtTurnEnd(sessionId: string): string | null;
+  hasOpenWork(sessionId: string): Promise<boolean>;
   // Puts the session on `base` over its claimed run, or takes it off with null:
   // held for the app run, given to a flow that opens later, never saved.
   setBase(sessionId: string, base: FlowBase | null): void;

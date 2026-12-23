@@ -285,7 +285,8 @@ the tests deleted or skipped (`docs/features/worker-stop-gates/design.md`).
   no `projectPathFlag` or `projectPathVariable`. Give a kind whose subcommands differ one entry per
   subcommand that checks (`["run", "drive", "click"]`, not `["run", "drive"]`), so `start` or `help` never count.
 - `files` are repo-relative globs of test files, and `skipMarkers` the texts whose appearance on an added line skips
-  a test (`it.skip(`, `[Ignore`).
+  a test (`it.skip(`, `[Ignore`). A text that starts with a word character matches only at a word start, so
+  `it.skip(` does not match `wait.skip(`.
 
 ```json
 "checks": {

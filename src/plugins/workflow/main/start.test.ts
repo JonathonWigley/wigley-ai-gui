@@ -3612,6 +3612,19 @@ describe('workflowMainPart › stage review', () => {
     },
   );
 
+  it.each([
+    { name: 'no reviewer', reviewer: null, expected: true },
+    { name: 'held for a reviewer', reviewer: 'm1', expected: false },
+  ])(
+    'HasOpenWork_PlanReadyWithOpenTasks_$name',
+    async ({ reviewer, expected }) => {
+      const workflow = await startAtPlanReady(reviewer);
+      await settled();
+
+      expect(await workflow.exported().hasOpenWork('s1')).toBe(expected);
+    },
+  );
+
   // Breaks when a hold from an earlier turn, which sends the manager nothing
   // new, excuses a later turn's unreported work at the stop gate.
   it('ReviewerAtTurnEnd_AlreadyHeldOrUnknown_Null', async () => {

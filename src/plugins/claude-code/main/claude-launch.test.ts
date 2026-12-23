@@ -549,6 +549,18 @@ describe('claudeLaunch', () => {
       expect(launch.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS).toBe('5000');
     },
   );
+
+  // Breaks if an app started from a manager's shell passes the manager mark on to every session it starts.
+  it('claudeEnv_ManagerMarkInherited_IsDropped', () => {
+    const cleaned = claudeEnv(
+      { HOME: '/h', WIGLEY_SESSION_MANAGER: '1' },
+      null,
+      '/h',
+      posixPaths,
+    );
+
+    expect(cleaned).toEqual({ HOME: '/h' });
+  });
 });
 
 describe('claudeSpawn', () => {

@@ -126,7 +126,7 @@ export function ownCommits(overrides: Partial<OwnCommitsDeps> = {}) {
   return { own, data, logs };
 }
 
-// A live Bash call in `folder` that started a moment ago and ended just now.
+// A live Bash call in `folder` that started a minute ago and ended just now.
 export function call(
   folder: string,
   command: string,
@@ -139,7 +139,7 @@ export function call(
     command,
     output,
     isError: false,
-    startedAt: Date.now() - 2000,
+    startedAt: Date.now() - 60_000,
     endedAt: null,
     replayed: false,
     folder,
