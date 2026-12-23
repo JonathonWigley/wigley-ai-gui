@@ -3,6 +3,7 @@ Measured on `claude --version` → `2.1.304 (Claude Code)`, 2026-10-20, macOS.
 § Subagents and § Compaction's opening probe measured on 2.1.316, 2026-11-01. § Queued messages, § Message lifecycle
 and § Interrupt's idle case measured on 2.1.317, 2026-11-02. § Compaction's subsections measured on 2.1.318, 2026-11-03.
 § Subagents' Probe 7 measured on 2.1.318, 2026-11-04. § Send now measured on 2.1.319, 2026-11-10.
+§ Interrupt during an automatic compaction measured on 2.1.356, 2026-12-23.
 
 # Claude Code stream-json wire facts
 
@@ -1383,6 +1384,36 @@ U(Reply with the single word after.). One sample, with the interrupt written wit
   are the marks of the cancel. (§ Message lifecycle's `cancelled` after an error `result` is a model turn's shape.)
 - The `after` turn runs as a normal turn on the uncompacted context (37,212 tokens).
 
+### Interrupt during an automatic compaction
+
+One run on haiku, `CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000`, `--setting-sources project,local`. Turn 1 starts a background
+Bash (`sleep 45`). Turn 2's message brings the context to about 87,000 tokens, so its automatic compaction starts before
+the first model request; a plain `interrupt` goes 2 s after its `compacting` line, then U(Reply with the single word
+after.) 12 s later.
+
+```
+ 6.66 IN  U(…run cat notes.txt…)
+ 6.68 {"type":"system","subtype":"status","status":"compacting",…}
+ 8.69 IN  {"type":"control_request","request_id":"probe-int","request":{"subtype":"interrupt"}}
+ 8.69 control_response success, still_queued []
+ 8.69 {"type":"system","subtype":"status","status":null,"compact_result":"failed","compact_error":"aborted"}
+ 8.70 user [{"type":"text","text":"[Request interrupted by user]"}]
+ 8.70 result/error_during_execution  is_error true, terminal_reason "aborted_streaming"
+ 8.70 command_lifecycle cancelled
+20.72 IN  U(Reply with the single word after.)
+20.73 status compacting
+27.37 status null, compact_result "success", then compact_boundary, trigger "auto"
+31.70 result/success
+49.78 system/task_notification  (the background Bash, completed)
+```
+
+- **A plain interrupt stops an automatic compaction** 2 s into its summary request, within 10 ms, and ends the turn as
+  an interrupted model turn does.
+- **The error text differs from `/compact`'s**: `aborted`, not `API Error: Request was aborted.`, and no
+  `Compaction canceled.` line comes.
+- **The next message compacts again**: the context is still over the threshold, so its turn opens with a new attempt.
+- **A background Bash keeps running** through the interrupt and completes at its own time.
+
 ### A message during /compact
 
 Stdin: `T1`; after its `result`, `U(/compact)` with uuid `…705e`; at the first `compacting` line,
@@ -1541,6 +1572,6 @@ driver waits until a boundary prints or 65 minutes from spawn pass, then closes 
   beat what the app passes. `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` moved nothing on this model in either place: the threshold
   stayed 967000, `autocompactSource` `model-default`.
 
-Not measured: an interrupt after the summary request has run for a while (the probe's interrupt came within 10 ms of
-`compacting`); an interrupt or a message during an automatic compaction; a `compacting` line repeating inside one attempt
+Not measured: an interrupt after a summary request has run for minutes (the probes' came within 10 ms and 2 s of
+`compacting`); a message during an automatic compaction; a `compacting` line repeating inside one attempt
 (`compact_output_chars` above 0).

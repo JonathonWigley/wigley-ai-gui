@@ -1323,6 +1323,16 @@ describe('createStreamDecoder', () => {
       entries: [{ kind: 'raw' }],
     },
     {
+      case: 'failed status of an interrupted automatic compaction',
+      text: compactStatus({
+        status: null,
+        compact_result: 'failed',
+        compact_error: 'aborted',
+      }),
+      compaction: { phase: 'failed' },
+      entries: [{ kind: 'raw' }],
+    },
+    {
       case: 'failed status of a routine automatic attempt',
       text: compactStatus({
         status: null,
