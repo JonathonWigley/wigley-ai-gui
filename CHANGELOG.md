@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager's change card for a standing instruction follows the factory card shape, its Lands in line naming the domain the record lands in.
+
 ## 1.121.2 — 2026-12-22
 
 ### Fixed
