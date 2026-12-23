@@ -506,6 +506,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - last fix pass · e15b3ed05 · tier Low: one replayed event, two test rows · no re-review, both cycles used
 - close pass · febfba296 · 1 · the reader stopped at its budget: carry-over, start-tokens, note-state and stand-in tests not listed for missing rows
 ### Test gate
+- High: message delivery, conversation identity and saved state, reached by every session · the whole npm test, since every session's path changed · 8ade8530d · skipped: none · known: own-commits.test.ts can fail under heavy load, passed here · passed: 28,082 tests in 1,105 files with no type errors, typecheck, lint, check step, relay 121 (3 skipped), checklist 7
 
 ## Hand-off
 
