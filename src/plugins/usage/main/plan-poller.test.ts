@@ -163,6 +163,40 @@ describe('createPlanPoller', () => {
     },
   );
 
+  // Breaks if a turn end on a signed-out profile waits out the interval, or
+  // many of them poll more than once a minute.
+  it.each([
+    { at: 30_000, expectedRounds: 1, expectedMs: 30_000 },
+    { at: 60_000, expectedRounds: 2, expectedMs: 60_000 },
+  ])('poller_PollSoon_At$at', async ({ at, expectedRounds, expectedMs }) => {
+    const run = setup(300);
+    run.poller.start();
+    await run.settleAll();
+    run.clock.at = at;
+
+    run.poller.pollSoon();
+    run.poller.pollSoon();
+
+    expect(run.rounds).toHaveLength(expectedRounds);
+    expect(run.armedMs()).toEqual([expectedMs]);
+  });
+
+  // Breaks if a late turn end starts a poller that is stopped or not started.
+  it('poller_PollSoon_BeforeStartOrDisposed_DoesNothing', () => {
+    const unstarted = setup();
+    const disposed = setup();
+    disposed.poller.start();
+    disposed.poller.dispose();
+    disposed.clock.at = 100_000;
+
+    unstarted.poller.pollSoon();
+    disposed.poller.pollSoon();
+
+    expect(unstarted.calls).toEqual([]);
+    expect(disposed.rounds).toHaveLength(1);
+    expect(disposed.armedMs()).toEqual([]);
+  });
+
   it('poller_Polled_ReportsResultOrErrorText', async () => {
     const run = setup();
     run.poller.start();

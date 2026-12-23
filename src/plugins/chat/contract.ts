@@ -434,7 +434,9 @@ export interface ChatSessionInfo {
   // What the provider refused the row's last turn for, when the same request
   // would be refused again; null when nothing blocks the row. The user's own
   // message, a clear, a sign-in to its profile, its reset time passing, a turn
-  // that ends otherwise and, for `contextFull`, a finished compaction end it.
+  // that ends otherwise and, for `contextFull`, a finished compaction end it;
+  // so does a working login to its profile made anywhere, for `signIn`
+  // (`ChatMainExports.loginWorked`).
   // `resetsAt` is null too for a limit still refusing after the reset it named.
   // Not saved.
   blocked: TurnBlock | null;
@@ -1209,6 +1211,8 @@ export interface ChatMainExports {
   onRoleChanged(
     listener: (rowId: string, role: string | null) => void,
   ): Disposable;
+  loginWorked(profileDir: string, at: number): void;
+  isSignedOut(profileDir: string): boolean;
 }
 
 export const chatMainKey: DependencyKey<ChatMainExports, 'main', 'chat'> = {

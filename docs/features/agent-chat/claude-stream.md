@@ -362,9 +362,12 @@ process.
 
 ## Auth
 
-Measured on 2.1.309, 2026-10-23. `claude auth` has `login`, `logout` and `status`; each reads `CLAUDE_CONFIG_DIR`.
+Measured on 2.1.309, 2026-10-23, the exit codes and the expired login on 2.1.356, 2026-12-23. `claude auth` has
+`login`, `logout` and `status`; each reads `CLAUDE_CONFIG_DIR`.
 
-- **`claude auth status --json`** prints one JSON object and exits 0, signed in or not:
+- **`claude auth status --json`** prints one JSON object; it exits 0 signed in and 1 signed out. With an expired login
+  that cannot refresh it still says `loggedIn: true` and exits 0, while `claude -p /usage` prints no usage report and
+  exits 0, so only a usage report proves a login works.
   signed in → `{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"<email>","orgName":"…","subscriptionType":"max","configDirectory":"<config>",…}`;
   an empty config folder → `{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty","configDirectory":"<config>",…}`.
 - **`claude auth login`** runs with no terminal (stdin a pipe). It prints `Opening browser to sign in…`, opens the

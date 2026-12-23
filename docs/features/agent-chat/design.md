@@ -386,7 +386,8 @@ interview on 2026-10-23; this file is the record of both.
   - **A refused turn**: a turn the provider refuses until the user acts or a limit resets stands on the row as
     `ChatSessionInfo.blocked` (`docs/features/mailbox/design.md` § A refused turn). Chat adds one notice and stops
     nothing of the user's own: the user's next send, a compaction, a clear or a sign-in ends the block, and so does the
-    reset time, with the `unblocked` event.
+    reset time, with the `unblocked` event. A `signIn` block also ends on a login that works, made anywhere
+    (`chat.loginWorked`).
   - **Send prefix**: a plugin that owes a row text which should lead the row's next turn, not start a turn of its
     own, registers a reader through `addSendPrefix` (the mailbox's `next-turn` mail). At each write
     that starts a turn — an idle `send` once its gates let it through, the next queued message at a turn's end, a

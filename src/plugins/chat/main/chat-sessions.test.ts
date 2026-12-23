@@ -16315,6 +16315,153 @@ describe('a row whose turns are refused', () => {
     },
   );
 
+  const PERSONAL_DIR = '~/.claude-personal';
+  // The row's latest process reports a turn refused at `at`.
+  const refuse = (test: Started, at: number, block = SIGNED_OUT) => {
+    test.harness.processes
+      .at(-1)
+      ?.events.agentEvent({ type: 'turnBlocked', at, block });
+  };
+
+  // Breaks if a working login frees a row it does not speak for, or leaves one
+  // it does.
+  it.each<{
+    case: string;
+    block: TurnBlock;
+    dir: string;
+    at: number;
+    frees: boolean;
+    isSignedOut: boolean;
+  }>([
+    {
+      case: 'LaterLogin',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 1001,
+      frees: true,
+      isSignedOut: true,
+    },
+    {
+      case: 'OtherProfile',
+      block: SIGNED_OUT,
+      dir: '~/.claude',
+      at: 1001,
+      frees: false,
+      isSignedOut: false,
+    },
+    {
+      case: 'LoginAtTheRefusal',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 1000,
+      frees: false,
+      isSignedOut: true,
+    },
+    {
+      case: 'LoginBeforeTheRefusal',
+      block: SIGNED_OUT,
+      dir: PERSONAL_DIR,
+      at: 999,
+      frees: false,
+      isSignedOut: true,
+    },
+    {
+      case: 'LimitBlock',
+      block: { reason: 'limit', message: FAKE_LIMIT_ERROR, resetsAt: null },
+      dir: PERSONAL_DIR,
+      at: 1001,
+      frees: false,
+      isSignedOut: false,
+    },
+  ])('loginWorked_$case', async ({ block, dir, at, frees, isSignedOut }) => {
+    const test = await started();
+    refuse(test, 1000, block);
+    const signedOutBefore = test.chat.isSignedOut(dir);
+
+    test.chat.loginWorked(dir, at);
+    test.chat.loginWorked(dir, at);
+
+    expect(signedOutBefore).toBe(isSignedOut);
+    expect(blockedOf(test) === null).toBe(frees);
+    expect(eventsOf(test, 'unblocked')).toHaveLength(frees ? 1 : 0);
+  });
+
+  // A row a working login freed at 2000 and refused again at 3000.
+  const refusedAfterLogin = async () => {
+    const test = await started();
+    refuse(test, 1000);
+    test.chat.loginWorked(PERSONAL_DIR, 2000);
+    test.process.events.agentEvent({ type: 'turnEnded', at: 3000 });
+    refuse(test, 3000);
+    return test;
+  };
+
+  // Breaks if a provider that answers usage yet refuses turns has each poll
+  // send the row's mail again.
+  it.each([
+    { after: 300_000, isFreed: false },
+    { after: 300_001, isFreed: true },
+  ])(
+    'loginWorked_RefusedAfterALogin_WaitsBeforeFreeing: $after',
+    async ({ after, isFreed }) => {
+      const test = await refusedAfterLogin();
+
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + after);
+
+      expect(blockedOf(test) === null).toBe(isFreed);
+    },
+  );
+
+  // Breaks if a row keeps its wait once its block ended some other way.
+  it.each<{ by: string; end: (test: Started) => Promise<void> | void }>([
+    {
+      by: 'a turn that goes through',
+      end: (test) => {
+        test.process.events.agentEvent({ type: 'turnEnded', at: 4000 });
+        test.process.events.agentEvent({ type: 'turnEnded', at: 5000 });
+      },
+    },
+    {
+      by: "the user's message",
+      end: (test) => {
+        test.chat.send(ROW_ID, { text: 'go', images: [], byUser: true });
+      },
+    },
+    { by: 'signedIn', end: (test) => test.chat.signedIn('personal') },
+    {
+      by: 'a compaction',
+      end: (test) => {
+        test.process.events.agentEvent(compactionEndedEvent('done', 'harness'));
+      },
+    },
+    {
+      by: 'a clear',
+      end: async (test) => {
+        await test.chat.clear(ROW_ID);
+        await flush();
+        test.chat.send(ROW_ID, { text: 'go', images: [] });
+        await flush();
+      },
+    },
+    {
+      by: 'a limit refusal',
+      end: (test) =>
+        refuse(test, 4000, {
+          reason: 'limit',
+          message: FAKE_LIMIT_ERROR,
+          resetsAt: null,
+        }),
+    },
+  ])('loginWorked_WaitStartsOverAfter $by', async ({ end }) => {
+    const test = await refusedAfterLogin();
+
+    await end(test);
+    refuse(test, 10_000);
+    test.chat.loginWorked(PERSONAL_DIR, 10_001);
+
+    expect(blockedOf(test)).toBeNull();
+  });
+
   it('clear_EndsTheBlockAndResetsTheContext', async () => {
     const test = await limited();
     const resetsBefore = eventsOf(test, 'contextReset').length;
