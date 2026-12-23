@@ -278,7 +278,7 @@ export function unpushedReasonOf({
 }: UnpushedCommit): string {
   const shown = `commit ${sha.slice(0, SHOWN_SHA_LENGTH)}`;
   if (reason === 'unknown') {
-    return `${shown}, named in the result, is in no clone the worker used`;
+    return `${shown} is in no clone the worker used`;
   }
   const commit = subject === null ? shown : `${shown} "${subject}"`;
   if (reason === 'lost') {

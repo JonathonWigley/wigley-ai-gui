@@ -212,7 +212,12 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     expect(logs).toEqual([expect.stringContaining(clone)]);
   });
 
-  it.each<{ name: string; command: string; unresolved: string[] }>([
+  it.each<{
+    name: string;
+    command: string;
+    output?: string;
+    unresolved: string[];
+  }>([
     {
       name: 'keeps',
       command: 'cd "$(cat dir)" && git commit -m x',
@@ -228,17 +233,26 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
       command: 'cat old.log',
       unresolved: [],
     },
-  ])('$name a printed sha no clone holds', async ({ command, unresolved }) => {
-    const { own, data } = ownCommits({
-      git: { ...git, topLevel: async () => null },
-    });
-    own.bashCall(SESSION, call('/r/app', command, lineOf('abc1234', 'x')));
-    await own.settled();
+    {
+      name: 'reads no log line’s number as',
+      command: 'npm test && git commit -m x',
+      output: '[pid 12345] started\n',
+      unresolved: [],
+    },
+  ])(
+    '$name a printed sha no clone holds',
+    async ({ command, output = lineOf('abc1234', 'x'), unresolved }) => {
+      const { own, data } = ownCommits({
+        git: { ...git, topLevel: async () => null },
+      });
+      own.bashCall(SESSION, call('/r/app', command, output));
+      await own.settled();
 
-    const { own: reloaded } = ownCommits({ data });
+      const { own: reloaded } = ownCommits({ data });
 
-    expect(await reloaded.unresolvedOf(SESSION)).toEqual(unresolved);
-  });
+      expect(await reloaded.unresolvedOf(SESSION)).toEqual(unresolved);
+    },
+  );
 
   it.each<{
     name: string;
@@ -301,16 +315,25 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     expect(logs).toEqual([]);
   });
 
-  it('says the saved record could not be read', async () => {
-    const data = {
-      ...createMemoryFiles(),
-      read: () => Promise.reject(new Error('EACCES')),
-    };
+  // The load rewrites the file, since it holds a line that is dropped.
+  it.each<{ failing: 'read' | 'write'; unreadCount: number }>([
+    { failing: 'read', unreadCount: 1 },
+    { failing: 'write', unreadCount: 0 },
+  ])(
+    'has $unreadCount unread sentences when the record’s $failing fails',
+    async ({ failing, unreadCount }) => {
+      const saved = createMemoryFiles();
+      await saved.write('commits.jsonl', 'not json\n');
+      const data = {
+        ...saved,
+        [failing]: () => Promise.reject(new Error('EACCES')),
+      };
 
-    const { own } = ownCommits({ data });
+      const { own } = ownCommits({ data });
 
-    expect(await own.unreadOf(SESSION)).toHaveLength(1);
-  });
+      expect(await own.unreadOf(SESSION)).toHaveLength(unreadCount);
+    },
+  );
 
   it('leaves out a commit made before the call started', async () => {
     const clone = newClone();

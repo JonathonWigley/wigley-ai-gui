@@ -645,7 +645,7 @@ describe('closesCards', () => {
         branch: null,
         reason: 'unknown',
       },
-      line: 'commit 1a2b3c4, named in the result, is in no clone the worker used',
+      line: 'commit 1a2b3c4 is in no clone the worker used',
     },
   ])('unpushedReasonOf_SaysWhy ($line)', ({ commit, line }) => {
     expect(unpushedReasonOf(commit)).toBe(line);

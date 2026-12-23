@@ -27,7 +27,7 @@ export interface CommitCommands {
 export const COMMIT_COMMANDS = ['commit', 'cherry-pick', 'revert'];
 
 const COMMIT_LINE =
-  /^\[(detached HEAD|[^\s\]]+)(?: \(root-commit\))? ([0-9a-f]{4,40})\] /gm;
+  /^\[(detached HEAD|[^\s\]]+)(?: \(root-commit\))? ([0-9a-f]{7,40})\] /gm;
 // `-C` is read as the pattern's project path, so `$NAME` in it expands.
 const GIT: CommandPattern = {
   program: 'git',

@@ -87,7 +87,9 @@ export function createCommitStore(deps: CommitStoreDeps): CommitStore {
       }
       const kept = [...saved.values()].map(textOf).join('');
       if (kept !== text) {
-        await data.write(FILE, kept);
+        await data.write(FILE, kept).catch((error: unknown) => {
+          log(`own commits file not rewritten: ${errorText(error)}`);
+        });
       }
     } catch (error) {
       isLoadFailed = true;

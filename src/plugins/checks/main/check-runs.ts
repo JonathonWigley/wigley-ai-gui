@@ -80,12 +80,14 @@ export interface CheckRunsDeps {
   log: PluginLog;
   // The installed plugins' check commands, read on each settled call.
   commands(): readonly CheckCommand[];
-  // Hears each settled live Bash call that has a command and a result, and
-  // each such replayed one that runs a commit command or prints a commit line.
+  // Hears each settled live Bash call that has a command and a result, each
+  // such replayed one that runs a commit command or prints a commit line, and
+  // each commit command's call that ends with no result.
   onBashCall?(sessionId: string, call: SettledBashCall): void;
 }
 
-// A Bash call that got its result. `output` is the result's text, `startedAt`
+// A Bash call that is over. `output` is the result's text, empty with
+// `isError` for a call that ended with no result, `startedAt`
 // the time of its `toolStarted`, and `folder` the one it started in: the one
 // its hook reported when `isFolderReported`, else the session's. `replayed`
 // when a re-attach replayed its start and this app run never saw it live.
@@ -96,7 +98,7 @@ export interface SettledBashCall {
   output: string;
   isError: boolean;
   startedAt: number;
-  // Null for a call that ended just now.
+  // Null for a call whose result just came.
   endedAt: number | null;
   replayed: boolean;
   folder: string | null;
@@ -115,7 +117,8 @@ export interface CheckRuns {
   // Waits for every recording the session started before the call.
   recorded(sessionId: string): Promise<RecordedSession>;
   // Waits until `onBashCall` has heard the session's commit-making Bash calls
-  // that are running now, or their turn or process ended with no result.
+  // that are running now; one whose command was never known is waited for only
+  // until its turn or process ends.
   commitCallsHeard(sessionId: string): Promise<void>;
   // Whether the session was ever opened here, forgotten since or not.
   wasOpened(sessionId: string): boolean;
@@ -146,9 +149,11 @@ interface RootRecord {
 // it records no check run. `replayedEntry`: a replayed call's entry that holds
 // its result already, waiting for the replayed `toolFinished` that times it.
 // `wait` is what `commitCallsHeard` waits on, held while the call may make a
-// commit and its turn and process run.
+// commit and its turn and process run. `command` is kept here since chat's
+// entries may be gone when the call ends.
 interface OpenCall {
   readonly agentId: string;
+  command: string | null;
   readonly startedAt: number;
   readonly replayed: boolean;
   readonly replayedEntry: ToolEntry | null;
@@ -205,7 +210,8 @@ interface LocatedMatch {
 // clone whose origin repo name it is. A subagent's call counts for its session; chat's
 // preview row is left out. A replayed call records no run, since the content id
 // it ran on is gone, but `onBashCall` hears one that may have made a commit,
-// once the replay's roots have joined. A session's roots are its folder's clone, each
+// once the replay's roots have joined. A commit command's call that ends with
+// no result is heard the same way and is done. A session's roots are its folder's clone, each
 // written file's clone (a replayed write included) and each run's. Each root
 // keeps its last good live read: its main clone when it is a linked worktree,
 // and its HEAD and branch. The read runs when the root joins and again at
@@ -304,16 +310,61 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     };
   };
 
-  // Ends the wait on each open call `ends` picks. Such a call may never get a
-  // result; one that still does is recorded then.
-  const endWaits = (
+  // Hands a call to `onBashCall` with the session's roots, a replayed one once
+  // its replay's roots have joined, then ends the wait for it.
+  const passOn = (
     sessionId: string,
     record: SessionRecord,
+    call: Omit<SettledBashCall, 'roots'>,
+    wait: OpenCall['wait'],
+  ): void => {
+    const hear = (): void => {
+      deps.onBashCall?.(sessionId, { ...call, roots: placesOf(record) });
+      wait?.resolve();
+    };
+    if (!call.replayed) {
+      hear();
+      return;
+    }
+    const pass = async (): Promise<void> => {
+      // The replay's later events come in this same task and join more roots.
+      await Promise.resolve();
+      await Promise.all(record.pending);
+      hear();
+    };
+    const held = { sessionId, passed: pass() };
+    passing.add(held);
+    void held.passed.finally(() => passing.delete(held));
+  };
+
+  // Ends each open call `ends` picks, which got no result by `endedAt`. A
+  // commit command's call is passed on as failed and is done; a call whose
+  // command was never known is only no longer waited for.
+  const endCalls = (
+    sessionId: string,
+    record: SessionRecord,
+    endedAt: number,
     ends: (call: OpenCall, toolUseId: string) => boolean,
   ): void => {
     for (const [toolUseId, call] of record.openCalls) {
-      if (call.wait !== null && ends(call, toolUseId)) {
-        call.wait.resolve();
+      const { command, startedAt, replayed, wait } = call;
+      if (wait === null || !ends(call, toolUseId)) {
+        continue;
+      }
+      if (command !== null && runsCommitCommand(command)) {
+        const ended = {
+          toolUseId,
+          command,
+          output: '',
+          isError: true,
+          startedAt,
+          endedAt,
+          replayed,
+          ...finishCall(record, toolUseId),
+        };
+        passOn(sessionId, record, ended, wait);
+      } else {
+        wait.resolve();
         call.wait = null;
         log(
           `${sessionId}: commit call ${toolUseId} no longer waited for: its turn or process ended with no result`,
@@ -339,26 +390,17 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       wait?.resolve();
       return;
     }
-    const pass = async (): Promise<void> => {
-      // The replay's later events come in this same task and join more roots.
-      await Promise.resolve();
-      await Promise.all(record.pending);
-      deps.onBashCall?.(sessionId, {
-        toolUseId,
-        command,
-        output: result.text,
-        isError: result.isError,
-        startedAt,
-        endedAt,
-        replayed: true,
-        ...start,
-        roots: placesOf(record),
-      });
-      wait?.resolve();
+    const passed = {
+      toolUseId,
+      command,
+      output: result.text,
+      isError: result.isError,
+      startedAt,
+      endedAt,
+      replayed: true,
+      ...start,
     };
-    const held = { sessionId, passed: pass() };
-    passing.add(held);
-    void held.passed.finally(() => passing.delete(held));
+    passOn(sessionId, record, passed, wait);
   };
 
   const startCall = (
@@ -386,6 +428,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     const known = record.openCalls.get(toolUseId);
     record.openCalls.set(toolUseId, {
       agentId,
+      command: command ?? known?.command ?? null,
       startedAt: at,
       // A re-attach replays a live call that still runs.
       replayed: replayed && (known === undefined || known.replayed),
@@ -413,7 +456,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       wait?.resolve();
       return;
     }
-    deps.onBashCall?.(sessionId, {
+    const settled = {
       toolUseId,
       command,
       output: result.text,
@@ -422,9 +465,8 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       endedAt: null,
       replayed: false,
       ...start,
-      roots: placesOf(record),
-    });
-    wait?.resolve();
+    };
+    passOn(sessionId, record, settled, wait);
     const commands = deps.commands();
     const linePassed = !result.isError;
     const isBackgroundCall = isBackgrounded(input);
@@ -507,6 +549,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     if (item.result === null) {
       // Its `toolStarted` came before this entry told its command.
       const command = bashCommandOf(item.input);
+      call.command = command ?? call.command;
       if (call.wait !== null && !runsCommitCommand(command ?? '')) {
         call.wait.resolve();
         call.wait = null;
@@ -541,15 +584,27 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
         if (call !== undefined && call.replayedEntry !== null) {
           passReplayed(sessionId, record, call.replayedEntry, call, event.at);
         } else {
-          endWaits(sessionId, record, (_, id) => id === event.toolUseId);
+          endCalls(
+            sessionId,
+            record,
+            event.at,
+            (_, id) => id === event.toolUseId,
+          );
         }
-      } else if (event.type === 'turnEnded') {
-        endWaits(sessionId, record, ({ agentId }) => agentId === MAIN_AGENT_ID);
-      } else if (
-        event.type === 'sessionStarted' ||
-        event.type === 'sessionEnded'
-      ) {
-        endWaits(sessionId, record, () => true);
+        return;
+      }
+      const isProcessEvent =
+        event.type === 'sessionStarted' || event.type === 'sessionEnded';
+      if (event.type === 'turnEnded' || isProcessEvent) {
+        // A re-attach replays earlier turns over a call that still runs.
+        endCalls(
+          sessionId,
+          record,
+          event.at,
+          ({ agentId, startedAt }) =>
+            (isProcessEvent || agentId === MAIN_AGENT_ID) &&
+            startedAt <= event.at,
+        );
       }
     },
     sessionOpened(sessionId, folder) {
@@ -567,7 +622,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     forget(sessionId) {
       const record = sessions.get(sessionId);
       if (record !== undefined) {
-        endWaits(sessionId, record, () => true);
+        endCalls(sessionId, record, deps.now(), () => true);
         sessions.delete(sessionId);
       }
     },

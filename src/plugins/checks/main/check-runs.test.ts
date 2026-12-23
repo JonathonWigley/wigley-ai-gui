@@ -655,6 +655,82 @@ describe('createCheckRuns', () => {
     expect(isHeard).toBe(!isWaiting);
   });
 
+  // Each row starts one live call with no result, ends it, then writes a
+  // result late.
+  it.each<{
+    name: string;
+    command?: string;
+    end: (session: ReturnType<typeof commitCallSetUp>) => void;
+    passedOn?: Partial<SettledBashCall>[];
+  }>([
+    {
+      name: 'the call finishes',
+      end: ({ event }) => event(FINISHED, false),
+    },
+    {
+      name: 'the turn ends',
+      end: ({ event }) => event({ type: 'turnEnded', at: AT }, false),
+    },
+    {
+      name: 'another process starts',
+      end: ({ event }) => event({ type: 'sessionStarted', at: AT }, false),
+    },
+    {
+      name: 'the session is forgotten',
+      end: ({ runs }) => runs.forget(SESSION),
+    },
+    {
+      name: 'it makes no commit',
+      command: 'npm test',
+      end: ({ event }) => event(FINISHED, false),
+      passedOn: [{ isError: false, endedAt: null }],
+    },
+    {
+      name: 'a re-attach replays the end of an earlier turn',
+      end: ({ event }) => event({ type: 'turnEnded', at: AT - 1 }, true),
+      passedOn: [{ isError: false, endedAt: null }],
+    },
+  ])(
+    'passes a call on once when $name',
+    async ({
+      command = 'git commit -qm mine',
+      end,
+      passedOn = [{ output: '', isError: true, endedAt: AT, replayed: false }],
+    }) => {
+      const session = commitCallSetUp();
+      session.put(command, null);
+      session.event(STARTED, false);
+
+      end(session);
+      session.put(command, { text: '', isError: false });
+      await session.runs.commitCallsHeard(SESSION);
+
+      expect(session.heard).toMatchObject(passedOn);
+    },
+  );
+
+  it('passes on a replayed commit call with no result, its session forgotten at once', async () => {
+    const { heard, runs, event, put } = commitCallSetUp();
+    put('git commit -qm mine', null);
+    event({ ...STARTED, at: AT - 9000 }, true);
+    const asked = runs.commitCallsHeard(SESSION);
+
+    event({ ...FINISHED, ok: false, at: AT - 5000 }, true);
+    runs.forget(SESSION);
+    await asked;
+
+    expect(heard).toMatchObject([
+      {
+        output: '',
+        isError: true,
+        startedAt: AT - 9000,
+        endedAt: AT - 5000,
+        replayed: true,
+        roots: [{ root: APP, mainClone: null }],
+      },
+    ]);
+  });
+
   it('names a script check as Python runs it', async () => {
     const script: CheckCommand = {
       kind: 'tests',

@@ -433,7 +433,7 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for a result that
   keeps its cards open but names an install). A result not pushed that would close cards or open an install card also
   sends the manager one `cards-left-open` event naming those cards and, a line each, why: a commit on no remote, one on
-  no branch with no copy, a named sha in no clone the worker used, the `Commits:` line saying commits wait, commits that
+  no branch with no copy, a sha in no clone the worker used, the `Commits:` line saying commits wait, commits that
   could not all be known, or a read that failed. When the result also names an install, the event says its install card
   was not opened and to tell the user of the install once the commits are pushed.
 - **Result cards** (`createResultCards` in `result-cards.ts`): `close(cards, text)` sends each closing card's `close`,

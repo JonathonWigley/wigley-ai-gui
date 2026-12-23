@@ -103,10 +103,10 @@ session opened before the checks plugin started (the plugin enabled or restarted
 The plugin also records the **commits** each session's own Bash calls make (`own-commits.ts`), in `commits.jsonl` in
 its data folder (`commit-store.ts`), each with the session, clone and branch, kept 30 days and past the session's end.
 It reads git when a call that runs `git commit`, `cherry-pick` or `revert` (after a shell keyword such as `then` too),
-or prints git's `[<branch> <sha>]` commit line, gets its result. A commit counts when a HEAD reflog of a folder the call
-may have committed in holds it from while the call ran, and the call shows it is its own, by a printed short sha or its
-subject in the command; a printed sha no reflog holds, as of a worktree the call removed, is looked up in the session's
-clones. The rest of the rules fail closed, since a commit missed reads as pushed:
+or prints git's `[<branch> <sha>]` commit line, gets its result or ends without one. A commit counts when a HEAD reflog
+of a folder the call may have committed in holds it from while the call ran, and the call shows it is its own, by a
+printed short sha or its subject in the command; a printed sha no reflog holds, as of a worktree the call removed, is
+looked up in the session's clones. The rest of the rules fail closed, since a commit missed reads as pushed:
 
 - A call that shows none of its commits (`git commit -qF msg.txt`), or fewer than it runs commit commands
   (`git commit -m a && git commit -qF msg.txt`), records every commit made while it ran in the folders those commands
@@ -115,6 +115,8 @@ clones. The rest of the rules fail closed, since a commit missed reads as pushed
 - A printed sha no known clone holds is kept as unresolved when the call runs a commit command, and judged as one the
   caller named, but `unknown` when no clone holds it, all digits or not. A call that also runs `git init` made a scratch repo, and its sha is dropped.
 - A commit in a clone with no remote is not recorded: it could never be pushed.
+- A commit command's call that ends with no result (its process, turn or subagent ends, or its session is cleared or
+  closed) is read as a failed one that printed nothing.
 - A call made while the app was closed is heard from chat's replay when the app re-attaches, with its original start and
   end times. The file keeps each call dealt with, so a later replay skips it. Check runs still drop a replayed call,
   since the content it ran on is gone.
@@ -126,8 +128,8 @@ One gap: a background call gets its result as it starts, so a commit it makes la
 
 `pushStateOf` answers with the `unpushed` commits and the `unread` sentences; both empty means everything reached a
 remote or there was nothing to judge. It first waits for the session's commit commands that run when it is asked, until
-their result, or until their turn or process ends without one; no other call is waited for. A session chat never opened
-since the app or this plugin started, with no commit on record, is unread; one opened and since closed is not. A commit
+their result, or until their turn or process ends without one and the call is read; no
+other call is waited for. A session chat never opened since the app or this plugin started, with no commit on record, is unread; one opened and since closed is not. A commit
 judged pushed is marked so in the file and never judged again, so a squash-merge and a deleted branch do not bring it
 back as `lost`.
 
