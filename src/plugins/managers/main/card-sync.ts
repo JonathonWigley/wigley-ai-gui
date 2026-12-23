@@ -104,7 +104,8 @@ interface PendingEvent {
   lastLogged: WriteOutcome['kind'] | null;
 }
 
-// The wants hold launch links and the ledger links `takeLedgerLinks` takes, each held until its row closes.
+// The wants hold launch links and the ledger links `takeLedgerLinks` takes, each held until its row closes or
+// is unlinked from the card.
 export function createCardSync(deps: {
   writer: Pick<BoardWriter, 'write'>;
   store: Pick<ManagersStore, 'loadedWants' | 'saveWants'>;
@@ -141,6 +142,12 @@ export function createCardSync(deps: {
 
   const isSending = (move: CardMove) =>
     [...running, ...held].some((each) => isSameMove(each.move, move));
+
+  const isPlanRunning = (move: CardMove) =>
+    move.kind === 'plan' &&
+    running.some(
+      (each) => each.move.kind === 'plan' && each.move.card === move.card,
+    );
 
   const send = (moves: readonly CardMove[]) => {
     for (const move of moves) {
@@ -330,7 +337,7 @@ export function createCardSync(deps: {
     switch (outcome.kind) {
       case 'written':
       case 'unchanged':
-        if (wants.settled(move)) {
+        if (!isPlanRunning(move) && wants.settled(move)) {
           save();
         }
         followRenumber(move, outcome.card);
@@ -340,7 +347,7 @@ export function createCardSync(deps: {
         return;
       case 'refused':
         refused(move, outcome.reasons);
-        if (wants.refused(move)) {
+        if (!isPlanRunning(move) && wants.refused(move)) {
           save();
         }
         return;
@@ -446,6 +453,7 @@ export function createCardSync(deps: {
   const renameAliases = (aliases: ReadonlyMap<string, string>) => {
     const cards = [
       ...wants.cards(),
+      ...wants.keptCards(),
       ...[...running, ...held, ...events].map(({ move }) => move.card),
       ...changedWhileHeld,
     ];
@@ -548,7 +556,13 @@ export function createCardSync(deps: {
           if (changedWhileHeld.delete(card)) {
             send(wants.endsOf(card, shownOf(card)));
           }
-          if (wants.dropSettled(card, shownOf(card), isSending)) {
+          if (
+            wants.dropSettled(
+              card,
+              shownOf(card),
+              (move) => isSending(move) || isPlanRunning(move),
+            )
+          ) {
             isRecordChanged = true;
           }
           send(lackingOf(card, ledger.isOwned));
@@ -588,8 +602,21 @@ export function createCardSync(deps: {
         );
       changed([...new Set(taken)]);
     },
-    forget(row) {
-      changed(wants.forget(row));
+    unlink(row, cards) {
+      changed(wants.unlink(row, cards));
+    },
+    forget(row, ending) {
+      changed(wants.forget(row, ending));
+    },
+    setPlan(card, folder) {
+      changed(wants.setPlan(card, folder));
+    },
+    takeKept(session) {
+      const cards = wants.takeKept(session);
+      if (cards.length > 0) {
+        save();
+      }
+      return cards;
     },
     cardsOf: (row) => wants.cardsOf(row),
     rowsOf: (card) => wants.rowsOf(card),
@@ -719,7 +746,9 @@ function refusedWordsOf(move: CardMove): string | null {
     case 'link':
       return `link worker ${move.row}`;
     case 'close':
-      return "close it on a worker's result";
+      return move.cause === 'result'
+        ? "close it on a worker's result"
+        : 'close it as installed';
     case 'install':
       return 'open an install card';
     default:
@@ -742,6 +771,8 @@ function moveText(move: CardMove): string {
     case 'link':
     case 'unlink':
       return `${move.kind} worker ${move.row}`;
+    case 'plan':
+      return `plan ${move.folder ?? 'none'}`;
   }
 }
 
@@ -758,6 +789,8 @@ function moveKey(move: CardMove): string {
     case 'link':
     case 'unlink':
       return `${move.kind} ${move.card} ${move.row}`;
+    case 'plan':
+      return `${move.kind} ${move.card} ${move.folder ?? ''}`;
     case 'install':
       return `${move.kind} ${move.card} ${move.text}`;
     case 'verdict':

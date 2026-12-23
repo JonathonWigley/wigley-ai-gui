@@ -257,6 +257,18 @@ function argsOf(
         id,
         '--row',
         move.row,
+        ...(move.stopped === null ? [] : [`--stopped=${move.stopped}`]),
+        ...sinceRenumber,
+        '--json',
+      ];
+    case 'plan':
+      return [
+        'update',
+        ledger,
+        id,
+        `--plan=${move.folder ?? 'none'}`,
+        '--actor',
+        'app',
         ...sinceRenumber,
         '--json',
       ];

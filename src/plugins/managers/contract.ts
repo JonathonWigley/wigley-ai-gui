@@ -119,9 +119,10 @@ export type CardMove = { card: CardId } & (
   | { kind: 'start' }
   | { kind: 'waits'; waits: HeldWaits }
   | { kind: 'clearWaits'; clears: HeldWaitsKind }
-  | { kind: 'close'; evidence: string }
+  | { kind: 'close'; evidence: string; cause: 'result' | 'installed' }
   | { kind: 'link'; row: string }
-  | { kind: 'unlink'; row: string }
+  | { kind: 'unlink'; row: string; stopped: string | null }
+  | { kind: 'plan'; folder: string | null }
   | { kind: 'install'; text: string }
   | { kind: 'verdict'; verdict: CardVerdict }
 );

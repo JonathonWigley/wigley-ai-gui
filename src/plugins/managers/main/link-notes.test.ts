@@ -59,8 +59,7 @@ const NEW_RULES = 'Rules from managers:\nPost to Docs first.\nRun the tests.';
 
 const CARDS_PACKET: WorkerPacket = {
   cards: 'Your cards: docs/I3 — Fix the login',
-  details:
-    'Your cards in full:\ndocs/I3 — Fix the login\nGoal: Stay signed in',
+  details: 'Your cards in full:\ndocs/I3 — Fix the login\nGoal: Stay signed in',
   decisions: [
     'Decisions in force (managers):\nmanagers/D2 [forms.first] Forms go to the manager first',
     'Decisions in force (docs):\ndocs/D4 [push] Push only when the user asks',

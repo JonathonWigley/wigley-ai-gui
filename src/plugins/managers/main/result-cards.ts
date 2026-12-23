@@ -62,7 +62,12 @@ export function createResultCards(deps: ResultCardsDeps): ResultCards {
   return {
     close(cards, text) {
       const closes = cards.map((card) => {
-        const tries = deps.sync.event({ card, kind: 'close', evidence: text });
+        const tries = deps.sync.event({
+          card,
+          kind: 'close',
+          evidence: text,
+          cause: 'result',
+        });
         return {
           tries: tries[Symbol.asyncIterator](),
           isHeld: deps.sync.isLedgerHeld(card),

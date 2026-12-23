@@ -52,7 +52,15 @@ function setUp() {
 
 const CARDS = { w: ['managers/I12', 'auri/I3'], x: ['managers/I14'] };
 
-const NO_WANTS: WantsRecord = { rows: {}, unlinks: {}, waits: {}, clears: {} };
+const NO_WANTS: WantsRecord = {
+  rows: {},
+  unlinks: {},
+  waits: {},
+  clears: {},
+  stops: {},
+  plans: {},
+  kept: {},
+};
 
 const WANTS: WantsRecord = {
   rows: CARDS,
@@ -64,6 +72,9 @@ const WANTS: WantsRecord = {
     },
   },
   clears: { 'auri/I3': ['input'] },
+  stops: { gone: { 'managers/I9': 'stopped at step 2' } },
+  plans: { 'managers/I12': '/repo/plan-a', 'auri/I3': null },
+  kept: { 'session-1': ['managers/I12', 'auri/I3'] },
 };
 
 // Two row kinds under one profile.
@@ -345,6 +356,19 @@ describe('createManagersStore', () => {
             'no card': ['answer'],
             'auri/I7': ['pick'],
           },
+          stops: {
+            h: { 'auri/I5': 'stopped', 'no card': 'x', 'auri/I6': 7 },
+            g: { 'auri/I5': '' },
+            f: 'stopped',
+          },
+          plans: {
+            'auri/I3': '/repo/plan-a',
+            'auri/I4': null,
+            'auri/I5': 7,
+            'auri/I6': '',
+            'no card': '/repo/plan-b',
+          },
+          kept: { s: ['auri/I4'], t: ['auri/I4', 7], u: 'auri/I4' },
         },
       }),
       act: (store) => store.load().then(() => undefined),
@@ -356,7 +380,20 @@ describe('createManagersStore', () => {
           'managers/I12': { managerForm: { kind: 'answer', text: 'Q' } },
         },
         clears: { 'auri/I3': ['input', 'review'] },
+        stops: { h: { 'auri/I5': 'stopped' } },
+        plans: { 'auri/I3': '/repo/plan-a', 'auri/I4': null },
+        kept: { s: ['auri/I4'] },
       },
+    },
+    {
+      case: 'wants saved without stops, plans or kept read each empty',
+      saved: JSON.stringify({
+        ...STATE,
+        wants: { rows: CARDS, unlinks: {}, waits: {}, clears: {} },
+      }),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: { ...NO_WANTS, rows: CARDS },
     },
     {
       case: 'a file without wants or cards reads none',

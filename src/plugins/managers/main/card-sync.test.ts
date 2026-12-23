@@ -39,7 +39,15 @@ const REFUSED_LINE =
   'The card stays as the ledger holds it; reopen it or let it be.';
 const UNREADABLE_REASON = 'intake show printed version 9';
 
-const NONE: WantsRecord = { rows: {}, unlinks: {}, waits: {}, clears: {} };
+const NONE: WantsRecord = {
+  rows: {},
+  unlinks: {},
+  waits: {},
+  clears: {},
+  stops: {},
+  plans: {},
+  kept: {},
+};
 
 const NO_ITEMS: LedgerState = { kind: 'read', initiatives: [] };
 
@@ -205,8 +213,16 @@ function link(card: CardId, row: string): CardMove {
   return { card, kind: 'link', row };
 }
 
-function unlink(card: CardId, row: string): CardMove {
-  return { card, kind: 'unlink', row };
+function unlink(
+  card: CardId,
+  row: string,
+  stopped: string | null = null,
+): CardMove {
+  return { card, kind: 'unlink', row, stopped };
+}
+
+function plan(card: CardId, folder: string | null): CardMove {
+  return { card, kind: 'plan', folder };
 }
 
 function waits(card: CardId, want: HeldWaits): CardMove {
@@ -218,14 +234,14 @@ function clear(card: CardId, kind: HeldWaitsKind): CardMove {
 }
 
 function close(card: CardId): CardEvent {
-  return { card, kind: 'close', evidence: EVIDENCE };
+  return { card, kind: 'close', evidence: EVIDENCE, cause: 'result' };
 }
 
 const REVIEW: HeldWaits = { kind: 'review', text: null };
 
 function shown(
   card: CardId,
-  fields: Partial<Pick<Initiative, 'rows' | 'waits' | 'updated'>> = {},
+  fields: Partial<Pick<Initiative, 'rows' | 'waits' | 'updated' | 'plan'>> = {},
 ): Initiative {
   return initiativeOf({
     id: card,
@@ -343,6 +359,25 @@ describe('createCardSync', () => {
       read: { [A]: shown(A, { rows: ['v'] }) },
       act: ({ sync }) => sync.link('w', [A]),
       writes: [link(A, 'w')],
+      isSaved: true,
+    },
+    {
+      case: 'an unlink of one card of two sends it with no line',
+      given: ({ sync }) => sync.link('w', [A, C]),
+      read: {
+        [A]: shown(A, { rows: ['w'] }),
+        [C]: shown(C, { rows: ['w'] }),
+      },
+      act: ({ sync }) => sync.unlink('w', [A]),
+      writes: [unlink(A, 'w')],
+      isSaved: true,
+    },
+    {
+      case: 'a plan the last read shows another of',
+      given: () => undefined,
+      read: { [A]: shown(A, { plan: '/a' }) },
+      act: ({ sync }) => sync.setPlan(A, '/b'),
+      writes: [plan(A, '/b')],
       isSaved: true,
     },
     {
@@ -695,6 +730,7 @@ describe('createCardSync', () => {
           card: 'managers-I12',
           kind: 'close',
           evidence: EVIDENCE,
+          cause: 'result',
         }),
       steps: [({ read }) => read({})],
       writes: [[]],
@@ -927,6 +963,15 @@ describe('createCardSync', () => {
       cards: [],
     },
     {
+      case: 'a refused plan is logged and dropped',
+      given: ({ sync }) => sync.setPlan(A, '/a'),
+      script: [refused(A)],
+      reads: [{ [A]: shown(A) }, { [A]: shown(A) }],
+      writes: [plan(A, '/a')],
+      logs: [`card sync: plan /a on ${A} refused: ${REASONS[0]}`],
+      cards: [],
+    },
+    {
       case: 'a refusal on a card no manager owns is logged, not sent',
       given: ({ sync }) => sync.link('w', [X]),
       script: [refused(X)],
@@ -1010,6 +1055,21 @@ describe('createCardSync', () => {
       tries: [[firstTry(refused(A), true)]],
       writes: [close(A)],
       sends: [refusal(A, "close it on a worker's result")],
+    },
+    {
+      case: 'a refused close of an installed card',
+      event: {
+        card: A,
+        kind: 'close',
+        evidence: EVIDENCE,
+        cause: 'installed',
+      },
+      script: [refused(A)],
+      tries: [[firstTry(refused(A), true)]],
+      writes: [
+        { card: A, kind: 'close', evidence: EVIDENCE, cause: 'installed' },
+      ],
+      sends: [refusal(A, 'close it as installed')],
     },
     {
       case: 'a refused install',
@@ -1370,6 +1430,93 @@ describe('createCardSync', () => {
 
     expect({ writes: setup.writes, last: setup.saves.at(-1) }).toEqual({
       writes: [unlink(A, 'g'), clear(A, 'input')],
+      last: NONE,
+    });
+  });
+
+  it('restart_KeepsTheStoppedLineOfAnUnreadLedger', async () => {
+    const closing = setUp();
+    closing.sync.link('w', [A]);
+    await started(closing);
+    await closing.read({}, UNREAD);
+    closing.sync.forget('w', {
+      session: 's',
+      stoppedOf: () => 'stopped at step 2',
+    });
+    const reopened = setUp(closing.saves.at(-1));
+    reopened.sync.restore(() => false);
+
+    await started(reopened);
+    await reopened.read({ [A]: shown(A, { rows: ['w'] }) });
+
+    expect({ closing: closing.writes, reopened: reopened.writes }).toEqual({
+      closing: [],
+      reopened: [unlink(A, 'w', 'stopped at step 2')],
+    });
+  });
+
+  it('link_AgainSendsNoPendingUnlink', async () => {
+    const setup = setUp();
+    setup.sync.link('w', [A]);
+    await started(setup);
+    await setup.read({}, UNREAD);
+
+    setup.sync.forget('w', { session: null, stoppedOf: () => 'stopped' });
+    setup.sync.link('w', [A]);
+    await setup.read({ [A]: shown(A) });
+
+    expect(setup.writes).toEqual([link(A, 'w')]);
+  });
+
+  it.each<{ case: string; folders: string[]; resent: CardMove[] }>([
+    { case: 'a newer folder', folders: ['/a', '/b'], resent: [] },
+    {
+      case: 'the first folder again',
+      folders: ['/a', '/b', '/a'],
+      resent: [plan(A, '/a')],
+    },
+  ])('plan_NewestWins ($case)', async ({ folders, resent }) => {
+    const setup = setUp();
+    await started(setup);
+    await setup.read({ [A]: shown(A) });
+
+    for (const folder of folders) {
+      setup.sync.setPlan(A, folder);
+    }
+    await flush();
+    const sent = [...setup.writes];
+    setup.forgetCalls();
+    await setup.read({ [A]: shown(A, { plan: '/b' }) });
+
+    expect({ sent, resent: setup.writes }).toEqual({
+      sent: [plan(A, '/a'), plan(A, '/b')],
+      resent,
+    });
+  });
+
+  it('plan_StaysWantedWhileAnotherFolderIsInFlight', async () => {
+    const setup = setUp();
+    await started(setup);
+    await setup.read({ [A]: shown(A, { plan: '/a' }) });
+
+    setup.sync.setPlan(A, '/b');
+    setup.sync.setPlan(A, '/a');
+    await setup.read({ [A]: shown(A, { plan: '/a' }) });
+    await setup.read({ [A]: shown(A, { plan: '/b' }) });
+
+    expect(setup.writes).toEqual([plan(A, '/b'), plan(A, '/a')]);
+  });
+
+  it('takeKept_SavesAndFollowsAnAlias', async () => {
+    const setup = setUp({ ...NONE, kept: { s: [H] } });
+    setup.sync.restore(() => true);
+    await started(setup);
+    await setup.read({}, { aliases: ALIAS });
+
+    const taken = setup.sync.takeKept('s');
+
+    expect({ taken, last: setup.saves.at(-1) }).toEqual({
+      taken: [F],
       last: NONE,
     });
   });

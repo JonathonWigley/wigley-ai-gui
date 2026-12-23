@@ -1574,7 +1574,15 @@ function wantsWith(
   rows: Record<string, readonly string[]>,
   waits: Record<string, unknown> = {},
 ) {
-  return { rows, unlinks: {}, waits, clears: {} };
+  return {
+    rows,
+    unlinks: {},
+    waits,
+    clears: {},
+    stops: {},
+    plans: {},
+    kept: {},
+  };
 }
 
 type SessionFacts = Awaited<ReturnType<ChecksMainExports['factsOf']>>;
@@ -1604,12 +1612,13 @@ const linkArgs = (id: string, row: string) => [
   row,
   ...writeTail(0),
 ];
-const unlinkArgs = (id: string, row: string) => [
+const unlinkArgs = (id: string, row: string, stopped: string | null = null) => [
   'unlink',
   'docs',
   id,
   '--row',
   row,
+  ...(stopped === null ? [] : [`--stopped=${stopped}`]),
   ...writeTail(0),
 ];
 const startArgs = (id: string, seq: number | null = 0) => [
@@ -7582,7 +7591,12 @@ describe('managersMainPart', () => {
         wants: wantsWith({ w: [CARD], gone: ['docs/I2'] }),
       }),
     });
-    scriptWrite(part, unlinkArgs('I2', 'gone'), 'written');
+    const unlinkGone = unlinkArgs(
+      'I2',
+      'gone',
+      'its session was gone when the app started',
+    );
+    scriptWrite(part, unlinkGone, 'written');
     part.restored.resolve();
     await settleRuns();
     const beforeList = part.intakeWrites();
@@ -7596,7 +7610,7 @@ describe('managersMainPart', () => {
       wants: (await savedCards(part)).wants,
     }).toEqual({
       beforeList: [],
-      writes: [linkArgs('I1', 'w'), unlinkArgs('I2', 'gone')],
+      writes: [linkArgs('I1', 'w'), unlinkGone],
       wants: wantsWith({ w: [CARD] }),
     });
   });

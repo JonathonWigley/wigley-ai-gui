@@ -1,4 +1,5 @@
 import type { PluginLog } from '../../../contracts/log';
+import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import {
   type CardId,
   type CardMove,
@@ -21,6 +22,15 @@ export const WAITS_SOURCES = [
 ] as const;
 export type WaitsSource = (typeof WAITS_SOURCES)[number];
 
+const STOPPED_MAX = 500;
+const KEPT_SESSIONS_MAX = 200;
+const GONE_AT_START = 'its session was gone when the app started';
+
+export interface RowEnding {
+  session: string | null;
+  stoppedOf(card: CardId): string | null;
+}
+
 // Each source holds one waits want per card; the reads answer from the wants, never from a ledger read, and a ledger
 // read's links reach the wants only through `takeLedgerLinks`.
 export interface CardWants {
@@ -30,7 +40,10 @@ export interface CardWants {
     managerRow: string,
     cards: readonly Pick<Initiative, 'id' | 'rows' | 'open'>[],
   ): void;
-  forget(row: string): void;
+  unlink(row: string, cards: readonly CardId[]): void;
+  forget(row: string, ending?: RowEnding): void;
+  setPlan(card: CardId, folder: string | null): void;
+  takeKept(session: string): readonly CardId[];
   cardsOf(row: string): readonly CardId[];
   rowsOf(card: CardId): readonly string[];
   setWaits(source: WaitsSource, card: CardId, waits: HeldWaits | null): void;
@@ -40,14 +53,17 @@ export interface CardWants {
 }
 
 // What a ledger read shows of a card that the wants compare against.
-export type ReadCard = Pick<Initiative, 'rows' | 'waits'>;
+export type ReadCard = Pick<Initiative, 'rows' | 'waits' | 'plan'>;
 
 // The wants with no writer: a change returns the cards it changed, an outcome's call whether the record changed.
 export interface WantsState {
   link(row: string, cards: readonly CardId[]): CardId[];
   // `link` for links a ledger shows, skipping each card a pending unlink of `row` holds.
   takeLinks(row: string, cards: readonly CardId[]): CardId[];
-  forget(row: string): CardId[];
+  unlink(row: string, cards: readonly CardId[]): CardId[];
+  forget(row: string, ending?: RowEnding): CardId[];
+  setPlan(card: CardId, folder: string | null): CardId[];
+  takeKept(session: string): readonly CardId[];
   setWaits(
     source: WaitsSource,
     card: CardId,
@@ -58,8 +74,9 @@ export interface WantsState {
   cardsOf(row: string): readonly CardId[];
   rowsOf(card: CardId): readonly string[];
   cardsWaitedBy(source: WaitsSource): readonly CardId[];
-  // Every card the wants name, in the order first named.
+  // Every card a want names, in the order first named; a card only `kept` holds is left out.
   cards(): CardId[];
+  keptCards(): CardId[];
   movesOf(card: CardId): CardMove[];
   // The pending unlink and clear moves of `card`, but no `answer` clear while `read` shows the answer a verdict set.
   endsOf(card: CardId, read: ReadCard | undefined): CardMove[];
@@ -70,13 +87,13 @@ export interface WantsState {
     read: ReadCard | undefined,
     clearsStrays: boolean,
   ): CardMove[];
-  // Drops each pending unlink and clear `read` shows done whose move `isSending` rejects.
+  // Drops each pending unlink, clear and plan want `read` shows done whose move `isSending` rejects.
   dropSettled(
     card: CardId,
     read: ReadCard | undefined,
     isSending: (move: CardMove) => boolean,
   ): boolean;
-  // Drops the pending unlink or clear a written move settled; true when the record changed.
+  // Drops the pending unlink, clear or plan want a written move settled; true when the record changed.
   settled(move: CardMove): boolean;
   // Drops the want behind a refused move; true when the record changed.
   refused(move: CardMove): boolean;
@@ -88,6 +105,9 @@ export function createWantsState(log: PluginLog): WantsState {
   const unlinks = new Map<string, readonly CardId[]>();
   const waits = new Map<CardId, Map<WaitsSource, HeldWaits>>();
   const clears = new Map<CardId, readonly HeldWaitsKind[]>();
+  const stops = new Map<string, Map<CardId, string>>();
+  const plans = new Map<CardId, string | null>();
+  const kept = new Map<string, readonly CardId[]>();
 
   const rowsOf = (card: CardId) => holdersOf(rows, card);
 
@@ -125,12 +145,66 @@ export function createWantsState(log: PluginLog): WantsState {
     return ending.length > 0 || isClearDropped;
   };
 
+  const addUnlinks = (
+    row: string,
+    unlinked: readonly CardId[],
+    stoppedOf: (card: CardId) => string | null,
+  ) => {
+    const pending = unlinks.get(row) ?? [];
+    const added = unlinked.filter((card) => !pending.includes(card));
+    addTo(unlinks, row, added);
+    const lines = stops.get(row) ?? new Map<CardId, string>();
+    for (const card of added) {
+      const line = stoppedLine(stoppedOf(card));
+      if (line !== null) {
+        lines.set(card, line);
+      }
+    }
+    if (lines.size > 0) {
+      stops.set(row, lines);
+    }
+  };
+
+  const dropUnlinks = (row: string, dropped: readonly CardId[]): boolean => {
+    const lines = stops.get(row);
+    if (lines !== undefined) {
+      for (const card of dropped) {
+        lines.delete(card);
+      }
+      if (lines.size === 0) {
+        stops.delete(row);
+      }
+    }
+    return removeFrom(unlinks, row, dropped);
+  };
+
+  const keepCards = (session: string, cardsKept: readonly CardId[]) => {
+    const held = kept.get(session) ?? [];
+    kept.delete(session);
+    kept.set(session, [...new Set([...held, ...cardsKept])]);
+    const oldest = [...kept.keys()].slice(0, -KEPT_SESSIONS_MAX);
+    for (const dropped of oldest) {
+      kept.delete(dropped);
+    }
+  };
+
+  const dropPlan = (card: CardId, folder: string | null): boolean =>
+    plans.get(card) === folder && plans.delete(card);
+
+  const unlinkMove = (card: CardId, row: string): CardMove => ({
+    card,
+    kind: 'unlink',
+    row,
+    stopped: stops.get(row)?.get(card) ?? null,
+  });
+
   const unlinksOf = (card: CardId): CardMove[] =>
-    holdersOf(unlinks, card).map((row): CardMove => ({
-      card,
-      kind: 'unlink',
-      row,
-    }));
+    holdersOf(unlinks, card).map((row) => unlinkMove(card, row));
+
+  const plansOf = (card: CardId): CardMove[] => {
+    const folder = plans.get(card);
+    return folder === undefined ? [] : [{ card, kind: 'plan', folder }];
+  };
 
   const clearsOf = (card: CardId): CardMove[] =>
     (clears.get(card) ?? []).map((kind): CardMove => ({
@@ -144,6 +218,7 @@ export function createWantsState(log: PluginLog): WantsState {
     ...unlinksOf(card),
     ...wantedOf(card).map((want) => waitsMove(card, want)),
     ...clearsOf(card),
+    ...plansOf(card),
   ];
 
   const isWanted = (card: CardId, kind: HeldWaitsKind) =>
@@ -169,6 +244,7 @@ export function createWantsState(log: PluginLog): WantsState {
       ...[...unlinks.values()].flat(),
       ...waits.keys(),
       ...clears.keys(),
+      ...plans.keys(),
     ];
     return [...new Set(named)];
   };
@@ -178,7 +254,7 @@ export function createWantsState(log: PluginLog): WantsState {
       const added = newLinksOf(row, linked);
       if (added.length > 0) {
         rows.set(row, [...(rows.get(row) ?? []), ...added]);
-        removeFrom(unlinks, row, added);
+        dropUnlinks(row, added);
       }
       return added;
     },
@@ -192,11 +268,42 @@ export function createWantsState(log: PluginLog): WantsState {
       }
       return added;
     },
-    forget(row) {
+    unlink(row, unlinked) {
+      const leaving = (rows.get(row) ?? []).filter((card) =>
+        unlinked.includes(card),
+      );
+      removeFrom(rows, row, leaving);
+      addUnlinks(row, leaving, () => null);
+      return leaving;
+    },
+    forget(row, ending) {
       const held = rows.get(row) ?? [];
+      if (held.length === 0) {
+        return [];
+      }
       rows.delete(row);
-      addTo(unlinks, row, held);
+      addUnlinks(row, held, (card) => ending?.stoppedOf(card) ?? null);
+      const session = ending?.session ?? null;
+      if (session !== null) {
+        keepCards(session, held);
+      }
       return [...held];
+    },
+    setPlan(card, folder) {
+      if (cardRefOf(card) === null) {
+        log(`card plan skipped: ${card} is no card id`);
+        return [];
+      }
+      if (plans.get(card) === folder) {
+        return [];
+      }
+      plans.set(card, folder);
+      return [card];
+    },
+    takeKept(session) {
+      const taken = kept.get(session) ?? [];
+      kept.delete(session);
+      return taken;
     },
     setWaits(source, card, given) {
       if (cardRefOf(card) === null) {
@@ -242,15 +349,19 @@ export function createWantsState(log: PluginLog): WantsState {
         if (isOpenRow(row)) {
           rows.set(row, [...savedCards]);
         } else {
-          addTo(unlinks, row, savedCards);
+          addUnlinks(
+            row,
+            savedCards,
+            (card) => saved.stops[row]?.[card] ?? GONE_AT_START,
+          );
         }
       }
       for (const [row, savedCards] of Object.entries(saved.unlinks)) {
         const linked = rows.get(row) ?? [];
-        addTo(
-          unlinks,
+        addUnlinks(
           row,
           savedCards.filter((card) => !linked.includes(card)),
+          (card) => saved.stops[row]?.[card] ?? null,
         );
       }
       for (const [card, savedSources] of Object.entries(saved.waits)) {
@@ -272,11 +383,32 @@ export function createWantsState(log: PluginLog): WantsState {
           kinds.filter((kind) => !isWanted(card, kind)),
         );
       }
+      for (const [card, folder] of Object.entries(saved.plans)) {
+        if (!plans.has(card)) {
+          plans.set(card, folder);
+        }
+      }
+      const keptSinceStart = [...kept];
+      kept.clear();
+      for (const [session, cardsKept] of [
+        ...Object.entries(saved.kept),
+        ...keptSinceStart,
+      ]) {
+        keepCards(session, cardsKept);
+      }
       return cards();
     },
     rename(renamed) {
       const isRowsRenamed = renameLists(rows, renamed);
       const isUnlinksRenamed = renameLists(unlinks, renamed);
+      for (const lines of stops.values()) {
+        renameKeys(lines, renamed, (into) => into);
+      }
+      for (const [row, linked] of rows) {
+        dropUnlinks(row, linked);
+      }
+      const isPlansRenamed = renameKeys(plans, renamed, (into) => into);
+      const isKeptRenamed = renameLists(kept, renamed);
       const isWaitsRenamed = renameKeys(waits, renamed, mergedSources);
       const isClearsRenamed = renameKeys(clears, renamed, (into, from) => [
         ...new Set([...into, ...from]),
@@ -290,7 +422,12 @@ export function createWantsState(log: PluginLog): WantsState {
         );
       }
       return (
-        isRowsRenamed || isUnlinksRenamed || isWaitsRenamed || isClearsRenamed
+        isRowsRenamed ||
+        isUnlinksRenamed ||
+        isWaitsRenamed ||
+        isClearsRenamed ||
+        isPlansRenamed ||
+        isKeptRenamed
       );
     },
     cardsOf: (row) => rows.get(row) ?? [],
@@ -300,6 +437,7 @@ export function createWantsState(log: PluginLog): WantsState {
         .filter(([, sources]) => sources.has(source))
         .map(([card]) => card),
     cards,
+    keptCards: () => [...new Set([...kept.values()].flat())],
     movesOf,
     endsOf: (card, read) => [
       ...unlinksOf(card),
@@ -336,7 +474,7 @@ export function createWantsState(log: PluginLog): WantsState {
           .map((row): CardMove => ({ card, kind: 'link', row })),
         ...holdersOf(unlinks, card)
           .filter((row) => read.rows.includes(row))
-          .map((row): CardMove => ({ card, kind: 'unlink', row })),
+          .map((row) => unlinkMove(card, row)),
         ...wanted
           .filter(
             (want) =>
@@ -348,6 +486,9 @@ export function createWantsState(log: PluginLog): WantsState {
           kind: 'clearWaits',
           clears: kind,
         })),
+        ...plansOf(card).filter(
+          (move) => move.kind !== 'plan' || move.folder !== read.plan,
+        ),
       ];
     },
     dropSettled(card, read, isSending) {
@@ -355,8 +496,7 @@ export function createWantsState(log: PluginLog): WantsState {
         return false;
       }
       const doneUnlinks = holdersOf(unlinks, card).filter(
-        (row) =>
-          !read.rows.includes(row) && !isSending({ card, kind: 'unlink', row }),
+        (row) => !read.rows.includes(row) && !isSending(unlinkMove(card, row)),
       );
       const doneClears = (clears.get(card) ?? []).filter(
         (kind) =>
@@ -364,17 +504,22 @@ export function createWantsState(log: PluginLog): WantsState {
           !isSending({ card, kind: 'clearWaits', clears: kind }),
       );
       for (const row of doneUnlinks) {
-        removeFrom(unlinks, row, [card]);
+        dropUnlinks(row, [card]);
       }
       removeFrom(clears, card, doneClears);
-      return doneUnlinks.length > 0 || doneClears.length > 0;
+      const isPlanDropped =
+        !isSending({ card, kind: 'plan', folder: read.plan }) &&
+        dropPlan(card, read.plan);
+      return doneUnlinks.length > 0 || doneClears.length > 0 || isPlanDropped;
     },
     settled(move) {
       switch (move.kind) {
         case 'unlink':
-          return removeFrom(unlinks, move.row, [move.card]);
+          return dropUnlinks(move.row, [move.card]);
         case 'clearWaits':
           return removeFrom(clears, move.card, [move.clears]);
+        case 'plan':
+          return dropPlan(move.card, move.folder);
         default:
           return false;
       }
@@ -384,9 +529,11 @@ export function createWantsState(log: PluginLog): WantsState {
         case 'link':
           return removeFrom(rows, move.row, [move.card]);
         case 'unlink':
-          return removeFrom(unlinks, move.row, [move.card]);
+          return dropUnlinks(move.row, [move.card]);
         case 'clearWaits':
           return removeFrom(clears, move.card, [move.clears]);
+        case 'plan':
+          return dropPlan(move.card, move.folder);
         case 'waits':
           return dropWaits(move.card, move.waits.kind);
         default:
@@ -404,6 +551,11 @@ export function createWantsState(log: PluginLog): WantsState {
           ]),
         ),
         clears: Object.fromEntries(clears),
+        stops: Object.fromEntries(
+          [...stops].map(([row, lines]) => [row, Object.fromEntries(lines)]),
+        ),
+        plans: Object.fromEntries(plans),
+        kept: Object.fromEntries(kept),
       };
     },
   };
@@ -413,6 +565,11 @@ export function createWantsState(log: PluginLog): WantsState {
 function normalisedWaits(want: HeldWaits): HeldWaits {
   const text = want.text?.trim() ?? '';
   return { kind: want.kind, text: text === '' ? null : text };
+}
+
+function stoppedLine(text: string | null): string | null {
+  const oneLine = text?.replace(/\s+/g, ' ').trim() ?? '';
+  return oneLine === '' ? null : cutToCodePoints(oneLine, STOPPED_MAX);
 }
 
 function waitsMove(card: CardId, want: HeldWaits): CardMove {
