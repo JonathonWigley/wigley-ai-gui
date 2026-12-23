@@ -9,7 +9,12 @@ function stopData(
     'needsManager' | 'terminal' | 'waitingOn'
   >,
 ): EventData {
-  return { kind: 'worker-stopped', worker: stoppedWorker('row-w1'), ...fields };
+  return {
+    kind: 'worker-stopped',
+    worker: stoppedWorker('row-w1'),
+    refusal: null,
+    ...fields,
+  };
 }
 
 function endedData(needsManager: boolean): EventData {
@@ -47,6 +52,7 @@ describe('deliveryOf', () => {
     { kind: 'decision', copy: false, expected: 'interrupt' },
     { kind: 'progress', copy: false, expected: 'record' },
     { kind: 'note', copy: false, expected: 'next-turn' },
+    { kind: 'signed-in', copy: false, expected: 'interrupt' },
     {
       kind: 'worker-stopped',
       copy: false,

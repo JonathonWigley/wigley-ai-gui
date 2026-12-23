@@ -119,7 +119,12 @@ import {
 } from './row-pins';
 import type { ResolvedRole, RoleCatalog } from './roles';
 import type { ToolCallers } from './tool-callers';
-import { blockNoticeText, createBlockResets, isResetOver } from './turn-blocks';
+import {
+  blockNoticeText,
+  createBlockResets,
+  createLoginRetries,
+  isResetOver,
+} from './turn-blocks';
 import {
   type ResolvedFolder,
   rootSpellings,
@@ -642,6 +647,8 @@ export interface ChatSessions {
   sessionEnded(sessionId: string): void;
   // The profile was signed in to: nothing blocks its rows now.
   signedIn(profile: string): void;
+  loginWorked(profileDir: string, at: number): void;
+  isSignedOut(profileDir: string): boolean;
   // Registers `text` for every process start from now on, in registration
   // order; a running process keeps what it started with. With
   // `omittedWhenTitled`, a row whose launch gave it a title leaves the text out
@@ -1616,6 +1623,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
     },
   });
+  const loginRetries = createLoginRetries();
   // The one timer that wakes the waiting history reads after a refused list,
   // since a reply timeout on a link that stays up brings no connect; null while
   // no try saw a refusal since it last fired.
@@ -1833,6 +1841,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const blocked = isPastReset ? { ...block, resetsAt: null } : block;
     setBlocked(session, blocked);
+    if (blocked.reason === 'signIn') {
+      loginRetries.refused(session.sessionId, event.at);
+    } else {
+      loginRetries.forget(session.sessionId);
+    }
     log(`${session.sessionId} blocked (${blocked.reason}): ${blocked.message}`);
     if (!isReplayed) {
       addNotice(session, blockNoticeText(blocked, now), 'info');
@@ -1848,26 +1861,37 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Ends the row's block with no turn of its own, and says so.
   function unblock(session: HeldSession, why: string) {
-    if (session.slots.info().blocked === null) {
+    const { blocked } = session.slots.info();
+    if (blocked === null) {
       return;
     }
     session.unblockedAt = deps.clock.now();
     setBlocked(session, null);
     save();
     log(`${session.sessionId} unblocked: ${why}`);
-    deps.emit('unblocked', { sessionId: session.sessionId });
+    deps.emit('unblocked', {
+      sessionId: session.sessionId,
+      reason: blocked.reason,
+    });
+  }
+
+  function isSignedOutOf(session: HeldSession, profileDir: string): boolean {
+    const isRefusedForSignIn =
+      session.slots.info().blocked?.reason === 'signIn';
+    return isRefusedForSignIn && session.processProfileDir === profileDir;
   }
 
   // The user's own message or send of the row's queue, before anything is
   // written.
   function userSent(session: HeldSession) {
+    loginRetries.forget(session.sessionId);
     setBlocked(session, null);
     deps.emit('userSent', { sessionId: session.sessionId });
   }
 
   // The row's conversation may no longer hold what was sent into it, so each
   // mail row still waiting goes out whole.
-  function contextReset(session: HeldSession) {
+  function contextReset(session: HeldSession, isNewConversation: boolean) {
     const queued = session.slots.queued();
     const isStale = (row: QueuedMessage) =>
       isUnsent(row) && row.wholeText !== undefined;
@@ -1879,7 +1903,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         ),
       );
     }
-    deps.emit('contextReset', { sessionId: session.sessionId });
+    deps.emit('contextReset', {
+      sessionId: session.sessionId,
+      isNewConversation,
+    });
   }
 
   function markTurnFinished(session: HeldSession) {
@@ -2810,6 +2837,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // restart is ending reports its `sessionEnded` when it arrives.
   function drop(session: HeldSession) {
     blockResets.set(session.sessionId, null);
+    loginRetries.forget(session.sessionId);
     session.slots.close();
     held.delete(session.sessionId);
     updateUnheldCheck();
@@ -3040,6 +3068,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         // its `compactionEnded` ends the block once it is done. A replay cannot
         // tell that end apart, so it ends the block until the next refusal.
         if (endsALiveTurn && !session.isOnlyAppCompaction) {
+          loginRetries.turnEnded(sessionId, event.at);
           setBlocked(session, null);
         }
         if (isLiveEvent && event.type === 'turnBlocked') {
@@ -3054,8 +3083,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         if (isLiveEvent && event.type === 'compactionEnded') {
           if (event.outcome === 'done') {
+            loginRetries.compacted(sessionId, event.at);
             setBlocked(session, null);
-            contextReset(session);
+            contextReset(session, false);
           }
           compactionEnded(session, event.outcome, replay.isReplaying);
         }
@@ -3757,7 +3787,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     log(`session ${sessionId} process started (resume ${isResume})`);
     deps.emit('processStarted', { sessionId });
     if (!isResume) {
-      contextReset(session);
+      contextReset(session, true);
     }
     if (session.recordsRecentFolder) {
       deps.recent
@@ -6622,8 +6652,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.unheldTurn = null;
     updateUnheldCheck();
     forgetRestart(session);
+    loginRetries.forget(sessionId);
     setBlocked(session, null);
-    contextReset(session);
+    contextReset(session, true);
     endForClear(session);
     session.slots.setInfo({ activeTime: NO_ACTIVE_TIME });
     clearCompaction(session, profileDirOf(profile));
@@ -7488,9 +7519,26 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     signedIn(profile) {
       for (const session of held.values()) {
         if (session.slots.info().profile === profile) {
+          loginRetries.forget(session.sessionId);
           unblock(session, `signed in to ${profile}`);
         }
       }
+    },
+    loginWorked(profileDir, at) {
+      for (const session of held.values()) {
+        const isFreeable =
+          isSignedOutOf(session, profileDir) &&
+          loginRetries.isDue(session.sessionId, at);
+        if (isFreeable) {
+          loginRetries.freed(session.sessionId);
+          unblock(session, `the login of ${profileDir} works`);
+        }
+      }
+    },
+    isSignedOut(profileDir) {
+      return [...held.values()].some((session) =>
+        isSignedOutOf(session, profileDir),
+      );
     },
     addInstructions(text, options) {
       const registration = {

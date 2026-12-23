@@ -17,6 +17,13 @@ changes for the user.
 - The notice that the app quit during a turn no longer shows for a turn that finished while the app was closed.
 - A session that died while writing its plan stays in planning when you open it, instead of showing ready to make.
 
+## 1.129.2 — 2026-12-23
+
+### Fixed
+
+- Signing in to Claude anywhere, a terminal included, now wakes every session of that profile that stopped when its login expired: each carries on by itself, even with no message waiting, and held messages go out.
+- When a worker stops because its login expired or its limit was reached, its manager is told that reason instead of only that the worker ended its turn with nothing to show.
+
 ## 1.129.1 — 2026-12-23
 
 ### Fixed

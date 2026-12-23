@@ -894,6 +894,11 @@ each event is delivered (§ Delivery there).
   the stall time. The body names the worker, its project, how it stopped, its workflow stage and the closing lines of
   its last reply, then the `turn-end` hook lines of the worker's route. The typed `data` holds the worker's row id and
   stage, so a check joins events by field.
+- **A refused turn**: a turn the provider refused (login expired, usage limit, full context) is read from chat's
+  `ChatSessionInfo.blocked` as the finished turn's event is sent. Its `worker-stopped` carries it as `data.refusal`,
+  null for a turn not refused, and its body names the refusal, the provider's message and what ends the wait of the
+  messages to the worker, in the place of the line saying the turn ended with no terminal action. The line for a real
+  terminal action still follows it. Who the stop wakes is unchanged.
 - **A held stop sends nothing**: a worker whose flow is held for its manager's review (§ The plan-ready hold) already
   gave the manager a `stage-held` event, so its stop sends no `worker-stopped`. The turn-end fold that holds the flow
   can land after chat's `turnFinished`, because workflow first reads the plan again before it folds a plan-following
@@ -948,9 +953,9 @@ each event is delivered (§ Delivery there).
   clear drop the timer.
 - **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the
   same manager — the same way of stopping, the same stage, the same last reply entry, the same last message sent to
-  the worker, the same terminal action and the same need of the manager — is not sent, so a turn that wrote no new reply does not send the manager the same event again, while a
-  nudged turn that wrote nothing still sends one. A process end always sends, and a send the mailbox refused is not
-  counted as sent.
+  the worker, the same terminal action, the same need of the manager and the same refusal reason — is not sent, so a
+  turn that wrote no new reply does not send the manager the same event again, while a nudged turn that wrote nothing
+  still sends one. A process end always sends, and a send the mailbox refused is not counted as sent.
 - **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
   (check states, diff, deleted and skipped tests, commits since the last run-ending `worker-stopped`, whether or not it needed the manager), waited on
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not

@@ -35,7 +35,9 @@ export interface ChatTransportDeps {
   onMailKept(
     listener: (rowId: string, ids: readonly number[]) => void,
   ): Disposable;
-  onContextReset(listener: (rowId: string) => void): Disposable;
+  onContextReset(
+    listener: (rowId: string, isNewConversation: boolean) => void,
+  ): Disposable;
   onUnblocked(listener: (rowId: string) => void): Disposable;
 }
 

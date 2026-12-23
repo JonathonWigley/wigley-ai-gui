@@ -11,6 +11,7 @@ import type {
   ProcessActivity,
   SessionControl,
   TurnBlock,
+  TurnBlockReason,
   UserMessage,
 } from '../../contracts/agent';
 import type { CommandKey } from '../../contracts/commands';
@@ -439,7 +440,9 @@ export interface ChatSessionInfo {
   // What the provider refused the row's last turn for, when the same request
   // would be refused again; null when nothing blocks the row. The user's own
   // message, a clear, a sign-in to its profile, its reset time passing, a turn
-  // that ends otherwise and, for `contextFull`, a finished compaction end it.
+  // that ends otherwise and, for `contextFull`, a finished compaction end it;
+  // so does a working login to its profile made anywhere, for `signIn`
+  // (`ChatMainExports.loginWorked`).
   // `resetsAt` is null too for a limit still refusing after the reset it named.
   // Not saved.
   blocked: TurnBlock | null;
@@ -839,7 +842,8 @@ export type HistoryLoad =
 // taken in, and in a replay too.
 // `contextReset`: the row's conversation may no longer hold what was sent into
 // it: a clear, a process start on a new conversation, or a finished
-// compaction, replayed ones included.
+// compaction, replayed ones included. `isNewConversation` is true for the
+// first two, false for a compaction.
 // `userSent`: the user's own message to the row, before it is written or
 // queued.
 // `typedSent`: the user's own message from the row's composer, sent by their
@@ -908,11 +912,11 @@ export interface ChatMainEvents extends EventShape {
   turnLost: { sessionId: string; hostSessionId: string; finished: boolean };
   mailTakenInLate: { sessionId: string; ids: readonly number[]; turn: number };
   mailKept: { sessionId: string; ids: readonly number[] };
-  contextReset: { sessionId: string };
+  contextReset: { sessionId: string; isNewConversation: boolean };
   userSent: { sessionId: string };
   typedSent: { sessionId: string; text: string; images: number };
   turnInterrupted: { sessionId: string };
-  unblocked: { sessionId: string };
+  unblocked: { sessionId: string; reason: TurnBlockReason };
   sessionRestarted: { sessionId: string; compacted: boolean };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
@@ -1215,6 +1219,8 @@ export interface ChatMainExports {
   onRoleChanged(
     listener: (rowId: string, role: string | null) => void,
   ): Disposable;
+  loginWorked(profileDir: string, at: number): void;
+  isSignedOut(profileDir: string): boolean;
 }
 
 export const chatMainKey: DependencyKey<ChatMainExports, 'main', 'chat'> = {

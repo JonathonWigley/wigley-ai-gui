@@ -29,6 +29,7 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'card-refused': 'next-turn',
   'ledger-unreadable': 'next-turn',
   'verdict-refused': 'next-turn',
+  'signed-in': 'interrupt',
 };
 
 const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [
@@ -48,6 +49,10 @@ const PROCESS_SCOPED_KINDS: readonly MailKind[] = [
 // process's start drops it, whether a mailbox write started it or not.
 export function isProcessScoped(message: MailMessage): boolean {
   return PROCESS_SCOPED_KINDS.includes(message.kind);
+}
+
+export function isConversationScoped(message: MailMessage): boolean {
+  return message.kind === 'signed-in';
 }
 
 function needsManager(message: MailMessage): boolean {
