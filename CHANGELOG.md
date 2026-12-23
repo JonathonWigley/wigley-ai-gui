@@ -17,6 +17,12 @@ changes for the user.
 - The forms and mailbox skills hold the rules on asking, approvals and shared trees themselves.
 - A change card with no proof reads "Not checked yet against the edit challenges."
 
+## 1.122.0 — 2026-12-23
+
+### Changed
+
+- A manager's change card for a standing instruction follows the factory card shape, its Lands in line naming the domain the record lands in.
+
 ## 1.121.3 — 2026-12-23
 
 ### Fixed
