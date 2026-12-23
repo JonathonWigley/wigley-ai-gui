@@ -10,6 +10,12 @@ changes for the user.
 
 - A manager's change card for a standing instruction follows the factory card shape, its Lands in line naming the domain the record lands in.
 
+## 1.121.3 — 2026-12-23
+
+### Fixed
+
+- Clicking a picture in a reply, form or doc no longer opens a website when a link wraps the picture: the link shows beside it, by its text or its address. A linked web image, which shows as its alt text, takes the link colour.
+
 ## 1.121.2 — 2026-12-22
 
 ### Fixed
