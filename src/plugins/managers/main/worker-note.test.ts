@@ -8,10 +8,6 @@ const HEAD =
 
 const PINNED = '# Working for a manager\n\nNever close your own session.';
 
-const INDEX =
-  'Research index (harness)\nR12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases';
-const OTHER_INDEX = 'Research index (docs)\nR3 2026-12-01 Doc trials';
-
 const MANAGERS_RULES =
   'Rules from managers:\nRun the tests first.\nPost each result.';
 const TIKI_RULES = 'Rules from tiki-smash:\nUse the 2292x1329 window.';
@@ -50,60 +46,43 @@ const textOf = (block: PinnedBlock): string | null =>
 const firstLine = (block: PinnedBlock) => textOf(block)?.split('\n')[0];
 
 describe('workerNote', () => {
-  // Breaks if the pinned rules, a research index or a node's rules or brief are lost, swap places, merge into one block
+  // Breaks if the pinned rules or a node's rules or brief are lost, swap places, merge into one block
   // or into the head line's, or show when there are none, or the note's short form of the pinned rules goes with them
   // or is missing without them.
   it.each<{
     given: string;
     pinned: string | null;
-    indexes: string[];
     rules: string[];
     blocks: PinnedBlock[];
   }>([
     {
       given: 'no pinned rules and no rules',
       pinned: null,
-      indexes: [],
       rules: [],
       blocks: [HEAD, UNREAD_RULES],
     },
     {
       given: 'pinned rules and no rules',
       pinned: PINNED,
-      indexes: [],
       rules: [],
       blocks: [HEAD, PINNED],
     },
     {
-      given: 'no pinned rules, a research index, then the rules',
+      given: 'no pinned rules, then the rules',
       pinned: null,
-      indexes: [INDEX],
       rules: [MANAGERS_RULES],
-      blocks: [HEAD, UNREAD_RULES, INDEX, MANAGERS_RULES],
+      blocks: [HEAD, UNREAD_RULES, MANAGERS_RULES],
     },
     {
-      given: 'pinned rules, two research indexes, then the rules and a brief',
+      given: 'pinned rules, then the rules and a brief',
       pinned: PINNED,
-      indexes: [INDEX, OTHER_INDEX],
       rules: [MANAGERS_RULES, TIKI_RULES, TIKI_BRIEF],
-      blocks: [
-        HEAD,
-        PINNED,
-        INDEX,
-        OTHER_INDEX,
-        MANAGERS_RULES,
-        TIKI_RULES,
-        TIKI_BRIEF,
-      ],
+      blocks: [HEAD, PINNED, MANAGERS_RULES, TIKI_RULES, TIKI_BRIEF],
     },
   ])(
     'workerNote_OneBlockEach: $given',
-    ({ pinned, indexes, rules, blocks }) => {
-      const note = workerNote(
-        { title: 'Docs', rowId: 'm', rules },
-        pinned,
-        indexes,
-      );
+    ({ pinned, rules, blocks }) => {
+      const note = workerNote({ title: 'Docs', rowId: 'm', rules }, pinned);
 
       expect(note).toEqual(blocks);
     },
@@ -115,7 +94,6 @@ describe('workerNote', () => {
     const [, unread] = workerNote(
       { title: 'Docs', rowId: 'row-m', rules: [] },
       null,
-      [],
     );
 
     const rules = textOf(unread);
@@ -127,13 +105,12 @@ describe('workerNote', () => {
     expect(rules).toContain('look: { sign_off');
   });
 
-  // Breaks if the cards line leaves its place under the head line, the cards block leaves its place before the research
-  // index, or the decisions blocks move ahead of the rules, merge into one block or lose their root-first order.
-  it('workerNote_Packet_HeadCardsRulesDetailsIndexNodeBlocksThenDecisions', () => {
+  // Breaks if the cards line leaves its place under the head line, the cards blocks leave their place before the rules,
+  // or the decisions blocks move ahead of the rules, merge into one block or lose their root-first order.
+  it('workerNote_Packet_HeadCardsRulesDetailsNodeBlocksThenDecisions', () => {
     const note = workerNote(
       { title: 'Docs', rowId: 'm', rules: [MANAGERS_RULES, TIKI_RULES] },
       PINNED,
-      [INDEX],
       {
         areCardsRead: true,
         cards: CARDS,
@@ -147,7 +124,6 @@ describe('workerNote', () => {
       PINNED,
       DETAILS,
       OTHER_DETAILS,
-      INDEX,
       MANAGERS_RULES,
       TIKI_RULES,
       ROOT_DECISIONS,
@@ -175,7 +151,6 @@ describe('workerNote', () => {
         workerNote(
           { title: 'Docs', rowId: 'm', rules: [MANAGERS_RULES, tiki] },
           PINNED,
-          [INDEX],
           {
             areCardsRead: true,
             cards: CARDS,
@@ -202,12 +177,10 @@ describe('workerNote', () => {
       const before = workerNote(
         { title: 'Docs', rowId: 'm', rules: [] },
         pinned,
-        [],
       );
       const after = workerNote(
         { title: 'Harness', rowId: 'n', rules: [] },
         pinned,
-        [],
         { areCardsRead: true, cards: CARDS, details: [], decisions: [] },
       );
 
@@ -219,7 +192,6 @@ describe('workerNote', () => {
     const [head] = workerNote(
       { title: 'Docs', rowId: 'm', rules: [] },
       PINNED,
-      [],
       {
         areCardsRead: false,
         cards: 'Your cards: child/I4',

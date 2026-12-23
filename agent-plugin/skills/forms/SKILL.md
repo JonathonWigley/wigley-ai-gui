@@ -173,10 +173,9 @@ a manager reviews. A question it settles is settled without asking.
    of the user's own tools; any other widening is big.
 2. **Sources.** Gather what bears on the question. When the `research` command is on PATH, run `research search "<the
    question's title and summary>"`, then once for each choice label that names something the first search did not. Run
-   `decision search <domain>` too, a manager's worker with its manager's domain. Search the reports a `Research index`
-   block in the session's note lists, and read the findings the manager named. Make each recommendation agree with the
-   decisions found, or name the clash. Keep only sources in scope: the same product, version and case as the question.
-   Each kept source settles only the questions its tier names:
+   `decision search <domain>` too, a manager's worker with its manager's domain. Read the findings the manager named.
+   Make each recommendation agree with the decisions found, or name the clash. Keep only sources in scope: the same
+   product, version and case as the question. Each kept source settles only the questions its tier names:
    - **A user decision** in force (the `decision` tool's records): settles any question, unless current best practice or
      evidence contradicts it. Then the question goes to the user as a challenge: what was decided, the evidence against
      it and the recommendation. The decision is followed until the user answers.

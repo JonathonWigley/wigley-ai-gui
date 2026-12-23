@@ -20,13 +20,11 @@ const FALLBACK_HEADING = '# Working for a manager';
 // The note a worker carries at each process start, as separate blocks, since chat matches a changed block to the one
 // it replaces by its first line: the head line naming its manager by title and row id, with the worker's cards line
 // under it; the app's pinned worker rules (`agent-plugin/rules/worker-of-manager.md`), when they were read, else the
-// note's own short form of them; a block for each of the worker's cards; the research index of each of the manager's
-// domains that has one; `manager.rules`, the worker rules and the brief of each node on the manager's chains; then each
-// decisions block of the worker's packet.
+// note's own short form of them; a block for each of the worker's cards; `manager.rules`, the worker rules and the
+// brief of each node on the manager's chains; then each decisions block of the worker's packet.
 export function workerNote(
   manager: { title: string; rowId: string; rules: readonly PinnedBlock[] },
   pinnedRules: string | null,
-  researchIndexes: readonly PinnedBlock[],
   packet: WorkerPacket = NO_PACKET,
 ): readonly PinnedBlock[] {
   const { title, rowId, rules } = manager;
@@ -50,7 +48,6 @@ export function workerNote(
     packet.areCardsRead ? head : { unread: managerLine, text: head },
     pinnedRules ?? unreadRules,
     ...packet.details,
-    ...researchIndexes,
     ...rules,
     ...packet.decisions.map(({ block }) => block),
   ];

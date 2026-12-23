@@ -433,7 +433,6 @@ describe('resolveProgram', () => {
           shell: [],
           intake: [],
           decision: [],
-          research: [],
         },
         programSetting: (name) => (name === 'python' ? setting : ''),
       });

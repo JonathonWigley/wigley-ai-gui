@@ -165,8 +165,6 @@ import { createManagerRowsFile } from './manager-rows-file';
 import { createManagersStore } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { ownsOpenForm } from './owns-open-form';
-import { RESEARCH_INDEX } from './research-index';
-import { createResearchLedgerWatch } from './research-watch';
 import { createResetList } from './reset-list';
 import {
   closesCards,
@@ -547,10 +545,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Each node's standing instructions as last read: `standing` for a node a manager owns or a worker's card domain,
     // `passedDown` for an ancestor of one. Each node's decisions beyond its standing instructions as last read,
-    // `beyondStanding` and `passedDownBeyond` split as the standing ones are. Each owned domain's research index as
-    // last read, which marks no row. Each node's worker rules and worker brief as last read, owned or not. A change of
-    // any but the index checks which running rows' pins it moved (`pin-marks.ts`), once a burst of ledger writes and
-    // re-reads settles (`coalesced.ts`).
+    // `beyondStanding` and `passedDownBeyond` split as the standing ones are. Each node's worker rules and worker brief
+    // as last read, owned or not. A change of any checks which running rows' pins it moved (`pin-marks.ts`), once a
+    // burst of ledger writes and re-reads settles (`coalesced.ts`).
     const pinCheck = createCoalesced({
       run: () => pinMarks.check(),
       timers: services.timers,
@@ -582,11 +579,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       source: PASSED_DOWN_INSTRUCTIONS,
       changed: () => pinCheck.request(),
       endedUnread: () => pinCheck.request(),
-    });
-    const researchIndex = createDomainBlocks({
-      processes,
-      log,
-      source: RESEARCH_INDEX,
     });
     const workerRulesBlocks = createDomainBlocks({
       processes,
@@ -780,23 +772,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       };
     };
 
-    const areIndexesSettled = (managerId: string): boolean =>
-      !listedInitiatives.listed ||
-      rowDomainsOf(managerId).every((domain) =>
-        researchIndex.isSettled(domain),
-      );
-
-    const researchIndexesOf = (managerId: string): PinnedBlock[] =>
-      listedInitiatives.listed
-        ? rowDomainsOf(managerId).flatMap((domain) =>
-            readBlockOf(
-              isReadWell(researchIndex, domain),
-              researchIndex.textOf(domain),
-              `Research index (${domain})`,
-            ),
-          )
-        : [{ unread: 'Research index (', text: null }];
-
     // Each card's domain is its ledger's folder, and the card itself comes from the last good list.
     const workerPackets = createWorkerPackets({
       nodesOf: (domains) => nodesOfDomains(listedInitiatives.parents, domains),
@@ -815,10 +790,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Read from the state holding the row, else its starter's: a demo worker shows the note in a demo, a real one keeps
     // its own meanwhile, and the note grants nothing. A row that starts with the manager role is never a worker, so a
-    // manager's launch of one carries no note. The note carries the worker's packet, the research index and the worker
-    // rules as last read. A launch's cards may link to its row only after its first start, so that start reads the
-    // cards the launch named; a card node's decisions not read yet are read for the next start or changed-pins note. A
-    // changed-pins read waits until every block is read.
+    // manager's launch of one carries no note. The note carries the worker's packet and the worker rules as last read.
+    // A launch's cards may link to its row only after its first start, so that start reads the cards the launch named;
+    // a card node's decisions not read yet are read for the next start or changed-pins note. A changed-pins read waits
+    // until every block is read.
     const rowInstructions = chat.addRowInstructions(
       ({ rowId, startedBy, cards, start }) => {
         const isInAState = isHeld(real, rowId) || stateOf(rowId) === demo;
@@ -835,8 +810,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         ensureDecisions(splitNodes(workerPackets.nodesOf(workerCards)));
         const packet = workerPackets.packetOf(workerCards);
         const rules = composedRulesOf(managerId);
-        const isSettled =
-          rules.settled && areIndexesSettled(managerId) && packet.settled;
+        const isSettled = rules.settled && packet.settled;
         if (!start && !isSettled) {
           return undefined;
         }
@@ -847,7 +821,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             rules: rules.blocks,
           },
           pinned.workerOfManager,
-          researchIndexesOf(managerId),
           packet.packet,
         );
       },
@@ -1202,7 +1175,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const ensureManagerNodes = (): void => {
       const nodes = realManagerNodes();
       ensureDecisions(decisionNodes());
-      researchIndex.ensure(nodes.owned);
       workerRulesBlocks.ensure(allNodesOf(nodes));
       workerBriefs.ensure(allNodesOf(nodes));
     };
@@ -1345,21 +1317,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         // running rows' pins are checked here too.
         const nodes = realManagerNodes();
         refreshDecisions(decisionNodes());
-        researchIndex.refresh(nodes.owned);
         workerRulesBlocks.refresh(allNodesOf(nodes));
         workerBriefs.refresh(allNodesOf(nodes));
         pinCheck.request();
         followDomainStatus();
         settleFirstShows();
       },
-    });
-    // A report filed in the research store reads every domain's research index again.
-    const researchWatch = createResearchLedgerWatch({
-      processes,
-      files: services.files,
-      timers: services.timers,
-      log,
-      changed: () => researchIndex.refresh(realManagerNodes().owned),
     });
     // Reads each real manager's unread nodes, then checks each running row's pins against what its nodes now hold: a
     // change of the nodes a manager holds may add no read, so no `changed` callback would run.
@@ -2790,12 +2753,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiativesWatch.dispose();
         cardSync.dispose();
         writer.dispose();
-        researchWatch.dispose();
         standing.dispose();
         beyondStanding.dispose();
         passedDown.dispose();
         passedDownBeyond.dispose();
-        researchIndex.dispose();
         workerRulesBlocks.dispose();
         workerBriefs.dispose();
         pinCheck.dispose();

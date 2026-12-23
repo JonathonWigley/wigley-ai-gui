@@ -327,9 +327,6 @@ const PINNED_WORKER_PATH = '/app/agent-plugin/rules/worker-of-manager.md';
 const PINNED_MANAGER = '# Manager rules\n\nPass each held form.';
 const PINNED_WORKER =
   '# Working for a manager\n\nNever close your own session.';
-// The research store's root, as the scripted `research root` prints it, and its ledger.
-const RESEARCH_ROOT_PATH = '/home/research-store';
-const RESEARCH_LEDGER_PATH = `${RESEARCH_ROOT_PATH}/research.jsonl`;
 // What the start hands out for the manager rules: the file's text and the folder it was read from.
 const folderLine = '\n\nFiles these rules name are in /app/agent-plugin/rules.';
 const PINNED_MANAGER_READ = `${PINNED_MANAGER}${folderLine}`;
@@ -428,9 +425,6 @@ interface PartOptions {
   roles?: Record<string, string>;
   // Writes the app's two pinned rules files, each with a newline after its text, then restarts so the start reads them.
   pinnedRules?: boolean;
-  // Writes the research store's ledger and scripts `research root` to print its folder, then restarts so the start
-  // watches it.
-  researchStore?: boolean;
   openWork?: readonly string[];
   // Chat's `defaultRole`; `worker` when not given.
   defaultRole?: string;
@@ -483,10 +477,9 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `sentData`.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
-// `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
-// `research` lines, which a manager whose ledger is scripted with no `research` program logs, the decisions in force
-// and decision pin lines, which a manager's reads and compactions log, and the manager controls' wait line, which a
-// tagged row with no published controls logs.
+// `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the decisions in force and
+// decision pin lines, which a manager's reads and compactions log, and the manager controls' wait line, which a tagged
+// row with no published controls logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -825,24 +818,7 @@ async function startPart(options: PartOptions = {}) {
     await harness.files.write(PINNED_MANAGER_PATH, `${PINNED_MANAGER}\n`);
     await harness.files.write(PINNED_WORKER_PATH, `${PINNED_WORKER}\n`);
   }
-  if (options.researchStore === true) {
-    await harness.files.write(RESEARCH_LEDGER_PATH, '');
-    harness.processes.scriptProgram('research', {
-      command: 'research',
-      args: [],
-    });
-    harness.processes.script('research', ['root'], {
-      code: 0,
-      stdout: `${RESEARCH_ROOT_PATH}\n`,
-      stderr: '',
-      timedOut: false,
-    });
-  }
-  if (
-    options.file !== undefined ||
-    options.pinnedRules === true ||
-    options.researchStore === true
-  ) {
+  if (options.file !== undefined || options.pinnedRules === true) {
     if (options.file !== undefined) {
       await harness.files.write(MANAGERS_PATH, options.file);
     }
@@ -1049,7 +1025,6 @@ async function startPart(options: PartOptions = {}) {
             !message.startsWith('intake ') &&
             !message.startsWith('decision ') &&
             !message.startsWith('standing instructions ') &&
-            !message.startsWith('research ') &&
             !message.startsWith('pinned and open decisions ') &&
             !message.startsWith('pinned rules ') &&
             !message.startsWith('model and effort wait for the controls'),
@@ -1392,7 +1367,7 @@ const OTHER_RECORD =
 
 function otherCardNote(decisions: readonly string[]): string {
   return asSent(
-    workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
+    workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, {
       areCardsRead: true,
       cards: 'Your cards: other/I4 — Port the guide',
       details: [
@@ -1423,9 +1398,9 @@ function scriptOtherCardReads(part: Part, beyond: Promise<ProcessResult>) {
   scriptShow(processes, beyondArgs('other'), beyond);
 }
 
-// The note of `Docs` (`m`) carrying `rules`, with no pinned rules and no research index, as sent.
+// The note of `Docs` (`m`) carrying `rules`, with no pinned rules, as sent.
 function docsNote(...rules: string[]): string {
-  return asSent(workerNote({ title: 'Docs', rowId: 'm', rules }, null, []));
+  return asSent(workerNote({ title: 'Docs', rowId: 'm', rules }, null));
 }
 
 // Managers `m` (Docs) with worker `w`, and `p` (Plain).
@@ -1445,11 +1420,6 @@ const TIKI_TREE = [
   { ledger: 'tiki-smash', managerSession: 'Docs', parent: 'managers' },
   { ledger: 'ng-framework', managerSession: 'Plain', parent: 'managers' },
 ];
-
-// The research index lines of a child domain, and of the root.
-const REPORT_LINES =
-  'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\nR10 2026-11-30 Look critic';
-const ROOT_REPORT_LINE = 'R13 2026-12-05 Manager domains';
 
 // A part whose real managers `m` and `p` own their domains, `m` owning `tiki-smash`, whose `decision show` reads
 // `OWN_T` as its decision in force; `m` and its worker `w` run.
@@ -4165,7 +4135,6 @@ describe('managersMainPart', () => {
         worker: workerNote(
           { title: 'Docs', rowId: 'm', rules: [HARNESS_RULES_BLOCK] },
           PINNED_WORKER,
-          [],
         ).join('\n\n'),
         'manager rules': PINNED_MANAGER_READ,
         'pending manager rules': `${PINNED_MANAGER_READ}\n\n${domainPendingNote('New work')}`,
@@ -4214,7 +4183,6 @@ describe('managersMainPart', () => {
         workerStart: workerNote(
           { title: 'Docs', rowId: 'm', rules: [HARNESS_RULES_BLOCK] },
           PINNED_WORKER,
-          [],
         ).join('\n\n'),
         managerStart: `${PINNED_MANAGER_READ}\n\nStanding instructions (harness)\n${STANDING_LINES}`,
       },
@@ -4222,7 +4190,6 @@ describe('managersMainPart', () => {
       demoWorker: workerNote(
         { title: 'Auri Build Master', rowId: 'd1', rules: [] },
         PINNED_WORKER,
-        [],
       ).join('\n\n'),
     });
   });
@@ -4585,7 +4552,6 @@ describe('managersMainPart', () => {
       text: workerNote(
         { title: 'Docs', rowId: 'm', rules: [] },
         PINNED_WORKER,
-        [],
       ).join('\n\n'),
     },
   ])('managerRules_AppendTheStandingInstructions: $given', async (test) => {
@@ -4795,14 +4761,13 @@ describe('managersMainPart', () => {
         { unread: 'This session is a manager with no domain', text: null },
       ],
       failedWorker: [
-        ...workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
+        ...workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, {
           areCardsRead: false,
           cards: null,
           details: [],
           decisions: [],
         }),
         { unread: 'Your card ', text: null },
-        { unread: 'Research index (', text: null },
         { unread: 'Rules from ', text: null },
         { unread: 'Brief from ', text: null },
         UNLISTED_DECISIONS,
@@ -4844,7 +4809,6 @@ describe('managersMainPart', () => {
         ...workerNote(
           { title: 'Docs', rowId: 'm', rules: [MANAGERS_BLOCK] },
           null,
-          [{ unread: 'Research index (tiki-smash)', text: null }],
         ),
         { unread: 'Rules from tiki-smash:', text: null },
         null,
@@ -5014,7 +4978,7 @@ describe('managersMainPart', () => {
     }).toEqual({
       manager: PINNED_MANAGER_READ,
       worker: asSent(
-        workerNote({ title: 'Docs', rowId: 'm', rules: [] }, PINNED_WORKER, []),
+        workerNote({ title: 'Docs', rowId: 'm', rules: [] }, PINNED_WORKER),
       ),
     });
   });
@@ -5265,7 +5229,7 @@ describe('managersMainPart', () => {
     });
   });
 
-  it('pins_CardsBlockIndexOrCountAloneChanges_MarksNoRow', async () => {
+  it('pins_CardsBlockOrCountAloneChanges_MarksNoRow', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
@@ -5277,13 +5241,7 @@ describe('managersMainPart', () => {
     });
     await flush();
     const { processes } = part.harness;
-    processes.scriptProgram('research', { command: 'research', args: [] });
-    const scriptQuiet = (index: string, every: string) => {
-      processes.script(
-        'research',
-        ['cards', '--domain', 'docs'],
-        exitedZero(`${index}\n`),
-      );
+    const scriptQuiet = (every: string) => {
       for (const args of [beyondArgs('docs'), beyondArgs('other')]) {
         scriptShow(processes, args, exitedZero(''), exitedZero(every));
       }
@@ -5299,12 +5257,12 @@ describe('managersMainPart', () => {
       ]);
     scriptDocsManagerReads(part);
     scriptShow(processes, ownArgs('other'), exitedZero(''));
-    scriptQuiet('R1 First', 'D1 One\n');
+    scriptQuiet('D1 One\n');
     await list('Write the guide');
     await settleChecks(part);
     const firstMoved = part.pinsMoved.splice(0).toSorted();
 
-    scriptQuiet('R2 Second', 'D1 One\nD2 Two\n');
+    scriptQuiet('D1 One\nD2 Two\n');
     await list('Write the longer guide');
     await part.harness.files.write('/domains/docs/decisions.jsonl', '1\n');
     await part.harness.files.write('/domains/other/intake.jsonl', '1\n');
@@ -5314,13 +5272,11 @@ describe('managersMainPart', () => {
     expect({
       firstMoved,
       moved: part.pinsMoved,
-      index: note.includes('R2 Second'),
       request: note.includes('Write the longer guide'),
       count: note.includes('Not shown: 2 more in force.'),
     }).toEqual({
       firstMoved: ['m', 'w'],
       moved: [],
-      index: true,
       request: true,
       count: true,
     });
@@ -5498,108 +5454,6 @@ describe('managersMainPart', () => {
       ]
         .map((args) => args.join(' '))
         .toSorted(),
-    );
-  });
-
-  // Breaks if a worker's start misses the research index of its manager's domains, takes them out of root-first
-  // order, or the wiring reads it from another program or domain.
-  it.each<{
-    given: string;
-    ledgers: {
-      ledger: string;
-      managerSession: string;
-      parent: string | null;
-    }[];
-    indexes: string[];
-  }>([
-    {
-      given: 'one domain',
-      ledgers: [{ ledger: 'harness', managerSession: 'Docs', parent: null }],
-      indexes: [`Research index (harness)\n${REPORT_LINES}`],
-    },
-    {
-      given: 'two domains, listed child first',
-      ledgers: [
-        { ledger: 'auri-engine', managerSession: 'Docs', parent: 'managers' },
-        { ledger: 'managers', managerSession: 'Docs', parent: null },
-      ],
-      indexes: [
-        `Research index (managers)\n${ROOT_REPORT_LINE}`,
-        `Research index (auri-engine)\n${REPORT_LINES}`,
-      ],
-    },
-  ])(
-    'rowInstructions_WorkerNote_CarriesTheResearchIndex: $given',
-    async (test) => {
-      const part = await startPart({
-        rows: ROWS,
-        roles: { m: 'manager', w: 'worker' },
-        file: JSON.stringify(LINKED),
-        pinnedRules: true,
-      });
-      await flush();
-      const { processes } = part.harness;
-      processes.scriptProgram('research', { command: 'research', args: [] });
-      for (const [domain, lines] of [
-        ['harness', REPORT_LINES],
-        ['auri-engine', REPORT_LINES],
-        ['managers', ROOT_REPORT_LINE],
-      ]) {
-        processes.script(
-          'research',
-          ['cards', '--domain', domain],
-          exitedZero(`${lines}\n`),
-        );
-      }
-      await scriptTree(part, test.ledgers);
-
-      expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
-        workerNote(
-          { title: 'Docs', rowId: 'm', rules: [] },
-          PINNED_WORKER,
-          test.indexes,
-        ).join('\n\n'),
-      );
-    },
-  );
-
-  // Breaks if a report filed in the research store waits for an intake ledger change or a worker start before the
-  // research index is read again.
-  it('researchWatch_FiledReport_ReachesTheNextWorkerNote', async () => {
-    const reportLines = 'R12 2026-12-04 Instruction scopes and workstreams';
-    const newReportLine = 'R13 2026-12-05 Form filter settle';
-    const part = await startPart({
-      rows: ROWS,
-      roles: { m: 'manager', w: 'worker' },
-      file: JSON.stringify(LINKED),
-      pinnedRules: true,
-      researchStore: true,
-    });
-    await flush();
-    const { processes } = part.harness;
-    const scriptCards = (lines: string) =>
-      processes.script('research', ['cards', '--domain', 'harness'], {
-        code: 0,
-        stdout: `${lines}\n`,
-        stderr: '',
-        timedOut: false,
-      });
-    processes.scriptProgram('research', { command: 'research', args: [] });
-    scriptCards(reportLines);
-    await scriptLedger(part, 'harness', 'Docs', []);
-    await flush();
-
-    scriptCards(`${newReportLine}\n${reportLines}`);
-    await part.harness.files.append(
-      RESEARCH_LEDGER_PATH,
-      '{"event":"file","id":"R13"}\n',
-    );
-    await flush();
-
-    expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
-      workerNote({ title: 'Docs', rowId: 'm', rules: [] }, PINNED_WORKER, [
-        `Research index (harness)\n${newReportLine}\n${reportLines}`,
-      ]).join('\n\n'),
     );
   });
 

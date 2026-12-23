@@ -24,9 +24,9 @@
 ## The start message
 
 The start message carries only the worker's ask, its `Task research:` line, and what its pinned note lacks. The note
-already holds the worker rules, the domain's `worker-brief.md`, its research index, the cards' titles and the pinned
-decisions, and the worker reads the decisions linked to its cards itself: repeat none of it, and tell the worker to
-read or run nothing at start, apart from what the manager role's rules, § Starting a worker, have you name.
+already holds the worker rules, the domain's `worker-brief.md`, the cards' titles and the pinned decisions, and the
+worker reads the decisions linked to its cards itself: repeat none of it, and tell the worker to read or run nothing at
+start, apart from what the manager role's rules, § Starting a worker, have you name.
 
 - A new worker's start message states the ask and tells the worker to start with its size skill's interview. It may
   add checks, never narrow which designs get a form: those forms are the user's spec, and a message that allowed forms

@@ -36,8 +36,9 @@ did not send.
   that prints what the app could not read; `Not shown:` counts decisions in force that are not listed, found with the
   command it names.
 - Rules from `<node>` blocks in the note bind as these do.
-- A `Research index (<domain>)` block lists the domain's reports: search them before you ask, and read each finding your
-  manager names.
+- Search past research before you ask: `research search "<words>"` searches every finding, and
+  `research cards --domain <domain>` lists a domain's reports, `<domain>` being the part before the slash in your cards'
+  ids. Read each finding your manager names.
 - Work the manager sends that the worker's plan or interview does not hold is new work. Two cases are not: a message
   that names an `amend` covering one of the worker's own tasks, findings or forms, and, before the plan is done,
   a change with the same intent as the worker's ask, which goes into its next form. For new work, send the manager a

@@ -38,8 +38,8 @@
 - **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
   asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
-- **Worker rules and messages** — the worker note, its research index and the rules each domain's file holds, and
-  messages along a reporting line.
+- **Worker rules and messages** — the worker note and the rules each domain's file holds, and messages along a reporting
+  line.
 - **Handoff** — replacing or resetting a manager, or moving one of its domains: the ended record, `managers.takeOver`,
   the one-domain route and the pinned standing instructions.
 - **Commands and keys** — the row actions and how an agent reaches them.
@@ -1227,7 +1227,6 @@ goes through. The close is the user's own close: it ends the link and queues the
   - the head line naming the manager, with the cards line;
   - the pinned worker rules;
   - each card's block;
-  - each domain's research index;
   - each node's `Rules from <node>:` block, then its `Brief from <node>:` block, root first;
   - each node's decisions block.
 - **The decisions blocks**: one `Pinned and open decisions (<node>)` block per node on the chains of the worker's card
@@ -1245,11 +1244,10 @@ goes through. The close is the user's own close: it ends the link and queues the
   no line. A node `decision` knows nothing of gives no block.
 - **Unread blocks**: what the app could not read is never told as gone. A manager's and a worker's reader hand chat an
   unread entry (chat's `UnreadPins`: how the block's first line opens, and the text to stand in for it, or none) for
-  each block with no good read held: a node's standing block, decisions block, worker rules and brief, a domain's
-  research index, a card the good list does not hold, and the app's own rule files. Chat keeps the blocks the
-  conversation already holds under that opening (`docs/features/agent-chat/design.md` § Changed pins). A pinned rule
-  file that fails a later read keeps its last good text, and a worker whose rule file was never read gets the note's
-  short form.
+  each block with no good read held: a node's standing block, decisions block, worker rules and brief, a card the good
+  list does not hold, and the app's own rule files. Chat keeps the blocks the conversation already holds under that
+  opening (`docs/features/agent-chat/design.md` § Changed pins). A pinned rule file that fails a later read keeps its
+  last good text, and a worker whose rule file was never read gets the note's short form.
   - Before the first good initiatives list the nodes are unknown, so there is one entry per kind of block, by the
     opening its blocks share. Once a list has failed, or named no domain ledger, the decisions entry carries a text:
     `Pinned and open decisions (your nodes)`, then `Not read: no domain ledger could be listed. Run decision show
@@ -1259,31 +1257,23 @@ goes through. The close is the user's own close: it ends the link and queues the
     cards line as far as it is known, so a card's title is not lost and a new manager is still told.
   - Until `managers.json` has loaded, the app cannot tell which row is a worker, so a changed-pins read of a row that is
     not known as one waits, for the whole run when the file could not be read. A missing file is a good load.
-- **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)` and
-  the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker searches
-  what is on file before a question goes out (managers/D18). Past a cap of 16,000 characters the block keeps the newest
-  reports and ends with one line naming `research cards --domain <domain>` for the rest. With no `research` program
-  there is no block, logged once. Main reads the index of every real manager's domain again at each change the
-  initiatives watch hears and each time a report is filed in the research store, and first for a newly tagged or renamed
-  manager's domain; a worker start pins the last good read. A filed report is heard through the store's ledger,
-  `research.jsonl` at the store's root as `research root` prints it, watched read only: with no `research` program, a
-  failed `research root` or no store folder there is no watch, and main looks for the root and the folder again each
-  minute. The manager's start message adds the specific findings it judged relevant
-  (`agent-plugin/rules/manager-reference/starting-workers.md` § The start message).
-- **A domain block source**: the research index, the worker rules, the standing instructions and the decisions beyond
-  them (Handoff) are adapters over one seam. Each names its program and args, its run name, a predicate
-  over the run's result that says the program knows no such domain (`knowsNoDomain`), how its block is built from the
-  output and the line logged when the block changes. For `decision` that is exit 2 with a `decision: unknown domain`
-  stderr line, and holds no block; a tree error exits 2 too and keeps the last good block. The research index knows no
-  unknown-domain result. The standing instructions and the decisions beyond them have two adapters each, one for a node
-  the manager owns (`--own`) and one for an ancestor (`--own --passed-down`). `start.ts` decides where each block is
-  pinned: the standing instructions and then the decisions beyond them after the manager rules at a manager-role row's
-  process start, and the research index, the worker rules and the decisions in a worker's note at each worker process
-  start. The seam runs
-  the program per domain and keeps the last good read, so the row-instructions reader stays synchronous. It holds its
-  reads through `createHeldReads` (`held-reads.ts`), which the worker briefs share: one read per key at a time and one
-  more after it when asked during it, a failed first read tried again by the next `ensure`, and nothing held after
-  `dispose`.
+- **Past research**: the note lists no reports. The pinned worker rules name `research search` and `research cards
+  --domain <domain>`, so the worker searches what is on file before a question goes out (managers/D18): a list of the
+  reports cost about 5,000 tokens on every worker start, and the command prints the same on demand. The manager's start
+  message adds the specific findings it judged relevant (`agent-plugin/rules/manager-reference/starting-workers.md` §
+  The start message).
+- **A domain block source**: the worker rules, the standing instructions and the decisions beyond them (Handoff) are
+  adapters over one seam. Each names its program and args, its run name, a predicate over the run's result that says the
+  program knows no such domain (`knowsNoDomain`), how its block is built from the output and the line logged when the
+  block changes. For `decision` that is exit 2 with a `decision: unknown domain` stderr line, and holds no block; a tree
+  error exits 2 too and keeps the last good block. The standing instructions and the decisions beyond them have two
+  adapters each, one for a node the manager owns (`--own`) and one for an ancestor (`--own --passed-down`). `start.ts`
+  decides where each block is pinned: the standing instructions and then the decisions beyond them after the manager
+  rules at a manager-role row's process start, and the worker rules and the decisions in a worker's note at each worker
+  process start. The seam runs the program per domain and keeps the last good read, so the row-instructions reader stays
+  synchronous. It holds its reads through `createHeldReads` (`held-reads.ts`), which the worker briefs share: one read
+  per key at a time and one more after it when asked during it, a failed first read tried again by the next `ensure`,
+  and nothing held after `dispose`.
 - **A change reaches a running row once**: changed pinned text goes by no mail. `pin-marks.ts` tells chat that a row's
   pins moved (`pinsMoved`), and chat's changed-pins note leads the row's next turn with the lines that differ
   (`docs/features/agent-chat/design.md` § Changed pins). It starts no turn, since a new turn would end in a stop event
@@ -1297,8 +1287,8 @@ goes through. The close is the user's own close: it ends the link and queues the
   - Loud for both: whether a good initiatives list is held, whether the row's rule file has been read, and which of
     those blocks are unread, so a good read that brings nothing marks a row that may still hold the old block. While a
     worker's card is unread, its cards count by id alone, so another card's new title marks nothing until all are read.
-  - Quiet, marking no row by itself: the card blocks, the research index, the manager's title, the domain pending note,
-    the app's pinned rules and each `Not shown:` line. A quiet change goes with the next note.
+  - Quiet, marking no row by itself: the card blocks, the manager's title, the domain pending note, the app's pinned
+    rules and each `Not shown:` line. A quiet change goes with the next note.
   - A row is skipped until a first initiatives list has been read, failed or not, and until the pinned rules' read has
     ended. A manager is skipped until its decision reads have ended, and a worker until its decision reads and its
     manager's rules and briefs have, failed or not. So a failed first list marks each row, and the first good one marks

@@ -8,7 +8,6 @@ import {
   type DomainBlockSource,
   recordCount,
 } from './domain-blocks';
-import { RESEARCH_INDEX, researchIndexBlock } from './research-index';
 import { STANDING_INSTRUCTIONS } from './standing-instructions';
 import { WORKER_RULES } from './worker-rules';
 
@@ -32,16 +31,6 @@ const TWO_LINES = `${PUSH_LINE}\n${MERGE_LINE}\n`;
 const HARNESS_BLOCK = `Standing instructions (harness)\n${PUSH_LINE}\n${MERGE_LINE}`;
 const FOUR_LINES = `${TWO_LINES}${TWO_LINES}`;
 const TWO_RECORDS = 'standing instructions harness: 2 records';
-
-const REPORT_LINES =
-  'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\n';
-const HARNESS_INDEX = `Research index (harness)\n${REPORT_LINES.trimEnd()}`;
-
-// 200 report lines of 99 code points: past the research index cap, which keeps 159 of them beside the pointer line.
-const CUT_REPORT_LINES = Array.from(
-  { length: 200 },
-  (_, index) => `R${String(index).padStart(3, '0')} ${'x'.repeat(94)}`,
-).join('\n');
 
 function ok(stdout: string): ProcessResult {
   return { code: 0, stdout, stderr: '', timedOut: false };
@@ -119,8 +108,7 @@ describe('createDomainBlocks', () => {
   // Each entry is one `refresh(['harness'])` answered by that result, or by no program for null; the source is the
   // standing instructions unless the row names another.
   // Breaks if a failed read loses the last good block, an unknown domain or a missing program keeps it, a domain tree
-  // `decision` cannot load drops it, a source that knows no unknown domain drops a block on any exit, a failure is
-  // logged again on each read, or a cut research index counts its pointer line as a report.
+  // `decision` cannot load drops it, or a failure is logged again on each read.
   it.each<{
     case: string;
     source?: DomainBlockSource;
@@ -135,10 +123,10 @@ describe('createDomainBlocks', () => {
       logs: [TWO_RECORDS],
     },
     {
-      case: 'exit 0 empty holds nothing',
-      reads: [ok('')],
+      case: 'exit 0 empty after a good read holds nothing',
+      reads: [ok(TWO_LINES), ok('')],
       text: null,
-      logs: ['standing instructions harness: 0 records'],
+      logs: [TWO_RECORDS, 'standing instructions harness: 0 records'],
     },
     {
       case: 'exit 2 after a good read drops it',
@@ -181,26 +169,6 @@ describe('createDomainBlocks', () => {
       logs: [TWO_RECORDS, programNotFoundMessage('decision')],
     },
     {
-      case: 'no unknown domain: exit 0 empty after a good read holds nothing',
-      source: RESEARCH_INDEX,
-      reads: [ok(REPORT_LINES), ok('')],
-      text: null,
-      logs: [
-        'research index harness: 2 reports',
-        'research index harness: 0 reports',
-      ],
-    },
-    {
-      case: 'no unknown domain: exit 2 after a good read keeps it',
-      source: RESEARCH_INDEX,
-      reads: [ok(REPORT_LINES), exited(2, 'usage: research cards\n')],
-      text: HARNESS_INDEX,
-      logs: [
-        'research index harness: 2 reports',
-        'research cards harness exited 2: usage: research cards',
-      ],
-    },
-    {
       case: 'worker rules: exit 2 after a good read drops it',
       source: WORKER_RULES,
       reads: [
@@ -222,20 +190,6 @@ describe('createDomainBlocks', () => {
         'worker rules harness: 1 lines',
         `decision worker-rules harness exited 2: ${TREE_ERROR_LINE}`,
       ],
-    },
-    {
-      case: 'a research index past the cap counts only the kept reports',
-      source: RESEARCH_INDEX,
-      reads: [ok(`${CUT_REPORT_LINES}\n`)],
-      text: researchIndexBlock('harness', CUT_REPORT_LINES),
-      logs: ['research index harness: 159 reports'],
-    },
-    {
-      case: 'no research program holds nothing, logged once',
-      source: RESEARCH_INDEX,
-      reads: [null, null],
-      text: null,
-      logs: [programNotFoundMessage('research')],
     },
   ])('refresh_Outcomes ($case)', async ({ source, reads, text, logs }) => {
     const started = startBlocks(source);

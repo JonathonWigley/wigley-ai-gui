@@ -62,10 +62,6 @@ describe('platformFor', () => {
       { command: 'decision', args: [] },
       { command: '~/.local/bin/decision', args: [] },
     ],
-    research: [
-      { command: 'research', args: [] },
-      { command: '~/.local/bin/research', args: [] },
-    ],
   };
 
   // The order decides which Python runs.
@@ -93,7 +89,6 @@ describe('platformFor', () => {
         ],
         intake: [{ command: 'intake', args: [] }],
         decision: [{ command: 'decision', args: [] }],
-        research: [{ command: 'research', args: [] }],
       },
     },
     { os: 'linux', programs: posixPrograms },
