@@ -16468,6 +16468,53 @@ describe('a row whose turns are refused', () => {
     expect(blockedOf(test)).toBeNull();
   });
 
+  it.each<{ replaying: string; before: AgentEvent }>([
+    { replaying: 'a turn end', before: { type: 'turnEnded', at: 1000 } },
+    {
+      replaying: 'a compaction',
+      before: compactionEndedEvent('done', 'harness'),
+    },
+  ])(
+    'loginWorked_ReattachReplaying($replaying)_KeepsTheWait',
+    async ({ before }) => {
+      const test = await refusedAfterLogin();
+      const { processId } = test.process.request;
+      test.leave(FAKE_HARNESS_ID);
+      test.sessionHost.setList([
+        { id: processId, startedAt: 500, running: true, current: true },
+      ]);
+      test.harness.scriptAttach(processId, {
+        outcome: 'process',
+        turns: 0,
+        replay(events) {
+          events.agentEvent(before);
+          events.agentEvent({
+            type: 'turnBlocked',
+            at: 1000,
+            block: SIGNED_OUT,
+          });
+          events.agentEvent({ type: 'turnEnded', at: 3000 });
+          events.agentEvent({
+            type: 'turnBlocked',
+            at: 3000,
+            block: SIGNED_OUT,
+          });
+        },
+      });
+      test.register(test.harness);
+      await test.chat.harnessReturned(FAKE_HARNESS_ID);
+      await flush();
+
+      test.chat.loginWorked(PERSONAL_DIR, 3001);
+      const rightAfter = blockedOf(test);
+      test.chat.loginWorked(PERSONAL_DIR, 3000 + 300_001);
+
+      expect(test.harness.attachCalls).toHaveLength(1);
+      expect(rightAfter).toEqual(SIGNED_OUT);
+      expect(blockedOf(test)).toBeNull();
+    },
+  );
+
   it('clear_EndsTheBlockAndResetsTheContext', async () => {
     const test = await limited();
     const resetsBefore = eventsOf(test, 'contextReset').length;
@@ -16476,7 +16523,23 @@ describe('a row whose turns are refused', () => {
     await flush();
 
     expect(blockedOf(test)).toBeNull();
-    expect(eventsOf(test, 'contextReset').length).toBeGreaterThan(resetsBefore);
+    const resets = eventsOf(test, 'contextReset').slice(resetsBefore);
+    const reset = {
+      event: 'contextReset',
+      data: { sessionId: ROW_ID, isNewConversation: true },
+    };
+    expect(resets).toEqual([reset, reset]);
+  });
+
+  it('contextReset_SaysWhetherTheConversationIsNew', async () => {
+    const test = await started();
+
+    test.process.events.agentEvent(compactionEndedEvent('done', 'harness'));
+
+    expect(eventsOf(test, 'contextReset').map(({ data }) => data)).toEqual([
+      { sessionId: ROW_ID, isNewConversation: true },
+      { sessionId: ROW_ID, isNewConversation: false },
+    ]);
   });
 
   // Breaks if a queued retry goes out as a line naming mail the compaction

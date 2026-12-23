@@ -217,14 +217,16 @@ was started again hundreds of times over one message.
   at most one a minute, so the other rows wake within about a minute after the user signs in and chats in one; otherwise
   they wake within `usage.pollIntervalSeconds`. A row refused for `signIn` again after a poll freed it (a provider that answers
   usage yet refuses turns) waits 5 minutes from that refusal before a poll frees it again, doubled for each further one
-  in a row, at most 1 hour; a turn that goes through, or a block ended any other way, starts the waits over.
+  in a row, at most 1 hour; a turn that goes through, or a block ended any other way, starts the waits over. The waits
+  are kept in memory, so an app restart starts them over.
   Chat's `unblocked` event carries the block's `reason` (`limit`, `contextFull` or `signIn`). For `signIn`, the app's
   own sign-in included, the mailbox sends the freed row one `signed-in` event (from the app, `interrupt`, `data` holding
   only `kind`) and then releases its held mail, so both go in one write. The event says the login works again, to carry
   on from where the refused turn stopped, and to check the subagents that were running, so the row starts again even
-  with no mail held. A row still owed a `signed-in` from an earlier refusal gets no second one. A row the user
-  interrupted keeps it held with its other mail, and it does not start a row the user stopped. The other reasons send
-  nothing.
+  with no mail held. A row still owed a `signed-in` from an earlier refusal gets no second one. A clear
+  drops a `signed-in` the row is still owed, receipt `dropped` with reason `new-conversation`; a compaction keeps it. A
+  row the user interrupted keeps it held with its other mail, and it does not start a row the user stopped. The other
+  reasons send nothing.
 - **Any other return**: the row's mail waits 30 seconds, then twice as long after each return in a row, up to 15
   minutes. A batch taken in starts the waits over.
 - **One copy in the conversation**: a refused message stays in the conversation, so each retry sent whole would add a

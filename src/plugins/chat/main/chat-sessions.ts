@@ -1855,7 +1855,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The row's conversation may no longer hold what was sent into it, so each
   // mail row still waiting goes out whole.
-  function contextReset(session: HeldSession) {
+  function contextReset(session: HeldSession, isNewConversation: boolean) {
     const queued = session.slots.queued();
     const isStale = (row: QueuedMessage) =>
       isUnsent(row) && row.wholeText !== undefined;
@@ -1867,7 +1867,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         ),
       );
     }
-    deps.emit('contextReset', { sessionId: session.sessionId });
+    deps.emit('contextReset', {
+      sessionId: session.sessionId,
+      isNewConversation,
+    });
   }
 
   function markTurnFinished(session: HeldSession) {
@@ -3022,7 +3025,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         // its `compactionEnded` ends the block once it is done. A replay cannot
         // tell that end apart, so it ends the block until the next refusal.
         if (endsALiveTurn && !session.isOnlyAppCompaction) {
-          loginRetries.turnEnded(sessionId);
+          if (!replay.isReplaying) {
+            loginRetries.turnEnded(sessionId);
+          }
           setBlocked(session, null);
         }
         if (isLiveEvent && event.type === 'turnBlocked') {
@@ -3037,9 +3042,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         if (isLiveEvent && event.type === 'compactionEnded') {
           if (event.outcome === 'done') {
-            loginRetries.forget(sessionId);
+            if (!replay.isReplaying) {
+              loginRetries.forget(sessionId);
+            }
             setBlocked(session, null);
-            contextReset(session);
+            contextReset(session, false);
           }
           compactionEnded(session, event.outcome, replay.isReplaying);
         }
@@ -3734,7 +3741,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     log(`session ${sessionId} process started (resume ${isResume})`);
     deps.emit('processStarted', { sessionId });
     if (!isResume) {
-      contextReset(session);
+      contextReset(session, true);
     }
     if (session.recordsRecentFolder) {
       deps.recent
@@ -6397,7 +6404,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     forgetRestart(session);
     loginRetries.forget(sessionId);
     setBlocked(session, null);
-    contextReset(session);
+    contextReset(session, true);
     endForClear(session);
     session.slots.setInfo({ activeTime: NO_ACTIVE_TIME });
     clearCompaction(session, profileDirOf(profile));

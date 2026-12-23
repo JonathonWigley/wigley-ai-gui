@@ -375,7 +375,8 @@ export interface LeadBatch {
 // whatever started it; `onTakenLate` mail a write handed back unread that the
 // row's process took in after all, at `turn`; `onKept` mail a write handed back
 // unread that the row's conversation holds all the same; `onContextReset` a
-// conversation that may hold no mail sent before; `onUnblocked` a `blocked` row
+// conversation that may hold no mail sent before, `isNewConversation` when the
+// row's conversation is a new one; `onUnblocked` a `blocked` row
 // that took no turn to end it.
 export interface Transport {
   stateOf(rowId: string): RecipientState | null;
@@ -390,7 +391,9 @@ export interface Transport {
     listener: (rowId: string, ids: readonly number[], turn: number) => void,
   ): Disposable;
   onKept(listener: (rowId: string, ids: readonly number[]) => void): Disposable;
-  onContextReset(listener: (rowId: string) => void): Disposable;
+  onContextReset(
+    listener: (rowId: string, isNewConversation: boolean) => void,
+  ): Disposable;
   onUnblocked(listener: (rowId: string) => void): Disposable;
 }
 

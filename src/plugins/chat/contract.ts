@@ -837,7 +837,8 @@ export type HistoryLoad =
 // taken in, and in a replay too.
 // `contextReset`: the row's conversation may no longer hold what was sent into
 // it: a clear, a process start on a new conversation, or a finished
-// compaction, replayed ones included.
+// compaction, replayed ones included. `isNewConversation` is true for the
+// first two, false for a compaction.
 // `userSent`: the user's own message to the row, before it is written or
 // queued.
 // `typedSent`: the user's own message from the row's composer, sent by their
@@ -905,7 +906,7 @@ export interface ChatMainEvents extends EventShape {
   turnLost: { sessionId: string; hostSessionId: string };
   mailTakenInLate: { sessionId: string; ids: readonly number[]; turn: number };
   mailKept: { sessionId: string; ids: readonly number[] };
-  contextReset: { sessionId: string };
+  contextReset: { sessionId: string; isNewConversation: boolean };
   userSent: { sessionId: string };
   typedSent: { sessionId: string; text: string; images: number };
   turnInterrupted: { sessionId: string };

@@ -434,6 +434,52 @@ describe('mail of a row whose block ends', () => {
     await test.harness.stop();
   });
 
+  // Breaks if a cleared row is told to carry on by a sign-in heard before the
+  // clear, or a compacted one is not.
+  it.each<{ isNewConversation: boolean; expected: MailKind[] }>([
+    { isNewConversation: true, expected: ['question'] },
+    { isNewConversation: false, expected: ['question', 'signed-in'] },
+  ])(
+    'stores $expected when a reset, new $isNewConversation, lands before the sign-in send',
+    async ({ isNewConversation, expected }) => {
+      const test = freeable();
+      await settle();
+      test.block('signIn');
+      await test.ask(OTHER, WORKER);
+
+      test.chatSessions.set(WORKER, restingInfo(WORKER));
+      test.harness.emit('chat.unblocked', {
+        sessionId: WORKER,
+        reason: 'signIn',
+      });
+      test.harness.emit('chat.contextReset', {
+        sessionId: WORKER,
+        isNewConversation,
+      });
+      await settle();
+
+      expect(await test.storedKinds()).toEqual(expected);
+      expect((await test.writes()).flat()).toContain('question');
+      await test.harness.stop();
+    },
+  );
+
+  it('stores one sign-in message for two sign-ins in a row', async () => {
+    const test = freeable({ turn: null });
+    await settle();
+
+    for (let heard = 0; heard < 2; heard += 1) {
+      test.harness.emit('chat.unblocked', {
+        sessionId: WORKER,
+        reason: 'signIn',
+      });
+    }
+    await settle();
+
+    expect(await test.storedKinds()).toEqual(['signed-in']);
+    await test.harness.stop();
+  });
+
   it('sends a sign-in heard before the mail loaded', async () => {
     const loading = deferred<void>();
     const store = createMemoryMailStore();

@@ -98,6 +98,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     const store = createJsonlMailStore({ files: api.data, log });
     const sent = createListeners<MailMessage>();
     const unblocked = createListeners<string>();
+    const rowsToTellSignedIn = new Set<string>();
     let real: Mailbox | null = null;
     let stage: Stage | null = null;
     let appEvents: Disposable | null = null;
@@ -163,8 +164,8 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
           listener(sessionId, ids),
         ),
       onContextReset: (listener) =>
-        api.events.on('chat.contextReset', ({ sessionId }) =>
-          listener(sessionId),
+        api.events.on('chat.contextReset', ({ sessionId, isNewConversation }) =>
+          listener(sessionId, isNewConversation),
         ),
       onUnblocked: (listener) => unblocked.add(listener),
     });
@@ -289,6 +290,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
 
     const sendSignedIn = async (rowId: string): Promise<void> => {
       const loaded = await ready;
+      const isStillToTell = rowsToTellSignedIn.delete(rowId);
       const mailbox = mailboxOf(rowId) ?? loaded;
       const rowMail = mailbox.service.messagesOf(rowId, clock.now());
       const owed = owedOf(
@@ -298,7 +300,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
       const isAlreadyOwed =
         owed.get(rowId)?.some(({ message }) => message.kind === 'signed-in') ??
         false;
-      if (isStopped || isAlreadyOwed) {
+      if (!isStillToTell || isStopped || isAlreadyOwed) {
         return;
       }
       const result = await send(signedInRequest(rowId));
@@ -357,11 +359,18 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         unblocked.tell(sessionId);
         return;
       }
+      rowsToTellSignedIn.add(sessionId);
       sendSignedIn(sessionId)
         .catch((error: unknown) => {
+          rowsToTellSignedIn.delete(sessionId);
           log(`signed-in to ${sessionId} not sent: ${errorText(error)}`);
         })
         .finally(() => unblocked.tell(sessionId));
+    });
+    api.events.on('chat.contextReset', ({ sessionId, isNewConversation }) => {
+      if (isNewConversation) {
+        rowsToTellSignedIn.delete(sessionId);
+      }
     });
     api.events.on('chat.userSent', ({ sessionId }) => {
       if (!isManager(sessionId)) {

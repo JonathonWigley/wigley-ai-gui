@@ -51,6 +51,10 @@ export function isProcessScoped(message: MailMessage): boolean {
   return PROCESS_SCOPED_KINDS.includes(message.kind);
 }
 
+export function isConversationScoped(message: MailMessage): boolean {
+  return message.kind === 'signed-in';
+}
+
 function needsManager(message: MailMessage): boolean {
   const { data } = message;
   const isWorkerStop =
