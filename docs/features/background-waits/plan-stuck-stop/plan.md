@@ -119,6 +119,7 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - 07 · standard · 9bb387c77 · diff read against the code; the plan-stuck-stop grep prints nothing · concerns: none
 ### Contract changes
 - taskShellOf(taskId, files): as planned → taskShellOf(taskId, files, processes) · why: picking the match whose parent does not match needs parent pids · consumers: none · group 03
+- taskShellOf(taskId, files, processes) → taskShellOf(taskId, files, topDownPids) · why: the topmost process is the first in top-down order · consumers: none · review fix 1
 ### Rulings
 - an absolute grep word goes to find as printed, a relative one is joined and normalized — posixPaths does it, so the layer row adds src/shared/paths — a dir-symlink/.. searches another folder than grep does · group 01
 - ps, the cwd lsof and sample must exit 0 — any other answer is null, which means no stop — a usable answer from a failing run is lost · group 01
@@ -143,6 +144,7 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 ### Review rounds
 - check step · 75fb8df88 · clean; whole npm test, lint and typecheck pass at 75fb8df88
 - review 1 · 97363a62f · NEEDS FIXES: 2 critical, 3 important, 6 minor; 10 fixed, 1 left (a stop with no end is only logged, as designed)
+- fix 1 · 643803525 and its formatting commit · Medium: changes which running commands are stopped · re-review: correctness
 ### Test gate
 
 ## Hand-off
