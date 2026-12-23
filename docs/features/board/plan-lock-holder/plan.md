@@ -91,7 +91,7 @@ Critical path: 01 → 02 → 03
 
 ### Wave 3
 - [x] [Doc re-read](03-doc-re-read.md) — after 01, 02
-- [ ] [Final verification](04-final-verification.md)
+- [x] [Final verification](04-final-verification.md)
 
 ## Run log
 
@@ -101,6 +101,7 @@ Review base: caa4667756c9952f434c81a6dab6975e5a7f77a1
 - 01 · standard · 3f08ea247 (ai) · diff read; both files parse; the _live_holder grep prints nothing; suites wait for the test gate · concerns: the held-lock test relies on the holder command being exactly "-c ."
 - 02 · hard → hard: compile, a test double in conflicts.test.ts lacked locks · 2d49b750c (app) · diff read; typecheck and lint pass; 211 board tests pass · concerns: read_board waits up to 5 s on a hung decision; a command holding a backtick prints unescaped
 - 03 · standard · 083dae51d (app), 36cf6c50f (ai) · diff read; every added line checked against the code · concerns: none
+- 04 · main agent · none · real held lock in a temp root: lock-holder prints the record, nothing after the holder is killed; drive run: board.locks returns the holder while held, [] after release. Dropped: line wording, holder match, failed read (pinned by tests) · concerns: none
 ### Contract changes
 - BoardLock: the interface with a comment above it → the same fields with no comment · why: writing-code allows no comments · consumers: none · group 02
 ### Rulings
@@ -120,7 +121,9 @@ Review base: caa4667756c9952f434c81a6dab6975e5a7f77a1
 - check step · app and ai · clean, nothing fixed
 - implementation review · app 1c99d86d2, ai 36cf6c50f · NEEDS FIXES: 2 minor, both determined and behaviour-preserving
 - fix range 1c99d86d2..ee76a36ac · tier None (one constant shared, one untrue comment removed) · typecheck and check step clean · no re-review
+- close pass · 0ee838a0d · 1
 ### Test gate
+- Medium — a contract and a tool agents read, in local tools · whole app suite (the worker stop gate asks for it), store-git and decision suites (the changed tools) · skipped: none · known: none · app 26,071 passed with typecheck and lint, store-git 42 passed, decision 96 passed
 
 ## Hand-off
 

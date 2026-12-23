@@ -1,6 +1,6 @@
 # 04 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 3
 Plan: [plan.md](plan.md)
@@ -15,3 +15,5 @@ installed.
 Dropped: the wording of each line, the holder match and the failed read. The tests in 02 pin each one.
 
 ## Proof
+
+Commit none · proof: real held lock in a temp root: lock-holder prints the record, nothing after the holder is killed; drive run: board.locks returns the holder while held, [] after release. Dropped: line wording, holder match, failed read (pinned by tests) · concerns: none
