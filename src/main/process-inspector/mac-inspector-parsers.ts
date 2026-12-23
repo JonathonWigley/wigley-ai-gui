@@ -98,8 +98,7 @@ export function parseRecursiveGrepPaths(commandLine: string): string[] | null {
   }
   const operands = words.filter((word) => !word.startsWith('-'));
   const namesNoPath =
-    operands.length === 1 &&
-    !words.some((word) => PATTERN_OPTIONS.test(word));
+    operands.length === 1 && !words.some((word) => PATTERN_OPTIONS.test(word));
   return namesNoPath ? ['.'] : operands;
 }
 

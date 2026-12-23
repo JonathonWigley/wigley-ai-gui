@@ -26,9 +26,7 @@ export function treeOf(
   processes: readonly ProcessSample[],
 ): ProcessSample[] {
   const root = processes.find((process) => process.pid === rootPid);
-  return root === undefined
-    ? []
-    : [root, ...descendantsOf(rootPid, processes)];
+  return root === undefined ? [] : [root, ...descendantsOf(rootPid, processes)];
 }
 
 export async function stuckCauseOf(
