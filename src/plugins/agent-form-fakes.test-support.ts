@@ -143,6 +143,7 @@ export function fakeMailbox(sends: FakeMailboxSends = {}) {
     heldCount: notFaked,
     holdResults: notFaked,
     releaseMessage: notFaked,
+    dropOwed: notFaked,
   }));
 }
 

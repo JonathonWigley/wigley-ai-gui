@@ -18,6 +18,7 @@ import {
   MAX_RETRY_WAIT_MS,
   NEW_CONVERSATION_REASON,
   NEW_PROCESS_REASON,
+  SUPERSEDED_REASON,
 } from './delivery';
 import { mailMessage } from './mail-store.test-support';
 
@@ -805,5 +806,77 @@ describe('createDeliveryQueue', () => {
     expect(delivery.written()).toEqual(['1 dropped closed']);
     expect(delivery.queue.heldCount(ROW)).toBeNull();
     expect(delivery.writtenHolds).toEqual([[]]);
+  });
+
+  it.each<{
+    name: string;
+    owed: MailKind[];
+    act: (delivery: ReturnType<typeof startQueue>) => void;
+    written: string[];
+    next: number[] | null;
+  }>([
+    {
+      name: 'owed',
+      owed: ['decisions-pinned'],
+      act: ({ queue }) => queue.dropKind(ROW, 'decisions-pinned'),
+      written: [`1 dropped ${SUPERSEDED_REASON}`],
+      next: null,
+    },
+    {
+      name: 'another kind kept',
+      owed: ['decisions-pinned', 'note'],
+      act: ({ queue }) => queue.dropKind(ROW, 'decisions-pinned'),
+      written: [`1 dropped ${SUPERSEDED_REASON}`],
+      next: [2],
+    },
+    {
+      name: 'in flight then returned',
+      owed: ['decisions-pinned', 'note'],
+      act: ({ fake, queue }) => {
+        const lead = fake.lead?.(ROW);
+        queue.dropKind(ROW, 'decisions-pinned');
+        lead?.returned();
+      },
+      written: [`1 dropped ${SUPERSEDED_REASON}`, '2 returned'],
+      next: [2],
+    },
+    {
+      name: 'in flight then taken',
+      owed: ['decisions-pinned', 'note'],
+      act: ({ fake, queue }) => {
+        const lead = fake.lead?.(ROW);
+        queue.dropKind(ROW, 'decisions-pinned');
+        lead?.taken(TURN);
+      },
+      written: [`1 delivered ${TURN}`, `2 delivered ${TURN}`],
+      next: null,
+    },
+    {
+      name: 'a new one after the batch',
+      owed: ['decisions-pinned'],
+      act: ({ fake, queue }) => {
+        const lead = fake.lead?.(ROW);
+        queue.dropKind(ROW, 'decisions-pinned');
+        lead?.taken(TURN);
+        queue.owe(ROW, owed(2, 'decisions-pinned'));
+        fake.lead?.(ROW)?.returned();
+      },
+      written: [`1 delivered ${TURN}`, '2 returned'],
+      next: [2],
+    },
+  ])('dropOwed_$name', async ({ owed: kinds, act, written, next }) => {
+    const delivery = startQueue();
+    kinds.forEach((kind, index) =>
+      delivery.queue.owe(ROW, owed(index + 1, kind)),
+    );
+    await settle();
+
+    act(delivery);
+    const lead = delivery.fake.lead?.(ROW) ?? null;
+
+    expect({
+      written: delivery.written(),
+      next: lead?.mail.map(({ message }) => message.id) ?? null,
+    }).toEqual({ written, next });
   });
 });

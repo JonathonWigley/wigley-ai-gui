@@ -14,6 +14,7 @@ import {
   type DueForm,
   type DueStage,
   reviewReminderText,
+  type TakenIn,
 } from './review-reminder';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
@@ -122,6 +123,7 @@ function reminded(
 function startReminder(options: { rejects?: number } = {}) {
   const managers = new Set(['m', 'n']);
   const busy = new Set<string>();
+  const marked = new Set<string>();
   const sessionListeners = new Set<
     (rowId: string, session: ChatSessionInfo | undefined) => void
   >();
@@ -178,12 +180,15 @@ function startReminder(options: { rejects?: number } = {}) {
       },
     },
     now: () => now,
+    isMarked: (rowId) => marked.has(rowId),
     log: (line) => lines.push(line),
   });
   return {
     held,
     flows,
     managers,
+    marked,
+    reminder,
     setBusy,
     sent,
     lines,
@@ -764,6 +769,141 @@ describe('createReviewReminder', () => {
     expect({ beforeSeed, sent }).toEqual({
       beforeSeed: [],
       sent: [reminded('m', [], [dueStage('w')])],
+    });
+  });
+
+  it.each<{
+    name: string;
+    run: (reminder: Reminder) => Promise<void> | void;
+    expected: TakenIn;
+  }>([
+    {
+      name: 'reminded',
+      run: async ({ held, flows, finish }) => {
+        held.set('w', [round('r1', 4)]);
+        flows.set('w', heldFlow('w'));
+        await finish('m', 4);
+      },
+      expected: {
+        forms: [{ ...due('r1', 'w'), wasReminded: true }],
+        stages: [
+          { ...dueStage('w'), heldAt: CREATED + 1_000, wasReminded: true },
+        ],
+      },
+    },
+    {
+      name: 'not reminded',
+      run: ({ held, flows }) => {
+        held.set('w', [round('r1', 4)]);
+        flows.set('w', heldFlow('w'));
+      },
+      expected: {
+        forms: [{ ...due('r1', 'w'), wasReminded: false }],
+        stages: [
+          { ...dueStage('w'), heldAt: CREATED + 1_000, wasReminded: false },
+        ],
+      },
+    },
+    {
+      name: 'not taken in',
+      run: ({ held, flows, start }) => {
+        start('m', CREATED + 500);
+        held.set('w', [round('r1', null)]);
+        flows.set('w', heldFlow('w', { handOff: NOT_TAKEN_IN }));
+        flows.set('v', heldFlow('v', { handOff: null }));
+      },
+      expected: { forms: [], stages: [] },
+    },
+    {
+      name: 'held answers',
+      run: ({ held }) => {
+        held.set('w', [{ ...round('r1', 4), stop: 'after-user' }]);
+      },
+      expected: {
+        forms: [{ ...due('r1', 'w'), wasReminded: false }],
+        stages: [],
+      },
+    },
+    {
+      name: "another manager's",
+      run: ({ held, flows }) => {
+        held.set('w', [round('r1', 4, 'n')]);
+        flows.set('w', heldFlow('w', { reviewer: 'n' }));
+      },
+      expected: { forms: [], stages: [] },
+    },
+    {
+      name: 'lost hand-off',
+      run: ({ flows, start }) => {
+        flows.set('w', heldFlow('w', { handOff: null }));
+        start('m', CREATED + 2_000);
+      },
+      expected: {
+        forms: [],
+        stages: [
+          { ...dueStage('w'), heldAt: CREATED + 1_000, wasReminded: false },
+        ],
+      },
+    },
+    {
+      name: 'earlier run',
+      run: async ({ flows }) => {
+        const heldAt = CREATED - 1_000;
+        flows.set('w', heldFlow('w', { heldAt }));
+        await flush();
+        flows.set('w', heldFlow('w', { heldAt, handOff: NOT_TAKEN_IN }));
+      },
+      expected: {
+        forms: [],
+        stages: [
+          { ...dueStage('w'), heldAt: CREATED - 1_000, wasReminded: false },
+        ],
+      },
+    },
+  ])('takenIn_$name', async ({ run, expected }) => {
+    const reminder = startReminder();
+
+    await run(reminder);
+
+    expect(reminder.reminder.takenIn('m')).toEqual(expected);
+  });
+
+  it('marked_ChangeInHeld_SendsNothing', async () => {
+    const { held, marked, sent, finish } = startReminder();
+    held.set('w', [round('r1', null)]);
+    await finish('m', 4);
+    marked.add('m');
+
+    held.set('w', [round('r1', 4)]);
+    await flush();
+    await finish('m', 5);
+    const whileMarked = [...sent];
+    marked.delete('m');
+    await finish('m', 6);
+
+    expect({ whileMarked, sent }).toEqual({
+      whileMarked: [],
+      sent: [reminded('m', [due('r1', 'w')])],
+    });
+  });
+
+  it('unmarkReminded_RemindsAgain', async () => {
+    const { held, flows, reminder, sent, finish } = startReminder();
+    held.set('w', [round('r1', 4)]);
+    flows.set('w', heldFlow('w'));
+    const unreminded = reminder.takenIn('m');
+
+    reminder.markReminded('m', unreminded);
+    await finish('m', 4);
+    const whileReminded = [...sent];
+    reminder.unmarkReminded('m', unreminded);
+    await finish('m', 5);
+    reminder.unmarkReminded('m', reminder.takenIn('m'));
+    await finish('m', 6);
+
+    expect({ whileReminded, sent }).toEqual({
+      whileReminded: [],
+      sent: [reminded('m', [due('r1', 'w')], [dueStage('w')])],
     });
   });
 });

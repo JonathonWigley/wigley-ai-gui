@@ -318,6 +318,72 @@ describe('mailboxMainPart', () => {
   });
 });
 
+describe('dropOwed', () => {
+  it('dropOwed_BeforeTheLoad_DropsOnceLoaded', async () => {
+    const loading = deferred<void>();
+    const store = createMemoryMailStore();
+    for (const [id, kind] of [
+      [1, 'decisions-pinned'],
+      [2, 'note'],
+    ] as const) {
+      await store.appendMessage(mailMessage({ id, kind, to: [MANAGER] }));
+      await store.appendReceipt(receipt({ messageId: id, rowId: MANAGER }));
+    }
+    const { harness, leadIdsOf } = startMailbox({
+      store: {
+        ...store,
+        load: async () => {
+          await loading.promise;
+          return store.load();
+        },
+      },
+      rowIds: [MANAGER],
+    });
+    const mailbox = harness
+      .started()
+      .exports?.(createRegistrations()) as MailboxMainExports;
+
+    mailbox.dropOwed(MANAGER, 'decisions-pinned');
+    loading.resolve();
+    await settle();
+
+    expect(leadIdsOf(MANAGER)).toEqual([2]);
+    await harness.stop();
+  });
+});
+
+describe('mail owed in a note turn', () => {
+  it('noteTurnFinished_OwedMail_IsTried', async () => {
+    const sendForReview = vi.fn(
+      async (_rowId: string, _message: UserMessage): Promise<number | null> =>
+        3,
+    );
+    const { harness, chatSessions, ask } = startMailbox({
+      store: createMemoryMailStore(),
+      rowIds: [MANAGER, OTHER],
+      sendForReview,
+    });
+    await settle();
+    chatSessions.set(MANAGER, {
+      ...restingInfo(MANAGER),
+      blocked: { reason: 'limit', message: 'refused', resetsAt: null },
+    });
+    await ask(OTHER, MANAGER);
+    chatSessions.set(MANAGER, restingInfo(MANAGER));
+    await settle();
+    const writesBefore = sendForReview.mock.calls.length;
+
+    harness.emit('chat.noteTurnFinished', { sessionId: MANAGER });
+    await settle();
+
+    expect({
+      writesBefore,
+      writtenTo: sendForReview.mock.calls.map(([rowId]) => rowId),
+    }).toEqual({ writesBefore: 0, writtenTo: [MANAGER] });
+    await harness.stop();
+  });
+});
+
 describe('mail of a row whose block ends', () => {
   const WORKER = 'row-worker';
 

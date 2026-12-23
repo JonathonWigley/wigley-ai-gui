@@ -106,6 +106,8 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     let isStopped = false;
     // The holds and releases that came before the mailbox loaded, in order.
     const untilLoaded: (() => void)[] = [];
+    const untilRestored: (() => void)[] = [];
+    let isRestored = false;
     // The test `holdResults` registered: the real mailbox holds back each
     // message it passes until `releaseMessage`.
     let resultTest: ((message: MailMessage) => boolean) | null = null;
@@ -147,10 +149,19 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     const transport = createChatTransport({
       chat,
       chatState: (rowId) => chatSlot.get(rowId),
-      onTurnFinished: (listener) =>
-        api.events.on('chat.turnFinished', ({ sessionId }) =>
-          listener(sessionId),
-        ),
+      onTurnFinished: (listener) => {
+        const heard = [
+          api.events.on('chat.turnFinished', ({ sessionId }) =>
+            listener(sessionId),
+          ),
+          api.events.on('chat.noteTurnFinished', ({ sessionId }) =>
+            listener(sessionId),
+          ),
+        ];
+        return {
+          dispose: () => heard.forEach((each) => each.dispose()),
+        };
+      },
       onProcessStarted: (listener) =>
         api.events.on('chat.processStarted', ({ sessionId }) =>
           listener(sessionId),
@@ -230,6 +241,8 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         throw new Error('the mailbox stopped');
       }
       mailbox.service.restore();
+      isRestored = true;
+      untilRestored.splice(0).forEach((act) => act());
       const live = new Set(liveRows());
       for (const rowId of loaded.holds) {
         if (!live.has(rowId)) {
@@ -324,6 +337,13 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     };
     const holdRow = (rowId: string): void =>
       onDelivery(rowId, (delivery) => delivery.hold(rowId));
+    const dropOwed = (rowId: string, kind: string): void => {
+      if (!isRestored) {
+        untilRestored.push(() => dropOwed(rowId, kind));
+        return;
+      }
+      onDelivery(rowId, (delivery) => delivery.dropKind(rowId, kind));
+    };
     const releaseRow = async (rowId: string): Promise<number | null> => {
       const mailbox = mailboxOf(rowId) ?? (await ready);
       const waiting = await mailbox.delivery.release(rowId);
@@ -507,6 +527,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         releaseMessage: (id, suffix) => {
           real?.service.releaseMessage(id, suffix);
         },
+        dropOwed,
       }),
       async dispose() {
         isStopped = true;

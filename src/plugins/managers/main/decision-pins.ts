@@ -11,7 +11,7 @@ import type { RowNode } from './domain-tree';
 import { sendEvent } from './send-event';
 
 const HEADING = 'Decisions in force';
-// The event's first line, after a compaction or a restart.
+// The first line of `decisionsText`, after a compaction or a restart.
 function leadLine(after: 'compaction' | 'restart'): string {
   return `Decisions in force after the ${after}, beyond the standing instructions your system prompt pins, as \`decision show <node> --own --not-kind process --brief\` prints them now, with \`--passed-down\` for a node you do not own:`;
 }
@@ -75,6 +75,30 @@ export interface DecisionPinsDeps {
   log: PluginLog;
 }
 
+function nodeSection(
+  node: RowNode,
+  deps: Pick<DecisionPinsDeps, 'blockOf' | 'isEmpty'>,
+): string {
+  const block = deps.blockOf(node);
+  if (block !== null) {
+    return block;
+  }
+  return deps.isEmpty(node)
+    ? `${HEADING} (${node.node}): none.`
+    : `${HEADING} (${node.node}): not read; run decision show ${node.node} --own${node.owned ? '' : ' --passed-down'} --not-kind process.`;
+}
+
+export function decisionsText(
+  after: 'compaction' | 'restart',
+  nodes: readonly RowNode[],
+  deps: Pick<DecisionPinsDeps, 'blockOf' | 'isEmpty'>,
+): string {
+  return [
+    leadLine(after),
+    ...nodes.map((node) => nodeSection(node, deps)),
+  ].join('\n\n');
+}
+
 // Sends a real manager whose process runs, at each compaction it finished, one `decisions-pinned` event through the
 // mailbox holding each node's decisions in force beyond the standing instructions, root first; a node read with none
 // gets a `none` line, and one not read a line telling the manager to run `decision show` itself. The event leads the row's next turn, and is
@@ -94,16 +118,6 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
   // Each row with a turn running.
   const inTurn = new Set<string>();
 
-  const nodeSection = (node: RowNode): string => {
-    const block = deps.blockOf(node);
-    if (block !== null) {
-      return block;
-    }
-    return deps.isEmpty(node)
-      ? `${HEADING} (${node.node}): none.`
-      : `${HEADING} (${node.node}): not read; run decision show ${node.node} --own${node.owned ? '' : ' --passed-down'} --not-kind process.`;
-  };
-
   const pin = (
     rowId: string,
     after: 'compaction' | 'restart',
@@ -120,7 +134,7 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
     sendEvent(
       deps.mailbox,
       rowId,
-      [leadLine(after), ...nodes.map(nodeSection)].join('\n\n'),
+      decisionsText(after, nodes, deps),
       {
         kind: 'decisions-pinned',
         domains: nodes.filter(({ owned }) => owned).map(({ node }) => node),

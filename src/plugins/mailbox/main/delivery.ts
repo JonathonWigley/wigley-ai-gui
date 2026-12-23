@@ -19,6 +19,7 @@ import { deliveryOf, isConversationScoped, isProcessScoped } from './policy';
 // The `reason` of process-scoped mail dropped at a new process's start.
 export const NEW_PROCESS_REASON = 'new-process';
 export const NEW_CONVERSATION_REASON = 'new-conversation';
+export const SUPERSEDED_REASON = 'superseded';
 
 // How long a row's mail waits after a batch came back unread, doubled for each
 // batch that came back in a row.
@@ -41,6 +42,7 @@ export interface DeliveryQueue {
   read(rowId: string): readonly OwedMail[];
   // Ends a row: its owed mail `dropped` with `reason`, its hold ended.
   drop(rowId: string, reason: string): void;
+  dropKind(rowId: string, kind: string): void;
   // Tries every row with owed mail.
   kick(): void;
 }
@@ -72,6 +74,7 @@ interface RowMailState {
   inFlightStarts: number;
   newConversations: number;
   inFlightNewConversations: number;
+  inFlightDroppedKinds: Set<string>;
   // Message id → turn, for in-flight mail a replay showed taken in after a
   // let-go handed it back.
   takenLate: Map<number, number>;
@@ -157,6 +160,7 @@ export function createDeliveryQueue(
       inFlightStarts: 0,
       newConversations: 0,
       inFlightNewConversations: 0,
+      inFlightDroppedKinds: new Set(),
       takenLate: new Map(),
       inConversation: new Set(),
       returns: 0,
@@ -247,13 +251,15 @@ export function createDeliveryQueue(
 
   // A batch that came back unread goes to the front of the row's queue, but
   // for mail a replay showed taken in after all, `delivered` with its turn,
-  // process-scoped mail of a process that has ended since it went out, and
-  // conversation-scoped mail of a conversation a new one has replaced since.
+  // process-scoped mail of a process that has ended since it went out,
+  // conversation-scoped mail of a conversation a new one has replaced since,
+  // and mail of a kind dropped since.
   const returnBatch = (
     rowId: string,
     row: RowMailState,
     batch: readonly OwedMail[],
     takenLate: ReadonlyMap<number, number>,
+    droppedKinds: ReadonlySet<string>,
   ): void => {
     const isFromEndedProcess = row.processStarts !== row.inFlightStarts;
     const isFromReplacedConversation =
@@ -261,10 +267,13 @@ export function createDeliveryQueue(
     const back: OwedMail[] = [];
     const staleByProcess: OwedMail[] = [];
     const staleByConversation: OwedMail[] = [];
+    const superseded: OwedMail[] = [];
     for (const mail of batch) {
       const lateTurn = takenLate.get(mail.message.id);
       if (lateTurn !== undefined) {
         writeReceipts(rowId, [mail], 'delivered', { turn: lateTurn });
+      } else if (droppedKinds.has(mail.message.kind)) {
+        superseded.push(mail);
       } else if (isFromEndedProcess && isProcessScoped(mail.message)) {
         staleByProcess.push(mail);
       } else if (
@@ -283,6 +292,7 @@ export function createDeliveryQueue(
     writeReceipts(rowId, staleByConversation, 'dropped', {
       reason: NEW_CONVERSATION_REASON,
     });
+    writeReceipts(rowId, superseded, 'dropped', { reason: SUPERSEDED_REASON });
     writeReceipts(rowId, back, 'returned');
   };
 
@@ -298,6 +308,8 @@ export function createDeliveryQueue(
     row.inFlight = null;
     const takenLate = new Map(row.takenLate);
     row.takenLate.clear();
+    const droppedKinds = new Set(row.inFlightDroppedKinds);
+    row.inFlightDroppedKinds.clear();
     if (outcome.taken) {
       forgetReturns(row);
       for (const { message } of batch) {
@@ -309,7 +321,7 @@ export function createDeliveryQueue(
       return;
     } else {
       startRetryWait(rowId, row);
-      returnBatch(rowId, row, batch, takenLate);
+      returnBatch(rowId, row, batch, takenLate, droppedKinds);
     }
     if (row.isRetryOwed) {
       row.isRetryOwed = false;
@@ -528,6 +540,21 @@ export function createDeliveryQueue(
         row.owed = [];
       }
       endHold(rowId);
+    },
+    dropKind(rowId, kind) {
+      const row = rows.get(rowId);
+      if (row === undefined) {
+        return;
+      }
+      dropOwed(
+        rowId,
+        row,
+        (message) => message.kind === kind,
+        SUPERSEDED_REASON,
+      );
+      if (row.inFlight !== null) {
+        row.inFlightDroppedKinds.add(kind);
+      }
     },
     kick() {
       for (const [rowId, row] of rows) {

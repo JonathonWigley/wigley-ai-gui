@@ -74,6 +74,7 @@ import { managersManifest } from '../manifest';
 import { AGENT_GUARD_HOOK, createAgentGuard } from './agent-guard';
 import { createBoardWriter } from './board-writer';
 import { createCapture, formNotesManager, formNotesText } from './capture';
+import { type CarriedPrefix, createCarriedPrefix } from './carried-prefix';
 import {
   type BoardEvent,
   cardChangesOf,
@@ -90,6 +91,7 @@ import {
 import {
   BEYOND_STANDING,
   createDecisionPins,
+  type DecisionPinsDeps,
   PASSED_DOWN_BEYOND_STANDING,
 } from './decision-pins';
 import { createDecisionSection } from './decision-section';
@@ -824,6 +826,36 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
 
+    const decisionsSource: Pick<
+      DecisionPinsDeps,
+      'nodesOf' | 'blockOf' | 'isEmpty'
+    > = {
+      nodesOf: (rowId) =>
+        nodesOfDomains(listedInitiatives.parents, realDomainsOf(rowId)),
+      blockOf: (node) => beyondOf(node).textOf(node.node),
+      isEmpty: (node) => beyondOf(node).isEmpty(node.node),
+    };
+    const carriedPrefix: CarriedPrefix = createCarriedPrefix({
+      ...decisionsSource,
+      isManager: isRealManager,
+      takenIn: (managerId) => reminder.takenIn(managerId),
+      markReminded: (managerId, items) =>
+        reminder.markReminded(managerId, items),
+      unmarkReminded: (managerId, items) =>
+        reminder.unmarkReminded(managerId, items),
+      mailbox,
+    });
+    const carriedPrefixReader = chat.addSendPrefix((row) =>
+      carriedPrefix.read(row),
+    );
+    api.events.on('sessions.hostSessionChanged', ({ id, carried }) => {
+      if (carried === true) {
+        carriedPrefix.carried(id);
+      } else {
+        carriedPrefix.forget(id);
+      }
+    });
+
     // A manager with no domain starts no worker with `start_session`, and a manager's worker start names its cards; a
     // session with the managers role, such as a hand-over's successor, is never its worker, so it still starts, and one
     // in a role of the `cardFreeRoles` setting needs no cards though it is still linked as the manager's worker. A
@@ -877,12 +909,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     const decisionPins = createDecisionPins({
+      ...decisionsSource,
       mailbox,
       isManager: isRealManager,
-      nodesOf: (rowId) =>
-        nodesOfDomains(listedInitiatives.parents, realDomainsOf(rowId)),
-      blockOf: (node) => beyondOf(node).textOf(node.node),
-      isEmpty: (node) => beyondOf(node).isEmpty(node.node),
       processRuns,
       title: titleOf,
       log,
@@ -1530,6 +1559,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         ]);
         // An untagged manager's hold has no Move on left: what waits is delivered.
         void mailbox.release(rowId);
+        carriedPrefix.forget(rowId);
       } else {
         const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
         applied(outcome, [...detachedLines, `manager tagged: ${title}`]);
@@ -1895,6 +1925,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       title: titleOf,
       chatSessions,
       now: () => services.clock.now(),
+      isMarked: (rowId) => carriedPrefix.isMarked(rowId),
       log,
     });
     sessions.addHookHandler(
@@ -2267,11 +2298,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.sessionClosed', forgetTurns);
     api.events.on('chat.sessionCleared', forgetTurns);
     // A closed row's waiting model and effort, which nothing else clears for a set, go with it, and so do its route
-    // gate streak and its forms' card waits.
+    // gate streak, its forms' card waits and its carried mark.
     const forgetClosedRow = ({ sessionId }: { sessionId: string }): void => {
       managerControls.forget(sessionId);
       routeGate.forget(sessionId);
       formCardWaits.forget(sessionId);
+      carriedPrefix.forget(sessionId);
     };
     api.events.on('sessions.closed', forgetClosedRow);
     api.events.on('sessions.ended', forgetClosedRow);
@@ -2571,6 +2603,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         managerRulesInstructions.dispose();
         chatOnlyRows.dispose();
         heldPrefix.dispose();
+        carriedPrefixReader.dispose();
         launchCheck.dispose();
         roleChanges.dispose();
         await changes.settled();

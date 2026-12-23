@@ -442,6 +442,7 @@ export interface MailboxMainExports {
   heldCount(rowId: string): number | null;
   holdResults(test: (message: MailMessage) => boolean): Disposable;
   releaseMessage(id: number, suffix: MessageSuffix | null): void;
+  dropOwed(rowId: string, kind: string): void;
 }
 
 // Text a released message carries under its body for one recipient row.

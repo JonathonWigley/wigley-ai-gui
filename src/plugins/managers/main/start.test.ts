@@ -508,6 +508,7 @@ async function startPart(options: PartOptions = {}) {
   // The live `holdResults` tests, oldest first, and each `releaseMessage` call, as [id, suffix].
   const holdTests: ((message: MailMessage) => boolean)[] = [];
   const releasedMessages: [number, MessageSuffix | null][] = [];
+  const droppedOwed: [string, string][] = [];
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
@@ -790,6 +791,9 @@ async function startPart(options: PartOptions = {}) {
         releaseMessage: (id: number, suffix: MessageSuffix | null) => {
           releasedMessages.push([id, suffix]);
         },
+        dropOwed: (rowId: string, kind: string) => {
+          droppedOwed.push([rowId, kind]);
+        },
       })),
     ],
   });
@@ -849,6 +853,7 @@ async function startPart(options: PartOptions = {}) {
     // How many `holdResults` registrations are live.
     holdRegistrations: () => holdTests.length,
     releasedMessages,
+    droppedOwed,
     // Each mailbox send, as [to, kind, body].
     mailed: () =>
       mailbox.flatMap((call) =>
@@ -917,6 +922,8 @@ async function startPart(options: PartOptions = {}) {
     // Each send prefix reader's text for the row, null for a reader with none.
     sendPrefixesOf: (rowId: string) =>
       sendPrefixReaders.map((read) => read({ rowId })?.text ?? null),
+    readSendPrefixes: (rowId: string) =>
+      sendPrefixReaders.map((read) => read({ rowId })),
     chatOnlyChanges: () => chatOnlyChanges,
     launchChecks,
     // The first text the live launch checks give, in registration order, as chat asks them; null when none gives one.
@@ -1406,24 +1413,72 @@ function importantPins(part: Part): string[] {
 
 // A part whose real managers `m` and `p` own their domains, `m` owning `tiki-smash`, whose `decision show` reads
 // `OWN_T` as its decision in force; `m` and its worker `w` run.
-async function startPinnedManager(): Promise<Part> {
+async function startPinnedManager(
+  options: {
+    held?: Record<string, number>;
+    tikiBeyond?: Promise<ProcessResult>;
+  } = {},
+): Promise<Part> {
   const part = await startPart({
     rows: ROWS,
     roles: { m: 'manager', p: 'manager' },
     file: JSON.stringify(TWO_MANAGERS),
+    held: options.held,
   });
   await flush();
   scriptTreeDecisions(part);
   part.harness.processes.script(
     'decision',
     beyondArgs('tiki-smash'),
-    exitedZero(`${OWN_T}\n`),
+    options.tikiBeyond ?? exitedZero(`${OWN_T}\n`),
   );
   await scriptTree(part, TIKI_TREE);
   for (const rowId of ['m', 'w']) {
     part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
   }
   return part;
+}
+
+function carry(part: Part, rowId: string): Promise<void> {
+  return part.emit('sessions.hostSessionChanged', {
+    id: rowId,
+    info: {} as SessionInfo,
+    carried: true,
+  });
+}
+
+const CARRIED_LEAD =
+  'Decisions in force after the restart, beyond the standing instructions your system prompt pins, as `decision show <node> --own --not-kind process --brief` prints them now, with `--passed-down` for a node you do not own:';
+
+const CARRIED_NOTE = appNoteBlock(
+  'managers',
+  [
+    CARRIED_LEAD,
+    'Decisions in force (managers): none.',
+    `Decisions in force (tiki-smash)\n${OWN_T}`,
+  ].join('\n\n'),
+);
+
+function holdFormAndStage(part: Part): void {
+  part.state.publish(formsHeldSlot).set('w', [
+    {
+      roundId: 'r1',
+      presentIn: 'm',
+      stop: 'before-user',
+      heading: 'Pick a name',
+      handedOffTurn: 4,
+    },
+  ]);
+  part.state
+    .publish(workflowFlowsSlot)
+    .set(
+      'w',
+      heldStageFlow('w', { handOff: { messageId: 1, takenInTurn: 4 } }),
+    );
+}
+
+function remindersMailed(part: Part): number {
+  return part.mailed().filter(([, kind]) => kind === 'review-reminder').length;
 }
 
 // Emits the row's `compactionEnded` with `trigger` and `outcome`, live unless `replayed`.
@@ -3161,7 +3216,10 @@ describe('managersMainPart', () => {
     await part.harness.stop();
 
     expect({ held, afterStop: part.sendPrefixesOf('m') }).toEqual({
-      held: { m: [appNoteBlock('managers', heldNote(2))], w: [null] },
+      held: {
+        m: [appNoteBlock('managers', heldNote(2)), null],
+        w: [null, null],
+      },
       afterStop: [],
     });
   });
@@ -4753,6 +4811,204 @@ describe('managersMainPart', () => {
       );
     },
   );
+
+  it('carriedPrefix_ParentAndChild_LeadsTheFirstMessageOnce', async () => {
+    const part = await startPinnedManager();
+    const parentRecord = 'managers/D9 [down] Read through the passed-down read';
+    part.harness.processes.script(
+      'decision',
+      passedDownBeyondArgs('managers'),
+      exitedZero(`${parentRecord}\n`),
+    );
+    await part.harness.files.write(
+      '/domains/tiki-smash/decisions.jsonl',
+      '{}\n',
+    );
+    await settleRuns();
+
+    await carry(part, 'm');
+    const [, first] = part.readSendPrefixes('m');
+    first?.delivered(5);
+
+    expect({ first: first?.text, second: part.sendPrefixesOf('m') }).toEqual({
+      first: appNoteBlock(
+        'managers',
+        [
+          CARRIED_LEAD,
+          `Decisions in force (managers)\n${parentRecord}`,
+          `Decisions in force (tiki-smash)\n${OWN_T}`,
+        ].join('\n\n'),
+      ),
+      second: [null, null],
+    });
+  });
+
+  it('carriedPrefix_PinStillOwed_DropsItAndHoldsEachBlockOnce', async () => {
+    const part = await startPinnedManager();
+    await part.emit('chat.sessionRestarted', {
+      sessionId: 'm',
+      compacted: false,
+    });
+    const pinsBefore = decisionPinsMailed(part).length;
+
+    await carry(part, 'm');
+
+    expect({
+      pinsBefore,
+      dropped: part.droppedOwed,
+      prefixes: part.sendPrefixesOf('m'),
+      pinsAfter: decisionPinsMailed(part).length,
+    }).toEqual({
+      pinsBefore: 1,
+      dropped: [
+        ['m', 'decisions-pinned'],
+        ['m', 'review-reminder'],
+      ],
+      prefixes: [null, CARRIED_NOTE],
+      pinsAfter: 1,
+    });
+  });
+
+  it('carriedPrefix_NodeNotRead_HoldsItsShowLine', async () => {
+    const part = await startPinnedManager({
+      tikiBeyond: deferred<ProcessResult>().promise,
+    });
+
+    await carry(part, 'm');
+
+    expect(part.sendPrefixesOf('m')).toEqual([
+      null,
+      expect.stringContaining(
+        'Decisions in force (tiki-smash): not read; run decision show tiki-smash --own --not-kind process.',
+      ),
+    ]);
+  });
+
+  it('carriedPrefix_NoMessageWaits_HoldsTheBlocks', async () => {
+    const part = await startPinnedManager();
+
+    await carry(part, 'm');
+    part.chatSessions.set('m', RESTING);
+    await flush();
+
+    expect(part.sendPrefixesOf('m')).toEqual([null, CARRIED_NOTE]);
+  });
+
+  it('carriedPrefix_Undone_LeadsTheMessageToTheOldConversation', async () => {
+    const part = await startPinnedManager();
+
+    await carry(part, 'm');
+    await carry(part, 'm');
+    const [, first] = part.readSendPrefixes('m');
+    first?.delivered(5);
+
+    expect({ first: first?.text, second: part.sendPrefixesOf('m') }).toEqual({
+      first: CARRIED_NOTE,
+      second: [null, null],
+    });
+  });
+
+  it('carriedPrefix_WorkerAndNoRole_HoldNothing', async () => {
+    const part = await startPinnedManager();
+
+    await carry(part, 'w');
+    await carry(part, 'n');
+
+    expect({
+      worker: part.sendPrefixesOf('w'),
+      noRole: part.sendPrefixesOf('n'),
+      dropped: part.droppedOwed,
+    }).toEqual({ worker: [null, null], noRole: [null, null], dropped: [] });
+  });
+
+  it.each([
+    {
+      case: 'a change without carried',
+      event: 'sessions.hostSessionChanged',
+      data: { id: 'm', info: {} as SessionInfo },
+    },
+    {
+      case: 'a close',
+      event: 'chat.sessionClosed',
+      data: closedEvent('m'),
+    },
+  ])('carriedPrefix_MarkEnds_HoldsNothing ($case)', async (row) => {
+    const part = await startPinnedManager();
+    await carry(part, 'm');
+
+    await part.emit(row.event, row.data);
+
+    expect(part.sendPrefixesOf('m')).toEqual([null, null]);
+  });
+
+  it('carriedPrefix_Untagged_HoldsNothing', async () => {
+    const part = await startPinnedManager();
+    await carry(part, 'm');
+
+    await part.changeRole('m', null);
+
+    expect(part.sendPrefixesOf('m')).toEqual([null, null]);
+  });
+
+  it('carriedPrefix_RemindedFormAndStage_NamesBothAndNoReminderFollows', async () => {
+    const part = await startPinnedManager();
+    holdFormAndStage(part);
+    await part.emit('chat.turnFinished', {
+      sessionId: 'm',
+      how: 'idle',
+      turn: 4,
+      stopped: false,
+    });
+    const remindersBefore = remindersMailed(part);
+
+    await carry(part, 'm');
+    const [, first] = part.readSendPrefixes('m');
+    first?.delivered(5);
+    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 5 });
+    await part.emit('chat.turnFinished', {
+      sessionId: 'm',
+      how: 'idle',
+      turn: 5,
+      stopped: false,
+    });
+
+    expect(remindersBefore).toBeGreaterThan(0);
+    expect(first?.text).toContain('"Pick a name" from');
+    expect(first?.text).toContain('(row w) at planReady');
+    expect(remindersMailed(part)).toBe(remindersBefore);
+  });
+
+  it('carriedPrefix_HeldManager_FollowsTheStopHold', async () => {
+    const part = await startPinnedManager({ held: { m: 2 } });
+
+    await carry(part, 'm');
+
+    expect(part.sendPrefixesOf('m')).toEqual([
+      appNoteBlock('managers', heldNote(2)),
+      CARRIED_NOTE,
+    ]);
+  });
+
+  it('hostSessionChanged_Carried_ReleasesNothingAndTellsNoPeer', async () => {
+    const part = await startPinnedManager();
+    holdFormAndStage(part);
+    await settleRuns();
+    const seen = () => ({
+      mailbox: [...part.mailbox],
+      state: part.slot(),
+      released: part.released(),
+      workersClosed: dataEmitted(part.harness, 'managers.workerClosed'),
+      bases: [...part.baseCalls()],
+      writes: part.intakeWrites(),
+    });
+    const before = seen();
+
+    await carry(part, 'm');
+    await carry(part, 'w');
+    await settleRuns();
+
+    expect(seen()).toEqual(before);
+  });
 
   // Breaks if a manager's turn start leaves its lookup count, so no later turn's lookups nudge it.
   it('agentGuard_TurnStarted_ResetsTheLookupCount', async () => {

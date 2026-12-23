@@ -18,6 +18,7 @@ export interface ReviewReminderDeps {
   chatSessions: KeyedSlotReader<ChatSessionInfo>;
   // The clock's epoch ms, read when the reminder is made and when a manager's turn starts.
   now(): number;
+  isMarked(rowId: string): boolean;
   log: PluginLog;
 }
 
@@ -41,6 +42,18 @@ export interface DueStage {
 interface HeldStage extends DueStage {
   heldAt: number;
 }
+
+interface HeldItems {
+  forms: readonly DueForm[];
+  stages: readonly HeldStage[];
+}
+
+export interface TakenIn extends HeldItems {
+  forms: readonly (DueForm & { wasReminded: boolean })[];
+  stages: readonly (HeldStage & { wasReminded: boolean })[];
+}
+
+const NONE_REMINDED: ReadonlySet<string> = new Set();
 
 // Which held stages a pass names beside the ones a turn up to `lastTurn` took in: `lostBefore`, one with no hand-off
 // held before that epoch ms, or none for null; `earlierRun`, one held in an earlier app run whose hand-off a turn of
@@ -199,7 +212,8 @@ function stageKey(managerId: string, workerId: string, heldAt: number): string {
 // each dropped once it leaves `held` or `flows`, so a round that comes back, a stage held again, or a hold that moves
 // to another manager, is named again; a send that fails forgets its keys, so the next turn end or change sends them
 // again. While a manager's own subagents or background tasks run, nothing is sent to it: what is due goes at the first
-// turn end with none running, when the last of them ends while the manager is idle, or when its process ends.
+// turn end with none running, when the last of them ends while the manager is idle, or when its process ends. A manager
+// `isMarked` names is sent nothing: its next message names what `takenIn` gives.
 export function createReviewReminder(deps: ReviewReminderDeps): {
   started(event: { sessionId: string }): void;
   finished(event: {
@@ -210,6 +224,9 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   // Reminds each real manager of the taken-in forms `held` holds for it and the taken-in stages `flows` holds for it,
   // once the managers are known.
   seed(): void;
+  takenIn(managerId: string): TakenIn;
+  markReminded(managerId: string, items: TakenIn): void;
+  unmarkReminded(managerId: string, items: TakenIn): void;
   dispose(): void;
 } {
   const { held, flows, chatSessions, log } = deps;
@@ -243,21 +260,36 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
     }
   };
 
+  const addReminded = (
+    managerId: string,
+    { forms, stages }: HeldItems,
+  ): void => {
+    for (const { roundId } of forms) {
+      remindedForms.add(formKey(managerId, roundId));
+    }
+    for (const { workerRowId, heldAt } of stages) {
+      remindedStages.add(stageKey(managerId, workerRowId, heldAt));
+    }
+  };
+
+  const deleteReminded = (
+    managerId: string,
+    { forms, stages }: HeldItems,
+  ): void => {
+    for (const { roundId } of forms) {
+      remindedForms.delete(formKey(managerId, roundId));
+    }
+    for (const { workerRowId, heldAt } of stages) {
+      remindedStages.delete(stageKey(managerId, workerRowId, heldAt));
+    }
+  };
+
   const remind = (
     managerId: string,
     forms: readonly DueForm[],
     stages: readonly HeldStage[],
   ): void => {
-    const formKeys = forms.map((form) => formKey(managerId, form.roundId));
-    const stageKeys = stages.map((stage) =>
-      stageKey(managerId, stage.workerRowId, stage.heldAt),
-    );
-    for (const key of formKeys) {
-      remindedForms.add(key);
-    }
-    for (const key of stageKeys) {
-      remindedStages.add(key);
-    }
+    addReminded(managerId, { forms, stages });
     const managerTitle = deps.title(managerId);
     const rounds = forms.map(({ roundId, workerRowId, heading }) => ({
       roundId,
@@ -281,12 +313,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       { kind: 'review-reminder', rounds, stages: stageData },
       (reason) => {
         log(`review reminder not sent to ${managerTitle}: ${reason}`);
-        for (const key of formKeys) {
-          remindedForms.delete(key);
-        }
-        for (const key of stageKeys) {
-          remindedStages.delete(key);
-        }
+        deleteReminded(managerId, { forms, stages });
       },
     );
   };
@@ -295,13 +322,15 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   const isBusy = (managerId: string): boolean =>
     (chatSessions.get(managerId)?.background ?? 0) > 0;
 
-  // Sends what is due for `managerId` by `rules`, unless its own work still runs and `evenIfBusy` is not set.
+  // Sends what is due for `managerId` by `rules`, unless it is marked, or its own work still runs and `evenIfBusy` is
+  // not set.
   const remindDue = (
     managerId: string,
     rules: StageRules,
     evenIfBusy = false,
   ): void => {
-    if (!evenIfBusy && isBusy(managerId)) {
+    const isHeldBack = !evenIfBusy && isBusy(managerId);
+    if (isHeldBack || deps.isMarked(managerId)) {
       return;
     }
     const forms = dueForms(
@@ -466,6 +495,46 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
           earlierRun: true,
         });
       }
+    },
+    takenIn(managerId) {
+      const forms = dueForms(
+        held,
+        managerId,
+        Number.POSITIVE_INFINITY,
+        NONE_REMINDED,
+        deps.title,
+      );
+      const stages = dueStages(
+        flows,
+        managerId,
+        {
+          lastTurn: Number.POSITIVE_INFINITY,
+          lostBefore: turnStarts.get(managerId) ?? null,
+          earlierRun: true,
+        },
+        NONE_REMINDED,
+        earlierRunHolds,
+        deps.title,
+      );
+      return {
+        forms: forms.map((form) => ({
+          ...form,
+          wasReminded: remindedForms.has(formKey(managerId, form.roundId)),
+        })),
+        stages: stages.map((stage) => ({
+          ...stage,
+          wasReminded: remindedStages.has(
+            stageKey(managerId, stage.workerRowId, stage.heldAt),
+          ),
+        })),
+      };
+    },
+    markReminded: addReminded,
+    unmarkReminded(managerId, { forms, stages }) {
+      deleteReminded(managerId, {
+        forms: forms.filter(({ wasReminded }) => !wasReminded),
+        stages: stages.filter(({ wasReminded }) => !wasReminded),
+      });
     },
     dispose() {
       heldHeard.dispose();
