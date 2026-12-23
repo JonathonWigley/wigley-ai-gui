@@ -133,6 +133,7 @@ export interface EntryListDeps {
   placeChanged(): void;
   focusChanged(): void;
   isMessageTool(entry: ChatEntry): boolean;
+  restartText(entryId: string): Promise<string | null>;
 }
 
 // The part of a Chat tab's place the list holds.
@@ -201,6 +202,7 @@ export interface EntryList {
   // Draws one pending row per message after the last entry, in order,
   // updating a row whose message it already holds and removing the rest.
   setQueued(queued: readonly QueuedMessage[]): void;
+  setRestarting(restarting: boolean): void;
   // Whether the session works on its turn: only then is a last run live.
   setWorking(working: boolean): void;
   // Whether the row is chat-only: `shownEntries` draws the entries, and a
@@ -433,6 +435,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   // The pending messages as last given, those drawn no row included.
   let queuedMessages: readonly QueuedMessage[] = [];
   let chatOnly = false;
+  let restarting = false;
   let working = false;
   let rows: ListRow[] = [];
   let order: string[] = [];
@@ -540,7 +543,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       if (slot === undefined || entry.kind !== 'user') {
         continue;
       }
-      const input = entryInput(entry, next, index);
+      const input = entryInput(entry, next, index, deps);
       if (isDeliveryChanged(slot.input, input)) {
         redrawSlot(slot, entry, input, deps);
         readSlot(slot);
@@ -556,7 +559,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       if (slot === undefined || !isUnendedStep(slot.input)) {
         continue;
       }
-      const input = entryInput(entry, next, index);
+      const input = entryInput(entry, next, index, deps);
       const hasEnded = !isUnendedStep(input);
       if (hasEnded) {
         redrawSlot(slot, entry, input, deps);
@@ -730,7 +733,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       : messages;
     for (const message of drawn) {
       const id = queuedStopId(message.id);
-      const input = queuedInput(message, skipKey);
+      const input = queuedInput(message, skipKey, restarting);
       const held = queuedSlots.get(id);
       if (held === undefined) {
         const created = buildQueuedSlot(message, input, queuedPart);
@@ -950,7 +953,11 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       if (!isInTranscript(entry, activityInTranscript)) {
         continue;
       }
-      const created = buildSlot(entry, entryInput(entry, shown, index), deps);
+      const created = buildSlot(
+        entry,
+        entryInput(entry, shown, index, deps),
+        deps,
+      );
       created.kit.expanders.restore(openStates.get(entry.id) ?? []);
       readSlot(created);
       slots.set(entry.id, created);
@@ -1007,13 +1014,17 @@ export function createEntryList(deps: EntryListDeps): EntryList {
         drawn !== null &&
         isInTranscript(drawn, activityInTranscript);
       if (isNewSlot) {
-        const created = buildSlot(drawn, entryInput(drawn, shown, index), deps);
+        const created = buildSlot(
+          drawn,
+          entryInput(drawn, shown, index, deps),
+          deps,
+        );
         readSlot(created);
         slots.set(entry.id, created);
         observeSlot(created.element);
         list.insertBefore(created.element, deps.turnLine);
       } else if (slot !== undefined && drawn !== null) {
-        redrawSlot(slot, drawn, entryInput(drawn, shown, index), deps);
+        redrawSlot(slot, drawn, entryInput(drawn, shown, index, deps), deps);
         readSlot(slot);
       }
       if (entry.kind === 'user') {
@@ -1044,6 +1055,11 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     },
     setQueued(queued) {
       putQueued(queued);
+      changed();
+    },
+    setRestarting(next) {
+      restarting = next;
+      putQueued(queuedMessages);
       changed();
     },
     setWorking(next) {
@@ -1408,11 +1424,13 @@ function shownEntries(
 // result with its turn's step count from the session's `entries`, steps out of
 // the transcript included; a tool or thinking step with its duration, `index`
 // being its place in `entries`; a user entry with whether it is the latest
-// delivery entry, and with the rows it holds (`messageRowsOf`).
+// delivery entry, and with the rows it holds (`messageRowsOf`); a restart
+// without its `path`, with the read of its carried text.
 function entryInput(
   entry: ChatEntry,
   entries: readonly ChatEntry[],
   index: number,
+  deps: Pick<EntryListDeps, 'restartText'>,
 ): EntryInput<AnyEntryKind> {
   if (entry.kind === 'result') {
     return { ...entry, stepCount: resultStepCount(entries, entry.id) };
@@ -1425,6 +1443,19 @@ function entryInput(
       ...entry,
       ...messageRowsOf(entry.text),
       isLatestDelivery: isLatestDeliveryEntry(entry, entries),
+    };
+  }
+  if (entry.kind === 'restart') {
+    return {
+      kind: entry.kind,
+      id: entry.id,
+      at: entry.at,
+      beforeTokens: entry.beforeTokens,
+      afterTokens: entry.afterTokens,
+      reason: entry.reason,
+      durationMs: entry.durationMs,
+      raw: entry.raw,
+      text: () => deps.restartText(entry.id),
     };
   }
   return entry;
@@ -1683,6 +1714,7 @@ function queuedStopId(queuedId: string): string {
 function queuedInput(
   message: QueuedMessage,
   skipKey: string,
+  restarting: boolean,
 ): QueuedMessageInput {
   return {
     ...messageRowsOf(message.text),
@@ -1690,6 +1722,7 @@ function queuedInput(
     sent: message.sentEntryId !== null,
     holdReason: message.holdReason,
     skipKey,
+    restarting,
     pullsBack: canPullBack(message),
   };
 }
@@ -1706,6 +1739,7 @@ function isQueuedChanged(
     last.sent !== next.sent ||
     last.holdReason !== next.holdReason ||
     last.skipKey !== next.skipKey ||
+    last.restarting !== next.restarting ||
     last.pullsBack !== next.pullsBack
   );
 }

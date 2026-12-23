@@ -41,6 +41,7 @@ import type {
   EntryView,
   InjectedRowInput,
   MailRowInput,
+  RestartInput,
   UserDelivery,
 } from '../layouts/layout';
 import { createChatLayouts } from './chat-layouts';
@@ -75,6 +76,7 @@ const KINDS: EntryKind[] = [
   'notice',
   'raw',
   'compaction',
+  'restart',
 ];
 
 // Draws `div.fancy` for every known kind, with the builders in `overrides` in
@@ -504,6 +506,18 @@ const compaction = (id: string): ChatEntry => ({
   raw: [],
 });
 
+const restart = (id: string): ChatEntry => ({
+  kind: 'restart',
+  id,
+  at: 2000,
+  beforeTokens: 202_000,
+  afterTokens: 29_000,
+  reason: 'auto',
+  durationMs: 9000,
+  path: '/carried/text.md',
+  raw: [],
+});
+
 const queued = (id: string): QueuedMessage => ({
   id,
   text: `text of ${id}`,
@@ -647,6 +661,7 @@ function setUpList(
     },
     isMessageTool: (entry) =>
       entry.kind === 'tool' && messageTools.has(entry.name),
+    restartText: (entryId) => Promise.resolve(`carried by ${entryId}`),
   });
   const held = new Map<string, ChatEntry>();
   const put = (entry: ChatEntry) => {
@@ -1675,6 +1690,70 @@ describe('pending rows', () => {
       { how: 'update', holdReason: null, skipKey: '⌃C' },
     ]);
   });
+
+  it('setRestarting_RedrawsThePendingRows', () => {
+    const { list, put, entries } = setUpList(defaultShown());
+    const labels = () =>
+      drawnSlots(list.element).flatMap((slot) => {
+        const label = slot.querySelector('.chat-queued-label');
+        return label === null ? [] : [label.textContent];
+      });
+    put(user('u1'));
+    list.setQueued([
+      queued('q1'),
+      { ...queued('q2'), holdReason: 'auto · cache cold · 182k' },
+      { ...queued('q3'), sentEntryId: 'e3' },
+    ]);
+
+    list.setRestarting(true);
+    const restarting = labels();
+    list.rebuild(entries());
+    const rebuilt = labels();
+    list.setRestarting(false);
+
+    const waiting = ['sends after restart', 'sends after restart', 'sending'];
+    expect({ restarting, rebuilt }).toEqual({
+      restarting: waiting,
+      rebuilt: waiting,
+    });
+    expect(labels()).toEqual([
+      'pending',
+      'sends after compaction · ⌃C skips',
+      'sending',
+    ]);
+  });
+
+  it('restart_Input_ReadsItsTextAndHoldsNoPath', async () => {
+    const inputs: RestartInput[] = [];
+    const shown = withUser<ChatLayout>(
+      defaultLayout,
+      {
+        entries: {
+          restart(parent, input, kit) {
+            inputs.push(input);
+            return { element: kit.el(parent, 'div', 'fancy-restart') };
+          },
+        },
+      },
+      'fancy',
+    );
+    const { put } = setUpList(shown);
+
+    put(restart('r1'));
+
+    const [{ text, ...fields }] = inputs;
+    expect(fields).toEqual({
+      kind: 'restart',
+      id: 'r1',
+      at: 2000,
+      beforeTokens: 202_000,
+      afterTokens: 29_000,
+      reason: 'auto',
+      durationMs: 9000,
+      raw: [],
+    });
+    await expect(text()).resolves.toBe('carried by r1');
+  });
 });
 
 describe('activity hidden', () => {
@@ -1754,6 +1833,21 @@ describe('activity hidden', () => {
       ],
       stops: ['u1', 'a1', 'p1', 'n1'],
       focused: 'n1',
+    },
+    {
+      case: 'a restart line beside a compaction divider',
+      shown: defaultShown,
+      act: ({ put }) => {
+        [user('u1'), compaction('c1'), restart('x1')].forEach(put);
+      },
+      slots: [
+        'chat-entry-slot',
+        'chat-entry-slot',
+        'chat-entry-slot is-cursor',
+      ],
+      kinds: ['chat-user', 'chat-compaction', 'chat-restart'],
+      stops: ['u1', 'x1'],
+      focused: 'x1',
     },
     {
       case: 'activity in the transcript, rebuilt',

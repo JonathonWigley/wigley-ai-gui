@@ -115,6 +115,22 @@ describe('readTranscriptHead', () => {
     expect(readTranscriptHead(head).firstMessage).toBe('!git status');
   });
 
+  it.each([
+    { given: 'text after it', following: '\n\nthe carried ask' },
+    { given: 'nothing after it', following: '' },
+  ])('readTranscriptHead_CarriedTextFirst_NeverTitles ($given)', (row) => {
+    const carried =
+      '[carry-over v1 row row-7]\nhalfway there\n[end of the carried text]';
+    const head = jsonl([
+      userLine('u1', `${carried}${row.following}`),
+      userLine('u2', 'the next ask'),
+    ]);
+
+    expect(readTranscriptHead(head).firstMessage).toBe(
+      row.following === '' ? 'the next ask' : 'the carried ask',
+    );
+  });
+
   it('readTranscriptHead_ShellOutputOnly_NeverTitles', () => {
     const head = jsonl([
       userLine(

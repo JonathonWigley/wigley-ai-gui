@@ -275,6 +275,8 @@ const MAIL_FROM_PLANNER = `${envelopeLine({
   time: '14:02',
   forwarding: false,
 })}\nrun the tests`;
+const CARRIED_TEXT =
+  '[carry-over v1 row row-1]\n**Note**\nhalfway there\n[end of the carried text]';
 const PROJECT_DIR = '/work/app';
 const PAST_ONE = FAKE_PAST_SESSIONS[0];
 const PAST_TWO = FAKE_PAST_SESSIONS[1];
@@ -8797,6 +8799,20 @@ describe('createChatSessions titles', () => {
       expected: [[ROW_ID, 'firstMessage', 'fix it']],
     },
     {
+      given: 'a first message opening on carried text',
+      act: (chat: ChatSessions) =>
+        chat.send(ROW_ID, { text: `${CARRIED_TEXT}\n\nfix it`, images: [] }),
+      expected: [[ROW_ID, 'firstMessage', 'fix it']],
+    },
+    {
+      given: 'a first message of carried text alone then a typed one',
+      act: async (chat: ChatSessions) => {
+        await chat.send(ROW_ID, { text: CARRIED_TEXT, images: [] });
+        await chat.send(ROW_ID, { text: 'fix it', images: [] });
+      },
+      expected: [[ROW_ID, 'firstMessage', 'fix it']],
+    },
+    {
       given: 'a whitespace-only first message',
       act: (chat: ChatSessions) =>
         chat.send(ROW_ID, { text: ' \n\t ', images: [] }),
@@ -9049,6 +9065,96 @@ function startsOf(test: ReturnType<typeof setUp>) {
 function attachedOf(test: ReturnType<typeof setUp>) {
   return test.harness.processes.filter((process) => process.attached);
 }
+
+describe('createChatSessions carried text', () => {
+  const CARRIED_THEN_TYPED = `${CARRIED_TEXT}\n\nfix it`;
+  const userTextsOf = (test: ReturnType<typeof setUp>) =>
+    test.chat
+      .sessions()[0]
+      .entries.flatMap((entry) => (entry.kind === 'user' ? [entry.text] : []));
+  const readsCarriedHistory = (test: ReturnType<typeof setUp>) => {
+    test.harness.history = () =>
+      Promise.resolve([
+        userEntry('history:u1', CARRIED_THEN_TYPED),
+        userEntry('history:u2', CARRIED_TEXT),
+        userEntry('history:u3', 'then test'),
+      ]);
+  };
+
+  it.each([
+    { given: 'text after it', text: CARRIED_THEN_TYPED, shown: ['fix it'] },
+    { given: 'nothing after it', text: CARRIED_TEXT, shown: [] },
+  ])('entry_Live_LeavesTheCarriedTextOut given $given', async (row) => {
+    const test = await startedSilent();
+
+    test.processes[0].events.entry(userEntry('user-1', row.text, 'received'));
+
+    expect(userTextsOf(test)).toEqual(row.shown);
+  });
+
+  it('entry_CarriedTextAlone_LeavesTheQueueWithNoEntry', async () => {
+    const test = await startedSilent();
+    test.processes[0].events.activity('working');
+    await test.chat.send(ROW_ID, { text: CARRIED_TEXT, images: [] });
+    test.chat.sendNow(ROW_ID, 'queued-1');
+    const entryId = sentEntryIdOf(test, 0);
+
+    test.processes[0].events.entry(
+      userEntry(entryId, CARRIED_TEXT, 'received'),
+    );
+
+    expect(test.chat.sessions()[0].queued).toEqual([]);
+    expect(userTextsOf(test)).toEqual([]);
+  });
+
+  it('entry_Replayed_LeavesTheCarriedTextOut', async () => {
+    const test = setUp();
+    test.sessionHost.setList([{ ...HOSTED_PAST_ONE }]);
+    test.harness.scriptAttach(HOSTED_PAST_ONE.id, {
+      outcome: 'process',
+      turns: 0,
+      replay: (events) => {
+        events.entry(userEntry('user-1', CARRIED_THEN_TYPED, 'received'));
+        events.entry(userEntry('user-2', CARRIED_TEXT, 'received'));
+      },
+    });
+    test.harness.history = () => Promise.resolve([]);
+
+    await test.chat.resume({
+      projectDir: '/w/app',
+      profile: 'work',
+      hostSessionId: PAST_ONE.sessionId,
+      title: PAST_ONE.title,
+    });
+    await flush();
+
+    expect(userTextsOf(test)).toEqual(['fix it']);
+  });
+
+  it('loadHistory_CarriedText_LeavesItOut', async () => {
+    const test = restoredResting();
+    readsCarriedHistory(test);
+
+    await test.chat.loadHistory(ROW_ID);
+
+    expect(userTextsOf(test)).toEqual(['fix it', 'then test']);
+  });
+
+  it('resume_CarriedText_LeavesItOut', async () => {
+    const test = setUp();
+    readsCarriedHistory(test);
+
+    await test.chat.resume({
+      projectDir: '/w/app',
+      profile: 'work',
+      hostSessionId: PAST_ONE.sessionId,
+      title: PAST_ONE.title,
+    });
+    await flush();
+
+    expect(userTextsOf(test)).toEqual(['fix it', 'then test']);
+  });
+});
 
 describe('createChatSessions process ids and the saved queue', () => {
   // Breaks if a process id starts with the host id before the row has one,
@@ -13040,6 +13146,8 @@ describe('createChatSessions mail', () => {
     images: [],
     mail: [mailNote(id)],
   });
+  const carriedQuoteOf = (text: string) =>
+    `[carry-over v1 row row-1]\n${text}\n[end of the carried text]\n\nfix it`;
 
   // A reader owing a mail prefix of message `id` to every row until it hears
   // `delivered`, pushing `prefix delivered <id> t<turn>` or
@@ -13319,15 +13427,33 @@ describe('createChatSessions mail', () => {
 
   // Breaks if mail a let-go handed back that the replay shows received is not
   // reported taken in, or one the replay shows not received is.
-  it.each<{ delivery: 'received' | 'notReceived'; late: unknown[] }>([
+  it.each<{
+    given: string;
+    delivery: 'received' | 'notReceived';
+    replayed(written: string): string;
+    late: unknown[];
+  }>([
     {
+      given: 'the mail',
       delivery: 'received',
+      replayed: (written) => written,
       late: [{ sessionId: ROW_ID, ids: [8], turn: 1 }],
     },
-    { delivery: 'notReceived', late: [] },
+    {
+      given: 'the mail',
+      delivery: 'notReceived',
+      replayed: (written) => written,
+      late: [],
+    },
+    {
+      given: 'carried text quoting the mail',
+      delivery: 'received',
+      replayed: carriedQuoteOf,
+      late: [],
+    },
   ])(
-    'mail_ReplayAfterALetGo_$delivery_ReportsLateTakeIn',
-    async ({ delivery, late }) => {
+    'mail_ReplayAfterALetGo_$delivery_ReportsLateTakeIn given $given',
+    async ({ delivery, replayed, late }) => {
       const test = await startedSilent();
       const steps: string[] = [];
       reviewMail(test, steps, 8);
@@ -13341,7 +13467,9 @@ describe('createChatSessions mail', () => {
         outcome: 'process',
         replay: (events) => {
           events.activity('working');
-          events.entry(userEntry('user-1', test.written[0].text, delivery));
+          events.entry(
+            userEntry('user-1', replayed(test.written[0].text), delivery),
+          );
         },
       });
       test.register(test.silentHarness);
@@ -13352,6 +13480,28 @@ describe('createChatSessions mail', () => {
       expect(emittedOf(test, 'mailTakenInLate')).toEqual(late);
     },
   );
+
+  it.each([
+    {
+      given: 'the mail',
+      text: mailText(8),
+      kept: [{ sessionId: ROW_ID, ids: [8] }],
+    },
+    {
+      given: 'carried text quoting the mail',
+      text: carriedQuoteOf(mailText(8)),
+      kept: [],
+    },
+  ])('mail_MessageKept_ReportsItsMail given $given', async (row) => {
+    const test = await startedSilent();
+
+    test.processes[0].events.messageKept('user-1', {
+      text: row.text,
+      images: [],
+    });
+
+    expect(emittedOf(test, 'mailKept')).toEqual(row.kept);
+  });
 
   // Breaks if the parts of a write move, the end line is missing or misplaced,
   // the `mail` field reaches the harness, or the title takes the envelope.

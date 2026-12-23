@@ -15,6 +15,7 @@ import type {
   PartView,
   PickerRowKit,
   QueuedMessageInput,
+  RestartInput,
   SessionFactsInput,
   SignInKit,
   StatusLineKit,
@@ -1010,7 +1011,108 @@ describe('default chat layout', () => {
       'Compacted 182k → 24k · auto · 9s',
     );
   });
+
+  it.each([
+    {
+      beforeTokens: 202_000,
+      afterTokens: 29_000,
+      line: 'Restarted 202k → 29k · auto · 9s',
+    },
+    {
+      beforeTokens: null,
+      afterTokens: 29_000,
+      line: 'Restarted → 29k · auto · 9s',
+    },
+    {
+      beforeTokens: 202_000,
+      afterTokens: null,
+      line: 'Restarted 202k · auto · 9s',
+    },
+    {
+      beforeTokens: null,
+      afterTokens: null,
+      line: 'Restarted · auto · 9s',
+    },
+  ])('restart_lineFormats ($line)', ({ line, ...sizes }) => {
+    const { kit, calls } = fakeKit();
+
+    const view = draw(
+      { ...restartEntry(() => Promise.resolve(null)), ...sizes },
+      kit,
+    );
+
+    expect(asFake(view.element).className).toBe('chat-entry chat-restart');
+    expect(calls.collapsibleRows.map((row) => row.summary)).toEqual([line]);
+  });
+
+  it.each<{
+    given: string;
+    read(): Promise<string | null>;
+    first: string;
+    second: string;
+    reads: number;
+  }>([
+    {
+      given: 'a text',
+      read: () => Promise.resolve('**Note**'),
+      first: 'markdown:**Note** (fences off)',
+      second: 'markdown:**Note** (fences off)',
+      reads: 1,
+    },
+    {
+      given: 'a text no longer kept',
+      read: () => Promise.resolve(null),
+      first: 'div.chat-restart-missing:The carried text is no longer kept',
+      second: 'markdown:read again (fences off)',
+      reads: 2,
+    },
+    {
+      given: 'a failed read',
+      read: () => Promise.reject(new Error('refused')),
+      first: 'div.chat-restart-missing:The carried text could not be read',
+      second: 'markdown:read again (fences off)',
+      reads: 2,
+    },
+  ])(
+    'restart_body_FillsOnceRead given $given',
+    async ({ read, first, second, reads }) => {
+      const { kit, calls } = fakeKit();
+      const text = vi
+        .fn<RestartInput['text']>(() => Promise.resolve('read again'))
+        .mockImplementationOnce(read);
+      draw(restartEntry(text), kit);
+      const [row] = calls.collapsibleRows;
+      expect(text).not.toHaveBeenCalled();
+
+      const opened = asFake(row.body());
+      expect(describeChildren(opened)).toEqual([]);
+      await settle();
+      const firstDrawn = describeChildren(opened);
+      const reopened = asFake(row.body());
+      await settle();
+
+      expect(firstDrawn).toEqual([first]);
+      expect(describeChildren(reopened)).toEqual([second]);
+      expect(text).toHaveBeenCalledTimes(reads);
+    },
+  );
 });
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function restartEntry(text: RestartInput['text']): RestartInput {
+  return {
+    kind: 'restart',
+    id: 'r1',
+    at: 1000,
+    beforeTokens: 202_000,
+    afterTokens: 29_000,
+    reason: 'auto',
+    durationMs: 9000,
+    raw: [],
+    text,
+  };
+}
 
 type CompactionFields = Pick<
   CompactionInput,
@@ -1389,6 +1491,21 @@ describe('default chat layout working', () => {
         'div.chat-working-bar:',
       ],
     },
+    {
+      name: 'Restarting',
+      input: {
+        state: 'restarting',
+        steps: [toolStep('Read', 'a.ts')],
+        startedAt: 0,
+        now: 6000,
+        compaction: 'auto',
+      } satisfies WorkingInput,
+      lines: [
+        'chat-working',
+        'span.chat-working-time:0:06 span.chat-working-state:Restarting… span.chat-working-trigger:auto',
+        'div.chat-working-bar:',
+      ],
+    },
   ])('working_draws ($name)', ({ input, lines }) => {
     expect(workingLines(drawWorking(input))).toEqual(lines);
   });
@@ -1414,6 +1531,20 @@ describe('default chat layout working', () => {
       lines: [
         'chat-working-line',
         'span.chat-working-time:0:06 span.chat-working-state:Compacting… span.chat-working-trigger:/compact',
+      ],
+    },
+    {
+      name: 'Restarting',
+      input: {
+        state: 'restarting',
+        steps: [toolStep('Read', 'a.ts')],
+        startedAt: 0,
+        now: 6000,
+        compaction: 'auto',
+      } satisfies WorkingInput,
+      lines: [
+        'chat-working-line',
+        'span.chat-working-time:0:06 span.chat-working-state:Restarting… span.chat-working-trigger:auto',
       ],
     },
     {
@@ -1524,12 +1655,13 @@ describe('default chat layout working', () => {
 });
 
 function drawQueued(
-  input: Omit<QueuedMessageInput, 'pullsBack'>,
+  input: Omit<QueuedMessageInput, 'pullsBack' | 'restarting'>,
+  restarting = false,
 ): PartView<QueuedMessageInput> {
   const parent = new FakeElement('div');
   const view = layout.queuedMessage(
     asHtml(parent),
-    { ...input, pullsBack: true },
+    { ...input, restarting, pullsBack: true },
     fakeKit().kit,
   );
   expect(parent.children).toEqual([asFake(view.element)]);
@@ -1623,6 +1755,43 @@ describe('default chat layout queuedMessage', () => {
         holdReason,
         skipKey,
       });
+
+      expect(describeChildren(asFake(view.element))).toEqual([
+        `div.chat-queued-label:${label}`,
+        'div.chat-queued-text:fix the tests',
+      ]);
+    },
+  );
+
+  it.each([
+    {
+      imageCount: 0,
+      sent: false,
+      holdReason: null,
+      label: 'sends after restart',
+    },
+    {
+      imageCount: 2,
+      sent: false,
+      holdReason: 'auto · cache cold · 182k',
+      label: 'sends after restart · 2 images',
+    },
+    { imageCount: 0, sent: true, holdReason: null, label: 'sending' },
+  ])(
+    'queuedMessage_Restarting_Label (sent $sent, hold $holdReason → $label)',
+    ({ imageCount, sent, holdReason, label }) => {
+      const view = drawQueued(
+        {
+          mail: [],
+          injected: [],
+          text: 'fix the tests',
+          imageCount,
+          sent,
+          holdReason,
+          skipKey: '⌃C',
+        },
+        true,
+      );
 
       expect(describeChildren(asFake(view.element))).toEqual([
         `div.chat-queued-label:${label}`,
@@ -1725,6 +1894,7 @@ describe('default chat layout queuedMessage', () => {
       sent: false,
       holdReason: null,
       skipKey: '⌃C',
+      restarting: false,
       pullsBack: true,
     });
 
@@ -1743,6 +1913,7 @@ describe('default chat layout queuedMessage', () => {
         sent: false,
         holdReason: null,
         skipKey: '⌃C',
+        restarting: false,
         pullsBack: true,
       });
 

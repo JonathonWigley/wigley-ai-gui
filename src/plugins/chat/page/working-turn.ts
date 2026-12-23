@@ -17,8 +17,8 @@ type ResultEntry = Extract<ChatEntry, { kind: 'result' }>;
 // `now`. Steps leave out subagents' steps and the message tool entries
 // `isMessageTool` makes (`messageToolText`), and the state reads the main
 // agent's entries only. While `compaction` is not null
-// the state is `compacting` and the time counts from the compaction's start,
-// whatever the turn does.
+// the state is `compacting`, or `restarting` for a restart, and the time counts
+// from the compaction's start, whatever the turn does.
 export function workingInput(
   entries: readonly ChatEntry[],
   now: number,
@@ -29,7 +29,7 @@ export function workingInput(
   const steps = dockSteps(turn, isMessageTool);
   if (compaction !== null) {
     return {
-      state: 'compacting',
+      state: compaction.trigger === 'restart' ? 'restarting' : 'compacting',
       steps,
       startedAt: compaction.startedAt,
       now,
@@ -49,6 +49,7 @@ export function workingInput(
 export function compactionLabel(compaction: SessionCompaction): string {
   switch (compaction.trigger) {
     case 'app':
+    case 'restart':
       return compaction.reason ?? 'auto';
     case 'manual':
       return '/compact';

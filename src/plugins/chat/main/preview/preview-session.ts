@@ -11,6 +11,19 @@ import { SAMPLE_VISUALS_TEXT } from '../../../../shared/sample-visuals';
 export const PREVIEW_PROJECT_DIR = 'Chat preview';
 export const PREVIEW_PROFILE = 'preview';
 
+export const PREVIEW_CARRIED_TEXT = [
+  '[carry-over v1 row preview]',
+  '**Task list**  ',
+  '3 of 5 done, on: settings screen  ',
+  '**Your words**  ',
+  '“keep the old layout for tablets”  ',
+  '**Edited files**  ',
+  'SettingsView.ts, settings.css  ',
+  '**Note**  ',
+  'Halfway through the settings screen. Next: hook up the reset button.',
+  '[end of the carried text]',
+].join('\n');
+
 const ASSISTANT_TEXT = [
   'The sample holds **every entry kind**.',
   '',
@@ -50,7 +63,7 @@ export function previewEntries(): ChatEntry[] {
       kind: 'user',
       id: 'preview-1',
       at: previewAt(0),
-      text: 'Draw this chat in your layout.',
+      text: `${PREVIEW_CARRIED_TEXT}\n\nDraw this chat in your layout.`,
       images: FAKE_HISTORY_IMAGES.map((image) => ({ ...image })),
       delivery: 'sent',
       raw: [{ preview: 'user' }],
@@ -207,6 +220,17 @@ export function previewEntries(): ChatEntry[] {
       afterTokens: 24000,
       durationMs: 9000,
       raw: [{ preview: 'compaction' }],
+    },
+    {
+      kind: 'restart',
+      id: 'preview-restart',
+      at: previewAt(13) + PREVIEW_ENTRY_STEP_MS / 4,
+      beforeTokens: 202000,
+      afterTokens: 29000,
+      reason: 'auto',
+      durationMs: 9000,
+      path: '/chat-preview/carried-text.md',
+      raw: [{ preview: 'restart' }],
     },
     {
       kind: 'preview:sample',

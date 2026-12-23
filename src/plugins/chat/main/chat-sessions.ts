@@ -41,6 +41,10 @@ import {
 import { appNoteBlock } from '../../../shared/app-note';
 import { bashCommandOf } from '../../../shared/bash-command';
 import { callEach } from '../../../shared/call-each';
+import {
+  withoutCarriedEntry,
+  withoutCarriedText,
+} from '../../../shared/carried-text';
 import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
@@ -2512,12 +2516,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Forgets the compaction of a process chat is letting go of, whose own
   // `compactionEnded` fails `isLive`, and emits its end in that one's place;
-  // a null `profileDir`, a row that never ran a process, emits nothing.
+  // a null `profileDir`, a row that never ran a process, emits nothing, and
+  // neither does a restart, which ran no compaction.
   function clearCompaction(session: HeldSession, profileDir: string | null) {
     const compactionRunning = session.slots.info().compaction;
     const { hostId } = session;
     forgetCompaction(session);
-    if (compactionRunning === null || hostId === null || profileDir === null) {
+    if (
+      compactionRunning === null ||
+      compactionRunning.trigger === 'restart' ||
+      hostId === null ||
+      profileDir === null
+    ) {
       return;
     }
     deps.emit('agentEvent', {
@@ -2649,7 +2659,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (!session.forgottenEntryIds.delete(entry.id) || entry.kind !== 'user') {
       return;
     }
-    const ids = mailIdsIn(entry.text);
+    const ids = mailIdsIn(withoutCarriedText(entry.text));
     if (isReceived && ids.length > 0) {
       deps.emit('mailTakenInLate', {
         sessionId: session.sessionId,
@@ -2954,7 +2964,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           return;
         }
         const rowEntry = rowEntryOf(entry, processStart);
-        session.slots.putEntry(rowEntry);
+        const shownEntry = withoutCarriedEntry(rowEntry);
+        if (shownEntry !== null) {
+          session.slots.putEntry(shownEntry);
+        }
         takeIn(session, entry);
         if (entry.kind === 'user') {
           settleTitleCandidate(session, entry.id, entry.delivery);
@@ -3128,7 +3141,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
       },
       messageKept(_entryId, message) {
-        const ids = mailIdsIn(message.text);
+        const ids = mailIdsIn(withoutCarriedText(message.text));
         if (isLive(session, processStart) && ids.length > 0) {
           deps.emit('mailKept', { sessionId, ids });
         }
@@ -6275,12 +6288,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     before: number | null,
   ): Promise<ChatEntry[]> {
     try {
-      return await harness.history(
+      const entries = await harness.history(
         hostSessionId,
         projectDir,
         profileDir,
         before,
       );
+      return entries.flatMap((entry) => withoutCarriedEntry(entry) ?? []);
     } catch (error) {
       const reason = errorText(error);
       log(`history of ${hostSessionId} not read: ${reason}`);

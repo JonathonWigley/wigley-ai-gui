@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A long Claude session can restart as a fresh conversation in the same row, and Chat shows one line for it that opens to what was carried over. It is off by default.
+
 ## 1.131.2 — 2026-12-23
 
 ### Fixed

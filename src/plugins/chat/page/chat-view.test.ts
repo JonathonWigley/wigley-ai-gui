@@ -222,14 +222,17 @@ function mounted(
   const sideParts = createPartStore<ChatSidePart>();
   const composerParts = createPartStore<ChatComposerPart>();
   const entryParts = createPartStore<ChatEntryPart>();
+  const restartText = {
+    read: (): Promise<string | null> => Promise.resolve(null),
+  };
   const channel = {
     on(message: string, listener: (data: unknown) => void) {
       listeners.set(message, listener);
       return { remove: () => undefined };
     },
-    invoke(method: string, ...args: unknown[]) {
+    invoke(method: string, ...args: unknown[]): Promise<unknown> {
       invoked.push([method, ...args]);
-      return Promise.resolve();
+      return method === 'restartText' ? restartText.read() : Promise.resolve();
     },
   };
   const log = (line: string) => logs.push(line);
@@ -527,6 +530,7 @@ function mounted(
     entryParts,
     liveSubscriptions,
     invoked,
+    restartText,
     keyRuns,
     logs,
     toasts,
@@ -1239,6 +1243,16 @@ describe('mountChatView chat-only rows', () => {
       hint: 'Compacting… 0:42',
     },
     {
+      case: 'ChatOnlyRestarting_ReadsRestarting',
+      chatOnly: true,
+      act: (view) =>
+        view.setInfo('row-1', {
+          compaction: { ...COMPACTING, trigger: 'restart' },
+        }),
+      marked: true,
+      hint: 'Restarting… 0:42',
+    },
+    {
       case: 'ChatOnlyCompactionEnded_NeitherShows',
       chatOnly: true,
       act: (view) => view.setInfo('row-1', { compaction: null }),
@@ -1276,6 +1290,120 @@ describe('mountChatView chat-only rows', () => {
       hint: shownHint.hidden ? null : shownHint.textContent,
     }).toEqual({ marked, hint });
   });
+});
+
+describe('mountChatView restart', () => {
+  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const RESTARTING: SessionCompaction = {
+    trigger: 'restart',
+    reason: null,
+    startedAt: 4000,
+  };
+  const RESTART: ChatEntry = {
+    kind: 'restart',
+    id: 'r1',
+    at: 1000,
+    beforeTokens: 202_000,
+    afterTokens: 29_000,
+    reason: 'auto',
+    durationMs: 9000,
+    path: '/carried/r1.md',
+    raw: [],
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it.each([
+    {
+      given: 'a text no longer kept',
+      read: () => Promise.resolve(null),
+      logged: [],
+    },
+    {
+      given: 'a failed read',
+      read: () => Promise.reject(new Error('read refused')),
+      logged: ['carried text not read: read refused'],
+    },
+  ])(
+    'restartLine_Opened_AsksMainForItsText given $given',
+    async ({ read, logged }) => {
+      const view = mounted();
+      view.restartText.read = read;
+      view.pageLoad([stateOf([], { entries: [RESTART] })]);
+      const session = view.view.session('row-1') as ChatSession;
+
+      session.entries.toggleExpander('r1', 0);
+      await settle();
+
+      expect(
+        view.invoked.filter(([method]) => method === 'restartText'),
+      ).toEqual([['restartText', 'row-1', 'r1']]);
+      expect(
+        view.logs.filter((line) => line.startsWith('carried text')),
+      ).toEqual(logged);
+    },
+  );
+
+  it.each<{
+    case: string;
+    mountedWith: SessionCompaction | null;
+    written?: SessionCompaction | null;
+    label: string;
+    dockState: string | null;
+  }>([
+    {
+      case: 'MountedWithOne',
+      mountedWith: RESTARTING,
+      label: 'sends after restart',
+      dockState: 'Restarting…',
+    },
+    {
+      case: 'Write',
+      mountedWith: null,
+      written: RESTARTING,
+      label: 'sends after restart',
+      dockState: 'Restarting…',
+    },
+    {
+      case: 'NullWrite',
+      mountedWith: RESTARTING,
+      written: null,
+      label: 'pending',
+      dockState: null,
+    },
+  ])(
+    'restarting_$case_ShowsOnTheDockAndPendingRows',
+    ({ mountedWith, written, label, dockState }) => {
+      const view = mounted();
+      const queued: QueuedMessage = {
+        id: 'queued-1',
+        text: 'then test',
+        images: [],
+        sentEntryId: null,
+        holdReason: null,
+      };
+      view.pageLoad([
+        stateOf([], {
+          running: true,
+          queued: [queued],
+          compaction: mountedWith,
+        }),
+      ]);
+
+      if (written !== undefined) {
+        view.setInfo('row-1', { compaction: written });
+      }
+
+      const root = view.tab.element as FakeElement;
+      const textOf = (className: string) =>
+        findAll(root, className)[0]?.textContent ?? null;
+      expect(textOf('chat-queued-label')).toBe(label);
+      expect(textOf('chat-working-state')).toBe(dockState);
+    },
+  );
 });
 
 describe('mountChatView slots', () => {

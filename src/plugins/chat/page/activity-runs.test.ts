@@ -62,6 +62,18 @@ function entry(kind: EntryKind, id: string, at = 1000): ChatEntry {
       return { kind, id, at, text: 'note', tone: 'info', raw: [] };
     case 'raw':
       return { kind, id, at, raw: [] };
+    case 'restart':
+      return {
+        kind,
+        id,
+        at,
+        beforeTokens: null,
+        afterTokens: null,
+        reason: 'auto',
+        durationMs: 9000,
+        path: '/carried/text.md',
+        raw: [],
+      };
     case 'compaction':
       return {
         kind,
@@ -250,6 +262,12 @@ describe('activity runs', () => {
       ),
       open: [],
       expected: ['u', 'a'],
+    },
+    {
+      given: 'a restart line',
+      rows: listRows(entries('user:u', 'restart:s', 'assistant:a'), false),
+      open: [],
+      expected: ['u', 's', 'a'],
     },
     {
       given: 'two runs, the second open',

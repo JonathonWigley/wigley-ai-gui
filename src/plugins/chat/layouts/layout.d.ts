@@ -19,7 +19,8 @@ export type EntryKind =
   | 'result'
   | 'notice'
   | 'raw'
-  | 'compaction';
+  | 'compaction'
+  | 'restart';
 
 // A harness's own entry kind, `<harness id>:<kind>`; no known kind holds a `:`.
 export type HarnessEntryKind = `${string}:${string}`;
@@ -125,6 +126,17 @@ export interface CompactionInput {
   durationMs: number | null;
   raw: unknown[];
 }
+export interface RestartInput {
+  kind: 'restart';
+  id: string;
+  at: number;
+  beforeTokens: number | null;
+  afterTokens: number | null;
+  reason: string;
+  durationMs: number;
+  raw: unknown[];
+  text(): Promise<string | null>;
+}
 
 // How long the step took: from its `at` to the next entry that is not another agent's; null while nothing after it
 // marks its end, or when either time is unknown. Epoch ms span.
@@ -142,6 +154,7 @@ export interface EntryInputs {
   notice: NoticeInput;
   raw: RawInput;
   compaction: CompactionInput;
+  restart: RestartInput;
 }
 // An entry of a harness's own kind: it carries only `raw`, the harness events it was built from, oldest first. `at` is
 // epoch ms.
@@ -188,7 +201,8 @@ export type WorkingState =
   | 'writing'
   | 'working'
   | 'waiting'
-  | 'compacting';
+  | 'compacting'
+  | 'restarting';
 
 // The running turn or compaction, drawn in the session hub's activity dock, the composer's activity line and the
 // transcript's turn line. Times are epoch ms.
@@ -200,11 +214,12 @@ export interface LiveWorkingInput {
   steps: StepInput[];
   // When the turn began: its first entry, the later of the user's last message and the first entry after the last
   // result. While the turn holds no entries, the dock keeps the start it shows; a dock that was hidden or done starts
-  // at `now`. While `state` is `compacting`, when the compaction began.
+  // at `now`. While `state` is `compacting` or `restarting`, when the compaction or restart began.
   startedAt: number;
   // The time of this draw or update; the turn's time is `now - startedAt`.
   now: number;
-  // What started the compaction, as the dock reads it, while `state` is `compacting`; else null.
+  // What started the compaction or restart, as the dock reads it, while `state` is `compacting` or `restarting`; else
+  // null.
   compaction: string | null;
 }
 
@@ -256,7 +271,8 @@ export interface InjectedRowInput {
 // One pending message: its text as typed, how many images it carries, and whether the user sent it into the running
 // turn, so it waits only for the agent to take it in. `holdReason` is the send gate's reason while the message waits
 // on a compaction it asked for, else null. `skipKey` is the keys that skip that compaction, formatted for the
-// platform; empty when the interrupt command is unbound. `mail`, `injected` and `text` are as `UserInput` gives
+// platform; empty when the interrupt command is unbound. `restarting` holds while the session restarts, which an
+// unsent message waits for and no key skips. `mail`, `injected` and `text` are as `UserInput` gives
 // them. `pullsBack` is false for a message carrying mail, which main keeps queued: a click or Enter on its row pulls
 // nothing back, and a layout draws no pull-back affordance for it.
 export interface QueuedMessageInput {
@@ -267,6 +283,7 @@ export interface QueuedMessageInput {
   sent: boolean;
   holdReason: string | null;
   skipKey: string;
+  restarting: boolean;
   pullsBack: boolean;
 }
 

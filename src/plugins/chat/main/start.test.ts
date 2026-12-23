@@ -20,6 +20,7 @@ import {
   harnessInfo,
   harnessRegistryOf,
 } from '../../../shared/agent-harness-registry.test-support';
+import { carriedTextBody } from '../../../shared/carried-text';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import {
   createFakeAgentHarness,
@@ -65,6 +66,7 @@ import {
 } from '../contract';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
 import { OPEN_SESSIONS_FILE } from './open-sessions';
+import { PREVIEW_CARRIED_TEXT } from './preview/preview-session';
 import { addDriveActions, chatMainPart, createHarnessFollower } from './start';
 import { CALLER_WAIT_MS, SUBAGENT_CALL_TEXT } from './tool-callers';
 
@@ -777,6 +779,138 @@ describe('chat main part', () => {
       expect(chat.processSends).not.toHaveBeenCalled();
     },
   );
+
+  const startWithRestart = async (read: Files['read']) => {
+    const chat = startChatPart({
+      files: {
+        list: () => Promise.resolve([]),
+        stat: () => Promise.resolve({ isFolder: true, isLink: false }),
+        read,
+      },
+    });
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: null,
+    });
+    await settle();
+    const [events] = chat.processEvents;
+    events.entry({
+      kind: 'restart',
+      id: 'r1',
+      at: 1000,
+      beforeTokens: 202_000,
+      afterTokens: 29_000,
+      reason: 'auto',
+      durationMs: 9000,
+      path: '/carried/r1.md',
+      raw: [],
+    });
+    events.entry({
+      kind: 'notice',
+      id: 'n1',
+      at: 1000,
+      text: 'a notice',
+      tone: 'info',
+      raw: [],
+    });
+    return chat;
+  };
+
+  it.each([
+    {
+      given: 'its file',
+      sessionId: 'row-1',
+      entryId: 'r1',
+      hasFile: true,
+      expected: '**Note**\nhalfway there',
+      reads: ['/carried/r1.md'],
+    },
+    {
+      given: 'its file gone',
+      sessionId: 'row-1',
+      entryId: 'r1',
+      hasFile: false,
+      expected: null,
+      reads: ['/carried/r1.md'],
+    },
+    {
+      given: 'an unknown session',
+      sessionId: 'row-9',
+      entryId: 'r1',
+      hasFile: true,
+      expected: null,
+      reads: [],
+    },
+    {
+      given: 'an unknown entry',
+      sessionId: 'row-1',
+      entryId: 'r9',
+      hasFile: true,
+      expected: null,
+      reads: [],
+    },
+    {
+      given: 'an entry of another kind',
+      sessionId: 'row-1',
+      entryId: 'n1',
+      hasFile: true,
+      expected: null,
+      reads: [],
+    },
+  ])(
+    'restartText_AnswersTheCarriedText given $given',
+    async ({ sessionId, entryId, hasFile, expected, reads }) => {
+      const files = createMemoryFiles();
+      if (hasFile) {
+        await files.write(
+          '/carried/r1.md',
+          '[carry-over v1 row row-1]\n**Note**\nhalfway there\n[end of the carried text]\n',
+        );
+      }
+      const readPaths: string[] = [];
+      const chat = await startWithRestart((file) => {
+        readPaths.push(file);
+        return files.read(file);
+      });
+      readPaths.length = 0;
+
+      const text = await chat.invoke('restartText', sessionId, entryId);
+
+      expect(text).toBe(expected);
+      expect(readPaths).toEqual(reads);
+    },
+  );
+
+  it('restartText_PreviewSession_AnswersTheSampleAndReadsNoFile', async () => {
+    const read = vi.fn<Files['read']>(() => Promise.reject(new Error('read')));
+    const chat = startChatPart({
+      files: {
+        list: () => Promise.resolve([]),
+        stat: () => Promise.resolve(null),
+        read,
+      },
+    });
+    chat.invoke('openPreview');
+    await settle();
+    read.mockClear();
+
+    const text = await chat.invoke('restartText', 'row-1', 'preview-restart');
+
+    expect(text).toBe(carriedTextBody(PREVIEW_CARRIED_TEXT));
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('restartText_ReadFails_Rejects', async () => {
+    const chat = await startWithRestart(() =>
+      Promise.reject(new Error('read refused')),
+    );
+
+    await expect(chat.invoke('restartText', 'row-1', 'r1')).rejects.toThrow(
+      'read refused',
+    );
+  });
 
   it('notice_PreviewSession_AddsAnEntryToItsRow', () => {
     const chat = startChatPart();

@@ -1,5 +1,6 @@
 import type { Clock } from '../../../../contracts/ambient';
 import type { PluginLog } from '../../../../contracts/log';
+import { withoutCarriedEntry } from '../../../../shared/carried-text';
 import { FAKE_HARNESS_ID } from '../../../../shared/fake-agent-harness';
 import type {
   OwnedSession,
@@ -75,7 +76,9 @@ export function createChatPreview(deps: ChatPreviewDeps): ChatPreview {
         projectDir: PREVIEW_PROJECT_DIR,
         harness: FAKE_HARNESS_ID,
         profile: PREVIEW_PROFILE,
-        entries: previewEntries(),
+        entries: previewEntries().flatMap(
+          (entry) => withoutCarriedEntry(entry) ?? [],
+        ),
         controls: previewControls(),
         activity: 'idle',
         background: 0,

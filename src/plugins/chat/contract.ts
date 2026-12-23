@@ -290,11 +290,11 @@ export function carriesMail(message: { mail?: readonly MailNote[] }): boolean {
   return (message.mail?.length ?? 0) > 0;
 }
 
-// A compaction running in a session. `reason` is the reason of an app
-// compaction, the send gate's for a hold's or the caller's for chat main's
-// `compact`; null for any other.
+// A compaction or an own restart running in a session. `reason` is the reason
+// of an app compaction, the send gate's for a hold's or the caller's for chat
+// main's `compact`, or a restart's; null for any other.
 export interface SessionCompaction {
-  trigger: CompactionTrigger;
+  trigger: CompactionTrigger | 'restart';
   reason: string | null;
   startedAt: number;
 }
@@ -610,6 +610,7 @@ export interface ChatChannel extends ChannelShape {
     // tries again; once read, or for a session with none pending, a call does
     // nothing.
     loadHistory(sessionId: string): Promise<void>;
+    restartText(sessionId: string, entryId: string): Promise<string | null>;
     // Adds a notice entry to the session's chat, kept across a page reload.
     notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
     accountStatus(profile: string): Promise<AccountStatus>;

@@ -6,7 +6,7 @@ import type {
 } from '../../../contracts/agent';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { Disposable, Registrations } from '../../../contracts/disposable';
-import type { Files } from '../../../contracts/files';
+import { type Files, readIfPresent } from '../../../contracts/files';
 import type {
   DriveHost,
   MainApi,
@@ -17,6 +17,7 @@ import type {
 import type { HostedProcessInfo } from '../../../contracts/session-host';
 import type { KeyedSlotReader } from '../../../contracts/state';
 import { callEach } from '../../../shared/call-each';
+import { carriedTextBody } from '../../../shared/carried-text';
 import {
   argsObject,
   optionalString,
@@ -69,6 +70,7 @@ import {
 import { createOpenSessions } from './open-sessions';
 import { registerDemoSteps } from './demo-steps';
 import { createChatPreview } from './preview/chat-preview';
+import { PREVIEW_CARRIED_TEXT } from './preview/preview-session';
 import {
   createPoolProviders,
   extraFolderOwner,
@@ -441,9 +443,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       log: services.log,
     });
     const saved = createOpenSessions(api.data, services.log);
+    const entries = api.state.publish(chatEntriesSlot);
     const slots = createChatSlots({
       session: api.state.publish(chatSessionSlot),
-      entries: api.state.publish(chatEntriesSlot),
+      entries,
       controls: api.state.publish(chatControlsSlot),
       commands: api.state.publish(chatCommandsSlot),
       queued: api.state.publish(chatQueuedSlot),
@@ -552,6 +555,16 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       if (!ignoredInPreview('loadHistory', sessionId)) {
         await chat.loadHistory(sessionId);
       }
+    });
+    api.channel.handle('restartText', async (sessionId, entryId) => {
+      const entry = entries.get(sessionId).find((held) => held.id === entryId);
+      if (entry?.kind !== 'restart') {
+        return null;
+      }
+      const text = preview.holds(sessionId)
+        ? PREVIEW_CARRIED_TEXT
+        : await readIfPresent(services.files, entry.path);
+      return text === null ? null : carriedTextBody(text);
     });
     api.channel.handle('notice', (sessionId, text, tone) =>
       preview.holds(sessionId)

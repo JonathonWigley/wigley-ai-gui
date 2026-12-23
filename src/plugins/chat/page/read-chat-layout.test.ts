@@ -7,6 +7,7 @@ describe('readChatLayout', () => {
   it.each([
     { layout: {} },
     { layout: { entries: { tool: builder } } },
+    { layout: { entries: { restart: builder } } },
     { layout: { entries: { tool: undefined }, composer: builder } },
     { layout: { composer: builder, imageViewer: builder } },
     { layout: { activity: builder } },

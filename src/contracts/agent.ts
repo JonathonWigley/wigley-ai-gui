@@ -194,6 +194,17 @@ export type ChatEntry =
       raw: unknown[];
     }
   | {
+      kind: 'restart';
+      id: string;
+      at: number;
+      beforeTokens: number | null;
+      afterTokens: number | null;
+      reason: string;
+      durationMs: number;
+      path: string;
+      raw: unknown[];
+    }
+  | {
       kind: 'raw';
       id: string;
       at: number;

@@ -1208,6 +1208,19 @@ function askHistory(
     });
 }
 
+async function readRestartText(
+  sessionId: string,
+  entryId: string,
+  deps: ChatViewDeps,
+): Promise<string | null> {
+  try {
+    return await deps.channel.invoke('restartText', sessionId, entryId);
+  } catch (error) {
+    deps.log(`carried text not read: ${errorText(error)}`);
+    throw error;
+  }
+}
+
 // The commands' view of a held tab, reading its state live.
 function sessionOf(tab: HeldTab, box: TextEditor): ChatSession {
   return {
@@ -1388,6 +1401,7 @@ function createTab(
     placeChanged: () => writeTabPlace(tab),
     focusChanged: () => view.focusChanged(),
     isMessageTool: (entry) => deps.messageTools.isMessageTool(entry),
+    restartText: (entryId) => readRestartText(sessionId, entryId, deps),
   });
   const place = deps.placeOf(sessionId);
   attachments.onChange((images) => {
@@ -1456,6 +1470,7 @@ function createTab(
   });
   entries.setChatOnly(state.chatOnly);
   entries.rebuild(state.entries);
+  entries.setRestarting(isRestarting(state));
   entries.setQueued(state.queued);
   entries.setWorking(isWorking(state));
   drawComposer(tab);
@@ -1666,15 +1681,20 @@ function showWorktrees(tab: HeldTab, log: PluginLog) {
   log(`${tab.name} wrote in ${noun} ${worktrees.join(', ')}`);
 }
 
+function isRestarting(state: Pick<ChatSessionState, 'compaction'>): boolean {
+  return state.compaction?.trigger === 'restart';
+}
+
 function showCompaction(tab: HeldTab, log: PluginLog) {
   const { compaction } = tab.state;
+  tab.entries.setRestarting(isRestarting(tab.state));
   drawTurn(tab);
   drawStatusLine(tab);
   showCompactingMark(tab);
   log(
     compaction === null
       ? `${tab.name} compaction ended`
-      : `${tab.name} compacting: ${compactionLabel(compaction)}`,
+      : `${tab.name} ${isRestarting(tab.state) ? 'restarting' : 'compacting'}: ${compactionLabel(compaction)}`,
   );
 }
 

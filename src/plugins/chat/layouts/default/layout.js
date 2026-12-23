@@ -29,6 +29,7 @@ const WORKING_STATE_WORDS = {
   working: 'Working…',
   waiting: 'Waiting…',
   compacting: 'Compacting…',
+  restarting: 'Restarting…',
 };
 
 const USER_DELIVERY_WORDS = {
@@ -305,24 +306,67 @@ function replaceUserDelivery(entry, drawn, delivery) {
   return label;
 }
 
+/**
+ * @param {import('../layout').CompactionInput | import('../layout').RestartInput} input
+ * @param {import('../layout').ChatKit} kit
+ */
+function tokenChange(input, kit) {
+  const before =
+    input.beforeTokens === null ? '' : ` ${kit.tokens(input.beforeTokens)}`;
+  const after =
+    input.afterTokens === null ? '' : ` → ${kit.tokens(input.afterTokens)}`;
+  return `${before}${after}`;
+}
+
 // The sizes known so far, the trigger word, then the time when known.
 /**
  * @param {import('../layout').CompactionInput} input
  * @param {import('../layout').ChatKit} kit
  */
 function compactionLine(input, kit) {
-  const before =
-    input.beforeTokens === null ? '' : ` ${kit.tokens(input.beforeTokens)}`;
-  const after =
-    input.afterTokens === null ? '' : ` → ${kit.tokens(input.afterTokens)}`;
   const parts = [
-    `Compacted${before}${after}`,
+    `Compacted${tokenChange(input, kit)}`,
     COMPACTION_TRIGGER_WORDS[input.trigger],
   ];
   if (input.durationMs !== null) {
     parts.push(kit.duration(input.durationMs));
   }
   return parts.join(' · ');
+}
+
+/**
+ * @param {import('../layout').RestartInput} input
+ * @param {import('../layout').ChatKit} kit
+ */
+function restartLine(input, kit) {
+  return [
+    `Restarted${tokenChange(input, kit)}`,
+    input.reason,
+    kit.duration(input.durationMs),
+  ].join(' · ');
+}
+
+/**
+ * @param {HTMLElement} box
+ * @param {import('../layout').RestartInput} input
+ * @param {import('../layout').ChatKit} kit
+ * @returns {Promise<boolean>}
+ */
+async function fillRestartBox(box, input, kit) {
+  let text = null;
+  let missing = 'The carried text is no longer kept';
+  try {
+    text = await input.text();
+  } catch {
+    missing = 'The carried text could not be read';
+  }
+  box.replaceChildren();
+  if (text === null) {
+    root(box, 'chat-restart-missing', missing);
+    return false;
+  }
+  kit.markdown(box, text, 'md', { liveFences: false });
+  return true;
 }
 
 /** @param {'info' | 'error'} tone */
@@ -560,12 +604,15 @@ function fillWorkingLine(line, input, kit) {
   );
 }
 
-// What the row waits on: `sending` once it is sent, the compaction it asked
-// for while held, else `pending`.
+// What the row waits on: `sending` once it is sent, the session's restart, the
+// compaction it asked for while held, else `pending`.
 /** @param {import('../layout').QueuedMessageInput} input */
 function queuedState(input) {
   if (input.sent) {
     return 'sending';
+  }
+  if (input.restarting) {
+    return 'sends after restart';
   }
   if (input.holdReason === null) {
     return 'pending';
@@ -901,6 +948,25 @@ const layout = {
         },
       };
     },
+    restart(parent, input, kit) {
+      const box = el('div', 'chat-restart-box');
+      let isReadOrReading = false;
+      const readText = async () => {
+        isReadOrReading = true;
+        isReadOrReading = await fillRestartBox(box, input, kit);
+      };
+      const entry = root(parent, 'chat-entry chat-restart');
+      kit.collapsibleRow(entry, {
+        summary: restartLine(input, kit),
+        body: () => {
+          if (!isReadOrReading) {
+            void readText();
+          }
+          return box;
+        },
+      });
+      return { element: entry };
+    },
   },
   // The kit's step line, live or finished, open or closed. Every update
   // redraws its summary, so a run turning finished or a tick moving `now`
@@ -918,8 +984,8 @@ const layout = {
     };
   },
   // The activity dock: every update draws it afresh, as `activity` does, except
-  // a compaction's bar, which stays in place; a `done` input draws the finished
-  // turn's one line.
+  // a compaction's or restart's bar, which stays in place; a `done` input draws
+  // the finished turn's one line.
   working(parent, input, kit) {
     const block = root(parent, 'chat-working');
     const bar = el('div', 'chat-working-bar');

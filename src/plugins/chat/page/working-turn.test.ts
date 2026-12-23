@@ -66,6 +66,18 @@ function entry(kind: EntryKind, id: string, at: number): ChatEntry {
       return { kind, id, at, text: 'note', tone: 'info', raw: [] };
     case 'raw':
       return { kind, id, at, raw: [] };
+    case 'restart':
+      return {
+        kind,
+        id,
+        at,
+        beforeTokens: null,
+        afterTokens: null,
+        reason: 'auto',
+        durationMs: 9000,
+        path: '/carried/text.md',
+        raw: [],
+      };
     case 'compaction':
       return {
         kind,
@@ -288,6 +300,20 @@ describe('workingInput', () => {
       compaction: { trigger: 'harness', reason: null, startedAt: 700 },
       state: 'compacting',
       label: 'autocompact',
+      startedAt: 700,
+    },
+    {
+      given: 'restart',
+      compaction: { trigger: 'restart', reason: 'manual', startedAt: 700 },
+      state: 'restarting',
+      label: 'manual',
+      startedAt: 700,
+    },
+    {
+      given: 'restart, no reason',
+      compaction: { trigger: 'restart', reason: null, startedAt: 700 },
+      state: 'restarting',
+      label: 'auto',
       startedAt: 700,
     },
     {

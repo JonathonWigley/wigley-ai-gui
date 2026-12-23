@@ -103,9 +103,13 @@ describe('chat preview', () => {
         'notice',
         'raw',
         'compaction',
+        'restart',
         'preview:sample',
       ]),
     );
+    expect(entries.find((entry) => entry.id === 'preview-1')).toMatchObject({
+      text: 'Draw this chat in your layout.',
+    });
     const controls = store.read(chatControlsSlot, 'test').get('row-1') ?? [];
     const controlIds = controls.map((control) => control.id);
     expect(controlIds).toEqual(

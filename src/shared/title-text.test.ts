@@ -16,6 +16,8 @@ const MAIL = `${envelopeLine({
   forwarding: false,
 })}\nrun the tests`;
 const WRITER = { session: 'Planner' };
+const CARRIED =
+  '[carry-over v1 row row-7]\n**Note**\nhalfway there\n[end of the carried text]';
 
 describe('titleText', () => {
   it.each([
@@ -62,6 +64,17 @@ describe('titleText', () => {
       text: `look\n${writtenBy(WRITER, 'fix the bug')}`,
       expected: `look\n${writtenBy(WRITER, 'fix the bug')}`,
     },
+    {
+      given: 'carried text ahead of text',
+      text: `${CARRIED}\n\nfix the bug`,
+      expected: 'fix the bug',
+    },
+    {
+      given: 'carried text ahead of a marked brief',
+      text: `${CARRIED}\n\n${writtenBy(WRITER, 'fix the bug')}`,
+      expected: 'fix the bug',
+    },
+    { given: 'carried text alone', text: CARRIED, expected: '' },
   ])('reads $given', ({ text, expected }) => {
     expect(titleText(text)).toBe(expected);
   });

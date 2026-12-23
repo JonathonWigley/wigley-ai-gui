@@ -17,6 +17,7 @@ import type {
   HarnessEntryKind as LayoutHarnessEntryKind,
   InjectedRowInput,
   MailRowInput,
+  RestartInput,
   StepDuration,
 } from '../layouts/layout';
 import { type ChatPartName, isHarnessKind } from './chat-layouts';
@@ -32,6 +33,7 @@ const KIND_SET: Record<EntryKind, true> = {
   notice: true,
   raw: true,
   compaction: true,
+  restart: true,
 };
 
 // Compile-time checks: each chat entry variant is assignable to its layout
@@ -41,7 +43,8 @@ const KIND_SET: Record<EntryKind, true> = {
 // member `never`, which `true` cannot fill. Without strictNullChecks a field
 // turning nullable is not caught. A result's input also holds the step count
 // the entry list adds, a user's the latest delivery flag and the mail and
-// injected rows it adds, and a thinking or tool input the step duration it adds.
+// injected rows it adds, a thinking or tool input the step duration it adds, and a
+// restart's the read of its carried text.
 type InputAddition<K extends EntryKind> = K extends 'result'
   ? { stepCount: number }
   : K extends 'user'
@@ -52,7 +55,9 @@ type InputAddition<K extends EntryKind> = K extends 'result'
       }
     : K extends 'thinking' | 'tool'
       ? StepDuration
-      : unknown;
+      : K extends 'restart'
+        ? Pick<RestartInput, 'text'>
+        : unknown;
 type VariantFitsInput = {
   [K in EntryKind]: Extract<ChatEntry, { kind: K }> &
     InputAddition<K> extends EntryInput<K>
