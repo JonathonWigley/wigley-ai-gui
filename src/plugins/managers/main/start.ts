@@ -5,6 +5,7 @@ import type {
   QualifiedEvents,
 } from '../../../contracts/plugin';
 import { agentPluginDir } from '../../../shared/agent-plugin';
+import { appEndpointDir } from '../../../shared/app-endpoint-dir';
 import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
@@ -140,6 +141,7 @@ import {
   createHoldReminder,
   HOLD_REMINDER_HOOK,
 } from './hold-note';
+import { createManagerRowsFile } from './manager-rows-file';
 import { createManagersStore } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { ownsOpenForm } from './owns-open-form';
@@ -360,6 +362,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const activities = api.state.read(sessionsActivitySlot);
     const stateSlot = api.state.publish(managersStateSlot);
     const store = createManagersStore(api.data);
+    const managerRows = createManagerRowsFile({
+      files: services.files,
+      paths: services.paths,
+      dir: appEndpointDir(
+        services.paths,
+        services.homeDir,
+        services.appInstance.id,
+      ),
+      log,
+    });
     // Every change, in arrival order; the load is its first step.
     const changes = createSerialQueue();
     let real: ManagersState = EMPTY_MANAGERS_STATE;
@@ -1391,6 +1403,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // mid-run, a takeover's successor included, has every node on its domains' chains read before its next start.
     const setReal = (state: ManagersState): void => {
       real = withoutStaleEnded(state, services.clock.now());
+      managerRows.write(Object.keys(real.managers));
       publish();
       route.changed();
       readManagerNodes();
@@ -2512,6 +2525,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         roleChanges.dispose();
         await changes.settled();
         await store.settled();
+        await managerRows.settled();
       },
     };
   },

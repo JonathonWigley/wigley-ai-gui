@@ -152,11 +152,9 @@ const UNREQUESTED_ORIGINS: ReadonlySet<string> = new Set([
   'task-notification',
 ]);
 
-// `compact_error`s that show no notice. A plain interrupt's: its synthetic
-// `Compaction canceled.` line says so. A refused `/compact`'s: its synthetic line
-// gives the same reason. A routine automatic attempt's: the turn goes on past it.
 const QUIET_COMPACT_ERRORS: ReadonlySet<string> = new Set([
   'API Error: Request was aborted.',
+  'aborted',
   'Not enough messages to compact.',
   'too_few_groups',
 ]);

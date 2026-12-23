@@ -95,13 +95,25 @@ const POSITIONAL_FORMS: Record<string, PositionalForm> = {
     },
   },
   drag: {
-    usage: 'drag <selector> <dx> <dy> [--hold]',
+    usage: 'drag <selector> <dx> <dy> [<offsetX> <offsetY>] [--hold]',
     parse: (rest, flags) => {
-      requireCount(rest, 3, 3, 'drag <selector> <dx> <dy> [--hold]');
+      if (rest.length !== 3 && rest.length !== 5) {
+        throw new Error(
+          'drag takes drag <selector> <dx> <dy> [<offsetX> <offsetY>] [--hold]',
+        );
+      }
+      const offsets =
+        rest.length === 5
+          ? {
+              offsetX: numberArg(rest[3], 'offsetX'),
+              offsetY: numberArg(rest[4], 'offsetY'),
+            }
+          : {};
       const args = {
         selector: rest[0],
         dx: numberArg(rest[1], 'dx'),
         dy: numberArg(rest[2], 'dy'),
+        ...offsets,
       };
       return flags.hold ? { ...args, hold: true } : args;
     },

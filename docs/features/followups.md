@@ -1127,11 +1127,6 @@ because the earlier items rewrite many of these tests anyway.
   that already read done, while `auto-retro.settleSeconds` held it, logs `retro <id> closed before done; … not
   analyzed` every time (`isSettling` in `src/plugins/auto-retro/main/start.ts`); the request file is still removed.
   A row that reached done should close as finished.
-- **Forms self-test fails the minimum-width fit on a finding card's diff** — *agent-ready*: `npm run selftest --
-  --plugin forms` fails one step, `␣zg fits the minimum width: pre.md-diff.ui-finding-card-diff holds 376px in 294px;
-  code ends at 455px`, in the gallery group. It fails the same on base 6159400d (auri 1.24.0). Make the finding card's
-  diff block wrap or scroll inside the card at the minimum width. On auri 1.43.0 the same step also names
-  `pre.ui-tool-row-input holds 190px in 168px`, a tool row's input block.
 - **A look verdict that fails to save leaves its send-back uncounted** — *agent-ready*: `send_back_round` counts a
   look's send-backs from `~/.agents/wigley-forms/look-verdicts.jsonl` alone, so when `appendVerdicts` fails the
   rework still goes out and the cap (`MAX_SEND_BACKS = 2`) never sees it. Count from the saved rework rounds too,
@@ -1352,11 +1347,11 @@ because the earlier items rewrite many of these tests anyway.
   330. Stated as a limit in the forms README. To decide: carry the time left through the relay, or accept it, since
   `collect_last_round` recovers the round. Source session: Claude Code 4c0ab18e-9221-4838-ba7b-ecfa6e43c345 in
   wigley-ai-gui.
-- **An idle harness compaction cannot be interrupted** — *needs a feature plan*: it opens no turn, so `interrupt()` does
-  nothing while the chip shows compacting and `compact()` would queue a second (`src/plugins/claude-code/main/claude-code-harness.ts`).
+- **`compact()` can queue a second compaction over an idle harness one** — *needs a feature plan*: a harness compaction
+  opens no turn, so the adapter reads idle while it runs (`src/plugins/claude-code/main/claude-code-harness.ts`).
   It cannot happen until an idle compaction is seen under the app's flags (`docs/features/agent-chat/claude-stream.md`
-  § Idle compaction); measure that shape, then treat an unended compaction as busy in both calls. Source session: Claude
-  Code c2cde885-2f45-42e7-ad71-cd59618615db in wigley-ai-gui.
+  § Idle compaction); measure that shape, then treat an unended compaction as busy in `compact()`. Source session:
+  Claude Code c2cde885-2f45-42e7-ad71-cd59618615db in wigley-ai-gui.
 - **The session clock counts a machine's sleep** — *needs a feature plan*: spans are wall-clock (`src/shared/active-time.ts`),
   so a lid closed during a turn or background work adds the whole sleep to the row's run time. Fixing it needs a power
   signal in chat main, or a cap on a span's gap.
@@ -1564,13 +1559,6 @@ because the earlier items rewrite many of these tests anyway.
 - **A `read` receipt with no known latest turn leaves a hold named by nothing** — *needs a decision*: a
   `stage-held` whose receipt is `read` while chat knows no latest turn of the reviewer writes no `takenInTurn`, so
   neither the review reminder nor a resend names the hold. Unlikely in use. Source: the plan-ready-hold review.
-- **A `revising` record can still be released at quit** — *agent-ready*: if a worker's turn ends between the managers
-  plugin stopping and workflow stopping, `review-fold.ts` folds the turn end with no reviewer and releases the
-  record. The window is narrow. Treat a reviewer missing because its route was removed like the removal itself: leave
-  the record for the next open to re-check. Source: the plan-ready-hold restart fix.
-- **A late `addSample` triggers no review re-check** — *agent-ready*: a sample workflow added after a worker already
-  sits at its reviewed stage writes no hold until the next route change or open. Re-check the open sessions when a
-  sample is added. Source: the plan-ready-hold restart debugging.
 - **The agent guard misses Bash file writes and some git routes** — *needs a feature plan*: `agent-guard.ts`
   refuses a manager's Edit/Write outside its domain folders and 11 git subcommands, but not a shell redirect or `tee`
   into a repo file, ref-writing subcommands such as `git update-ref`, `tag` or `branch -f`, nor a segment that moves
@@ -1591,11 +1579,6 @@ because the earlier items rewrite many of these tests anyway.
   check only. Add a fake mode for each so a live check can run them.
 - **Enforced-board check 3c driven only after a restart** — *agent-ready*: check 3c's second result was driven only
   after a restart. Drive it before a restart too.
-- **Gallery fails its minimum-width fit check** — *agent-ready*: `npm run selftest -- --plugin forms`, group
-  `forms: gallery`, step `␣zg fits the minimum width`, fails: the tool-row input and result samples overflow 168px
-  and the finding card's diff sample overflows 294px (`pre.ui-tool-row-input`, `pre.ui-tool-row-result`,
-  `pre.md-diff.ui-finding-card-diff`). Seen on 2026-12-14 in the forms-no-ids run, whose range touched none of those
-  samples, and again on 2026-12-15 at both the review base and the head of the remove-notices run.
 - **Layout preview form lost its tree and changes samples** — *agent-ready*: `PREVIEW_ROUND_ARGS`
   (`src/plugins/forms/main/preview/preview-round.ts`) carried its `:::tree` and `:::changes` blocks in the notices it
   dropped, so the layout preview no longer draws either block. Put one of each in a question or finding context.
@@ -1610,9 +1593,3 @@ because the earlier items rewrite many of these tests anyway.
   under a paused parent card still counts as stale, since no ledger field marks the pause; check X3 misreads peer
   manager titles; and M7 times a mail that was never delivered from its post time, as it has no delivery receipt to
   time from.
-- **A last good `auri.json` copy keeps its old install folder** — *later*: when the app refuses a plugin's section, the
-  contributions registry (`src/plugins/contributions/main/registry.ts`) serves the section it last accepted, with the
-  source it was read from. After the plugin updates into a new install folder with a section the app refuses, a
-  strategy that resolves files against `source.root` (the live-view probe) points at the old folder, which may be gone.
-  `docs/features/feature-contributions/design.md` § Validation names it. Fix by serving the held section with the
-  current scan's source when the plugin is still scanned.

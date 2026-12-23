@@ -16,7 +16,6 @@ export class FakeElement {
   inert = false;
   title = '';
   type = '';
-  tabIndex = 0;
   scrollTop = 0;
   // Whether `getClientRects` reports a layout box.
   hasLayoutBox = false;
@@ -27,6 +26,14 @@ export class FakeElement {
 
   constructor(tagName: string) {
     this.tagName = tagName.toUpperCase();
+  }
+
+  get tabIndex(): number {
+    return Number(this.attributes.get('tabindex') ?? 0);
+  }
+
+  set tabIndex(value: number) {
+    this.attributes.set('tabindex', String(value));
   }
 
   get className(): string {

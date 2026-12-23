@@ -193,7 +193,6 @@ export function mountSidebarView(
     host.replaceChildren();
     const drawn = parts.sideBar(host);
     drawn.built.sessionEdge?.classList.add('is-no-target');
-    drawn.built.rows.tabIndex = -1;
     // The cursor's card draws the focus ring, so the rows box draws none.
     drawn.built.rows.style.outline = 'none';
     return drawn;
@@ -509,6 +508,11 @@ export function mountSidebarView(
         }
         scrolledTo = cursor.hasKeys ? cursor.sessionId : null;
       };
+      if (cursor.hasKeys) {
+        pane.built.rows.tabIndex = -1;
+      } else {
+        pane.built.rows.removeAttribute('tabindex');
+      }
       if (isDragging()) {
         heldDraw = draw;
         return;

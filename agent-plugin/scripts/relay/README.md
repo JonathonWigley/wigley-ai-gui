@@ -255,9 +255,10 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   left out), each image the items show by
   absolute path in a question's `summary` or `context`, a finding's `finding`, or a memory review's markdown fields (`Images:`), and
   each look item with its send-backs used (`Looks:`). Its `Next:` line names `pass_round`, `answer_round` and
-  `send_back_round` on a form with no look item or memory review, and `pass_round` and `send_back_round` on a
-  look form or a form with a memory review, which `answer_round` refuses; on a form with memory reviews it names
-  each one as the user's alone, to send the reviewer's pick for as its `recommend` in `pass_round`.
+  `send_back_round` on a form with no look item, memory review or choice that approves an action, and `pass_round`
+  and `send_back_round` on a form with any of them, which `answer_round` refuses; it names each memory review and
+  each item with an approving choice as the user's alone, to send the reviewer's pick for as its `recommend` in
+  `pass_round`.
 
   An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>", "reason":
   "<one plain sentence>" }` — settles that item in the user's place: `choice` is the reviewer's pick (`0` on a finding
@@ -879,7 +880,9 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     asks even when `stop_hook_active` is true, since the app keeps the two-block streak.
   - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`), one script on four PreToolUse
     matchers that picks its request by `tool_name`, and asks nothing in a session whose environment holds
-    `WIGLEY_SESSION_WORKER` (the worker role's `claude.settings.json` sets it):
+    `WIGLEY_SESSION_WORKER` (the worker role's `claude.settings.json` sets it), unless `manager-rows.json` in the
+    endpoint folder, `{ "rows": [str] }`, lists its `WIGLEY_SESSION_ROW`: the app writes its managers' row ids there,
+    so a session tagged manager while its process runs is guarded:
     - on `Agent`, request `{ "mode": "agent" }`, reply `{ "background": bool }`: for `background: true` it prints a
       PreToolUse `updatedInput` holding the call's input with `run_in_background: true`. It asks only on an Agent
       call whose `run_in_background` is not already true.

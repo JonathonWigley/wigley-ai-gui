@@ -698,8 +698,8 @@ row shows it. The demo step's managers are not chat-only.
   unreviewed, the managers plugin sends the manager one `review-reminder` event through the mailbox: `Worker forms wait
   for your review: <list>. Review each with pass_round, send_back_round or answer_round (before the user) or
   release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round
-  with the look critic's report and a form holding a memory review takes pass_round, never answer_round. This
-  reminder comes once per form.`, each entry of `<list>` being
+  with the look critic's report and a form holding a memory review or a choice that approves an action takes
+  pass_round, never answer_round. This reminder comes once per form.`, each entry of `<list>` being
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
   `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end
   with no newly unreviewed hold sends nothing. Nothing is sent while the manager's own subagents or background tasks
@@ -1045,7 +1045,10 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
   For a real manager the handler answers `background: true`, and the hook rewrites the call to
   `run_in_background: true`, so no subagent holds the manager's turn (managers/D33). A worker, a demo manager and an
-  unlinked session run the call as asked, and a call passes unchanged when the app does not answer. The hook sets no
+  unlinked session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
+  environment holds `WIGLEY_SESSION_WORKER`, set by the worker role at its process start, asks nothing unless its row is
+  in `manager-rows.json`, the list of real managers' row ids the app writes to its endpoint folder
+  (`manager-rows-file.ts`), so a row tagged manager mid-run is guarded without a restart. The hook sets no
   permission decision, so auto mode refuses the moved call once and the manager re-sends it with the quoted input,
   which then runs in the background: the user chose to keep auto mode's review of the launch over saving that retry.
   The same hook, on `Bash` and on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, asks for a real manager's main
@@ -1246,7 +1249,8 @@ The app does three things:
   section's lines between the Research and Images blocks. Over the 4,000-code-point cap, the hand-off cuts the image
   lines of items that are not looks first (closing on a `more items with images` line naming the saved round), then
   section lines (each section closing on a `- <n> more lines not shown` count), with the items inline; if it is still
-  over, it names the saved round in place of the items and cuts again in the same order. Managers adds one to its route (`decision-section.ts`): per
+  over, it names the saved round in place of the items and cuts again in the same order. A hand-off still over the
+  cap after both cuts goes whole and is logged. Managers adds one to its route (`decision-section.ts`): per
   item, each decision id its research findings cite (read with `decision show <domain> --json`, run only when an item cites
   one, and resolved only within the manager's own domains' output, passed-down records included; a cited id of another
   domain is left out), then the 3 best-scored hits of `decision search <domain> [--own] --limit 3 --json -- <the first 40 words of the item's text>`

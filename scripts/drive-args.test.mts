@@ -120,6 +120,26 @@ describe('parseDriveArgs', () => {
     });
   });
 
+  it("GIVEN argv ['drag', '.handle', '40', '0', '10', '-5'] WHEN parsed THEN args holds offsetX 10 and offsetY -5", () => {
+    const invocation = parseDriveArgs([
+      'drag',
+      '.handle',
+      '40',
+      '0',
+      '10',
+      '-5',
+    ]);
+    expect(invocation).toMatchObject({
+      args: { dx: 40, dy: 0, offsetX: 10, offsetY: -5 },
+    });
+  });
+
+  it("GIVEN argv ['drag', '.handle', '40', '0', '10'] WHEN parsed THEN it throws naming both offsets", () => {
+    expect(() => parseDriveArgs(['drag', '.handle', '40', '0', '10'])).toThrow(
+      '[<offsetX> <offsetY>]',
+    );
+  });
+
   it("GIVEN argv ['start', '--harness', 'real'] WHEN parsed THEN it throws naming fake and claude", () => {
     const parse = () => parseDriveArgs(['start', '--harness', 'real']);
     expect(parse).toThrow(/fake/);

@@ -182,7 +182,7 @@ describe('reviewAfterFold', () => {
       },
     },
     {
-      name: 'revising, then an idle turn end with no reviewer, releases',
+      name: 'revising, then an idle turn end with no reviewer, holds for the one it names',
       before: { ...REVISING_AT_READY, turnRunning: true },
       after: REVISING_AT_READY,
       signal: TURN_ENDED,
@@ -194,8 +194,9 @@ describe('reviewAfterFold', () => {
         countdownEndsAt: null,
         review: {
           ...REVISING,
-          state: 'released',
-          reviewer: null,
+          state: 'held',
+          subject: '/r/plan-9.md',
+          heldAt: 109,
           handOff: null,
         },
       },

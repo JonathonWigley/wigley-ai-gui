@@ -759,9 +759,10 @@ export interface WorkflowMainExports {
   ): void;
   flowOf(sessionId: string): SessionFlow | null;
   flows(): readonly SessionFlow[];
-  // The reviewer the session's turn end now would begin a hold for, and so
-  // send the stage's hand-off to: a stage the turn end enters, such as a plan
-  // ready for its manager's review, or one held again after a send-back. Null
+  // The reviewer the session's turn end now would begin a hold for: a stage the
+  // turn end enters, such as a plan ready for its manager's review, or one held
+  // again after a send-back. The stage's hand-off waits while no route answers
+  // for that reviewer. Null
   // when it begins none: a hold from an earlier turn, which tells the reviewer
   // nothing new, a turn end that holds nothing, or a session with no flow.
   // Folds nothing into the real flow.

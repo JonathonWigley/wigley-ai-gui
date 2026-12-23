@@ -9,6 +9,7 @@ import {
   CONTROL_ROLES,
   type ChatEntry,
   type HarnessProfile,
+  type InterruptOptions,
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
@@ -685,6 +686,7 @@ export interface ChatSessions {
   // throws, which is logged. Its handle removes only this registration; a second
   // `dispose` does nothing.
   addIdleCompactThreshold(read: () => number | null): Disposable;
+  addCompactionDeadline(read: () => number | null): Disposable;
   // Registers `gate`; a restart compacts its row once the new process is idle
   // when any gate still registered returns true, and a gate that throws is
   // logged and counts as false. Its handle removes only this registration; a
@@ -695,14 +697,8 @@ export interface ChatSessions {
   // `compaction` shows `reason` from now until the compaction ends, and a
   // message sent meanwhile queues behind it. Returns false, logged, and starts
   // nothing for any other session, during an attach, while a restart starts
-  // its process, or when the process's `compact` throws. Past `deadlineMs`
-  // (null: never) a compaction still running is interrupted, and the queue
-  // goes out at its end.
-  compact(
-    sessionId: string,
-    reason: string,
-    deadlineMs: number | null,
-  ): boolean;
+  // its process, or when the process's `compact` throws.
+  compact(sessionId: string, reason: string): boolean;
   // Adds `section` at the end of the sections `resumeSections` asks. Each call is
   // its own registration, and its handle removes only it; a second `dispose` does
   // nothing.
@@ -915,8 +911,6 @@ interface HeldSession {
   // The reason of the app compaction starting or running, a hold's or
   // `compact`'s, until that compaction ends.
   compactionReason: string | null;
-  // The timer that interrupts the app compaction starting or running once its
-  // deadline passes; null with no deadline set or no app compaction.
   compactionDeadline: number | null;
   // How the process exited, once its `ended` arrives; a user close logs it.
   exit: { code: number | null; error: string | null } | null;
@@ -1623,6 +1617,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   const chatOnlyReaders = new Set<{ read: ChatOnlyReader }>();
   // One object per `addIdleCompactThreshold` call, in registration order.
   const idleCompactRegistrations = new Set<{ read: () => number | null }>();
+  const compactionDeadlineRegistrations = new Set<{
+    read: () => number | null;
+  }>();
   // One object per `addResumeSection` call, in registration order.
   const resumeSectionRegistrations = new Set<{ section: ResumeSection }>();
 
@@ -2472,6 +2469,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       reason: event.trigger === 'app' ? session.compactionReason : null,
       startedAt: event.at,
     });
+    if (event.trigger !== 'manual' && session.compactionDeadline === null) {
+      armCompactionDeadline(session);
+    }
   }
 
   // A replayed end acts on nothing that already happened: the attach's end
@@ -2521,8 +2521,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Interrupts the process so the running compaction ends and the held row and
   // those behind it go out.
-  function skipCompaction(session: HeldSession) {
-    session.process?.interrupt();
+  function skipCompaction(session: HeldSession, options?: InterruptOptions) {
+    clearCompactionDeadline(session);
+    session.process?.interrupt(options);
     log(`skipping the compaction in ${session.sessionId}`);
   }
 
@@ -3809,6 +3810,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
+  function currentCompactionDeadlineMs(sessionId: string): number | null {
+    const newest = [...compactionDeadlineRegistrations].at(-1);
+    if (newest === undefined) {
+      return null;
+    }
+    try {
+      return newest.read();
+    } catch (error) {
+      log(`compaction deadline failed in ${sessionId}: ${errorText(error)}`);
+      return null;
+    }
+  }
+
   // Attaches the row to the process the host lists as `hosted`, replaying what
   // it has done so far. The returned promise, also held as `attaching` until it
   // settles, never rejects: it resolves once the result is applied, to a
@@ -4801,7 +4815,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (verdict !== null) {
       setHoldReason(session, head.id, verdict.reason);
       log(`send held in ${session.sessionId}: ${verdict.reason}`);
-      if (startAppCompaction(session, verdict.reason, verdict.deadlineMs)) {
+      if (startAppCompaction(session, verdict.reason)) {
         return;
       }
       setHoldReason(session, head.id, null);
@@ -4873,13 +4887,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function holdForCompaction(
     session: HeldSession,
     message: OutgoingMessage,
-    { reason, deadlineMs }: SendGateVerdict,
+    { reason }: SendGateVerdict,
   ): QueuedMessage | null {
     const { sessionId } = session;
     const row = appendQueued(session, message, reason);
     save();
     log(`send held in ${sessionId}: ${reason}`);
-    if (!startAppCompaction(session, reason, deadlineMs)) {
+    if (!startAppCompaction(session, reason)) {
       session.rowOrders.delete(row.id);
       setQueued(
         session,
@@ -4891,13 +4905,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return row;
   }
 
-  // Asks the process for a compaction under `reason`, armed to be interrupted
-  // past `deadlineMs` (null: never); false, logged, when `compact` throws.
-  function startAppCompaction(
-    session: HeldSession,
-    reason: string,
-    deadlineMs: number | null,
-  ): boolean {
+  // Asks the process for a compaction under `reason`; false, logged, when
+  // `compact` throws.
+  function startAppCompaction(session: HeldSession, reason: string): boolean {
     session.compactionReason = reason;
     session.isOnlyAppCompaction = true;
     try {
@@ -4910,18 +4920,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       return false;
     }
-    armCompactionDeadline(session, deadlineMs);
+    armCompactionDeadline(session);
     return true;
   }
 
   // A compaction that hangs would hold every queued row, mail included, until
   // the harness gives up on its own, which has taken hours: past the deadline
-  // chat interrupts it as a user's skip does, and its end writes the queue.
-  function armCompactionDeadline(
-    session: HeldSession,
-    deadlineMs: number | null,
-  ) {
+  // chat interrupts it, and its end writes the queue.
+  function armCompactionDeadline(session: HeldSession) {
     clearCompactionDeadline(session);
+    const deadlineMs = currentCompactionDeadlineMs(session.sessionId);
     if (deadlineMs === null) {
       return;
     }
@@ -4936,7 +4944,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       log(
         `compaction in ${session.sessionId} passed its ${deadlineMs} ms deadline: interrupting it`,
       );
-      skipCompaction(session);
+      skipCompaction(session, { keepsBackgroundTasks: true });
     }, deadlineMs);
   }
 
@@ -4972,18 +4980,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The `compact` export: the compaction shows from the call, so a message
   // sent before the harness reports its start queues behind it.
-  function compact(
-    sessionId: string,
-    reason: string,
-    deadlineMs: number | null,
-  ): boolean {
+  function compact(sessionId: string, reason: string): boolean {
     const session = held.get(sessionId);
     const refusal = compactRefusal(session);
     if (session === undefined || refusal !== null) {
       log(`compact for session ${sessionId} ignored: ${refusal}`);
       return false;
     }
-    if (!startAppCompaction(session, reason, deadlineMs)) {
+    if (!startAppCompaction(session, reason)) {
       return false;
     }
     log(`compacting ${sessionId}: ${reason}`);
@@ -6675,7 +6679,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Sends write again behind the compaction; one that does not start ends the
   // restart and writes the queue's first message at once.
   function startRestartCompaction(session: HeldSession, run: RestartRun) {
-    if (!startAppCompaction(session, RESTART_COMPACTION_REASON, null)) {
+    if (!startAppCompaction(session, RESTART_COMPACTION_REASON)) {
       finishRestart(session, 'not started');
       writeAfterRestart(session);
       return;
@@ -6813,6 +6817,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.interruptHold = 'interruptedTurn';
       session.isTurnStopped = true;
     }
+    clearCompactionDeadline(session);
     session.process?.interrupt();
   }
 
@@ -7311,6 +7316,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return {
         dispose() {
           idleCompactRegistrations.delete(registration);
+        },
+      };
+    },
+    addCompactionDeadline(read) {
+      const registration = { read };
+      compactionDeadlineRegistrations.add(registration);
+      return {
+        dispose() {
+          compactionDeadlineRegistrations.delete(registration);
         },
       };
     },

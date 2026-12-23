@@ -484,6 +484,28 @@ describe('createStageReviews › afterFold', () => {
 
     expect(subject.reviews.afterFold(before, after, TURN_ENDED)).toBe(after);
   });
+
+  it('afterFold_RevisionEndsWhileItsWorkflowIsUnregistered_SendsOnceItIsBack', async () => {
+    const revised: SessionFlow = { ...REVISING_FLOW, workflow: 'gone:large' };
+    const subject = startReviews(revised);
+
+    const folded = subject.reviews.afterFold(
+      { ...revised, turnRunning: true },
+      revised,
+      TURN_ENDED,
+    );
+    subject.setFlow({ ...folded, workflow: LARGE.id });
+    subject.reviews.workflowsChanged();
+    await settle();
+
+    expect(folded.review).toEqual({
+      ...REVISING,
+      state: 'held',
+      heldAt: NOW,
+      handOff: null,
+    });
+    expect(mailOf(subject)).toEqual([['stage-held', ['m1']]]);
+  });
 });
 
 describe('createStageReviews › re-check', () => {
@@ -493,7 +515,7 @@ describe('createStageReviews › re-check', () => {
     reviewer: string | null;
     demo?: boolean;
     prepare?: (subject: Reviews) => void;
-    via?: 'reviewersChanged' | 'opened';
+    via?: 'reviewersChanged' | 'opened' | 'workflowsChanged';
     review: StageReview | null;
     cancelled: string[];
     mail: unknown[];
@@ -632,6 +654,33 @@ describe('createStageReviews › re-check', () => {
       mail: [],
     },
     {
+      name: 'held, no reviewer',
+      flow: HELD_FLOW,
+      reviewer: null,
+      via: 'workflowsChanged',
+      review: HELD,
+      cancelled: [],
+      mail: [],
+    },
+    {
+      name: 'revising, no reviewer',
+      flow: { ...READY, review: REVISING },
+      reviewer: null,
+      via: 'workflowsChanged',
+      review: REVISING,
+      cancelled: [],
+      mail: [],
+    },
+    {
+      name: 'none, idle on the reviewed stage with a reviewer',
+      flow: READY,
+      reviewer: 'm1',
+      via: 'workflowsChanged',
+      review: HELD_NOW_SENT,
+      cancelled: ['s1'],
+      mail: [['stage-held', ['m1']]],
+    },
+    {
       name: 'the demo runs',
       flow: HELD_FLOW,
       reviewer: null,
@@ -657,7 +706,7 @@ describe('createStageReviews › re-check', () => {
       if (via === 'opened') {
         subject.reviews.opened(flow);
       } else {
-        subject.reviews.reviewersChanged();
+        subject.reviews[via]();
       }
       await settle();
 
@@ -666,6 +715,21 @@ describe('createStageReviews › re-check', () => {
       expect(mailOf(subject)).toEqual(mail);
     },
   );
+
+  it('folded_HoldBeganWithNoReviewer_SendsAtTheReCheckThatFindsOne', async () => {
+    const held: SessionFlow = { ...READY, review: FRESH };
+    const subject = startReviews(held, { reviewer: null });
+
+    subject.reviews.folded({ ...READY, review: REVISING }, held);
+    await settle();
+    const mailAtTheHold = mailOf(subject);
+    subject.setReviewer('m1');
+    subject.reviews.reviewersChanged();
+    await settle();
+
+    expect(mailAtTheHold).toEqual([]);
+    expect(mailOf(subject)).toEqual([['stage-held', ['m1']]]);
+  });
 
   it('actedInStage_LeavingTheStage_Forgets', async () => {
     const subject = startReviews(READY, { reviewer: null });

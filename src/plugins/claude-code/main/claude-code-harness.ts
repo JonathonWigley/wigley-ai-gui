@@ -650,11 +650,14 @@ function createClaudeSession(
       );
       return `user-${state.sendCount}`;
     },
-    interrupt() {
+    interrupt(options) {
       requireRunning();
       const isTurnWorking = state.activity === 'working';
-      const runningTaskIds = state.backgroundTaskIds;
-      if (!isTurnWorking && runningTaskIds.length === 0) {
+      const isCompacting =
+        state.compaction.open !== null && !state.compaction.open.hasEnded;
+      const stoppedTaskIds =
+        options?.keepsBackgroundTasks === true ? [] : state.backgroundTaskIds;
+      if (!isTurnWorking && !isCompacting && stoppedTaskIds.length === 0) {
         return;
       }
       if (isTurnWorking && state.graceDeadline !== null) {
@@ -678,7 +681,7 @@ function createClaudeSession(
       }
       writeMessage(controlRequest('interrupt', nextRequestId()));
       // Claude's interrupt leaves a main agent's background Bash running.
-      for (const taskId of runningTaskIds) {
+      for (const taskId of stoppedTaskIds) {
         writeMessage({
           type: 'control_request',
           request_id: nextRequestId(),

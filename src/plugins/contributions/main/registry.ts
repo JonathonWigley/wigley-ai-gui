@@ -60,18 +60,12 @@ interface Feature {
   problems: Map<number, ConfigProblem>;
 }
 
-// A section a reader accepted, and the source it was read from.
-interface HeldSection {
-  section: unknown;
-  source: ContributionSource;
-}
-
 // What one source serves for a key: its strategy, its section problem, and
 // the section to hold as the plugin's last good copy.
 interface Served {
   strategy?: Strategy<unknown>;
   problem?: ConfigProblem;
-  accepted?: HeldSection;
+  accepted?: unknown;
 }
 
 const OWN_KEYS = ['version', '$schema'];
@@ -119,16 +113,16 @@ function readSection(
   }
 }
 
-// The strategy `reader` accepts from the held section, as read from its held
-// source.
+// The strategy `reader` accepts from the held section.
 function readLastGood(
   reader: FeatureReader<unknown>,
-  held: HeldSection | undefined,
+  section: unknown,
+  source: ContributionSource,
 ): Strategy<unknown> | undefined {
-  if (held === undefined) {
+  if (section === undefined) {
     return undefined;
   }
-  const read = readSection(reader, held.section, held.source);
+  const read = readSection(reader, section, source);
   return 'strategy' in read ? read.strategy : undefined;
 }
 
@@ -138,10 +132,10 @@ function serveSource(
   key: FeatureKey,
   reader: FeatureReader<unknown>,
   { source, file, parsed }: ParsedSource,
-  held: HeldSection | undefined,
+  held: unknown,
 ): Served {
   if ('problem' in parsed) {
-    return { strategy: readLastGood(reader, held) };
+    return { strategy: readLastGood(reader, held, source) };
   }
   if (!Object.hasOwn(parsed.sections, key)) {
     return {};
@@ -149,10 +143,10 @@ function serveSource(
   const section = parsed.sections[key];
   const read = readSection(reader, section, source);
   if ('strategy' in read) {
-    return { strategy: read.strategy, accepted: { section, source } };
+    return { strategy: read.strategy, accepted: section };
   }
   const message = sectionMessage(source.pluginName, key, read.reasons);
-  const lastGood = readLastGood(reader, held);
+  const lastGood = readLastGood(reader, held, source);
   if (lastGood === undefined) {
     return { problem: { file, message } };
   }
@@ -168,7 +162,7 @@ function serveSource(
 // Drops each held section whose plugin left the scan or loads its file
 // without that section.
 function dropLastGoodLeftOut(
-  heldSections: Map<FeatureKey, Map<string, HeldSection>>,
+  heldSections: Map<FeatureKey, Map<string, unknown>>,
   sources: readonly ParsedSource[],
 ): void {
   for (const [key, held] of heldSections) {
@@ -225,7 +219,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
   let sources: ParsedSource[] = [];
   const features = new Map<FeatureKey, Feature>();
   // Each plugin's last good section per key, kept across a feature's dispose.
-  const heldSections = new Map<FeatureKey, Map<string, HeldSection>>();
+  const heldSections = new Map<FeatureKey, Map<string, unknown>>();
   const listeners = new Map<
     FeatureKey,
     Set<(strategies: readonly Strategy<unknown>[]) => void>
@@ -257,7 +251,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
   // Serves what every source serves for `key`, when its JSON changed or `isNew`.
   const evaluate = (key: FeatureKey, feature: Feature, isNew: boolean) => {
     const strategies: Strategy<unknown>[] = [];
-    const held = heldSections.get(key) ?? new Map<string, HeldSection>();
+    const held = heldSections.get(key) ?? new Map<string, unknown>();
     heldSections.set(key, held);
     feature.problems = new Map();
     sources.forEach((parsedSource, index) => {

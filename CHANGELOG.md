@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager's pinned rules are shorter: a core, and ten reference files it reads when each is needed. A worker's rules are shorter too.
+
+## 1.125.0 — 2026-12-23
+
 ### Added
 
 - A manager's setting "Roles that need no card" (`managers.cardFreeRoles`, default `artifact-publisher`) names the roles a manager may start without an Initiatives card.
@@ -16,7 +22,37 @@ changes for the user.
 - The form tool and the app's session notes are shorter, so each session starts with less text.
 - The forms and mailbox skills hold the rules on asking, approvals and shared trees themselves.
 - A change card with no proof reads "Not checked yet against the edit challenges."
-- A manager's pinned rules are shorter: a core, and ten reference files it reads when each is needed. A worker's rules are shorter too.
+
+## 1.124.0 — 2026-12-23
+
+### Added
+
+- The drive's `drag` command takes an offset from the element's centre, for a card whose centre is covered, and a self-test step can drag an element.
+
+### Fixed
+
+- A plan revised just as the app quits, or while its workflow is turned off, is held for the manager again, where its review used to be dropped.
+- A workflow added after a worker reached its reviewed stage now holds that stage for the manager.
+- The Unity pool panel marks only the clones a claim cannot take as blocking the queue: a stranded clone whose session ended, or a free clone with uncommitted changes, no longer counts.
+- The Unity pool panel reads a clone whose branch switch failed, where such a clone used to make the whole pool unreadable.
+- A form with a choice that approves an action no longer tells the manager it can answer the form itself.
+- Pressing or dragging a card in the side bar no longer moves focus to the list when the list does not hold the keys.
+- A drag the drive cannot hold writes a log line saying why it never drops.
+
+## 1.123.1 — 2026-12-23
+
+### Fixed
+
+- When the app keeps a plugin's last good `auri.json` section, it now finds that section's files in the plugin's current install folder, also after the plugin updates into a new one.
+- A compaction the agent starts by itself, or one a session restart runs, now stops at the auto-compact deadline too, so a hung one no longer holds your messages and the mailbox's for hours. A `/compact` you type is still never stopped.
+- A session you tag as a manager while it runs is guarded as a manager at once, not only after its next restart.
+- A form hand-off to a manager that is still over its length limit after its cuts now leaves a line in the app log.
+
+## 1.123.0 — 2026-12-23
+
+### Added
+
+- `read_board` shows which session holds the ledger writer lock, for how long, and the command it runs.
 
 ## 1.122.0 — 2026-12-23
 

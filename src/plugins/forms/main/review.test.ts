@@ -150,10 +150,15 @@ function userOnlyTail(names: string): string {
   return ` Only the user answers ${names}: send your pick for each as its recommend in pass_round.`;
 }
 
-const MEMORY_NEXT_LINE =
-  'Next: call pass_round with round_id r-1, with one items entry per answerable item, each carrying its research, settling each item a source answers; or send_back_round with a note naming what to research, settle or re-ask.' +
-  userOnlyTail('memory review 1') +
-  BROKEN_RUN_TAIL;
+function userOnlyNextLine(names: string): string {
+  return (
+    'Next: call pass_round with round_id r-1, with one items entry per answerable item, each carrying its research, settling each item a source answers; or send_back_round with a note naming what to research, settle or re-ask.' +
+    userOnlyTail(names) +
+    BROKEN_RUN_TAIL
+  );
+}
+
+const MEMORY_NEXT_LINE = userOnlyNextLine('memory review 1');
 
 const HAND_OFF_SAVED_PATH = '/home/user/.agents/wigley-forms/rounds/r-1.json';
 
@@ -250,9 +255,10 @@ describe('handOffText', () => {
   // items and the Next line, no hook line leaves a blank line, an image takes
   // the wrong role or order, an empty block still writes its heading, a look
   // takes another look's count or a missing count is not 0, an untitled item
-  // writes a title, a look round or a round with a memory review keeps the
-  // answer_round Next line, a memory review is left out of the recommend-only
-  // tail, a question with no research writes a research line, empty findings or searches
+  // writes a title, a look round, a round with a memory review or one with a
+  // choice that approves an action keeps the answer_round Next line, a memory
+  // review or an approving question is left out of the recommend-only tail, a
+  // question with no research writes a research line, empty findings or searches
   // write nothing in place of `none`, a line break in research text
   // splits its line, a section lands outside the Research and Images blocks
   // or out of route order, or a section with no lines writes its heading.
@@ -269,13 +275,13 @@ describe('handOffText', () => {
       case: 'a round with no images and a hook line',
       round,
       hookLines: [HOOK_LINE],
-      lines: [...HAND_OFF_HEAD, HOOK_LINE, NEXT_LINE],
+      lines: [...HAND_OFF_HEAD, HOOK_LINE, userOnlyNextLine('question 1')],
     },
     {
       case: 'no hook lines',
       round,
       hookLines: [],
-      lines: [...HAND_OFF_HEAD, NEXT_LINE],
+      lines: [...HAND_OFF_HEAD, userOnlyNextLine('question 1')],
     },
     {
       case: 'a look question with two renders and a finding with one image',
@@ -415,6 +421,26 @@ describe('handOffText', () => {
         '- memory review 1 "Ask before every push": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
         '- question 1 "Name": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
         MEMORY_NEXT_LINE,
+      ],
+    },
+    {
+      case: 'a memory review and a question with an approving choice',
+      round: () =>
+        roundOf({
+          questions: [
+            question(),
+            question({ approves: [{ choice: 1, action: 'push main' }] }),
+          ],
+          memory_reviews: [memoryReview()],
+        }),
+      hookLines: [],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        '- memory review 1: "Ask before every push" (managers/D7) — choices: 1) Keep 2) Discard; recommended 2: The guard covers the rule.',
+        questionLine(1, 'Name'),
+        `${questionLine(2, 'Name')}; approves: choice 1 → push main`,
+        userOnlyNextLine('memory review 1, question 2'),
       ],
     },
     {
@@ -2052,6 +2078,59 @@ describe('createReviewHold', () => {
 
     expect(hold.requests.map(({ to }) => to)).toEqual([['row-mgr-2']]);
   });
+
+  it.each([
+    {
+      case: 'a round whose research lines stay over the cap',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdRound(
+          'f-1',
+          roundOf({
+            questions: ['Cache key', 'Cache size'].map((title) =>
+              question({
+                title,
+                research: { ...CACHE_RESEARCH, forked: 'x'.repeat(2500) },
+              }),
+            ),
+          }),
+        ),
+      isOver: true,
+    },
+    {
+      case: 'held answers under a heading longer than the cap',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdAnswers(
+          'f-1',
+          roundOf({ heading: 'x'.repeat(4100), questions: [question()] }),
+        ),
+      isOver: true,
+    },
+    {
+      case: 'a short round',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) => hold.holdRound('f-1'),
+      isOver: false,
+    },
+  ])(
+    'hold_HandOffOverItsCap_LogsAndSends: $case',
+    async ({ holdIt, isOver }) => {
+      const hold = reviewHoldOf({});
+
+      holdIt(hold);
+      await settle();
+
+      const length = Array.from(hold.requests[0]?.body ?? '').length;
+      expect(length > 4000).toBe(isOver);
+      expect(
+        hold.logs.filter((line) => line.startsWith('review hand-off')),
+      ).toEqual(
+        isOver
+          ? [
+              `review hand-off of f-1 is ${length} characters, over its 4000 cap: sent whole`,
+            ]
+          : [],
+      );
+    },
+  );
 
   // Breaks if the after-user stop reads counts or waits to send.
   it('hold_AfterUser_SendsAtOnce', () => {

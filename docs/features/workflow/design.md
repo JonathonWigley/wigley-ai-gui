@@ -640,7 +640,9 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
     plan folds after the plan watch reads the plan again (§ Signals), so a plan written in the turn enters the stage
     held in the turn-end write itself, unless the read passes `PLAN_READ_WAIT_MS` (5 s): the turn end then folds without it.
   - A `revising` record holds again when the worker's turn ends idle in the stage, with a new `heldAt` and a re-rendered
-    subject; with no reviewer left it is `released`.
+    subject; with no reviewer route it is held for the reviewer it names, its mail waiting for the next re-check that
+    finds a reviewer. While its workflow is turned off or not yet declared it holds with its subject unchanged, its mail
+    waiting for the workflow.
   - Leaving the stage, a workflow change or a stage that no longer declares `review` clears the record. `reviewSendBacks`
     stays.
 - **Saving.** `review` and `reviewSendBacks` are saved in `flows.json` with the flow, so a hold outlasts a stopped manager
@@ -650,8 +652,8 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
 - **Takeover and unlink.** When the worker's presenter route changes, a `held` record moves to the new reviewer with a fresh
   `heldAt` and a fresh `stage-held` mail; a `revising` record changes its reviewer only. A route that no longer reviews
   (an unlink) releases the record with no countdown. A route's removal (the managers plugin stopping: quit, reload or
-  switch-off) is not an unlink and changes no record, so a hold survives a restart; the next open or route change
-  re-checks it.
+  switch-off) is not an unlink and changes no record, so a hold survives a restart; the next open, route change or
+  demo end re-checks it. A declared-workflow sync re-checks only the flows that have a reviewer, so it releases none.
 - **Demo guard.** While the managers demo runs (`demo.run` reads `running`), the workflow ignores presenter-route changes, so
   the demo cannot release a real hold, and a `revising` record keeps its reviewer. A worker that enters a reviewed stage
   during the demo waits with no record, because `presenterOf` answers with the demo's links and the real
@@ -662,7 +664,8 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   the three commands; `stage-sent-back` interrupts the worker with the note; `stage-released` is only recorded
   (managers/D20: the user's override never interrupts the manager). `handOff.takenInTurn` is set from the reviewer's
   receipt, and a held record whose mail the mailbox refused or dropped sends it again on every re-check of the flow: when it
-  opens, when its presenter changes, when the demo ends, and after a put-back or a rolled-back send-back. One send is
+  opens, when its presenter changes, when the declared workflows sync with a reviewer there, when the demo ends, and
+  after a put-back or a rolled-back send-back. One send is
   under way at a time. The review reminder names it (`docs/features/managers/design.md`). A held stop sends no `worker-stopped`.
 - **Commands.** Three main commands, `workflow.approveReview`, `workflow.sendBackReview` and `workflow.handReviewToUser`,
   each risky with `targets: true`, so the manager exemption runs them with no Allow. The target is the worker's row id and
