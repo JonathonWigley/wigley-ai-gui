@@ -53,7 +53,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // its manager with its slim line (its running time or idle, context, model and effort), sets `Answers forms` and its
 // domain (`Domain: <names>`, or `Domain: none yet` while pending) on a manager's hub header, draws a tagged manager
 // session's hub section Initiatives (the cards that need the user, each with why, then the cards in progress with their
-// workers, then the folds At token reset, Parked and Done today), and runs the commands. It names `sessions` for the
+// newest open session, then the work that starts next and the Done today fold), and runs the commands. It names `sessions` for the
 // rows, their section, tags, close, end, close guards, projects, the presenter route, the `move_on` tool, the seed's
 // connected sessions and the title a takeover sets (`setTitle`), and `chat` for the launch, close, clear and turn-end
 // events, a row's process start, its running process, its own running subagents and tasks and its process end in
@@ -93,7 +93,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // manager is refused through main with `attachRefusal`'s text, which the page toasts. Each page command but
 // `toggleHubFold` acts on its run's target, else its caller's session, else the row in focus; `toggleHubFold` acts on
 // its run's target, else the focused pane's session, and flips one of that manager session's folds for the app run:
-// `reset` (At token reset), `parked` (Parked) or `done` (Done today). `attach` always takes a string, since a
+// `next` (the rest of Next) or `done` (Done today). `attach` always takes a string, since a
 // `'string'` argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row, any other value is
 // the manager's row id.
 export const managersManifest = definePlugin({

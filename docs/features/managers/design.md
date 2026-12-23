@@ -163,7 +163,7 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 The manager's work sits on one board, **Initiatives**, that the app keeps (managers/D38): nothing the user asks is
 lost, and everything that waits on the user stays in front of the user until it is answered. An **initiative** is one
 card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`CardId`, `managers/I29`):
-`Initiative { id, text, title, state, open, owner, waits, updated, rows, until, origin, closed, unrouted, verdict }`.
+`Initiative` in `contract.ts`, whose fields the tool's `show --json` gives.
 
 - `text` is the item's `request`, `title` its few-word name or null.
 - `verdict` is `{ kind, measured, source, at }`, the last verdict a proof recorded on the card (Result cards and
@@ -175,11 +175,19 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
 - `origin` is `{ ledger, id, words }` on a relayed card (Relay and pick), else null.
 - `waits` is what the card waits on from the user, one entry per kind: a list of `{ kind, text }` with `text` a short
   line or null, `[]` for nothing, in the tool's order of kinds. `kind` is `answer`, `review`, `input`, `install` (an
-  install or restart, D42) or `pick` (a relayed card's now-or-backlog pick). A card can wait on several at once, a
+  install or restart, D42), `pick` (a relayed card's now-or-backlog pick) or `owed` (an ask that is no install). A card can wait on several at once, a
   review and an answer say, and each part of the app sets and clears only its own kind. The app derives each kind from
-  facts and is its only writer (The board writer), apart from `pick`, which the tool sets.
+  facts and is its only writer (The board writer), apart from `pick` and `owed`, which the tool sets.
 - `closed` is the time the item closed, epoch ms, or null while it has not (the Done today fold reads it).
 - `unrouted` is true on a captured card the manager left unrouted past the route gate (Capture and the route gate).
+- `route` is the ledger's route word and `rank` the card's place among its domain's work, 1 first, each null for none.
+- `note` is where the work stopped, `goal` the refined goal and `doneWhen` the lines that say when the card is done, each
+  `{ line, text, met, dropped }`. `plan` is the absolute path of the plan folder the card is built from. Each is null, or
+  `[]`, for none. (Planned in `plan-card-links`, not built yet: the reader gives `note`, `ask` and `for` as none and
+  has no `goal`, `doneWhen` or `plan`.)
+- `ask` is `{ kind, target }` on an **ask card**, the small card the tool opens for what the user owes on other cards:
+  `kind` is `install`, `push`, `send` or `do`, `target` what is owed. `for` lists the cards that wait on it. An ask card
+  is never work to start.
 
 **States.** The tool sets `state` and the `open` flag; the app keeps no list of open states, and skips an item missing
 `open` like any item with a field it cannot read.
@@ -189,7 +197,7 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
 | `captured` | neither | A user message the app recorded; hidden until the manager routes it. `show --json` gives `open: false`, `captured: true`. |
 | `new` | yes | An ask recorded, not yet routed. |
 | `routed` | yes | Routed, with no worker on it yet. |
-| `in progress` | yes | A worker or the manager works on it. |
+| `in progress` | yes | A linked session works on it. The tool sets it back to `routed` when its last row is unlinked. |
 | `offered` | yes | A relayed card waiting on the user's now-or-backlog pick. |
 | `parked` | no | Put off; `until: reset` puts it on the reset list. |
 | `done`, `dropped` | no (closed) | Finished with evidence, or dropped on the user's word. |
@@ -223,9 +231,8 @@ reason tag for each entry, so a card waiting on a review and an answer shows bot
   from `show` shows nothing for that ledger; no `intake` program, a `ledgers` run that fails, or a list that names no
   domain ledger shows nothing, logs once, and is tried again once a minute.
 - **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card,
-  and, in the Initiatives section of the manager session's hub (The manager's side pane), every card but a captured
-  one that is not unrouted, a dropped or moved one, and one done before today. An unrouted captured card shows in
-  Needs you; a card done today shows in the Done today fold. The sessions side bar shows no card, and a worker row names none: which worker holds a card
+  and, in the Initiatives section of the manager session's hub (The manager's side pane), the cards its groups take.
+  The sessions side bar shows no card, and a worker row names none: which session holds a card
   shows only in the Initiatives section (the user kept worker rows as they were, form 1797279012-f875d031).
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
 
@@ -295,9 +302,11 @@ and holds the app's one write queue for 20 s at most.
   managers waited about 41 minutes in 3 days on 176 `intake update` runs and their kin, median 4–6 s and up to 62 s,
   each wait also a call that re-read a context of about 160k (R46.12). The board adds a write per user message and
   per worker event, so a push per write would multiply that wait.
-- **Fields the app owns**: `waits`, `rows`, and the close of a card on its worker's result. The tool refuses a
+- **Fields the app owns**: `waits`, `rows`, and the close of a card on its worker's result; `plan` and the note an unlink
+  leaves too (planned in `plan-card-links`, not built yet). The tool refuses a
   manager's `--waits` (exit 1, naming the app as its writer), except on an `offered` card, where the tool sets `pick`
-  itself. The app writes `waits` with `--actor app`. A manager that marks `waits` by hand forgets to clear it, or never
+  itself, and on an ask card, where it sets `owed` or `install`. `owed` stays out of `HELD_WAITS_KINDS`: the sync clears
+  every held kind no want names, which would erase the ask. The app writes `waits` with `--actor app`. A manager that marks `waits` by hand forgets to clear it, or never
   sets it; derived from the facts below, a card waits exactly while its fact holds.
 - **Fields the manager owns**: the route, the owner, the state it routes, parks or reopens a card to, a close on
   evidence the app cannot see, a relay and the user's pick. The manager rules (`agent-plugin/rules/manager.md`
@@ -351,6 +360,21 @@ domain's aliases, so the sync knows where every card it holds stands:
   each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
   result reads the ledger afresh before it closes cards (`takeResultLedgerLinks`, 5 s at most), so a hand link made
   just before the result closes with the rest.
+- **Links by plan, hand-over and close** (planned in `plan-card-links`, not built yet):
+  - A session that reports a plan folder is linked to every open card whose `plan` is that folder, whether a manager or
+    the user started it. Two paths are one folder when they are the same repo-relative folder of one clone's checkouts
+    (`plan-folders.ts`). A card whose folder is gone, such as one in a removed worktree, matches on its path's end. The
+    link unlinks nobody, and a manager session is never linked.
+  - Each card a session holds takes the folder the session reports as its `plan`, and loses it when the folder is
+    deleted, unless the card is closed. A folder that comes back, as after a branch switch, is written again.
+  - The finished plan's button passes the plan session's cards to the session it launches, whether or not the plan
+    session has a manager. The new session is linked first; then the plan session is unlinked from the cards it passed,
+    and only those, so each card keeps an open session throughout.
+  - A session that closes is unlinked with one line saying where it stopped: its step, its plan and the last line it
+    sent its manager. The tool puts the line in the card's note when that leaves an `in progress` card with no session.
+    The card's manager gets one `cards-stopped` event (`next-turn`) naming the cards still open with no session.
+  - A session resumed after its close comes back as a new row. The cards it held, kept by its harness session id in
+    `managers.json`, are linked to that row again when they are still open.
 - **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
   worker's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes.
 
@@ -457,6 +481,34 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `main`. While the app stops, none opens.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
+- **An install the running app already is** (planned in `plan-card-links`, not built yet): at each good read, an installed
+  app (`services.appBuild` set) closes each open install card whose target is `Auri <version>` at or below its own
+  version, the evidence `Auri <own version> is running`. It reads the target from the card's `ask`, or on an older card
+  from its `install` text, and only when the whole text names Auri, so an install of anything else stays open. A dev app
+  closes none.
+
+## Settles and the closing result
+
+Planned in `plan-card-settle`, not built yet. No settle is written to a real ledger before the manager of this domain
+allows it: an `intake` older than the settle event refuses a whole ledger that holds one.
+
+- **Two tools**, main agent only (`card-tools.ts`). `set_card_goal` refines a card's goal and lines in one write.
+  `settle_card` records what the session did for one card: the lines met with their evidence, where the work stopped,
+  what was not checked, what the user owes, and its commits. A session may name only a card it is linked to. The answer
+  is the ledger's own: whether the card closed, which lines are left, and the ask cards. A write that failed is not sent
+  again behind the session's back; the session calls again.
+- **Commits**: the app looks up whether a remote holds each commit named, through `checks`' `commitsOf`, and the settle
+  says so per commit.
+- **What the user owes wakes the manager**: a settle that opens or joins an ask sends one `settle-owes` event at once. Any
+  other settle waits for the closing result.
+- **The shorter result**: a worker that holds a card, or settled one since its last closing result, needs only `Status:`
+  and `Not checked:`; any other worker needs the eight labels, and a worker with cards may still send all eight. A `done`
+  on the shorter list is refused while a linked open card has no settle from this session since its last closing result,
+  naming the card, and while a commit of the session is on no remote and named nowhere. `partial` and `blocked` pass.
+- **Joined settles**: the held result reaches the manager under its turn's settles, each under its card's title and goal.
+- **What closes**: a result on the shorter list closes no card and opens no install card, since its settles did. A result
+  with all eight labels keeps the path above, for the linked cards the session has not settled. `Judged:` is read on both.
+- **A session the user started** that a plan linked to a card is told its cards by one `cards-linked` event.
 
 ## Refused moves
 
@@ -503,8 +555,8 @@ by the sender (managers/D43: one owner per store; other sessions relay to the ow
 
 Work the user puts off until a token reset sits on a list the app brings back at the reset (managers/D44).
 
-- **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. It shows in
-  the At token reset fold of the Initiatives section.
+- **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. Parked, it
+  leaves the Initiatives section until the reset brings it back.
 - **At the reset** (`reset-list.ts`): the app knows the plan's reset time from plan usage (`resetsAt`). Once it
   passes, the app reads the manager's ledgers again (the watch's `refresh`) and sends the manager one `reset-list`
   mailbox event naming each card that read shows parked until the reset, so a card the manager just reopened or
@@ -603,34 +655,37 @@ hidden on every other, right after the Main agent section (order 21). Beside it 
 which every session's hub draws. A manager draws no workflow pane, and Skills and Context are off by default
 (`plugins.disabled`).
 
-- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the board as a grouped list in
-  today's style, which the user picked over a full-page kanban (form 1797279012-f875d031). Each group head is a
-  sentence-case `text-12` semibold `fg-secondary` line with its count beside it in `fg-tertiary`, and a group with
-  nothing in it is left out. Each card, in ledger order, is a `block-background` card with a subtle border and
-  `radius-md`: a first line of the card's id (`I<n>`, the part of the card id after the ledger name) in mono
-  `fg-tertiary`, then its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
-  request as its tooltip, and a quiet `text-12` line under it inside the card. A card with a verdict has a verdict
-  line under its first line (a Needs you card's under its `from` line): `<kind> <day>: <measured>`, the day its local
-  `YYYY-MM-DD`, the kind word alone coloured (`confirmed` in `status-success`, `changed` in `status-warning`,
-  `disproved` in `status-error`), the rest quiet, the source the line's tooltip. The groups, in order:
+- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the board as a grouped list. The user
+  picked a list over a full-page kanban (form 1797279012-f875d031), and small cards in these groups
+  (form 1798011593-efe11e7d). Each group head is a sentence-case `text-12` semibold `fg-secondary` line with its count in
+  `fg-tertiary`, and a group with nothing in it is left out, Needs you apart. A card's first line is its title (its
+  request while it has none), one line cut with an ellipsis, the full request its tooltip. No card id shows: the user
+  cannot tell what one points to. A card with a verdict has a verdict line: `<kind> <day>: <measured>`, the day its local
+  `YYYY-MM-DD`, the kind word alone coloured (`confirmed` in `status-success`, `changed` in `status-warning`, `disproved`
+  in `status-error`), the source the line's tooltip. The groups, in order:
   - **Needs you**: first, while the manager is held (The stop hold), a `Held messages` card with the waiting count:
     `<n> messages wait since your stop` over the quiet line `The manager takes them up once it has dealt with what
     you stopped`; the hold counts as one in the summary. Then every card that needs you, each with one warning
     tag per thing it waits on, in the tool's order of kinds, ending its first line (`Answer`, `Review`, `Input`,
-    `Install`, `Pick now or backlog`, or `Unrouted` in place of an unrouted card's `Input`), a `from <manager title>`
+    `Install`, `Pick now or backlog`, `To do` for an ask that is no install, or `Unrouted` in place of an unrouted card's
+    `Input`), a `from <manager title>`
     line when the card came from another manager's ledger (the ledger's name when no manager row owns it), its verdict
-    line (below), and each
-    waits text on a quiet line of its own, led by its tag's word (`Review: plan ready`) when the card waits on more than
-    one thing. With no hold and no such card, a dim `Nothing needs you` line.
-  - **In progress**: every other open card, a new or routed card that waits on nothing included. Its verdict line
-    (below) comes first, then its quiet line lists each worker in its `rows` as the worker's status
-    dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
-    `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow` for it.
-  - Three dim folds, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open
-    per session for the app run, listing their cards' titles when open: `At token reset · <n>` (parked with
-    `until: reset`, The reset list), `Parked · <n>` (every other parked card), and `Done today · <n>` (cards closed
-    done on the local calendar day). Older done cards and dropped ones are not shown. The section redraws at local
-    midnight while a drawn Done today fold holds a card, so yesterday's cards leave it.
+    line, and each waits text on a quiet line of its own, led by its tag's word (`Review: plan ready`) when the card
+    waits on more than one thing. An ask card has a `For:` line naming the cards that wait on it by title. With no hold
+    and no such card, a dim `Nothing needs you` line.
+  - **In progress**: every open card that waits on nothing and has a linked session still open. Its quiet line is the
+    newest such session's status dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn
+    through sessions' `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow`
+    for it. An older session of the card is not listed.
+  - **Next**: open work with no open session that waits on nothing, in the order it starts: a duty that is due first,
+    then by rank, then by age, a card with no rank last. It takes the routes worker, follow-up, research, amend and
+    correction, and a relay the user picked for now, and leaves out ask cards. A card shows its note, where its work
+    stopped. The first five show, and a `<n> more` fold holds the rest.
+  - **Done today**, folded, listing the titles of the cards closed done on the local calendar day. Older done cards are
+    not shown. The section redraws at local midnight while the drawn fold holds a card, so yesterday's cards leave it.
+  - Both folds open by a click (`managers.toggleHubFold`) and stay open per session for the app run.
+  - Off the list: parked cards, the token reset list among them, standing duties not yet due, rules, decisions, answers,
+    and the `moved` card a relay leaves with its sender. A list of all of them hid the work that starts next.
 - **Messages** (the `mailbox` page's section, `docs/features/mailbox/design.md` § What the user sees): on a manager's
   session it lists the manager's own messages and every message to or from its workers, the copies of its workers'
   exchanges included, so the manager's sends show beside its workers'. The section reads the links from
@@ -1110,6 +1165,10 @@ goes through. The close is the user's own close: it ends the link and queues the
   rules are the text of its `worker-rules.md`, set with `decision worker-rules <node> --set <file>` and read with
   `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules live in
   the domain's folder, so a successor and every manager of a domain read the same file.
+- **The cards block** (planned in `plan-card-links`, not built yet): a worker's note carries, for each of its cards, the
+  request, the goal, each line not dropped with whether it is met, and the plan. It is a block of its own after the pinned
+  rules, so a compaction re-sends it alone. A change to it wakes no running worker: only a change of which cards a worker
+  holds, or of its decisions, sends `link-changed`.
 - **The note's order**: the head line naming the manager, the cards line, the pinned worker rules, the research index,
   each node's `Rules from <node>:` block followed by its `Brief from <node>:` block (root first), then the decisions
   blocks. The note is a list of separate row-instruction blocks (the head line, cards line and pinned rules make the
