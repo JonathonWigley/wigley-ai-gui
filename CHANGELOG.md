@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.131.1 — 2026-12-23
+
 ### Fixed
 
 - A worker's finished result closes its cards once the worker's own commits, and any the result names, are on a remote, so another session's unpushed commits in the same clone no longer keep them open, and a manager whose cards stay open is told why.
