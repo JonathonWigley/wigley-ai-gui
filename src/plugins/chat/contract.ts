@@ -431,6 +431,10 @@ export interface ChatSessionInfo {
   // exit until the row's next process starts. False for every other rest, a
   // row restored at app start included. Not saved.
   userStopped: boolean;
+  // An agent turn ended in the session's current process, one replayed on
+  // attach included: false from each process start, and before a row's first.
+  // An app compaction is no turn. Not saved.
+  endedTurn: boolean;
   // What the provider refused the row's last turn for, when the same request
   // would be refused again; null when nothing blocks the row. The user's own
   // message, a clear, a sign-in to its profile, its reset time passing, a turn

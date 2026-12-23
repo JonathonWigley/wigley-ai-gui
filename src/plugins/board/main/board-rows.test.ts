@@ -63,6 +63,7 @@ function chatInfo(
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
     ...fields,

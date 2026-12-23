@@ -2017,7 +2017,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // any turn of an unattended row or a row with an owner. A
   // live turn that starts with no write since idle and no compaction takes the
   // owed send prefix texts. A crossing from idle that `countsCrossing` counts
-  // numbers the row's next turn.
+  // numbers the row's next turn. A stretch's end, replayed included, that ran
+  // more than an app compaction marks the process as having ended a turn.
   function updateActivity(session: HeldSession, isReplayed = false) {
     const previous = session.slots.info().activity;
     const activity = shownActivity(session);
@@ -2035,6 +2036,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const turnEnd = turnFinished ? readTurnEnd(session) : null;
     const mailOnly = turnEnd?.mailOnly ?? false;
     if (turnFinished) {
+      const isFirstEndedTurn =
+        !session.isOnlyAppCompaction && !session.slots.info().endedTurn;
+      if (isFirstEndedTurn) {
+        session.slots.setInfo({ endedTurn: true });
+      }
       session.isOnlyAppCompaction = false;
       session.wroteSinceIdle = false;
     }
@@ -3267,6 +3273,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         worktrees: [],
         headless: opening.headless,
         userStopped: false,
+        endedTurn: false,
         blocked: null,
         chatOnly: chatOnlyOf(sessionId),
       }),
@@ -3667,9 +3674,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Numbers the row's next process. A pick still pending, the background work,
-  // a stop request and the user's stop, an interrupt's hold on the queue, a
-  // hold's stretch and the title candidates belong to the old process and are
-  // dropped.
+  // a stop request and the user's stop, an ended turn, an interrupt's hold on
+  // the queue, a hold's stretch and the title candidates belong to the old
+  // process and are dropped.
   function beginProcess(session: HeldSession) {
     session.processStarts += 1;
     session.interruptHold = null;
@@ -3680,6 +3687,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.isStopRequested = false;
     if (session.slots.info().userStopped) {
       session.slots.setInfo({ userStopped: false });
+    }
+    if (session.slots.info().endedTurn) {
+      session.slots.setInfo({ endedTurn: false });
     }
     session.isOnlyAppCompaction = false;
   }

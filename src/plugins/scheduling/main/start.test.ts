@@ -193,6 +193,7 @@ function sessionInfo(
     worktrees: [],
     headless: true,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
     ...session,

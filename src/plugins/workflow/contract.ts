@@ -281,9 +281,9 @@ export interface SessionFlow {
   turnStartedAt: number | null;
   // Agent ids the main agent spawned that have not finished.
   runningSubagents: readonly string[];
-  // The flow was saved while a turn or a subagent ran, and no turn start or
-  // end has been heard since: what that turn left is unfinished, so no stage
-  // trigger whose `when` lists `idle` matches.
+  // The flow was saved while a turn or a subagent ran, or chat lost its turn
+  // as cut, and no turn start or end has been heard since: what that turn left
+  // is unfinished, so no stage trigger whose `when` lists `idle` matches.
   turnCut: boolean;
   // Moved only by a `baseSet`; never saved, so a loaded flow has none.
   base: FlowBase | null;

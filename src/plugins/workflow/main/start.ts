@@ -935,8 +935,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         }
         openFlow(sessionId, hostSessionId, projectDir);
         // A row still attaching has no pid, and its replay tells its own turn
-        // end.
+        // end. A process restarted since the cut has ended no turn, so its rest
+        // says nothing of the cut one.
         const isHeldAtRest =
+          info.endedTurn &&
           info.running &&
           info.pid !== null &&
           info.activity === 'idle' &&

@@ -673,6 +673,7 @@ function chatHeld(sessionId: string, profile: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
   };
@@ -4269,6 +4270,12 @@ describe('workflowMainPart › stage review', () => {
       stage: 'plan',
       turnCut: true,
     },
+    {
+      given: 'restarted since the cut, with no turn yet',
+      row: { endedTurn: false },
+      stage: 'plan',
+      turnCut: true,
+    },
   ])(
     'openRowsAlreadyOpen_CutPlanningTurn: a row $given',
     async ({ row, stage, turnCut }) => {
@@ -4289,9 +4296,12 @@ describe('workflowMainPart › stage review', () => {
       workflow.state
         .publish(sessionsRowsSlot)
         .set('s1', sessionRow('s1', { hostSessionId: 'h1', projectDir: '/r' }));
-      workflow.state
-        .publish(chatSessionSlot)
-        .set('s1', { ...chatHeld('s1', 'personal'), pid: 12, ...row });
+      workflow.state.publish(chatSessionSlot).set('s1', {
+        ...chatHeld('s1', 'personal'),
+        pid: 12,
+        endedTurn: true,
+        ...row,
+      });
 
       workflow.ready();
       await settled();

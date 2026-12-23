@@ -164,6 +164,7 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
   };

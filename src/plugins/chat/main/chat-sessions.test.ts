@@ -380,6 +380,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    endedTurn: false,
     blocked: null,
     chatOnly: false,
   };
@@ -1121,6 +1122,7 @@ describe('createChatSessions', () => {
         worktrees: [],
         headless: false,
         userStopped: false,
+        endedTurn: false,
         blocked: null,
         chatOnly: false,
       },
@@ -10725,6 +10727,42 @@ describe('createChatSessions stopAll', () => {
     await row.act(test);
 
     expect(test.chat.sessions()[0].userStopped).toBe(row.userStopped);
+  });
+
+  it.each([
+    {
+      given: 'a turn that ended',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.activity('working');
+        test.activity('idle');
+      },
+      endedTurn: true,
+    },
+    {
+      given: 'a process restarted after a turn, with none of its own',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        await test.chat.restart(ROW_ID);
+        await flushRestart();
+      },
+      endedTurn: false,
+    },
+    {
+      given: 'an app compaction alone',
+      act: async (test: Awaited<ReturnType<typeof started>>) => {
+        test.chat.compact(ROW_ID, 'a');
+        await flush();
+      },
+      endedTurn: false,
+    },
+  ])('updateActivity_TurnEnd_EndedTurn: $given', async (row) => {
+    const test = await started();
+
+    await row.act(test);
+
+    expect(test.chat.sessions()[0].endedTurn).toBe(row.endedTurn);
+    expect(test.chat.sessions()[0].activity).toBe('idle');
   });
 
   it('stopAll_RestoredRow_NotUserStopped', async () => {

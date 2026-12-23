@@ -529,8 +529,8 @@ at or before that time is already in the flow, so it updates only the running tu
 turn that ended while the app was closed, folds as usual. A flow saved without the time counts as saved when it loaded.
 
 **Cut turns.** A cut turn holds stage moves, never the user's or the manager's actions. A flow loads with no turn and no
-subagent running, so `turnCut` records that it was saved with either one, and that what the turn left, such as a plan
-half written, is unfinished. It is saved with the flow, and a turn start, a turn end or a clear ends it. While it is
+subagent running, so `turnCut` records that it was saved with either one, or that chat lost its turn as cut, and that
+what the turn left, such as a plan half written, is unfinished. It is saved with the flow, and a turn start, a turn end or a clear ends it. While it is
 set, no stage trigger whose `when` lists `idle` matches: the flow keeps its stage, so it starts no countdown and no
 review hold. The actions gated on `idle` (Resume make, Clear & make, Retro, a manager's approve) read the running turn
 and subagents alone, so a cut flow offers them as an idle one does.
@@ -545,9 +545,10 @@ A flow opens when chat opens its row (`chat.sessionOpened`, paired with the host
 engine restarting on its own while chat and sessions run hears neither for the rows already open, so its `ready()`
 opens each row in `chat.session` whose profile is in chat's settings, under the host id and folder its
 `sessions.rows` entry holds, after `flows.json` loads; an open event for a row already opened under the same host id
-opens nothing more. A cut flow `ready()` opens on a row whose process chat holds idle, with no background work, ends its
-turn as a replayed event, since chat replays nothing for it. Every change writes the whole file, and the part's stop
-waits for the last write, so the flow a restart opens is the one the stopped engine held.
+opens nothing more. A cut flow `ready()` opens on a row whose process chat holds idle, with no background work and a turn
+ended in it, ends its turn as a replayed event, since chat replays nothing for it; a process started since the cut has
+ended none, so the flow stays cut. Every change writes the whole file, and the part's stop waits for the last write, so
+the flow a restart opens is the one the stopped engine held.
 
 ## Where it draws
 

@@ -564,6 +564,8 @@ interview on 2026-10-23; this file is the record of both.
   reason. `ChatSessionInfo.userStopped` is true from the exit of a process the user stopped (`chat.stopAll`) until the
   row's next process start, and false for every other rest, a row restored at app start and not started since
   included; it is not saved. The mailbox reads it to leave a row the user stopped resting (`docs/features/mailbox/design.md` § The recipient's state).
+  `ChatSessionInfo.endedTurn` is true once an agent turn, an app compaction being none, ended in the row's current
+  process, and the workflow engine reads it to tell a process at rest after a turn from one started since a cut turn.
   **Lost turn**: a row whose turn was running when chat let go of its process, at quit or as its harness left, and
   whose process ended before chat held it again. Chat emits `turnLost` once for it, and `finished` says how the turn
   ended:
