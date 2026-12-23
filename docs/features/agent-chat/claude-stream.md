@@ -385,6 +385,21 @@ Measured on 2.1.309, 2026-10-23, the exit codes and the expired login on 2.1.356
   in from a plain terminal reads `loggedIn: false` with `CLAUDE_CONFIG_DIR=$HOME/.claude`, so the launch leaves the
   variable unset for the default folder.
 
+## A Stop hook that continues the turn
+
+Read from 22 session logs on 2.1.356, 159 cases. When a Stop hook blocks, the turn goes on with no `result` and no `init`:
+
+```
+stream_event message_delta {"delta":{"stop_reason":"end_turn",…}} / message_stop
+{"type":"user","isSynthetic":true,"hook_feedback":…,"message":{… "Stop hook feedback…"}}
+system notification / system status
+stream_event message_start
+```
+
+So the text of the reply is final at the main line's `message_delta` with `stop_reason` `end_turn` (`parent_tool_use_id`
+null), before any Stop hook runs. The `assistant` event carries `stop_reason: null`, so it does not tell the last message
+of a turn from an earlier one. Hooks that answer `continue: false`, and hooks of type `prompt`, are not measured.
+
 ## Interrupt
 
 Both routes end the turn with a `result`. Only the control request leaves the process running.

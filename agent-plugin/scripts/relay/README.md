@@ -581,6 +581,9 @@ session the app did not start, the relay's own per-process id, `codex-<32 hex>` 
 form saved before the relay made one). A new Codex process makes a new id, so its forms do not
 match an earlier process's. A Codex session the app started, and a Claude session with no
 `CLAUDE_CODE_SESSION_ID`, save `null`.
+`row_id` (planned in `own-restart`, not built yet) is the app row the form was made in, `null` for a session with no row,
+and absent on a file saved before the field existed. A row that restarted its session as a fresh conversation owns the
+forms of its past conversations too: their files keep the `session_id` they were made under.
 `auto_answered` is `true` on a form the app answered itself in a headless session, whose `outcome` reads `submitted` and `returned` true, and `false` on every other file, or absent on a file saved before the field existed. Readers of the saved files skip a file with it `true`, since its picks are not the user's.
 Four top-level fields record probes ([Probes](#probes)). A file saved before they existed has none of them, and a reader treats it as holding no probes.
 

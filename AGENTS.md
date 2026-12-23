@@ -427,6 +427,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   waits/         manifest.ts and main/ only (reads the process list every 15 s while a running task can be matched
                  to its processes, stops one that is certainly stuck through chat's `stopTask`, and mails its session
                  why; does nothing where `services.processInspector` is null); `docs/features/background-waits/design.md`
+  own-restart/   (planned in `own-restart`, not built yet) manifest.ts, main/ and a page part that draws nothing and registers its demo step (restarts a
+                 long session as a fresh conversation in the same row: collects the facts, asks the `carry-over` command when and what to
+                 carry, keeps one timer a row and the note-ready state, and drives chat's `writeNote` and `swapConversation`; holds no
+                 rule of when to restart); `docs/features/own-restart/design.md`
   session-log/   manifest.ts, main/ and a page part that draws nothing and registers its demo step (hears chat's and sessions' lifecycle events, appends each to
                  `session-events.jsonl` in its plugin data, registers the Recently closed resume section through chat's
                  `addResumeSection`, hands its self-test script; `sampleRecentlyClosed` gives the demo step's rows while the demo runs); `docs/features/session-log/design.md`
@@ -1064,7 +1068,12 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 - **A send gate** is a rule a plugin runs before chat main writes a message to an idle session, through the `chat`
   main export `addSendGate`. A gate answers a hold (`{ action: 'compact', reason }`) or nothing, and the first hold
   wins; chat does the holding, so a new pre-send rule is a gate in its own plugin. The `auto-compact` plugin's is the first
-  (`docs/features/auto-compact/design.md`).
+  (`docs/features/auto-compact/design.md`). Planned in `own-restart`, not built yet: a gate may also answer `wait`, with a
+  function chat calls once the message is queued, for a rule that must run a program first.
+- **A conversation id that changes on the same work** (planned in `own-restart`, not built yet) is `carried`: the row keeps
+  its past ids, `sessions.hostSessionChanged` says so, and a check of whose form something is accepts the past ids through
+  the one ownership function in `src/shared/agent-forms/`. A listener that does something it cannot undo waits for
+  `chat.conversationCarried` (`docs/features/own-restart/design.md`).
 - **A chat pane** is one pane of Sessions mode's pane tree (`src/shared/page/pane-tree/`, the sessions plugin its
   owner): it shows one whole session, tab bar included, and a session shows in at most one pane. The side bar drives
   the focused pane, and the visible surface, whose `shown` sets the key scope and whose `isVisible` reads true, is the
