@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.141.0 — 2026-12-23
+
 ### Added
 
 - A long Claude session can restart as a fresh conversation in the same row, and Chat shows one line for it that opens to what was carried over. The `own-restart.on` setting, off by default, turns it on, and it needs the `carry-over` program.
