@@ -1,3 +1,5 @@
+import type { Log } from '../../contracts/log';
+import type { PageDrag } from '../../contracts/plugin';
 import {
   type Chord,
   CHORD_NOTATION_RULE,
@@ -98,13 +100,15 @@ const HELD_BUTTONS: Record<'left' | 'right', HeldButton> = {
 };
 
 // Where a press on the first element `selector` matches lands: its box's
-// centre. Throws when nothing matches, when the match has no size (it is not
-// shown), when the centre lies outside the window, or when another element
-// covers it, naming the cover, since the press would reach that element
-// instead.
+// centre, moved by `(offsetX, offsetY)`. Throws when nothing matches, when the
+// match has no size (it is not shown), when that point lies outside the window,
+// or when another element covers it, naming the cover, since the press would
+// reach that element instead.
 async function pressPointOf(
   window: DrivenWindow,
   selector: string,
+  offsetX = 0,
+  offsetY = 0,
 ): Promise<{ x: number; y: number }> {
   const target = await window.run<{
     x: number;
@@ -116,11 +120,11 @@ async function pressPointOf(
   const node = document.querySelector(${JSON.stringify(selector)});
   if (node === null) return null;
   const { x, y, width, height } = node.getBoundingClientRect();
-  const centre = { x: x + width / 2, y: y + height / 2 };
-  const hit = document.elementFromPoint(centre.x, centre.y);
+  const point = { x: x + width / 2 + ${offsetX}, y: y + height / 2 + ${offsetY} };
+  const hit = document.elementFromPoint(point.x, point.y);
   const isCovered = hit !== null && !node.contains(hit);
   return {
-    ...centre,
+    ...point,
     isShown: width > 0 || height > 0,
     isInWindow: hit !== null,
     cover: isCovered ? [hit.tagName.toLowerCase(), ...hit.classList].join('.') : null,
@@ -132,11 +136,15 @@ async function pressPointOf(
   if (!target.isShown) {
     throw new Error(`${selector} has no size: it is not shown`);
   }
+  const isAtCentre = offsetX === 0 && offsetY === 0;
+  const pointName = isAtCentre ? 'centre' : 'press point';
   if (!target.isInWindow) {
-    throw new Error(`The centre of ${selector} lies outside the window`);
+    throw new Error(`The ${pointName} of ${selector} lies outside the window`);
   }
   if (target.cover !== null) {
-    throw new Error(`${selector} is covered at its centre by ${target.cover}`);
+    throw new Error(
+      `${selector} is covered at its ${pointName} by ${target.cover}`,
+    );
   }
   return { x: target.x, y: target.y };
 }
@@ -165,21 +173,29 @@ export async function click(
 const DRAG_POINTER = { button: 'left' as const, clickCount: 1 };
 
 // Holds the HTML5 drags the page starts, so a drag carries them; a window that
-// cannot hold one still drags, as a plain press and moves.
+// cannot hold one still drags, as a plain press and moves, and the failure to
+// start holding is logged.
 async function tryHoldDrags(
   window: DrivenWindow,
   enabled: boolean,
+  log: Log,
 ): Promise<void> {
   try {
     await window.holdDrags(enabled);
-  } catch {
+  } catch (error) {
     // The drag still presses and moves; only an HTML5 drop is lost.
+    if (enabled) {
+      log(
+        'main',
+        `drag: the page's HTML5 drags could not be held, so they never drop: ${errorText(error)}`,
+      );
+    }
   }
 }
 
 // Presses the left button at the centre of the first element `selector`
-// matches and moves by `(dx, dy)` in ten even steps a key gap apart with the
-// button held, leaving it held; resolves to the end point, where `release`
+// matches, moved by `(offsetX, offsetY)`, and moves by `(dx, dy)` in ten even
+// steps a key gap apart with the button held, leaving it held; resolves to the end point, where `release`
 // lifts it. An HTML5 drag the press starts moves with the pointer, its
 // `dragenter` and `dragover` at each move after it began, as an OS drag
 // session would send them; one that begins on the last move enters at the end
@@ -187,13 +203,12 @@ async function tryHoldDrags(
 // lifts the button first.
 export async function dragAndHold(
   window: DrivenWindow,
-  selector: string,
-  dx: number,
-  dy: number,
+  { selector, dx, dy, offsetX, offsetY }: PageDrag,
+  log: Log,
 ): Promise<{ x: number; y: number }> {
-  const start = await pressPointOf(window, selector);
+  const start = await pressPointOf(window, selector, offsetX, offsetY);
   const end = { x: start.x + dx, y: start.y + dy };
-  await tryHoldDrags(window, true);
+  await tryHoldDrags(window, true, log);
   const held: HeldButton[] = [HELD_BUTTONS.left];
   window.sendInput({
     type: 'mouseDown',
@@ -235,7 +250,7 @@ export async function dragAndHold(
       await carryTo(end);
     }
   } catch (error) {
-    await liftButton(window, lastAt);
+    await liftButton(window, lastAt, log);
     throw error;
   }
   return end;
@@ -245,9 +260,10 @@ export async function dragAndHold(
 async function liftButton(
   window: DrivenWindow,
   at: { x: number; y: number },
+  log: Log,
 ): Promise<void> {
   window.sendInput({ type: 'mouseUp', ...at, ...DRAG_POINTER, modifiers: [] });
-  await tryHoldDrags(window, false);
+  await tryHoldDrags(window, false, log);
 }
 
 // Lifts the left button a `dragAndHold` left held, at `at`, dropping there the
@@ -255,24 +271,24 @@ async function liftButton(
 export async function release(
   window: DrivenWindow,
   at: { x: number; y: number },
+  log: Log,
 ): Promise<void> {
   try {
     if (window.hasHeldDrag()) {
       await window.sendDrag('drop', at);
     }
   } finally {
-    await liftButton(window, at);
+    await liftButton(window, at, log);
   }
 }
 
 // Drags as `dragAndHold` does and releases the button at the end point.
 export async function drag(
   window: DrivenWindow,
-  selector: string,
-  dx: number,
-  dy: number,
+  pageDrag: PageDrag,
+  log: Log,
 ): Promise<void> {
-  await release(window, await dragAndHold(window, selector, dx, dy));
+  await release(window, await dragAndHold(window, pageDrag, log), log);
 }
 
 // The bounding box of the first element `selector` matches, or null when

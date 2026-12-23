@@ -190,24 +190,28 @@ export function createDriveCommands(deps: DriveCommandsDeps): DriveCommands {
       },
     },
     drag: {
-      args: '{ selector: string, dx: number, dy: number, hold?: boolean }',
+      args: '{ selector: string, dx: number, dy: number, offsetX?: number, offsetY?: number, hold?: boolean }',
       description:
-        "drags with the left button from the centre of the selector's first match, leaving the button down until `release` with `hold`; an HTML5 drag the press starts moves and drops with the pointer, as an OS drag session would carry it; rejects, naming the cover, when another element covers that point, and while a drag is held",
+        "drags with the left button from the centre of the selector's first match, or `offsetX`, `offsetY` pixels from it, leaving the button down until `release` with `hold`; an HTML5 drag the press starts moves and drops with the pointer, as an OS drag session would carry it; rejects, naming the cover, when another element covers that point, and while a drag is held",
       run: async (args) => {
         requireNothingHeld();
-        const selector = requiredString(args, 'selector');
-        const dx = requiredNumber(args, 'dx');
-        const dy = requiredNumber(args, 'dy');
+        const pageDrag = {
+          selector: requiredString(args, 'selector'),
+          dx: requiredNumber(args, 'dx'),
+          dy: requiredNumber(args, 'dy'),
+          offsetX: optionalNumber(args, 'offsetX'),
+          offsetY: optionalNumber(args, 'offsetY'),
+        };
         const isHeld = optionalBoolean(args, 'hold') ?? false;
         return linesCausedBy(async () => {
           window.focus();
           if (isHeld) {
             held = {
-              selector,
-              at: await dragAndHold(window, selector, dx, dy),
+              selector: pageDrag.selector,
+              at: await dragAndHold(window, pageDrag, deps.log),
             };
           } else {
-            await drag(window, selector, dx, dy);
+            await drag(window, pageDrag, deps.log);
           }
         });
       },
@@ -223,7 +227,7 @@ export function createDriveCommands(deps: DriveCommandsDeps): DriveCommands {
         }
         return linesCausedBy(async () => {
           held = null;
-          await release(window, at);
+          await release(window, at, deps.log);
         });
       },
     },

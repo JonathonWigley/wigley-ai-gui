@@ -30,6 +30,9 @@ const BOSS_PROFILE = 'work';
 // round the list.
 const STEP_TO_ROW_PRESSES_MAX = 13;
 
+const MANAGER_CARD = '[data-section="managers"] .session-row--brief';
+const CARD_DRAG_DY = 104;
+
 const GROUPS: SelfTestGroup[] = [
   {
     name: 'tag and attach',
@@ -166,6 +169,28 @@ const GROUPS: SelfTestGroup[] = [
         keys: ['Enter'],
         expect: `[managers] worker attached: ${CONNECTED_FOLDER} → ${BOSS_TITLE}`,
         alsoExpect: [/^\[managers\] section: managers 1, workers 1$/],
+      },
+    ],
+  },
+  {
+    name: 'drag a manager card',
+    why: 'A manager card dragged past another changes places with it.',
+    steps: [
+      stepToSessionRow(
+        '<A-S-o>',
+        `[sessions] activated ${WORKER_FOLDER}`,
+        STEP_TO_ROW_PRESSES_MAX,
+      ),
+      {
+        keys: [' ', 'b', 'm'],
+        expect: `[managers] manager tagged: ${WORKER_TITLE}`,
+        alsoExpect: [/^\[managers\] section: managers 2, workers 1$/],
+      },
+      {
+        drag: { selector: MANAGER_CARD, dx: 0, dy: CARD_DRAG_DY },
+        keys: [],
+        expect: `[sessions] moved ${BOSS_FOLDER} to managers 1`,
+        screenshot: 'dragged-card',
       },
     ],
   },

@@ -1036,6 +1036,17 @@ export interface PagePart<M extends PluginManifest = PluginManifest> {
   start(api: PageApi<M, any, any, any>): PageStart<M>;
 }
 
+// A drag with the left button from the centre of the first element `selector`
+// matches, moved by `(offsetX, offsetY)` pixels (each 0 when unset), by
+// `(dx, dy)` pixels.
+export interface PageDrag {
+  selector: string;
+  dx: number;
+  dy: number;
+  offsetX?: number;
+  offsetY?: number;
+}
+
 // `writeFile`, when set, writes `text` to `path` before the keys run, as an
 // outside program changing a file on disk would; `path` is relative to the
 // self-test's temp home (`MainServices.homeDir` under the self-test), and one
@@ -1047,9 +1058,10 @@ export interface PagePart<M extends PluginManifest = PluginManifest> {
 // clicked once with the left button after the write and the removal and
 // before the keys; a repeating step clicks once, before its first press, and
 // a click that cannot land (no match, no size, outside the window, covered at
-// its centre) fails the step without pressing its keys. `expect` is a line the
-// page logs once the write, the removal, the click and the keys have run, and
-// `alsoExpect`, when set, holds
+// its centre) fails the step without pressing its keys. `drag`, when set, runs
+// once after the click and before the keys, and one that cannot land fails the
+// step likewise. `expect` is a line the page logs once the write, the removal,
+// the click, the drag and the keys have run, and `alsoExpect`, when set, holds
 // patterns that each match a line logged after the step began, before or
 // after `expect`, for a line carrying a value the script cannot know, such as
 // a random id, or a second line the step's keys cause, in either order; a
@@ -1074,6 +1086,7 @@ export interface SelfTestStep {
   writeFile?: { path: string; text: string };
   remove?: string;
   click?: string;
+  drag?: PageDrag;
   keys: string[];
   expect: string;
   alsoExpect?: RegExp[];

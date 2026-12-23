@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Files } from '../contracts/files';
+import type { Log } from '../contracts/log';
 import type {
   SelfTestGroup,
   SelfTestScript,
@@ -16,6 +17,7 @@ import {
   capturePng,
   click,
   cutOffAtWidth,
+  drag,
   type LogMark,
   markLog,
   press,
@@ -30,8 +32,8 @@ import type { ScriptRun } from './selftest-config';
 
 // Runs one plugin's self-test script over a driven window: opens its fixture,
 // walks its groups of steps, sets and holds the widths steps set, writes the
-// files a step writes, clicks what it clicks, drives its keys (again and again
-// for a repeating step),
+// files a step writes, clicks what it clicks, drags what it drags, drives its
+// keys (again and again for a repeating step),
 // and checks the lines the page logs, that the page fits the window's minimum
 // width, and the result the script checks, saving the screenshots steps ask
 // for. Imports no `electron`: the window is a `DrivenWindow`, so tests drive it
@@ -39,10 +41,10 @@ import type { ScriptRun } from './selftest-config';
 //
 // A run belongs to one page load, numbered by the window's navigation count,
 // and stands down once the page has navigated past it: every press, click,
-// resize, file write, report line and fixture open checks `isCurrent` just
-// before the act, with no await between the two, except a click, which checks
-// before it awaits its point and presses, so a navigation in between goes
-// unseen.
+// drag, resize, file write, report line and fixture open checks `isCurrent`
+// just before the act, with no await between the two, except a click or a drag,
+// which checks before it awaits its point and presses, so a navigation in
+// between goes unseen.
 
 // The `isCurrent` of a run started on page load `load`: true while the window
 // is still on that load and `hasExited` is false.
@@ -76,6 +78,11 @@ export async function checkPlacement(window: DrivenWindow): Promise<number> {
   }
   return unplaced.length;
 }
+
+// Prints a line a driven page action logs.
+const logLine: Log = (source, message) => {
+  console.log(`[selftest] [${source}] ${message}`);
+};
 
 // Prints one self-test check line.
 export function report(passed: boolean, what: string) {
@@ -297,12 +304,16 @@ async function repeatStep(
   return outcome;
 }
 
-// The step's write, removal, click and keys as its report line names them.
+// The step's write, removal, click, drag and keys as its report line names
+// them.
 function stepLabel(step: SelfTestStep): string {
   return [
     ...(step.writeFile ? [`write ${step.writeFile.path}`] : []),
     ...(step.remove === undefined ? [] : [`remove ${step.remove}`]),
     ...(step.click === undefined ? [] : [`click ${step.click}`]),
+    ...(step.drag === undefined
+      ? []
+      : [`drag ${step.drag.selector} by ${step.drag.dx},${step.drag.dy}`]),
     step.keys.join('').replaceAll(' ', '␣'),
   ]
     .filter((part) => part !== '')
@@ -312,13 +323,14 @@ function stepLabel(step: SelfTestStep): string {
 // Sets the step's `width` (`'start'` being `startWidth`) when it has one,
 // writes its file and then removes its `remove` path through `homeFiles`
 // (rooted at the self-test's temp home, so a path outside it rejects), clicks
-// its `click` selector once, presses its keys, and waits for its line; a
+// its `click` selector once, runs its `drag`, presses its keys, and waits for
+// its line; a
 // repeating step presses again after each `expect` until its `until` line,
 // each line waited for up to the step's own `timeoutMs`, else `runTimeoutMs`.
-// The log is marked before the resize, the write, the removal and the click,
-// so a line any of them alone causes counts. A width that never lands fails
-// the step before its write and keys, and a click that cannot land fails it,
-// naming why, before its keys. Then, whether the
+// The log is marked before the resize, the write, the removal, the click and
+// the drag, so a line any of them alone causes counts. A width that never lands fails
+// the step before its write and keys, and a click or drag that cannot land
+// fails it, naming why, before its keys. Then, whether the
 // line came or not, saves the window to each of `pngs` the presses reached,
 // and, when the step passed, runs its fit check, at the minimum width or the
 // held one, which resizes the window, so it comes after the screenshots, and
@@ -369,6 +381,19 @@ async function runStep(
     }
     try {
       await click(window, step.click, 'left', 1);
+    } catch (error) {
+      if (isCurrent()) {
+        report(false, `${label} -> ${step.expect}: ${errorText(error)}`);
+      }
+      return false;
+    }
+  }
+  if (step.drag !== undefined) {
+    if (!isCurrent()) {
+      return false;
+    }
+    try {
+      await drag(window, step.drag, logLine);
     } catch (error) {
       if (isCurrent()) {
         report(false, `${label} -> ${step.expect}: ${errorText(error)}`);
