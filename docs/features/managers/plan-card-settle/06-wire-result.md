@@ -26,6 +26,8 @@ Decisions:
 - The cards come from a fresh read of the ledgers of the row's cards. When that read or `commitsOf` fails, its check passes with a log line: a
   broken read must not trap a finished worker.
 - **On the manager's receipt**: a `short` result closes no card, opens no install card and reads no push state. `Judged:` is read on both lists.
+  An entry is skipped when its card, freshly read, holds a verdict of the same kind recorded since the row's last `done` result before this
+  one: `settle_card` wrote it, and the card may be closed. Any other entry is sent as today.
   A `full` one keeps today's path for the linked cards with no settle of the row since its last `done` result before this one; the settled
   ones are left to their settles. A `full` result whose cards are all settled opens no install card.
 - One result carries both lists' labels: `full` wins.
@@ -34,6 +36,7 @@ GIVEN two linked cards, one settled, WHEN a short `done` result is sent THEN it 
 GIVEN an unpushed commit named in a settle, or in the body by a 7-character hash THEN it passes; named nowhere it is refused with the hash
 GIVEN a peer's unpushed commit in the same folder THEN the result passes
 GIVEN a full result with one settled and one unsettled card THEN it closes the unsettled one alone
+GIVEN a card closed by a settle that carried a verdict WHEN the result's `Judged:` names the same verdict THEN no verdict is sent and no `verdict-refused` goes out; an entry for another card is written
 GIVEN the ledger read fails THEN the result passes and the failure is logged
 
 Tests:     `resultJudgement` table in `result-cards.test.ts` · one hook-up case per bullet group in `start.test.ts`

@@ -50,7 +50,7 @@ not built yet".
 ## Design Overview
 
 ```
-settle_card ─► linked? ─► commitsOf(row, hashes) ─► writer.settle ─► answer to the worker
+settle_card ─► linked? ─► commitsOf(row, hashes) ─► verdict, when given ─► writer.settle ─► answer to the worker
                                                         └─ owes ─► settle-owes event to the manager
 send_message kind result ─► mailbox ─► judgeResults ─► short list / eight labels / refusal
 held result released ─► settles since its last result, joined ─► stop block ─► follow-ups ─► stale cards
@@ -65,6 +65,8 @@ manager's receipt ─► eight labels: close linked cards with no settle · shor
 - A settle with no `toolUseId` takes a fresh uuid as its key.
 - A worker that holds a card may send either list. A worker with none owes the eight labels.
 - `partial` and `blocked` pass every check.
+- `settle_card` takes an optional verdict for its card. The card model's design has no such argument; without it a verdict on a card
+  its own settle closes is lost.
 - Nothing names a workflow skill.
 
 **Out of scope**
@@ -138,6 +140,23 @@ Critical path: 01 → 03 → 05 → 06
 
 - [ ] [Doc re-read](08-doc-re-read.md) — after 01–07
 - [ ] [Final verification](09-final-verification.md) — after 08
+
+## Hand-off
+
+Runs after `../plan-card-links/`. Tasks 01 to 06 can be built with the tools guarded; task 07, the release gate, waits on the
+manager's word.
+
+**Cold read, two gaps, closed**
+
+- A close after a settle and a short `done` would have overwritten the settle's `stopped` note and raised a false
+  `cards-stopped`. Task 05 now leaves out any card the session settled.
+- A verdict on a card its own settle closed was lost. `settle_card` takes an optional `judged`, written before the settle (task
+  03), and the result's receipt skips a verdict already written (task 06).
+
+**For the Managers session, through the manager**
+
+- `judged` is an argument its tool design does not have, and the worker rules it writes next should name it. If it says no,
+  drop it from tasks 03 and 06; a `Judged:` line for a card a settle closed then comes back as `verdict-refused`.
 
 ## Run log
 

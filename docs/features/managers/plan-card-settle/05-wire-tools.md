@@ -20,14 +20,16 @@ Decisions:
   (`DOMAINS_ROOT_ENV`), or in the self-test. The release gate removes it.
 - **`settle-owes`** on `settled` with a non-empty `owes`: one event to the card's manager at once, its body
   `<worker> settled <card title>. The user owes:` then `- <target> (<ask id>)`. A card with no manager is logged.
-- **At a close**, a card the row has settled since its last `done` result unlinks with no line and is left out of `cards-stopped`. The fresh
-  read the close already makes gives the settles.
+- **At a close**, a card that holds any settle of the row unlinks with no line and is left out of `cards-stopped`, whatever results the row
+  sent since: the settle's own `stopped` is the card's note, and a line would replace it. The fresh read the close already makes gives
+  the settles.
 - **`cards-linked`**: a row that is no real worker, linked by plan, by the button or by a resume, gets one event with its cards' block
   (`cardsBlockOf`), since it carries no worker's note.
 - `lastResultOf` reads `mailbox.messagesOf`: the time of the row's newest `result`, those in `before` left out, `doneOnly` for `Status: done` alone.
 
 GIVEN a settle with an ask THEN the manager is woken by one `settle-owes`; the same key again sends none
 GIVEN a session closes on two cards, one settled THEN the other alone carries a line and is named to the manager
+GIVEN a settle with a `stopped` that leaves the card open, then a short `done` result, WHEN the session closes THEN the unlink carries no `--stopped` and no `cards-stopped` names the card
 GIVEN no `DECISION_DOMAINS_ROOT` THEN no session is offered either tool
 GIVEN a user-started session is linked by plan THEN it gets one `cards-linked`; a worker gets none
 

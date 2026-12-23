@@ -162,6 +162,22 @@ Critical path: 01 → 04 → 06 → 07 → 08
 - [ ] [Doc re-read](09-doc-re-read.md) — after 01–08
 - [ ] [Final verification](10-final-verification.md) — after 09
 
+## Hand-off
+
+Two plans, run in order. This one releases alone and writes no settle. `../plan-card-settle/` builds on it and on
+`stop-gate-followups`; its tools stay behind a guard until its release gate, which waits on the manager's word.
+
+**Cold read, one gap, closed**
+
+- A closing session's harness id was read after its row was gone, so a resume would have linked nothing. Task 06 keeps the id in its
+  own map, the tests of 06 and 08 remove the row first as the app does, and task 10 checks a live close and resume.
+
+**For the manager**
+
+- The user signed off the list's look and Next's first five with a `<n> more` fold. The look is built, in `22ca49e2c`.
+- The two untrue lines about a reopened card are left to `docs-rewrite-go-live`, which fixes both.
+- Before make: rebase onto what has landed. The base is local `main` at `75b79f360`; nothing is pushed.
+
 ## Run log
 
 Review base:

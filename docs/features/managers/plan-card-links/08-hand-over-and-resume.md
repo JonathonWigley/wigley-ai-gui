@@ -34,7 +34,8 @@ GIVEN the plan session holds a third card linked after the press THEN it keeps t
 GIVEN the plan session is held for review WHEN the hand-off runs THEN the card stops waiting on `review`
 GIVEN a session closed on two cards, one done since WHEN it is resumed THEN the new row is linked to the open one, and a second resume links nothing
 
-Tests:     `start.test.ts` per the lines above, the first asserting the order of the writes · a null row in `actions.test.ts`
+Tests:     `start.test.ts` per the lines above, the first asserting the order of the writes, the resume case
+           removing the row from `sessions.rows` before its close events · a null row in `actions.test.ts`
 Done when: `npm run typecheck` exits 0
 Commit:    one commit for the group
 

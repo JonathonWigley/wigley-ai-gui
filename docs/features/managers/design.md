@@ -494,7 +494,8 @@ allows it: an `intake` older than the settle event refuses a whole ledger that h
 
 - **Two tools**, main agent only (`card-tools.ts`). `set_card_goal` refines a card's goal and lines in one write.
   `settle_card` records what the session did for one card: the lines met with their evidence, where the work stopped,
-  what was not checked, what the user owes, and its commits. A session may name only a card it is linked to. The answer
+  what was not checked, what the user owes, its commits, and the verdict on the card's claim when the work checked it,
+  written first since a closed card takes none. A session may name only a card it is linked to. The answer
   is the ledger's own: whether the card closed, which lines are left, and the ask cards. A write that failed is not sent
   again behind the session's back; the session calls again.
 - **Commits**: the app looks up whether a remote holds each commit named, through `checks`' `commitsOf`, and the settle
@@ -507,7 +508,10 @@ allows it: an `intake` older than the settle event refuses a whole ledger that h
   naming the card, and while a commit of the session is on no remote and named nowhere. `partial` and `blocked` pass.
 - **Joined settles**: the held result reaches the manager under its turn's settles, each under its card's title and goal.
 - **What closes**: a result on the shorter list closes no card and opens no install card, since its settles did. A result
-  with all eight labels keeps the path above, for the linked cards the session has not settled. `Judged:` is read on both.
+  with all eight labels keeps the path above, for the linked cards the session has not settled. `Judged:` is read on both,
+  apart from a verdict a settle already wrote.
+- **At a close**, a card the session settled is unlinked with no line, so the settle's own note stands, and no
+  `cards-stopped` names it.
 - **A session the user started** that a plan linked to a card is told its cards by one `cards-linked` event.
 
 ## Refused moves
