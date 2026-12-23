@@ -722,7 +722,7 @@ export interface WorkflowSelfTestHooks {
   callStepTool(sessionId: string, step: string): void;
   foldTasks(sessionId: string, items: readonly ChecklistItem[]): void;
   addDeclared(workflow: DeclaredWorkflow): Disposable;
-  addSample(id: 'small' | 'medium' | 'large' | 'spike'): Disposable;
+  addSample(id: 'build' | 'spike'): Disposable;
 }
 
 // The relay hook the `auri` checklist gate asks. Any request line; the reply

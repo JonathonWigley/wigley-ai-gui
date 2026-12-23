@@ -136,15 +136,12 @@ const GROUPS: SelfTestGroup[] = [
   },
   {
     name: 'Build: clear and make',
-    why: 'ww runs Clear & build: the session clears and sends the build command with the plan folder, which enters explore, and the first ticked box moves it to make with progress.',
+    why: 'ww runs Clear & build: the session clears and sends the build command with the plan folder, and the first ticked box moves it to make with progress.',
     steps: [
       {
         keys: [' ', 'w', 'w'],
         expect: line('shows make'),
-        alsoExpect: [
-          anchored('shows explore'),
-          anchored('progress 1/3 wave 1'),
-        ],
+        alsoExpect: [anchored('progress 1/3 wave 1')],
       },
       {
         keys: sendKeys(FAKE_WORKFLOW_STEP_TEXT),
