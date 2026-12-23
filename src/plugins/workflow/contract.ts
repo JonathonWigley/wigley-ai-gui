@@ -234,7 +234,8 @@ export type StageReviewState = 'held' | 'revising' | 'released';
 
 // The review of the stage `stage`, which declares one. `handOff` is the
 // reviewer's `stage-held` message and the reviewer's turn that took it in,
-// null before it is sent.
+// null before it is sent; while `revising`, the send-back note the worker has
+// not taken in, else null.
 export interface StageReview {
   stage: StageId;
   state: StageReviewState;

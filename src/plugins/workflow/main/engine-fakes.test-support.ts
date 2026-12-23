@@ -43,12 +43,13 @@ export const FAKE_SESSIONS = fakeDependency(
 
 // A mailbox a test drives: `sent` holds each request in order, and `onSend`'s
 // listener runs as each is taken. Each send resolves with the next id from 1
-// and no receipts, or with `refusal` while one is set; while `hold` is up, a
-// send settles only once its release runs.
+// and the receipts `resolveWith` set, or with `refusal` while one is set; while
+// `hold` is up, a send settles only once its release runs.
 export function fakeMailbox() {
   const sent: SendRequest[] = [];
   let nextId = 1;
   let refusal: string | null = null;
+  let receipts: readonly Receipt[] = [];
   let held: Promise<void> | null = null;
   let sendListener: (request: SendRequest) => void = () => undefined;
   const exports: Pick<MailboxMainExports, 'send'> = {
@@ -63,7 +64,7 @@ export function fakeMailbox() {
       }
       const id = nextId;
       nextId += 1;
-      return { ok: true, id, receipts: Promise.resolve<Receipt[]>([]) };
+      return { ok: true, id, receipts: Promise.resolve(receipts) };
     },
   };
   return {
@@ -71,6 +72,9 @@ export function fakeMailbox() {
     sent,
     refuse: (next: string | null) => {
       refusal = next;
+    },
+    resolveWith: (next: readonly Receipt[]) => {
+      receipts = next;
     },
     onSend: (listener: (request: SendRequest) => void) => {
       sendListener = listener;

@@ -632,20 +632,22 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   - `released` — the user holds it again; the manager tells the user why in its own form or chat
 
   `subject` is the stage's `review.subject` rendered when the hold starts (Large: the plan file, `{plan.file}`), `''` for
-  none. `handOff` is the `stage-held` mail's id and the reviewer's turn that took it. `reviewSendBacks` counts per
-  subject, capped by the declared `sendBacks`: a claim never resets it, and a new plan folder is a new subject.
+  none. While `held`, `handOff` is the `stage-held` mail's id and the reviewer's turn that took it. While `revising`, it
+  names the `stage-sent-back` note the worker has not taken in, and is null once the worker takes it in, once it drops,
+  or when none is on its way. `reviewSendBacks` counts per subject, capped by the declared `sendBacks`: a claim never resets it, and a new plan folder is a new subject.
 - **When it starts and ends.**
   - A fold that enters the stage writes `held`, in `apply` before the observers hear the fold, so no countdown starts. A turn
     that ended while the app was closed holds on restart, as a replayed fold. A live turn end of a flow that follows a
     plan folds after the plan watch reads the plan again (§ Signals), so a plan written in the turn enters the stage
     held in the turn-end write itself, unless the read passes `PLAN_READ_WAIT_MS` (5 s): the turn end then folds without it.
-  - A `revising` record holds again when the worker's turn ends idle in the stage, with a new `heldAt` and a re-rendered
-    subject; with no reviewer route it is held for the reviewer it names, its mail waiting for the next re-check that
+  - A `revising` record whose `handOff` is null holds again when the worker's turn ends idle in the stage, with a new
+    `heldAt` and a re-rendered subject, so a turn end before the worker reads the note (an app compaction's) holds
+    nothing; with no reviewer route it is held for the reviewer it names, its mail waiting for the next re-check that
     finds a reviewer. While its workflow is turned off or not yet declared it holds with its subject unchanged, its mail
     waiting for the workflow.
   - A `revising` record whose turn died with its process while the app was closed also holds on `chat.turnLost`, which
-    ends the flow's running subagents and turn as replayed events, so no countdown starts. The event changes no flow
-    without a `revising` record.
+    ends the flow's running subagents and turn as replayed events, so no countdown starts; one still awaiting its note
+    stays `revising`. The event changes no flow without a `revising` record.
   - Leaving the stage, a workflow change or a stage that no longer declares `review` clears the record. `reviewSendBacks`
     stays.
 - **Saving.** `review` and `reviewSendBacks` are saved in `flows.json` with the flow, so a hold outlasts a stopped manager
@@ -666,11 +668,10 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   every such idle worker is held when it has a reviewer, or counts down when it has none.
 - **The hand-off.** `stage-held` is a mailbox event that interrupts the manager and names the worker's row, the subject and
   the three commands; `stage-sent-back` interrupts the worker with the note; `stage-released` is only recorded
-  (managers/D20: the user's override never interrupts the manager). `handOff.takenInTurn` is set from the reviewer's
-  receipt, and a held record whose mail the mailbox refused or dropped sends it again on every re-check of the flow: when it
-  opens, when its presenter changes, when the declared workflows sync with a reviewer there, when the demo ends, and
-  after a put-back or a rolled-back send-back. One send is
-  under way at a time. The review reminder names it (`docs/features/managers/design.md`). A held stop sends no `worker-stopped`.
+  (managers/D20: the user's override never interrupts the manager). A held record's `handOff.takenInTurn` is set from
+  the reviewer's receipt, and a held record whose mail the mailbox refused or dropped sends it again on every re-check of
+  the flow: when it opens, when its presenter changes, when the declared workflows sync with a reviewer there, when the
+  demo ends, and after a put-back or a rolled-back send-back. One send is under way at a time. The review reminder names it (`docs/features/managers/design.md`). A held stop sends no `worker-stopped`.
 - **Commands.** Three main commands, `workflow.approveReview`, `workflow.sendBackReview` and `workflow.handReviewToUser`,
   each risky with `targets: true`, so the manager exemption runs them with no Allow. The target is the worker's row id and
   the caller is the manager's session. `approveReview` takes the action id as `arg` (`""` for the first declared

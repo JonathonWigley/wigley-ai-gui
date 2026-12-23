@@ -212,6 +212,22 @@ describe('reviewAfterFold', () => {
       expected: SAME,
     },
     {
+      name: 'revising with an outstanding note, then an idle turn end',
+      before: { ...REVISING_AT_READY, turnRunning: true },
+      after: {
+        ...REVISING_AT_READY,
+        review: {
+          ...REVISING,
+          handOff: { messageId: 3, takenInTurn: null },
+        },
+      },
+      signal: TURN_ENDED,
+      spec: spec('/r/plan-13.md'),
+      reviewer: 'm1',
+      now: 113,
+      expected: SAME,
+    },
+    {
       name: 'revising, then planChanged',
       before: REVISING_AT_READY,
       after: { ...REVISING_AT_READY },

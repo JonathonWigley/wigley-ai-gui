@@ -9,6 +9,7 @@ import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import {
+  FINAL_RECEIPT_STATES,
   type MailboxMainExports,
   type MailRef,
   type Receipt,
@@ -128,6 +129,25 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   // Each hold whose `stage-held` send has not resolved, as `holdKey` names it.
   const handOffsSending = new Set<string>();
 
+  const takeNoteReceipt = (
+    flow: SessionFlow,
+    record: StageReview,
+    receipt: Receipt,
+  ) => {
+    const isSettledByTheWorker =
+      flow.sessionId === receipt.rowId &&
+      FINAL_RECEIPT_STATES.includes(receipt.state);
+    if (!isSettledByTheWorker) {
+      return;
+    }
+    if (receipt.state === 'dropped') {
+      log(
+        `stage-sent-back to ${title(receipt.rowId)} dropped: ${receipt.reason ?? 'no reason given'}`,
+      );
+    }
+    deps.setReview(flow.sessionId, { review: { ...record, handOff: null } });
+  };
+
   const takeReceipt = (receipt: Receipt) => {
     const flow = deps
       .flows()
@@ -138,10 +158,15 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       flow === undefined ||
       record === null ||
       handOff === null ||
-      receipt.copy ||
-      record.reviewer !== receipt.rowId ||
-      handOff.takenInTurn !== null
+      receipt.copy
     ) {
+      return;
+    }
+    if (record.state === 'revising') {
+      takeNoteReceipt(flow, record, receipt);
+      return;
+    }
+    if (record.reviewer !== receipt.rowId || handOff.takenInTurn !== null) {
       return;
     }
     if (receipt.state === 'dropped') {
@@ -609,6 +634,22 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         }),
       );
       if (sent.ok) {
+        const revising = deps.flowOf(sessionId)?.review ?? null;
+        const isSameRevision =
+          revising?.state === 'revising' && revising.heldAt === record.heldAt;
+        if (isSameRevision) {
+          deps.setReview(sessionId, {
+            review: {
+              ...revising,
+              handOff: { messageId: sent.id, takenInTurn: null },
+            },
+          });
+        }
+        void sent.receipts.then((receipts) => {
+          for (const receipt of receipts) {
+            takeReceipt(receipt);
+          }
+        });
         return {
           ok: true,
           text: `Sent "${worker}" back with your note (${String(left)} of ${String(cap)} send-backs left). It comes back for your review when its turn ends.`,

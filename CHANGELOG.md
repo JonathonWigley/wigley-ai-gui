@@ -13,6 +13,7 @@ changes for the user.
 ### Fixed
 
 - A plan the manager sent back for changes is no longer held for review again, unrevised, after the app restarts.
+- A plan sent back to a worker whose session first compacts, or while its note still waited when the app closed, is held for review again only after the worker has read the note.
 - A plan revision cut off because its session stopped while the app was closed goes back to the manager, where it used to wait for ever.
 - A plan revision that finishes while the managers demo runs now reaches the manager as a review request.
 - Pressing or dragging a project header in the side bar, its star included, no longer takes focus from the message box.

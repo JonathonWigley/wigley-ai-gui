@@ -1040,7 +1040,77 @@ describe('createStageReviews › decisions', () => {
           reviewSendBacks: { [SUBJECT]: 1 },
         },
       ]);
+      expect(subject.flow()?.review).toEqual({
+        ...HELD,
+        state: 'revising',
+        handOff: { messageId: 1, takenInTurn: null },
+      });
     });
+
+    const AWAITED = { messageId: 1, takenInTurn: null };
+    const noteReceipt = (fields: Partial<Receipt> = {}) =>
+      receipt({ rowId: 's1', ...fields });
+    it.each<{
+      name: string;
+      resolved?: Receipt[];
+      heard?: Receipt[];
+      handOff: StageReview['handOff'];
+      logged?: string[];
+    }>([
+      { name: 'delivered', heard: [noteReceipt()], handOff: null },
+      {
+        name: 'read with no turn known',
+        heard: [noteReceipt({ state: 'read', turn: null })],
+        handOff: null,
+      },
+      {
+        name: 'dropped, heard twice',
+        heard: [
+          noteReceipt({ state: 'dropped', turn: null, reason: 'ended' }),
+          noteReceipt({ state: 'dropped', turn: null, reason: 'ended' }),
+        ],
+        handOff: null,
+        logged: ['stage-sent-back to worker one dropped: ended'],
+      },
+      {
+        name: 'delivered by the time the send resolved',
+        resolved: [noteReceipt()],
+        handOff: null,
+      },
+      {
+        name: 'queued',
+        heard: [noteReceipt({ state: 'queued', turn: null })],
+        handOff: AWAITED,
+      },
+      {
+        name: 'returned',
+        heard: [noteReceipt({ state: 'returned', turn: null })],
+        handOff: AWAITED,
+      },
+      {
+        name: 'a copy',
+        heard: [noteReceipt({ copy: true })],
+        handOff: AWAITED,
+      },
+      { name: "the reviewer's row", heard: [receipt()], handOff: AWAITED },
+    ])(
+      'the note is awaited until the worker takes it in or it drops: $name',
+      async ({ resolved = [], heard = [], handOff, logged = [] }) => {
+        const subject = startReviews(HELD_FLOW);
+        subject.mail.resolveWith(resolved);
+
+        await subject.reviews.sendBack('m1', 's1', 'tighten');
+        await settle();
+        for (const each of heard) {
+          subject.receive(each);
+        }
+
+        expect(subject.flow()?.review?.handOff).toEqual(handOff);
+        expect(
+          subject.logged.filter((line) => line.includes('dropped')),
+        ).toEqual(logged);
+      },
+    );
 
     it.each<{ name: string; counts: Record<string, number> }>([
       { name: 'no count yet', counts: {} },

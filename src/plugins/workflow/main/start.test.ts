@@ -37,7 +37,7 @@ import {
 } from '../../chat/contract';
 import { demoRunSlot } from '../../demo/contract';
 import { type FormsMainExports, formsMainKey } from '../../forms/contract';
-import type { MailboxMainEvents } from '../../mailbox/contract';
+import type { MailboxMainEvents, Receipt } from '../../mailbox/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
@@ -3569,6 +3569,16 @@ async function startAtPlanReady(
   return workflow;
 }
 
+const NOTE_TAKEN_IN: Receipt = {
+  messageId: 2,
+  rowId: 's1',
+  state: 'delivered',
+  at: 1,
+  turn: 2,
+  copy: false,
+  reason: null,
+};
+
 describe('workflowMainPart › stage review', () => {
   // Breaks when the stop gate, which asks before the turn ends, cannot see
   // the plan hold that turn end makes, and blocks a plan-ready worker.
@@ -3623,8 +3633,38 @@ describe('workflowMainPart › stage review', () => {
     });
     await settled();
 
+    await workflow.emit('mailbox.receipt', NOTE_TAKEN_IN);
+
     expect(workflow.lastFlow()?.review?.state).toBe('revising');
     expect(workflow.exported().reviewerAtTurnEnd('s1')).toBe('m1');
+  });
+
+  it('SendBack_TurnEndBeforeTheWorkerTakesTheNote_HoldsOnlyAfterIt', async () => {
+    const workflow = await startAtPlanReady('m1');
+    await settled();
+    await workflow.commands.sendBackReview({
+      arg: 'split task 3',
+      targetSessionId: 's1',
+      callerSessionId: 'm1',
+    });
+    await settled();
+
+    await workflow.agentEvent({ type: 'turnEnded', at: 2 });
+
+    expect(workflow.lastFlow()?.review?.state).toBe('revising');
+    expect(mailOf(workflow)).toEqual([
+      ['stage-held', ['m1']],
+      ['stage-sent-back', ['s1']],
+    ]);
+    await workflow.emit('mailbox.receipt', NOTE_TAKEN_IN);
+    await workflow.agentEvent({ type: 'turnStarted', at: 3 });
+    await workflow.agentEvent({ type: 'turnEnded', at: 3 });
+    expect(workflow.lastFlow()?.review?.state).toBe('held');
+    expect(mailOf(workflow)).toEqual([
+      ['stage-held', ['m1']],
+      ['stage-sent-back', ['s1']],
+      ['stage-held', ['m1']],
+    ]);
   });
 
   // Breaks when the preview names a reviewer while the demo runs, where a
@@ -3890,6 +3930,7 @@ describe('workflowMainPart › stage review', () => {
 
     expect(restarted.lastFlow()?.review?.state).toBe('revising');
     expect(mailOf(restarted)).toEqual([]);
+    await restarted.emit('mailbox.receipt', NOTE_TAKEN_IN);
     await restarted.agentEvent({ type: 'turnStarted', at: START });
     await restarted.agentEvent({ type: 'turnEnded', at: START });
     expect(restarted.lastFlow()?.review?.state).toBe('held');
@@ -3937,6 +3978,19 @@ describe('workflowMainPart › stage review', () => {
       stage: 'planReady',
       state: 'held',
       mail: [['stage-held', ['m1']]],
+    },
+    {
+      name: 'a revising record with its note still waiting stays revising',
+      saved: {
+        stage: 'planReady',
+        review: {
+          ...SAVED_REVISING,
+          handOff: { messageId: 2, takenInTurn: null },
+        },
+      },
+      stage: 'planReady',
+      state: 'revising',
+      mail: [],
     },
     {
       name: 'another host id',
