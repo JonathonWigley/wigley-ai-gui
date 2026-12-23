@@ -15,6 +15,7 @@ import {
   fillPlan,
   liveWaits,
   type PendingEcho,
+  paneOf,
   panesToClose,
   restorePlan,
   type SelectionTarget,
@@ -487,6 +488,12 @@ export function createSessionsPageModel(
         if (!isSelectionRowless) {
           placeSelection(before, next, seen.removed, seen.wasSplit);
         }
+      }
+      const panes = view.panes.sessions();
+      if (
+        changes.changed.some((row) => paneOf(panes, row.sessionId) !== null)
+      ) {
+        savePanes();
       }
     } finally {
       isApplying = false;

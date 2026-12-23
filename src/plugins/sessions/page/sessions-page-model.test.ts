@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { UiState } from '../../../contracts/ui-state';
 import {
   closePane,
@@ -7,6 +7,7 @@ import {
   singlePane,
 } from '../../../shared/page/pane-tree/pane-tree';
 import type { SessionRow } from '../contract';
+import { sessionRow } from '../contract.test-support';
 import { fakeUiState, hostRow, savedSplit } from './session-fakes';
 import {
   createSessionsPageModel,
@@ -176,6 +177,55 @@ describe('sessions page model', () => {
     expect(page.panes()).toEqual({ 'pane-1': 's2' });
     expect(page.dropped).toEqual(['s1']);
   });
+
+  it.each<{
+    case: string;
+    shown: [string | null, string];
+    hidden: [string, string];
+    written: unknown[];
+  }>([
+    {
+      case: 'a shown row moves to a new host id',
+      shown: ['h1', 'h2'],
+      hidden: ['h3', 'h3'],
+      written: [{ 'pane-1': 'h2' }],
+    },
+    {
+      case: 'a shown row gets its first host id',
+      shown: [null, 'h2'],
+      hidden: ['h3', 'h3'],
+      written: [{ 'pane-1': 'h2' }],
+    },
+    {
+      case: 'only a row no pane shows moves',
+      shown: ['h1', 'h1'],
+      hidden: ['h3', 'h4'],
+      written: [],
+    },
+  ])(
+    'writes the panes under the ids shown when $case',
+    async ({ shown, hidden, written }) => {
+      const uiState = fakeUiState();
+      const page = startModel(uiState);
+      const rowsAt = (at: 0 | 1) => [
+        sessionRow('s1', { hostSessionId: shown[at] }),
+        sessionRow('s2', { hostSessionId: hidden[at] }),
+      ];
+      page.setMain(rowsAt(0), 's1');
+      page.model.ready();
+      await settle();
+      const set = vi.spyOn(uiState, 'set');
+
+      page.setMain(rowsAt(1), 's1');
+      page.model.applyNotice();
+
+      expect(
+        set.mock.calls.map(
+          ([, value]) => (value as { sessions: unknown }).sessions,
+        ),
+      ).toEqual(written);
+    },
+  );
 
   it('places nothing for the echo of its own activate', async () => {
     const page = startModel(savedSplit('a'));
