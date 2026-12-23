@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.132.0 — 2026-12-23
+
 ### Changed
 
 - A manager's pinned rules are shorter: a core, and ten reference files it reads when each is needed. A worker's rules are shorter too.
