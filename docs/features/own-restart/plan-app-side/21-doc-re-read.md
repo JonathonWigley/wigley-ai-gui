@@ -1,6 +1,6 @@
 # 21 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only, written against settled code
 Wave: 8 · Depends on: 18 (reads its finished code), 19 (reads its finished code), 20 (reads its finished code)
@@ -50,3 +50,7 @@ behaviour the code does not have, and no line carries the planned mark.
 Tests:     none new
 Done when: both commands print nothing; `npm run lint` and `npm test -- scripts/readme-coverage.test.mts` exit 0
 Commit:    one commit, by pathspec
+
+## Proof
+
+Commit 5edb0bb4b 2c6315515 · proof: both greps print nothing; lint passes; readme-coverage passes 292; both diffs read · concerns: claude-stream.md needed no edit; mailbox, workflow, scoped-agents and managers design docs changed though the task did not list them; that /clear in a gate wait drops the wait was read from code, not run

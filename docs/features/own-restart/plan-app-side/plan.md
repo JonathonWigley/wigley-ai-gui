@@ -319,7 +319,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [x] [The sixteen form cases](20-form-cases.md) — after 07, 10, 12, 15, 16
 
 ### Wave 8
-- [ ] [Doc re-read](21-doc-re-read.md) — after 18, 19, 20
+- [x] [Doc re-read](21-doc-re-read.md) — after 18, 19, 20
 - [ ] [Final verification](22-final-verification.md)
 
 ## Run log
@@ -346,6 +346,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 17 · deep: context and gap bounds → deep, tests on hard · 8ce3511ef · own-restart tests pass, 189 of them again after the contract amend (431014c6a); typecheck and lint pass · concerns: start-tokens repeats the load and write shape of note-state; NoteStates.drop writes even with no state; a turn started and finished during build is not seen; auto-compact turned off leaves its last threshold in the slot until restart; ephemeral rows can get a start-tokens entry; latest keeps closed conversations' usage; an undone after gone answers taken; flush in start.test.ts is a real setTimeout(0)
 - 20 · deep · d7006efd8 · 22 of 22 tests pass alone on the merged tree; typecheck, lint and the whole run follow once 18 is in · concerns: no app defect found; form probe settings are off in this file; primer and picker wakes are counted by the collect tool's name; three planned test names have their variable part moved to the end, since vitest reads it as one key; chat-view.test.ts and chat-sessions.test.ts hold older names of the shape that prints undefined
 - 18 · hard · d7137c793 · chain-history 16, carried-conversations 21, chat-sessions 1,069, chat start 155 and conversation-swap 102 tests pass, each file alone; typecheck passes; the whole run follows · concerns: agent-chat/design.md, Taken in late, still says mailTakenInLate fires once and names no recovered mail (goes to 21); an unread-history notice made in the very millisecond a note span ends is left out; adopting a carried-away run with no open row opens the old half, as the plan says
+- 21 · standard: call bound twice → standard · 5edb0bb4b 2c6315515 · both greps print nothing; lint passes; readme-coverage passes 292; both diffs read · concerns: claude-stream.md needed no edit; mailbox, workflow, scoped-agents and managers design docs changed though the task did not list them; that /clear in a gate wait drops the wait was read from code, not run
 ### Contract changes
 - NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
 - ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
@@ -453,6 +454,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - a swap recovery finishes from the transcript is recorded before the history is read — else that read sees no chain — a quit in between leaves it recorded early and the next start repeats the event · group 18
 - a restart line already shown keeps its values, in the history's place — the after-size can arrive during the read — only that line's figures · group 18
 - restartText_AfterRestore_ReadsTheFile is in start.test.ts — restartText is handled in start.ts — no cost · group 18
+- mailbox, workflow and scoped-agents design docs are brought up to date here — the feature made lines in them untrue — costs nothing if wrong · group 21
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
@@ -468,6 +470,27 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - src/plugins/chat/main/chat-sessions.ts restDetached — isCarriedStart stayed set after the harness left — reset there · group 15
 - own-restart facts.test.ts and start.test.ts — main's Initiative gained six fields — fixtures build on initiativeOf · group merge 34511727a
 ### Review depth
+- 01 · depth Full · changes a shared contract · cites: ChatEntry gains the kind 'restart' (called by the main agent from the diffs it read, no reader started)
+- 02 · depth Full · changes a shared contract · cites: contracts/processes.ts and contracts/files.ts gain input and a private file (main agent)
+- 03 · depth Full · changes a shared contract · cites: hostSessionChanged gains carried (main agent)
+- 04 · depth Standard · 10 hunks, one fold moved to src/shared · cites: src/shared/latest-usage.ts (main agent)
+- 05 · depth Full · code rule · cites: src/contracts/agent.ts restartPlan
+- 06 · depth Full · code rule, rung deep · cites: the wait verdict
+- 07 · depth Full · code rule · cites: src/shared/agent-forms/form-owner.ts
+- 08 · depth Full · changes saved data · cites: open-sessions.ts pastHostSessionIds (main agent)
+- 09 · depth Full · code rule · cites: note-turn.ts
+- 10 · depth Full · changes a shared contract · cites: the form type hook in contracts/agent-forms.ts (main agent)
+- 11 · depth Full · changes saved data · cites: flow-store.ts reloadsDue (main agent)
+- 12 · depth Standard · hard rung, inside managers and mailbox · cites: carried-prefix.ts (main agent)
+- 13 · depth Standard · one listener in each of six plugins · cites: retro-queue.ts (main agent)
+- 14 · depth Full · code rule · cites: carry-over.ts
+- 15 · depth Full · code rule · cites: conversation-swap.ts
+- 16 · depth Full · code rule · cites: the recovery table
+- 17 · depth Full · code rule · cites: row-runs.ts
+- 18 · depth Standard · hard rung, inside chat · cites: chain-history.ts (main agent)
+- 19 · depth Full · code rule · cites: stand-in.ts
+- 20 · depth Full · code rule, rung deep · cites: own-restart-forms.test.ts
+- 21 · depth Full · the doc re-read · cites: docs/features/own-restart/design.md
 ### Review rounds
 ### Test gate
 
