@@ -5,6 +5,7 @@
 - **Starting a worker** — cards, decisions, role, model and effort.
 - **The start message** — the ask, research, references and checks.
 - **Linking and changing a running worker** — attach, detach, model and effort.
+- **Pins** — review them before each worker start.
 
 ## Starting a worker
 
@@ -20,6 +21,12 @@
 - **Title, model and effort.** Name a 2 to 4 word `title`, `model` and `effort` on every start: the user's word or a standing decision first, else what the
   manager role's rules, § Starting a worker, give. A model named in the prompt does nothing, and a left-out one falls to
   the profile's default, Opus on a Claude profile, whatever the work: the user cancelled such workers.
+
+## Pins
+
+Before each worker start, review every pin of the domains its cards belong to
+(`decision show <domain> --own --brief --qualified`). Keep one that is still true and that this domain's workers still
+need from the start. Unpin any other with `decision unpin <domain> <id>`, and correct one that is out of date.
 
 ## The start message
 

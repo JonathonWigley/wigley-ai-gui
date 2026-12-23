@@ -6,6 +6,16 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager now does an intent check every 50 turns: it looks back over the work for drift, contradictions and lost asks, and asks you about anything that needs changing or reconfirming.
+
+### Changed
+
+- A manager now carries feedback that changes direction to every task in progress it affects, other managers' tasks included, and asks you which holds when it contradicts an earlier choice of yours.
+- A manager now records a rule that binds only its own domains without a change card, and shows you one for any rule that reaches further.
+- A manager now pins only what workers need from their first message, and reviews those pins before each worker start.
+
 ## 1.135.0 — 2026-12-23
 
 ### Changed
