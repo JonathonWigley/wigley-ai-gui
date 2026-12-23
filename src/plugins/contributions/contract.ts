@@ -59,8 +59,9 @@ export interface FeatureStrategies {
 // The reader's value must be JSON, since it travels in a slot.
 // `strategies` returns `[]` before `ready` and for a key no reader holds.
 // `onChanged` hears a key's new strategies after each change of them, never
-// on a dispose. `ready` resolves once the first scan settles, even one that
-// failed.
+// on a dispose. The first scan runs once every main part has started, so it
+// sees each harness registered at launch; `ready` resolves once it settles,
+// even one that failed, or when the part stops before it runs.
 export interface ContributionsMainExports {
   registerFeature<V>(
     key: FeatureKey,

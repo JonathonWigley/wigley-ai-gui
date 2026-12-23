@@ -74,13 +74,13 @@ function reviewIn(state: StageReviewState, stage = 'planReady'): StageReview {
 
 describe('declared ids', () => {
   it('actionCommandShortId_QualifiedWorkflow_DashesTheColon', () => {
-    expect(actionCommandShortId('wigley:large', 'clearAndMake')).toBe(
-      'wigley-large-clearAndMake',
+    expect(actionCommandShortId('wigley:build', 'clearAndMake')).toBe(
+      'wigley-build-clearAndMake',
     );
   });
 
   it('qualifiedWorkflowId_PluginAndId_JoinsWithAColon', () => {
-    expect(qualifiedWorkflowId('wigley', 'large')).toBe('wigley:large');
+    expect(qualifiedWorkflowId('wigley', 'build')).toBe('wigley:build');
   });
 });
 

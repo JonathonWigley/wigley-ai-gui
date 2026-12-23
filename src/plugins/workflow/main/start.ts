@@ -88,13 +88,13 @@ import { isInWorkFolder, signalOf } from './agent-signals';
 import { APPROVAL_STOP_HOOK, createApprovalStop } from './approval-stop';
 import { registerDemoSteps } from './demo-steps';
 import { addDriveActions } from './drive-actions';
-import { createFlowStore } from './flow-store';
+import { createFlowStore, isDroppedWorkflow } from './flow-store';
 import { createHeadlessLines } from './headless-line';
 import { createRunLog } from './run-log';
 import { createRunMeter } from './run-meter';
 import { createRunWriter } from './run-writer';
-import { sampleLargeSelfTestScript } from './sample-large-selftest-script';
-import { sampleLevelSelfTestScripts } from './sample-selftest-scripts';
+import { sampleBuildSelfTestScript } from './sample-build-selftest-script';
+import { sampleSpikeSelfTestScript } from './sample-selftest-scripts';
 import { SESSION_NOTE } from './session-note';
 import { createStaleListGate, STALE_LIST_GATE_HOOK } from './stale-list-gate';
 import { createStageReviews, type ReviewOutcome } from './stage-reviews';
@@ -141,9 +141,9 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // fold and a sample workflow's enable as drive actions. A demo session (an
 // ephemeral open, or a row on the demo harness) opens no flow, so nothing of it
 // reaches `flows.json`; registers the main halves of the `workflow.engine` demo
-// step and the four sample workflows' steps. Exports `addWorkflow`, `signal`,
+// step and the two sample workflows' steps. Exports `addWorkflow`, `signal`,
 // `observe`, and `stageFinishes` for whether a flow sits in a stage that
-// finishes its run. Under the self-test, hands the four sample workflows'
+// finishes its run. Under the self-test, hands the two sample workflows'
 // scripts, each adding its sample declaration. Registers the `workflows` and
 // `planFormat` readers with contributions, runs the built-in Checklist and
 // Manager flows and every declared workflow `workflow.off` leaves on (published
@@ -239,10 +239,26 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     );
     // Each `holdFoldsUntil` promise.
     const holds: Promise<unknown>[] = [];
+    const retireDroppedFlows = () => {
+      if (isStopped) {
+        return;
+      }
+      const declared = declaredWorkflows(
+        contributions.strategies('workflows'),
+        contributions.strategies('planFormat'),
+        [],
+      );
+      store.retire(
+        (id) =>
+          isDroppedWorkflow(id, declared) &&
+          !addedDeclared.some((entry) => entry.id === id),
+      );
+    };
     // The flows loaded, the first enabled set registered and the holds settled,
     // so no signal folds before the declared workflows can claim it or before a
     // manager row has its base.
     const ready = Promise.all([flowsLoaded, declaredRead])
+      .then(retireDroppedFlows)
       .then(() => Promise.allSettled(holds))
       .then(() => undefined);
     // Runs `work` once the flows load, unless the part stopped by then;
@@ -1348,7 +1364,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         hooks: selfTestHooks,
       };
       selfTest.run(
-        sampleLargeSelfTestScript({
+        sampleBuildSelfTestScript({
           ...deps,
           planRunsFolder: services.paths.join(
             appEndpointDir(
@@ -1360,9 +1376,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           ),
         }),
       );
-      for (const script of sampleLevelSelfTestScripts(deps)) {
-        selfTest.run(script);
-      }
+      selfTest.run(sampleSpikeSelfTestScript(deps));
     }
     return {
       commands: {

@@ -12,6 +12,21 @@ changes for the user.
 - A worker whose process crashes while it waits on its own work now wakes its manager.
 - A worker whose wait ends with no turn of its own is now reported to its manager after a minute, not at the next stall mark.
 
+## 1.138.0 — 2026-12-23
+
+### Changed
+
+- The app follows the Build and Spike workflows. A session saved on Small, Medium or Large moves to the plain checklist once the plugin drops them.
+- The text a manager reads when it starts a worker or answers its escalation no longer names the old workflow sizes.
+
+### Added
+
+- A workflow's start can clear the old plan while keeping one its argument names.
+
+### Fixed
+
+- Features that read an installed plugin's settings have them from the start instead of a moment later.
+
 ## 1.137.0 — 2026-12-23
 
 ### Added

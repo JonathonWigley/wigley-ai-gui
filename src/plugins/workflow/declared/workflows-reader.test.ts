@@ -1,26 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowDecl } from '../../../contracts/contributions';
 import {
-  SAMPLE_LARGE,
-  SAMPLE_MEDIUM,
+  SAMPLE_BUILD,
   SAMPLE_PLAN_FORMAT,
-  SAMPLE_SMALL,
+  SAMPLE_SPIKE,
   SAMPLE_SOURCE,
   SAMPLE_WORKFLOWS,
   strategyOf,
 } from './sample-fixtures.test-support';
 import { declaredWorkflows, workflowsReader } from './workflows-reader';
 
-// The Large example's stage indexes the refusal rows name.
+// The Build example's stage indexes the refusal rows name.
 const PRIMER = 1;
 const INTERVIEW = 3;
 const PLAN_READY = 6;
 const MAKE = 7;
 const REVIEW = 8;
 
-// A section holding the Large example after `change`.
-function largeWith(change: (decl: WorkflowDecl) => void): WorkflowDecl[] {
-  const decl = structuredClone(SAMPLE_LARGE);
+// A section holding the Build example after `change`.
+function buildWith(change: (decl: WorkflowDecl) => void): WorkflowDecl[] {
+  const decl = structuredClone(SAMPLE_BUILD);
   change(decl);
   return [decl];
 }
@@ -29,12 +28,12 @@ function stage(decl: WorkflowDecl, index: number) {
   return decl.stages[index];
 }
 
-// A section holding the Large example after `change` to `planReady`'s review,
+// A section holding the Build example after `change` to `planReady`'s review,
 // read as JSON so a row can give a field the wrong type.
-function largeReviewWith(
+function buildReviewWith(
   change: (review: Record<string, unknown>) => void,
 ): WorkflowDecl[] {
-  return largeWith((decl) =>
+  return buildWith((decl) =>
     change(
       stage(decl, PLAN_READY).review as unknown as Record<string, unknown>,
     ),
@@ -42,7 +41,7 @@ function largeReviewWith(
 }
 
 describe('workflowsReader', () => {
-  it('Read_TheFourSamples_Pass', () => {
+  it('Read_TheSamples_Pass', () => {
     expect(workflowsReader.read(SAMPLE_WORKFLOWS, SAMPLE_SOURCE)).toEqual({
       ok: true,
       value: SAMPLE_WORKFLOWS,
@@ -52,26 +51,26 @@ describe('workflowsReader', () => {
   it.each<{ name: string; section: unknown; reason: string }>([
     {
       name: 'a claim in no skill trigger',
-      section: largeWith((decl) => decl.claims.push('wigley:other')),
-      reason: '[0].claims[3]: wigley:other is in 0 skill triggers, not one',
+      section: buildWith((decl) => decl.claims.push('wigley:other')),
+      reason: '[0].claims[2]: wigley:other is in 0 skill triggers, not one',
     },
     {
       name: 'a claim in two skill triggers',
-      section: largeWith((decl) =>
-        stage(decl, REVIEW).enter.push({ skill: 'wigley:make' }),
+      section: buildWith((decl) =>
+        stage(decl, REVIEW).enter.push({ skill: 'wigley:build' }),
       ),
-      reason: '[0].claims[2]: wigley:make is in 2 skill triggers, not one',
+      reason: '[0].claims[0]: wigley:build is in 2 skill triggers, not one',
     },
     {
       name: 'a group named like a stage',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         decl.groups = { ...decl.groups, make: ['make'] };
       }),
       reason: '[0].groups.make: a group is named like a stage',
     },
     {
       name: 'a from naming nothing',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, INTERVIEW).enter = [
           { step: 'interview', from: ['nowhere'] },
         ];
@@ -81,7 +80,7 @@ describe('workflowsReader', () => {
     },
     {
       name: 'an auto naming an openPlan action',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, PLAN_READY).auto = 'openPlan';
       }),
       reason:
@@ -89,28 +88,28 @@ describe('workflowsReader', () => {
     },
     {
       name: 'reopens without finishes',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, MAKE).reopens = true;
       }),
       reason: '[0].stages[7].reopens: only a stage that finishes reopens',
     },
     {
       name: 'a send with no text',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         delete decl.actions?.retro?.text;
       }),
       reason: '[0].actions.retro.text: not a non-empty string',
     },
     {
       name: 'an unknown template variable',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, MAKE).progress = ' {plan.done}';
       }),
       reason: '[0].stages[7].progress: {plan.done} is not a template variable',
     },
     {
       name: '{plan} outside an action text',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, MAKE).detail = ['{plan}'];
       }),
       reason:
@@ -118,7 +117,7 @@ describe('workflowsReader', () => {
     },
     {
       name: '{plan.file} in a stage progress',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, MAKE).progress = ' {plan.file}';
       }),
       reason:
@@ -126,10 +125,10 @@ describe('workflowsReader', () => {
     },
     {
       name: '{plan.file} in an action text',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         const clearAndMake = decl.actions?.clearAndMake;
         if (clearAndMake !== undefined) {
-          clearAndMake.text = '/wigley:make {plan.file}';
+          clearAndMake.text = '/wigley:build {plan.file}';
         }
       }),
       reason:
@@ -137,21 +136,21 @@ describe('workflowsReader', () => {
     },
     {
       name: 'a review not an object',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         (stage(decl, PLAN_READY) as { review?: unknown }).review = 'held';
       }),
       reason: '[0].stages[6].review: not an object',
     },
     {
       name: 'a review with no heldActivity',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         delete review.heldActivity;
       }),
       reason: '[0].stages[6].review.heldActivity: not an object',
     },
     {
       name: 'a heldActivity of a bad tone',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.heldActivity = { word: 'plan approval', tone: 'loud' };
       }),
       reason:
@@ -159,35 +158,35 @@ describe('workflowsReader', () => {
     },
     {
       name: 'a review with no revisingWord',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         delete review.revisingWord;
       }),
       reason: '[0].stages[6].review.revisingWord: not a non-empty string',
     },
     {
       name: 'an empty revisingWord',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.revisingWord = '';
       }),
       reason: '[0].stages[6].review.revisingWord: not a non-empty string',
     },
     {
       name: 'a subject not a string',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.subject = 7;
       }),
       reason: '[0].stages[6].review.subject: not a string',
     },
     {
       name: 'a subject naming an unknown variable',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.subject = '{nope}';
       }),
       reason: '[0].stages[6].review.subject: {nope} is not a template variable',
     },
     {
       name: 'an empty approve',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.approve = [];
       }),
       reason:
@@ -195,14 +194,14 @@ describe('workflowsReader', () => {
     },
     {
       name: 'an approve id naming no action',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.approve = ['nope'];
       }),
       reason: '[0].stages[6].review.approve: nope is not an action',
     },
     {
       name: "an approve id outside the stage's actions",
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.approve = ['resumeMake'];
       }),
       reason:
@@ -210,7 +209,7 @@ describe('workflowsReader', () => {
     },
     {
       name: 'an approve id of an openPlan action',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.approve = ['openPlan'];
       }),
       reason:
@@ -218,7 +217,7 @@ describe('workflowsReader', () => {
     },
     ...[-1, 1.5, '2'].map((sendBacks) => ({
       name: `sendBacks ${JSON.stringify(sendBacks)}`,
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.sendBacks = sendBacks;
       }),
       reason:
@@ -226,14 +225,14 @@ describe('workflowsReader', () => {
     })),
     {
       name: 'an id with -',
-      section: largeWith((decl) => {
-        decl.id = 'large-plan';
+      section: buildWith((decl) => {
+        decl.id = 'build-plan';
       }),
       reason: '[0].id: not a letter followed by letters and digits',
     },
     {
       name: 'an action id with -',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         decl.actions = {
           ...decl.actions,
           'clear-all': { kind: 'send', label: 'Clear', text: '/clear' },
@@ -244,23 +243,26 @@ describe('workflowsReader', () => {
     },
     {
       name: 'order 1000',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         decl.order = 1000;
       }),
       reason: '[0].order: not a number below 1000',
     },
     {
       name: 'a flagsUnclaimedWork not true',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         (decl as { flagsUnclaimedWork?: unknown }).flagsUnclaimedWork = false;
       }),
       reason: '[0].flagsUnclaimedWork: not true',
     },
     {
       name: "a claimed skill's from without the stage a claim lands on",
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, PRIMER).enter = [
-          { skill: 'wigley:feature-primer', from: ['idle', 'closed'] },
+          {
+            skill: 'wigley:feature-primer',
+            from: ['idle', 'closed', 'done', 'answered'],
+          },
         ];
       }),
       reason:
@@ -268,9 +270,12 @@ describe('workflowsReader', () => {
     },
     {
       name: "a claimed skill's from without a finishing stage",
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, PRIMER).enter = [
-          { skill: 'wigley:feature-primer', from: ['primer', 'idle'] },
+          {
+            skill: 'wigley:feature-primer',
+            from: ['primer', 'idle', 'done', 'answered'],
+          },
         ];
       }),
       reason:
@@ -278,7 +283,7 @@ describe('workflowsReader', () => {
     },
     {
       name: "a claimed skill's trigger with when",
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, PRIMER).enter = [
           { skill: 'wigley:feature-primer', when: ['idle'] },
         ];
@@ -292,18 +297,18 @@ describe('workflowsReader', () => {
       { name: 'a not of a number', when: { not: 1 } },
     ].map(({ name, when }) => ({
       name,
-      section: largeWith((decl) => {
-        stage(decl, MAKE).enter[2] = {
+      section: buildWith((decl) => {
+        stage(decl, MAKE).enter[1] = {
           event: 'turnEnded',
-          from: ['featureRun'],
+          from: ['planning'],
           when: [when as never],
         };
       }),
-      reason: '[0].stages[7].enter[2].when[0]: not a predicate',
+      reason: '[0].stages[7].enter[1].when[0]: not a predicate',
     })),
     {
       name: 'a tool trigger with a step',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, INTERVIEW).enter.push({
           tool: 'ask_round',
           step: 'interview',
@@ -314,7 +319,7 @@ describe('workflowsReader', () => {
     },
     {
       name: 'a tool trigger with clearsPlan',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, INTERVIEW).enter.push({
           tool: 'ask_round',
           clearsPlan: true,
@@ -325,7 +330,7 @@ describe('workflowsReader', () => {
     },
     {
       name: 'an empty key',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         const retro = decl.actions?.retro;
         if (retro !== undefined) {
           retro.key = '';
@@ -335,12 +340,12 @@ describe('workflowsReader', () => {
     },
     {
       name: 'an id declared twice',
-      section: [SAMPLE_SMALL, SAMPLE_SMALL],
-      reason: '[1].id: small is already declared at [0]',
+      section: [SAMPLE_SPIKE, SAMPLE_SPIKE],
+      reason: '[1].id: spike is already declared at [0]',
     },
     {
       name: 'a section that is not an array',
-      section: SAMPLE_SMALL,
+      section: SAMPLE_SPIKE,
       reason: 'not an array of workflow declarations',
     },
   ])('Read_$name_IsRefusedWithItsPath', ({ section, reason }) => {
@@ -353,50 +358,56 @@ describe('workflowsReader', () => {
   it.each<{ name: string; section: WorkflowDecl[] }>([
     {
       name: 'a review subject of {plan}',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.subject = '{plan}';
       }),
     },
     {
       name: 'a review with sendBacks 0',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         review.sendBacks = 0;
       }),
     },
     {
       name: 'a review with no subject',
-      section: largeReviewWith((review) => {
+      section: buildReviewWith((review) => {
         delete review.subject;
       }),
     },
     {
       name: 'planStarted and a not of a counterRose in when',
-      section: largeWith((decl) => {
-        stage(decl, MAKE).enter[2] = {
+      section: buildWith((decl) => {
+        stage(decl, MAKE).enter[1] = {
           event: 'turnEnded',
-          from: ['featureRun'],
+          from: ['planning'],
           when: ['planStarted', { not: { counterRose: 'r' } }],
         };
       }),
     },
     {
       name: 'a tool trigger',
-      section: largeWith((decl) => {
+      section: buildWith((decl) => {
         stage(decl, MAKE).enter.push({ tool: 'ask_round', from: ['review'] });
       }),
     },
     {
-      name: "a claimed skill's from listing the stage a claim lands on and the finishing stage",
-      section: largeWith((decl) => {
+      name: "a claimed skill's from listing the stage a claim lands on and each finishing stage",
+      section: buildWith((decl) => {
         stage(decl, PRIMER).enter = [
-          { skill: 'wigley:feature-primer', from: ['primer', 'closed'] },
+          {
+            skill: 'wigley:feature-primer',
+            from: ['primer', 'closed', 'done', 'answered'],
+          },
         ];
       }),
     },
     {
       name: "a claimed skill's from naming a group holding those stages",
-      section: largeWith((decl) => {
-        decl.groups = { ...decl.groups, start: ['primer', 'closed'] };
+      section: buildWith((decl) => {
+        decl.groups = {
+          ...decl.groups,
+          start: ['primer', 'closed', 'done', 'answered'],
+        };
         stage(decl, PRIMER).enter = [
           { skill: 'wigley:feature-primer', from: ['start'] },
         ];
@@ -414,24 +425,24 @@ describe('declaredWorkflows', () => {
   it('DeclaredWorkflows_QualifiesJoinsPlanFormatAndLeavesOutOff', () => {
     const declared = declaredWorkflows(
       [
-        strategyOf('wigley', [SAMPLE_SMALL, SAMPLE_LARGE]),
-        strategyOf('acme', [SAMPLE_MEDIUM]),
+        strategyOf('wigley', [SAMPLE_SPIKE, SAMPLE_BUILD]),
+        strategyOf('acme', [SAMPLE_SPIKE]),
       ],
       [strategyOf('wigley', SAMPLE_PLAN_FORMAT)],
-      ['wigley:small'],
+      ['wigley:spike'],
     );
 
     expect(declared).toEqual([
       {
-        id: 'wigley:large',
+        id: 'wigley:build',
         pluginName: 'wigley',
-        decl: SAMPLE_LARGE,
+        decl: SAMPLE_BUILD,
         planFormat: SAMPLE_PLAN_FORMAT,
       },
       {
-        id: 'acme:medium',
+        id: 'acme:spike',
         pluginName: 'acme',
-        decl: SAMPLE_MEDIUM,
+        decl: SAMPLE_SPIKE,
         planFormat: null,
       },
     ]);

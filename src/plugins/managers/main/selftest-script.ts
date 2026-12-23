@@ -74,15 +74,19 @@ const GROUPS: SelfTestGroup[] = [
   },
   {
     name: 'plan approval hold',
-    why: "A worker of a manager whose sample Large reaches plan ready is held for the manager's review: its row tag reads plan approval and its stop sends no worker-stopped.",
+    why: "A worker of a manager whose sample Build reaches plan ready is held for the manager's review: its row tag reads plan approval and that turn's stop sends no worker-stopped.",
     steps: [
       {
         keys: [
           'i',
-          ...`/${sampleQualified('feature')} ${FAKE_WORKFLOW_FEATURE_TEXT}`,
+          ...`/${sampleQualified('build')} ${FAKE_WORKFLOW_FEATURE_TEXT}`,
           'Escape',
           'Enter',
         ],
+        expect: `[workflow] ${WORKER_FOLDER} shows plan`,
+      },
+      {
+        keys: ['i', ...'fake: next turn', 'Escape', 'Enter'],
         expect: `[workflow] ${WORKER_FOLDER} shows planReady`,
         alsoExpect: [
           new RegExp(
@@ -215,7 +219,7 @@ export interface ManagersSelfTestDeps {
   hooks: WorkflowSelfTestHooks;
 }
 
-// The script's first open adds the sample Large through the workflow's self-test hooks for the rest of the app's run,
+// The script's first open adds the sample Build through the workflow's self-test hooks for the rest of the app's run,
 // since the self-test home has no installed agent plugin. Each run undoes what an earlier run left: the fake's plan
 // under the worker's `docs`, the sessions in the two project folders and the worker folder's flows, so no hold
 // survives, and the connected session, since `open` runs on each page load. It then launches the worker's session,
@@ -229,6 +233,7 @@ export function managersSelfTestScript(
   let added: Disposable | null = null;
   let made: Promise<Projects> | null = null;
   let connected: ConnectedSession | null = null;
+  let turnEndListener: Disposable | null = null;
 
   async function trashEarlierPlan(workerDir: string): Promise<void> {
     try {
@@ -256,7 +261,7 @@ export function managersSelfTestScript(
     settings: {},
     scrollsItself: [],
     open() {
-      added ??= hooks.addSample('large');
+      added ??= hooks.addSample('build');
       made ??= makeProjects().catch((error: unknown) => {
         made = null;
         throw error;
@@ -267,7 +272,17 @@ export function managersSelfTestScript(
         await chat.closeSessionsIn(workerDir);
         hooks.forgetFlows(workerDir);
         await chat.closeSessionsIn(bossDir);
-        await chat.launch({
+        const turnEnds = new Map<string, number>();
+        let workerId: string | null = null;
+        turnEndListener?.dispose();
+        turnEndListener = hooks.onMainTurnEnded((sessionId) => {
+          const count = (turnEnds.get(sessionId) ?? 0) + 1;
+          turnEnds.set(sessionId, count);
+          if (sessionId === workerId && count === 2) {
+            hooks.callStepTool(sessionId, 'plan');
+          }
+        });
+        workerId = await chat.launch({
           projectDir: workerDir,
           profile: 'work',
           message: { text: WORKER_TITLE, images: [] },

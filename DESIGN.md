@@ -883,9 +883,9 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   holding the action and starts on the composer's left edge; an idle session draws no strip. The side
   pane sits beside the transcript from the first read of a plan (a plan pane) or the agent's first checklist: the status mark and line (pending in `fg-tertiary`,
   running in `status-running`, ready in `accent`, paused in `status-warning`, done in `status-success`), the stage's
-  detail, a progress meter, the checklist and every action as buttons. A plan pane (`sidePane.kind` `plan`, titled `Plan` in Large) folds finished waves into one
+  detail, a progress meter, the checklist and every action as buttons. A plan pane (`sidePane.kind` `plan`, titled `Plan` in Build) folds finished waves into one
   toggle row, shows the current wave under its header with a mark per task (filled once done), and lists each later wave
-  in full under its own header, all on the pane's left edge. A checklist pane (`sidePane.kind` `checklist`, titled `Checklist` in the Checklist flow, Spike, Small and Medium) draws the status
+  in full under its own header, all on the pane's left edge. A checklist pane (`sidePane.kind` `checklist`, titled `Checklist` in the Checklist flow and Spike) draws the status
   mark and line, a `<checked>/<total>` line, the progress meter and one flat list with a mark per item, and no actions. An idle session, a session with no plan or checklist and a hidden pane draw no pane. A
   disabled action draws disabled.
 - **Floating:** pickers (the leader search's rows included), help and dialogs use the floating material with `row-list` rows
@@ -923,7 +923,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   Docs (`docs-docs-*`) in both transparency settings, the docs kind picker, completion list and
   session Docs tab (`docs-kind-picker`, `docs-completion`, `docs-session-tab`), the shell layout
   swap (`forms-shell-layout-*`) and the layout previews (`forms-preview-*`, `primer-preview*`,
-  `chat-chat-preview`), chat's visuals (`chat-visuals`) and the workflow strip and side pane (`workflow-strip-*`, `workflow-side-pane-hidden`, `workflow-spike-*`, `workflow-small-*` and `workflow-medium-*`). The
+  `chat-chat-preview`), chat's visuals (`chat-visuals`) and the workflow strip and side pane (`workflow-strip-*`, `workflow-side-pane-hidden`, `workflow-spike-*` and `workflow-build-*`). The
   gallery's and the keys plugin's main parts hand no self-test script, so forms' script saves the gallery's pages and
   the shell swap, and no screenshot shows keys' overlays. The agent checks them against
   this file — density, the one accent, each surface on its layer

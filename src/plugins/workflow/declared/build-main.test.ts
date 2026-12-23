@@ -10,9 +10,14 @@ import type {
   WorkflowSignal,
 } from '../contract';
 import { foldFlow, newFlow } from '../flow';
+import { createPlanFold } from '../plan/plan-fold';
 import { planFileName } from '../plan/read-plan';
 import { buildMainWorkflow } from './build-main';
-import { samplePlan, taskLine } from './sample-fixtures.test-support';
+import {
+  SAMPLE_PLAN_DIR,
+  samplePlan,
+  taskLine,
+} from './sample-fixtures.test-support';
 import { sampleDeclared } from './sample-workflows';
 import type { PlanFold } from './plan-fold';
 import { renderTemplate } from './templates';
@@ -25,16 +30,20 @@ const READS_PROGRESS: PlanFold = {
     signal.type === 'planChanged' && flow.plan !== null
       ? { ...flow.plan, progress: signal.progress }
       : flow.plan,
+  namesPlan: () => false,
 };
 
 const DEPS = { planFold: READS_PROGRESS, paths: posixPaths };
 
-const skill = (name: string, args = ''): WorkflowSignal => ({
+const skill = (
+  name: string,
+  argsPath: string | null = null,
+): WorkflowSignal => ({
   type: 'skillStarted',
   at: 1,
   skill: name,
-  args,
-  argsPath: null,
+  args: argsPath ?? '',
+  argsPath,
 });
 const step = (stage: string): WorkflowSignal => ({
   type: 'stepReported',
@@ -55,45 +64,46 @@ function folds(
   workflow: DeclaredWorkflow,
   flow: SessionFlow,
   signals: readonly WorkflowSignal[],
+  planFold: PlanFold = READS_PROGRESS,
 ): SessionFlow {
-  const workflows = [buildMainWorkflow(workflow, DEPS)];
+  const workflows = [buildMainWorkflow(workflow, { ...DEPS, planFold })];
   return signals.reduce(
     (current, signal) => foldFlow(current, signal, workflows),
     flow,
   );
 }
 
-const LARGE = sampleDeclared('large');
+const BUILD = sampleDeclared('build');
 
-// A Large flow in `stage` with a read plan of two open tasks.
-function largeIn(stage: string, fields: Partial<SessionFlow> = {}) {
+// A Build flow in `stage` with a read plan of two open tasks.
+function buildIn(stage: string, fields: Partial<SessionFlow> = {}) {
   return {
     ...newFlow('s1', '/r'),
-    workflow: LARGE.id,
+    workflow: BUILD.id,
     stage,
     plan: samplePlan(progress({})),
     ...fields,
   };
 }
 
-// The Large example with `interview` also entered on the explore step, so one
+// The Build example with `interview` also entered on the explore step, so one
 // signal matches a trigger of the current stage and one of a later stage.
-function largeWithSecondExploreTrigger(): DeclaredWorkflow {
-  const workflow = sampleDeclared('large');
+function buildWithSecondExploreTrigger(): DeclaredWorkflow {
+  const workflow = sampleDeclared('build');
   const interview = workflow.decl.stages.find(({ id }) => id === 'interview');
-  interview?.enter.push({ step: 'explore', from: ['featureRun'] });
+  interview?.enter.push({ step: 'explore', from: ['planning'] });
   return workflow;
 }
 
-const SMALL = sampleDeclared('small');
+const SPIKE = sampleDeclared('spike');
 
-function smallIn(stage: string, fields: Partial<SessionFlow> = {}) {
-  return { ...newFlow('s1', '/r'), workflow: SMALL.id, stage, ...fields };
+function spikeIn(stage: string, fields: Partial<SessionFlow> = {}) {
+  return { ...newFlow('s1', '/r'), workflow: SPIKE.id, stage, ...fields };
 }
 
-// The Large example with `make` also entered on any `ask_round` call.
-function largeWithMakeToolTrigger(): DeclaredWorkflow {
-  const workflow = sampleDeclared('large');
+// The Build example with `make` also entered on any `ask_round` call.
+function buildWithMakeToolTrigger(): DeclaredWorkflow {
+  const workflow = sampleDeclared('build');
   const make = workflow.decl.stages.find(({ id }) => id === 'make');
   make?.enter.push({ tool: 'ask_round' });
   return workflow;
@@ -131,122 +141,122 @@ describe('buildMainWorkflow › trigger rules', () => {
   }>([
     {
       name: 'an own skill outside its from keeps the stage and the plan',
-      flow: largeIn('explore'),
-      signal: skill('wigley:feature'),
-      expected: { stage: 'explore', plan: samplePlan(progress({})) },
+      flow: buildIn('make'),
+      signal: skill('wigley:build'),
+      expected: { stage: 'make', plan: samplePlan(progress({})) },
     },
     {
       name: 'a tool trigger matches a main call of its tool',
-      flow: largeIn('explore'),
+      flow: buildIn('explore'),
       signal: appTool('ask_round'),
       expected: { stage: 'interview' },
     },
     {
       name: 'a tool trigger does not match another tool',
-      flow: largeIn('explore'),
+      flow: buildIn('explore'),
       signal: appTool('send_message'),
       expected: { stage: 'explore' },
     },
     {
       name: 'a tool trigger does not match after a step report this turn',
-      flow: largeIn('explore', { stepReportedInTurn: true }),
+      flow: buildIn('explore', { stepReportedInTurn: true }),
       signal: appTool('ask_round'),
       expected: { stage: 'explore' },
     },
     {
       name: 'a tool trigger does not match in its own stage',
-      workflow: largeWithMakeToolTrigger(),
-      flow: largeIn('make', { plan: ROUND_UNRECORDED }),
+      workflow: buildWithMakeToolTrigger(),
+      flow: buildIn('make', { plan: ROUND_UNRECORDED }),
       signal: appTool('ask_round'),
       expected: { stage: 'make', plan: ROUND_UNRECORDED },
     },
     {
       name: "a fileWritten trigger matches the main agent's write",
-      workflow: SMALL,
-      flow: smallIn('scope'),
+      workflow: SPIKE,
+      flow: spikeIn('interview'),
       signal: written('main'),
       expected: { stage: 'build' },
     },
     {
       name: "a fileWritten trigger does not match a subagent's write",
-      workflow: SMALL,
-      flow: smallIn('scope'),
+      workflow: SPIKE,
+      flow: spikeIn('interview'),
       signal: written('a1'),
-      expected: { stage: 'scope' },
+      expected: { stage: 'interview' },
     },
     {
       name: 'a fileWritten trigger does not match a write outside the work folders',
-      workflow: SMALL,
-      flow: smallIn('scope'),
+      workflow: SPIKE,
+      flow: spikeIn('interview'),
       signal: written('main', '/tmp/brief.md', false),
-      expected: { stage: 'scope' },
+      expected: { stage: 'interview' },
     },
     {
       name: "a fileWritten trigger matches a write in the session's worktree",
-      workflow: SMALL,
-      flow: smallIn('scope'),
+      workflow: SPIKE,
+      flow: spikeIn('interview'),
       signal: written('main', '/w/.worktrees/r-fix/a.ts'),
       expected: { stage: 'build' },
     },
     {
       name: 'a fileWritten trigger does not match after a step report this turn',
-      workflow: SMALL,
-      flow: smallIn('scope', { stepReportedInTurn: true }),
+      workflow: SPIKE,
+      flow: spikeIn('interview', { stepReportedInTurn: true }),
       signal: written('main'),
-      expected: { stage: 'scope' },
+      expected: { stage: 'interview' },
     },
     {
       name: 'land keeps the stage it was entered from',
-      flow: largeIn('review'),
+      flow: buildIn('review'),
       signal: skill('wigley:wrap-up'),
       expected: { stage: 'land', enteredFrom: 'review' },
     },
     {
       name: 'closed entered from land keeps where land was entered from',
-      flow: largeIn('land', { enteredFrom: 'review' }),
+      flow: buildIn('land', { enteredFrom: 'review' }),
       signal: { type: 'planGone' },
       expected: { stage: 'closed', enteredFrom: 'review' },
     },
     {
       name: 'a step trigger does not match in its own stage',
-      flow: largeIn('explore'),
+      flow: buildIn('explore'),
       signal: step('explore'),
       expected: { stage: 'explore' },
     },
     {
       name: "a later stage's trigger wins over the current stage's",
-      workflow: largeWithSecondExploreTrigger(),
-      flow: largeIn('explore'),
+      workflow: buildWithSecondExploreTrigger(),
+      flow: buildIn('explore'),
       signal: step('explore'),
       expected: { stage: 'interview' },
     },
     {
       name: 'a from group lets interview in from explore',
-      flow: largeIn('explore'),
+      flow: buildIn('explore'),
       signal: step('interview'),
       expected: { stage: 'interview' },
     },
     {
-      name: 'a from group keeps interview out from make',
-      flow: largeIn('make'),
+      name: 'a from list keeps interview out from review',
+      flow: buildIn('review'),
       signal: step('interview'),
-      expected: { stage: 'make' },
+      expected: { stage: 'review' },
     },
     {
       name: 'planReady enters on an idle turn end with tasks',
-      flow: largeIn('plan', { turnRunning: true }),
+      flow: buildIn('plan', { turnRunning: true }),
       signal: { type: 'turnEnded' },
       expected: { stage: 'planReady' },
     },
     {
       name: 'planReady waits while a subagent runs',
-      flow: largeIn('plan', { turnRunning: true, runningSubagents: ['a1'] }),
+      flow: buildIn('plan', { turnRunning: true, runningSubagents: ['a1'] }),
       signal: { type: 'turnEnded' },
       expected: { stage: 'plan' },
     },
     {
       name: 'planReady waits for a plan with tasks',
-      flow: largeIn('plan', {
+      flow: buildIn('plan', {
         turnRunning: true,
         plan: samplePlan(progress({ total: 0, tasks: [] })),
       }),
@@ -255,7 +265,7 @@ describe('buildMainWorkflow › trigger rules', () => {
     },
     {
       name: 'review enters when a review round is added',
-      flow: largeIn('make', {
+      flow: buildIn('make', {
         plan: samplePlan(progress({ counters: { reviewRounds: 1 } }), {
           snapshots: { reviewRounds: 1 },
         }),
@@ -268,7 +278,7 @@ describe('buildMainWorkflow › trigger rules', () => {
     },
     {
       name: 'review waits while the round count holds',
-      flow: largeIn('make', {
+      flow: buildIn('make', {
         plan: samplePlan(progress({ counters: { reviewRounds: 1 } }), {
           snapshots: { reviewRounds: 1 },
         }),
@@ -281,42 +291,42 @@ describe('buildMainWorkflow › trigger rules', () => {
     },
     {
       name: 'closed keeps the stage it was entered from',
-      flow: largeIn('review'),
+      flow: buildIn('review'),
       signal: { type: 'planGone' },
       expected: { stage: 'closed', enteredFrom: 'review' },
     },
     {
       name: 'a busy planChanged in closed reopens to enteredFrom',
-      flow: largeIn('closed', { enteredFrom: 'fix', turnRunning: true }),
+      flow: buildIn('closed', { enteredFrom: 'fix', turnRunning: true }),
       signal: { type: 'planChanged', progress: progress({ checked: 1 }) },
       expected: { stage: 'fix', enteredFrom: 'fix' },
     },
     {
       name: 'an idle planChanged in closed stays closed',
-      flow: largeIn('closed', { enteredFrom: 'fix' }),
+      flow: buildIn('closed', { enteredFrom: 'fix' }),
       signal: { type: 'planChanged', progress: progress({ checked: 1 }) },
       expected: { stage: 'closed' },
     },
     {
       name: 'a claim from the Checklist flow enters the claimed stage',
       flow: newFlow('s1', '/r'),
-      signal: skill('wigley:feature'),
-      expected: { workflow: LARGE.id, stage: 'explore', plan: null },
+      signal: skill('wigley:build'),
+      expected: { workflow: BUILD.id, stage: 'explore', plan: null },
     },
   ])('$name', ({ workflow, flow, signal, expected }) => {
-    expect(folds(workflow ?? LARGE, flow, [signal])).toMatchObject(expected);
+    expect(folds(workflow ?? BUILD, flow, [signal])).toMatchObject(expected);
   });
 
   it('RecordsStage_SnapshotsTheCounter_AndAReopenDoesNot', () => {
     const counted = progress({ counters: { reviewRounds: 2 } });
     const entered = folds(
-      LARGE,
-      largeIn('planReady', { plan: samplePlan(counted) }),
-      [skill('wigley:make', 'docs/plan-x')],
+      BUILD,
+      buildIn('planReady', { plan: samplePlan(counted) }),
+      [step('make')],
     );
     const reopened = folds(
-      LARGE,
-      largeIn('closed', {
+      BUILD,
+      buildIn('closed', {
         enteredFrom: 'make',
         turnRunning: true,
         plan: samplePlan(counted, { snapshots: { reviewRounds: 1 } }),
@@ -335,48 +345,58 @@ describe('buildMainWorkflow › trigger rules', () => {
   });
 
   it('StageChange_StopsTheCountdown', () => {
-    const flow = largeIn('planReady', { countdownEndsAt: 9_000 });
+    const flow = buildIn('planReady', { countdownEndsAt: 9_000 });
 
-    expect(folds(LARGE, flow, [skill('wigley:make')]).countdownEndsAt).toBe(
-      null,
-    );
+    expect(folds(BUILD, flow, [step('make')]).countdownEndsAt).toBe(null);
   });
 
   it.each<WorkflowSignal>([
     { type: 'turnStarted', at: 1 },
     { type: 'cleared' },
   ])('$type stops the countdown', (signal) => {
-    const flow = largeIn('planReady', { countdownEndsAt: 9_000 });
+    const flow = buildIn('planReady', { countdownEndsAt: 9_000 });
 
-    expect(folds(LARGE, flow, [signal]).countdownEndsAt).toBe(null);
+    expect(folds(BUILD, flow, [signal]).countdownEndsAt).toBe(null);
   });
 });
 
 describe('buildMainWorkflow › counters', () => {
+  // The Build example counting its entries into `fix`.
+  function buildCountingFixes(): DeclaredWorkflow {
+    const workflow = sampleDeclared('build');
+    workflow.decl.counters = { fix: { counts: 'fix', resetOn: 'claim' } };
+    workflow.decl.fixCycles = { counter: 'fix' };
+    const fix = workflow.decl.stages.find(({ id }) => id === 'fix');
+    if (fix !== undefined) {
+      fix.progress = ' · cycle {counter.fix}';
+    }
+    return workflow;
+  }
+
   it('TwoFixesFromReview_CountTwo_AndANewRunResets', () => {
-    const medium = sampleDeclared('medium');
+    const counting = buildCountingFixes();
     const inReview: SessionFlow = {
       ...newFlow('s1', '/r'),
-      workflow: medium.id,
+      workflow: counting.id,
       stage: 'review',
     };
 
-    const twice = folds(medium, inReview, [
+    const twice = folds(counting, inReview, [
       step('fix'),
-      step('build'),
+      step('make'),
       step('review'),
       step('fix'),
     ]);
-    const fixStage = medium.decl.stages.find(({ id }) => id === 'fix');
-    const restarted = folds(medium, { ...twice, stage: 'done' }, [
-      skill('wigley:medium'),
+    const fixStage = counting.decl.stages.find(({ id }) => id === 'fix');
+    const restarted = folds(counting, { ...twice, stage: 'done' }, [
+      skill('wigley:build'),
     ]);
 
     expect(twice.counters).toEqual({ fix: 2 });
     expect(renderTemplate(fixStage?.progress ?? '', twice)).toBe(' · cycle 2');
-    expect(buildMainWorkflow(medium, DEPS).fixCycles?.(twice)).toBe(2);
+    expect(buildMainWorkflow(counting, DEPS).fixCycles?.(twice)).toBe(2);
     expect(restarted).toMatchObject({
-      stage: 'interview',
+      stage: 'explore',
       counters: { fix: 0 },
     });
   });
@@ -387,20 +407,20 @@ describe('buildMainWorkflow › flagsUnclaimedWork', () => {
     { name: 'a declaration that sets it', flag: true as const, flags: true },
     { name: 'a declaration that leaves it out', flag: undefined, flags: false },
   ])('$name flags $flags', ({ flag, flags }) => {
-    const small = sampleDeclared('small');
-    small.decl.flagsUnclaimedWork = flag;
+    const spike = sampleDeclared('spike');
+    spike.decl.flagsUnclaimedWork = flag;
 
-    expect(buildMainWorkflow(small, DEPS).flagsUnclaimedWork).toBe(flags);
+    expect(buildMainWorkflow(spike, DEPS).flagsUnclaimedWork).toBe(flags);
   });
 });
 
 describe('buildMainWorkflow › label', () => {
   // Breaks: a run switch labelled with the id, or with no label.
   it('BuildMain_CarriesTheDeclarationsLabel', () => {
-    const small = sampleDeclared('small');
-    small.decl.label = 'Tiny';
+    const spike = sampleDeclared('spike');
+    spike.decl.label = 'Tiny';
 
-    expect(buildMainWorkflow(small, DEPS).label).toBe('Tiny');
+    expect(buildMainWorkflow(spike, DEPS).label).toBe('Tiny');
   });
 });
 
@@ -416,27 +436,91 @@ describe('buildMainWorkflow › review', () => {
   // Breaks: a subject rendered with no plan file, the folder alone, or a file
   // joined when the flow has no plan folder.
   it('Review_SubjectRendersThePlanFile_AndAStageWithoutReviewHasNone', () => {
-    const main = buildMainWorkflow(LARGE, DEPS);
-    const noSubject = sampleDeclared('large');
+    const main = buildMainWorkflow(BUILD, DEPS);
+    const noSubject = sampleDeclared('build');
     const declared = noSubject.decl.stages.find(
       ({ id }) => id === 'planReady',
     )?.review;
     delete declared?.subject;
-    const withFolder = largeIn('planReady', {
+    const withFolder = buildIn('planReady', {
       plan: samplePlan(progress({}), { dir: '/r/plan-f' }),
     });
     const review = stageOf(main, 'planReady').review;
 
     expect(review?.subject(withFolder)).toBe(
-      `/r/plan-f/${planFileName(LARGE.planFormat)}`,
+      `/r/plan-f/${planFileName(BUILD.planFormat)}`,
     );
-    expect(review?.subject(largeIn('planReady', { plan: null }))).toBe('');
+    expect(review?.subject(buildIn('planReady', { plan: null }))).toBe('');
     expect(stageOf(main, 'make').review).toBeUndefined();
     expect(
       stageOf(buildMainWorkflow(noSubject, DEPS), 'planReady').review?.subject(
         withFolder,
       ),
     ).toBe('');
+  });
+});
+
+describe('buildMainWorkflow › a trigger that clears the plan', () => {
+  const HELD = samplePlan(progress({}), { snapshots: { reviewRounds: 1 } });
+  const OTHER_DIR = '/r/docs/features/f/plan-y';
+
+  it.each<{
+    name: string;
+    stage: string;
+    signal: WorkflowSignal;
+    expected: Pick<SessionFlow, 'stage' | 'plan'>;
+  }>([
+    {
+      name: 'another plan in the argument replaces the old one',
+      stage: 'closed',
+      signal: skill('wigley:build', OTHER_DIR),
+      expected: {
+        stage: 'explore',
+        plan: {
+          dir: OTHER_DIR,
+          reported: false,
+          unreportedDir: null,
+          progress: null,
+          snapshots: {},
+        },
+      },
+    },
+    {
+      name: 'the same plan in the argument keeps its progress',
+      stage: 'closed',
+      signal: skill('wigley:build', SAMPLE_PLAN_DIR),
+      expected: { stage: 'explore', plan: HELD },
+    },
+    {
+      name: 'no argument drops the plan',
+      stage: 'closed',
+      signal: skill('wigley:build'),
+      expected: { stage: 'explore', plan: null },
+    },
+    {
+      name: 'an argument naming no plan drops the plan',
+      stage: 'closed',
+      signal: skill('wigley:build', '/r/src'),
+      expected: { stage: 'explore', plan: null },
+    },
+    {
+      name: 'a trigger whose from leaves the stage out clears nothing',
+      stage: 'make',
+      signal: skill('wigley:build'),
+      expected: { stage: 'make', plan: HELD },
+    },
+    {
+      name: 'a trigger that only clears drops a plan the argument names',
+      stage: 'planReady',
+      signal: skill('wigley:feature-primer', SAMPLE_PLAN_DIR),
+      expected: { stage: 'primer', plan: null },
+    },
+  ])('$name', ({ stage, signal, expected }) => {
+    const flow = buildIn(stage, { plan: HELD });
+
+    const folded = folds(BUILD, flow, [signal], createPlanFold());
+
+    expect({ stage: folded.stage, plan: folded.plan }).toEqual(expected);
   });
 });
 

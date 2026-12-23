@@ -48,6 +48,9 @@ export function createPlanFold(): PlanFold {
       const after = foldPlan(before, flow, signal, workflow, planFromArgs);
       return after === before ? flow.plan : after;
     },
+    namesPlan: (signal, workflow) =>
+      signal.type === 'skillStarted' &&
+      planDirOfArgs(signal.argsPath, workflow.planFormat) !== null,
   };
 }
 

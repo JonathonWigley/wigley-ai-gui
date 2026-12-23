@@ -10,7 +10,7 @@ import {
 import { sampleDeclared } from './sample-workflows';
 
 function labelled(label: string): DeclaredWorkflow {
-  const entry = sampleDeclared('small');
+  const entry = sampleDeclared('spike');
   entry.decl.label = label;
   return entry;
 }
@@ -20,12 +20,12 @@ describe('mergeDeclared', () => {
     const contributed = labelled('contributed');
     const merged = mergeDeclared(
       [contributed],
-      [labelled('added'), sampleDeclared('large')],
+      [labelled('added'), sampleDeclared('build')],
     );
 
     expect(merged.map((entry) => [entry.id, entry.decl.label])).toEqual([
-      ['wigley:small', 'contributed'],
-      ['wigley:large', sampleDeclared('large').decl.label],
+      ['wigley:spike', 'contributed'],
+      ['wigley:build', sampleDeclared('build').decl.label],
     ]);
   });
 });
@@ -52,21 +52,21 @@ describe('publishDeclared', () => {
 
   it('AnUnchangedList_WritesNothingAgain', () => {
     const { slot, writes } = fakeSlot();
-    publishDeclared(slot, [sampleDeclared('small')]);
+    publishDeclared(slot, [sampleDeclared('spike')]);
     writes.length = 0;
 
-    publishDeclared(slot, [sampleDeclared('small')]);
+    publishDeclared(slot, [sampleDeclared('spike')]);
 
     expect(writes).toEqual([]);
   });
 
   it('AReorderedList_EmptiesTheSlotBeforeSettingInOrder', () => {
     const { slot } = fakeSlot();
-    publishDeclared(slot, [sampleDeclared('small'), sampleDeclared('large')]);
+    publishDeclared(slot, [sampleDeclared('spike'), sampleDeclared('build')]);
 
-    publishDeclared(slot, [sampleDeclared('large'), sampleDeclared('small')]);
+    publishDeclared(slot, [sampleDeclared('build'), sampleDeclared('spike')]);
 
-    expect([...slot.all().keys()]).toEqual(['wigley:large', 'wigley:small']);
+    expect([...slot.all().keys()]).toEqual(['wigley:build', 'wigley:spike']);
   });
 });
 
@@ -88,27 +88,27 @@ describe('createDeclaredRegistry', () => {
     created.syncList([labelled('b')]);
 
     expect(log).toEqual([
-      'build wigley:small a',
-      'dispose wigley:small',
-      'build wigley:small b',
+      'build wigley:spike a',
+      'dispose wigley:spike',
+      'build wigley:spike b',
     ]);
   });
 
   it('AnIdLeavingTheList_IsDisposed', () => {
     const { created, log } = registry();
-    created.syncList([sampleDeclared('small'), sampleDeclared('large')]);
+    created.syncList([sampleDeclared('spike'), sampleDeclared('build')]);
 
-    created.syncList([sampleDeclared('large')]);
+    created.syncList([sampleDeclared('build')]);
 
-    expect(log.at(-1)).toBe('dispose wigley:small');
+    expect(log.at(-1)).toBe('dispose wigley:spike');
   });
 
   it('AnUndefinedEntry_IsDisposed', () => {
     const { created, log } = registry();
-    created.sync('wigley:small', sampleDeclared('small'));
+    created.sync('wigley:spike', sampleDeclared('spike'));
 
-    created.sync('wigley:small', undefined);
+    created.sync('wigley:spike', undefined);
 
-    expect(log.at(-1)).toBe('dispose wigley:small');
+    expect(log.at(-1)).toBe('dispose wigley:spike');
   });
 });

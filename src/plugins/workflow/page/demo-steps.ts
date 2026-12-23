@@ -16,7 +16,7 @@ import {
 } from './sample-demo-steps';
 
 // The sample steps' deps: the Manager beat draws its claimed run through the
-// demo Small page half.
+// demo Build page half.
 export type WorkflowPageDemoDeps = SampleDemoDeps;
 
 const MANAGED_ITEMS = [
@@ -26,7 +26,7 @@ const MANAGED_ITEMS = [
 ];
 
 // The engine step: the demo session's chip with no level, warning of an agent
-// working with none, then a manager's Manager base over a claimed Small run.
+// working with none, then a manager's Manager base over a claimed Build run.
 export function registerDemoSteps(
   services: PageServices,
   deps: WorkflowPageDemoDeps,
@@ -49,7 +49,7 @@ export function registerDemoSteps(
   });
 }
 
-// Adds the demo Small page half for the step's life; the dispose takes the
+// Adds the demo Build page half for the step's life; the dispose takes the
 // sample down before the half.
 function engineStage(
   services: PageServices,
@@ -58,7 +58,7 @@ function engineStage(
 ): DemoStage {
   const sessionId = context.sessions.session;
   const projectDir = context.scratchDir;
-  const half = addDemoHalf(services, deps, 'small');
+  const half = addDemoHalf(services, deps, 'build');
   const shown = createSampleSequence(deps.showSample);
   return {
     beats: [
@@ -78,8 +78,8 @@ function engineStage(
         show() {
           shown.show(
             sampleFlow(sessionId, projectDir, {
-              workflow: qualifiedWorkflowId(DEMO_PLUGIN_NAME, 'small'),
-              stage: 'build',
+              workflow: qualifiedWorkflowId(DEMO_PLUGIN_NAME, 'build'),
+              stage: 'make',
               checklist: sampleChecklist(MANAGED_ITEMS, 1),
               turnRunning: true,
               base: {

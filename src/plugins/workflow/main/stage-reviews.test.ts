@@ -21,8 +21,8 @@ import { fakeMailbox, rowMail } from './engine-fakes.test-support';
 import { createStageReviews } from './stage-reviews';
 
 const NOW = 9_000;
-const LARGE = sampleDeclared('large');
-const MAIN_LARGE = buildMainWorkflow(LARGE, {
+const BUILD = sampleDeclared('build');
+const MAIN_BUILD = buildMainWorkflow(BUILD, {
   planFold: NO_PLAN_FOLD,
   paths: posixPaths,
 });
@@ -36,7 +36,7 @@ const TURN_ENDED: WorkflowSignal = { type: 'turnEnded' };
 
 const READY: SessionFlow = {
   ...newFlow('s1', '/r'),
-  workflow: LARGE.id,
+  workflow: BUILD.id,
   stage: 'planReady',
   plan: samplePlan({ tasks: [taskLine('t1', false)] }),
 };
@@ -67,13 +67,13 @@ const HELD_NOW_SENT: StageReview = {
   handOff: { messageId: 1, takenInTurn: null },
 };
 
-// The planReady review of the sample Large, else null.
+// The planReady review of the sample Build, else null.
 function reviewSpecOf(flow: SessionFlow): MainStageReview | null {
-  if (flow.workflow !== LARGE.id) {
+  if (flow.workflow !== BUILD.id) {
     return null;
   }
   return (
-    MAIN_LARGE.stages.find((stage) => stage.id === flow.stage)?.review ?? null
+    MAIN_BUILD.stages.find((stage) => stage.id === flow.stage)?.review ?? null
   );
 }
 
@@ -129,10 +129,10 @@ function startReviews(
     },
     specOf: reviewSpecOf,
     declOf: (held) => {
-      const stage = LARGE.decl.stages.find((each) => each.id === held.stage);
-      return held.workflow !== LARGE.id || stage === undefined
+      const stage = BUILD.decl.stages.find((each) => each.id === held.stage);
+      return held.workflow !== BUILD.id || stage === undefined
         ? null
-        : { workflow: LARGE, stage };
+        : { workflow: BUILD, stage };
     },
     reviewerOf: (sessionId) => (sessionId === 's1' ? reviewer : null),
     isDemoRunning: () => demo,
@@ -218,7 +218,7 @@ async function holdWithHandOff(subject: Reviews): Promise<void> {
 }
 
 const APPROVE_LINE =
-  '- approve it: run_command workflow.approveReview with arg "" to run Clear & make, or arg "makeInNewSession" to run Make in new session';
+  '- approve it: run_command workflow.approveReview with arg "" to run Clear & build, or arg "makeInNewSession" to run Build in new session';
 const HAND_LINE =
   '- hand it to the user: run_command workflow.handReviewToUser, then tell the user why in your form or with tell_user';
 
@@ -234,7 +234,7 @@ describe('createStageReviews › hand-off', () => {
         to: ['m1'],
         kind: 'stage-held',
         body: [
-          'Worker "worker one" (row s1) is held at Large · Make for your review (plan approval).',
+          'Worker "worker one" (row s1) is held at Build · Make for your review (plan approval).',
           `Read ${SUBJECT}, then do one of these, each with session "s1":`,
           APPROVE_LINE,
           '- send it back for changes: run_command workflow.sendBackReview with your note as arg (2 of 2 send-backs left)',
@@ -250,7 +250,7 @@ describe('createStageReviews › hand-off', () => {
         data: {
           kind: 'stage-held',
           workerRowId: 's1',
-          workflow: LARGE.id,
+          workflow: BUILD.id,
           stage: 'planReady',
           word: 'plan approval',
           subject: SUBJECT,
@@ -277,7 +277,7 @@ describe('createStageReviews › hand-off', () => {
         subject.reviews.folded(COLD_READ, held);
       },
       body: [
-        'Worker "worker one" (row s1) is held at Large · Make for your review (plan approval).',
+        'Worker "worker one" (row s1) is held at Build · Make for your review (plan approval).',
         'Do one of these, each with session "s1":',
         APPROVE_LINE,
         '- send it back for changes: run_command workflow.sendBackReview with your note as arg (1 of 2 send-backs left)',
@@ -307,7 +307,7 @@ describe('createStageReviews › hand-off', () => {
     {
       name: 'stage-released',
       run: (subject) => subject.reviews.acted('s1', null)(true),
-      body: 'The user acted on "worker one" (row s1) at Large · Make themselves, so its review ended: nothing waits on you.',
+      body: 'The user acted on "worker one" (row s1) at Build · Make themselves, so its review ended: nothing waits on you.',
     },
   ])('HandOffTexts_FullBodies: $name', async ({ run, body }) => {
     const subject = startReviews(HELD_FLOW);
@@ -556,7 +556,7 @@ describe('createStageReviews › afterFold', () => {
   // Breaks if a held planReady flow waits in its hold once a tick is read,
   // so the reviewer approves a plan that is already being made.
   it('afterFold_ATickReadWhileHeld_EntersMakeAndEndsTheRecord', () => {
-    const main = buildMainWorkflow(LARGE, {
+    const main = buildMainWorkflow(BUILD, {
       planFold: createPlanFold(),
       paths: posixPaths,
     });
@@ -597,7 +597,7 @@ describe('createStageReviews › afterFold', () => {
       revised,
       TURN_ENDED,
     );
-    subject.setFlow({ ...folded, workflow: LARGE.id });
+    subject.setFlow({ ...folded, workflow: BUILD.id });
     subject.reviews.workflowsChanged();
     await settle();
 
@@ -976,13 +976,13 @@ describe('createStageReviews › decisions', () => {
   it.each([
     {
       action: null,
-      shortId: 'wigley-large-clearAndMake',
-      label: 'Clear & make',
+      shortId: 'wigley-build-clearAndMake',
+      label: 'Clear & build',
     },
     {
       action: 'makeInNewSession',
-      shortId: 'wigley-large-makeInNewSession',
-      label: 'Make in new session',
+      shortId: 'wigley-build-makeInNewSession',
+      label: 'Build in new session',
     },
   ])(
     'approve_DefaultOrNamedAction_EndsTheHoldThenRunsItWithTheCaller: $shortId',
@@ -1009,14 +1009,14 @@ describe('createStageReviews › decisions', () => {
     {
       failure: 'resolved false',
       result: async () => false,
-      text: 'Clear & make did not run for "worker one": the workflow log says why.',
+      text: 'Clear & build did not run for "worker one": the workflow log says why.',
     },
     {
       failure: 'rejected',
       result: async (): Promise<boolean> => {
         throw new Error('fresh process did not start');
       },
-      text: 'Clear & make failed for "worker one": fresh process did not start.',
+      text: 'Clear & build failed for "worker one": fresh process did not start.',
     },
   ];
   const meanwhile: {
@@ -1516,7 +1516,7 @@ describe('createStageReviews › acted', () => {
         });
         return subject.reviews.approve('m1', 's1', null);
       },
-      outcome: { ok: true, text: 'Approved "worker one": Clear & make runs.' },
+      outcome: { ok: true, text: 'Approved "worker one": Clear & build runs.' },
       review: null,
       mail: [],
     },
@@ -1533,7 +1533,7 @@ describe('createStageReviews › acted', () => {
       outcome: {
         ok: false,
         refusal:
-          'Clear & make did not run for "worker one": the workflow log says why. It is still held for your review.',
+          'Clear & build did not run for "worker one": the workflow log says why. It is still held for your review.',
       },
       review: HELD,
       mail: [],

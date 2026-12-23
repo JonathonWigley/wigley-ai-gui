@@ -41,13 +41,13 @@ config problem.
 
 - **Sources.** The app reads every install in each Claude Code profile's `plugins/installed_plugins.json`, and its own
   `auri` plugin. A plugin's **name** is its key before `@` (`acme` from `acme@acme-marketplace`). It prefixes the
-  plugin's skills and qualifies its workflow ids (`acme:large`). Two installs of one name keep the highest version.
+  plugin's skills and qualifies its workflow ids (`acme:build`). Two installs of one name keep the highest version.
 - **Hot reload.** A change to an `auri.json`, or to an installed-plugins list, reloads every feature within a second.
   A plugin installed from a marketplace is read from its install folder, so an edit in the source clone reaches the
   app only after the plugin updates.
 - **Problems.** A file that is not JSON, or has a wrong `version`, shows one config problem in the title bar. A
   section its feature refuses shows one problem per section, naming the path to the bad field, such as
-  `acme: workflows[2].stages[4].enter[0]: "from" names no stage or group: featureRun`. The plugin's other sections
+  `acme: workflows[2].stages[4].enter[0]: "from" names no stage or group: planning`. The plugin's other sections
   still load.
 - **Picks.** `retro`, `backlog`, `factory` and `labels` run one plugin's section at a time: with one installed it
   runs; with several, the user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`, `factory.strategy`,
@@ -64,7 +64,7 @@ claimed skills loads (`workflows-and-checklist` skill).
 | `id`                           | Unique in the plugin; qualified as `<plugin name>:<id>`.                                                                                                                                                                    |
 | `label`, `badge`, `badgeColor` | The workflow's word, the row's letter, and a CSS colour or theme token (default `var(--wg-accent)`).                                                                                                                        |
 | `order`                        | The lowest order wins a skill two workflows claim.                                                                                                                                                                          |
-| `claims`                       | The skills that start this workflow (`acme:small`). Each appears in exactly one stage's `skill` trigger.                                                                                                                    |
+| `claims`                       | The skills that start this workflow (`acme:build`). Each appears in exactly one stage's `skill` trigger.                                                                                                                    |
 | `flagsUnclaimedWork`           | `true` to show a `No workflow` tag on a session whose turn did agent work without claiming any workflow, while this one is on. Left out: no tag.                                                                            |
 | `groups`                       | Named stage lists for `from`: `{ "planning": ["explore", "plan"] }`. A group name may not equal a stage id.                                                                                                                 |
 | `counters`                     | `{ "<name>": { "counts": "<stage id>", "resetOn": "claim" } }`: adds one each time the flow enters the stage from another; 0 when a claimed skill's trigger enters its stage (a reload outside its `from` keeps the count). |
@@ -89,7 +89,7 @@ claimed skills loads (`workflows-and-checklist` skill).
 
 **Triggers** — `{ "skill": "<skill>" }`, `{ "step": "<step>" }`, `{ "event": "<event>" }` or `{ "tool": "<app tool>" }` (the main agent's call of one of the app's own tools, by its bare name, such as `ask_round`; no `clearsPlan`), each with optional `from`
 (stage ids and group names the flow must be in) and `when` (predicates that must all hold). A `skill` trigger may add
-`clearsPlan` and `planFromArgs`; an `event` trigger may add `clearsPlan`. Stages are tried in order, and the first
+`clearsPlan` and `planFromArgs` (with both, the old plan is dropped unless the argument names a plan); an `event` trigger may add `clearsPlan`. Stages are tried in order, and the first
 match wins. A `skill` trigger matches while the flow is already in its stage, which re-enters it; a `step`, `event` or
 `tool` trigger does not. A skill in `claims` takes no `when` and a `from` only when it lists the workflow's first stage,
 where a claim lands, and each stage that `finishes`, where a re-claim starts a new run. A `fileWritten` event and a
@@ -146,30 +146,30 @@ A minimal workflow:
 
 ```json
 {
-  "id": "small",
-  "label": "Small",
-  "badge": "S",
-  "order": 10,
-  "claims": ["acme:small"],
-  "sidePane": { "kind": "checklist", "title": "Checklist" },
+  "id": "build",
+  "label": "Build",
+  "badge": "B",
+  "order": 20,
+  "claims": ["acme:build"],
+  "sidePane": { "kind": "plan", "title": "Plan" },
   "stages": [
     {
-      "id": "scope",
-      "label": "Scope",
+      "id": "explore",
+      "label": "Explore",
       "status": "busy",
-      "enter": [{ "skill": "acme:small" }]
+      "enter": [{ "skill": "acme:build", "planFromArgs": true }]
     },
     {
-      "id": "build",
-      "label": "Build",
-      "step": "build",
+      "id": "make",
+      "label": "Make",
+      "step": "make",
       "status": "busy",
-      "progress": " {checklist}",
-      "enter": [{ "step": "build" }]
+      "progress": " {plan.build}",
+      "enter": [{ "step": "make" }]
     },
     {
       "id": "done",
-      "label": "Done",
+      "label": "Close",
       "step": "done",
       "status": "finishing",
       "finishes": true,
@@ -178,6 +178,9 @@ A minimal workflow:
   ]
 }
 ```
+
+For the plan named in the argument to be followed, the file also needs `planFormat` with `folder`, such as
+`"planFormat": { "folder": "plan-*" }`.
 
 ## planFormat
 

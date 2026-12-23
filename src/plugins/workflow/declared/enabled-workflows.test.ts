@@ -11,13 +11,13 @@ function onWorkflow(workflow: string) {
 describe('createEnabledWorkflows', () => {
   it('Set_GivesTheListInOrder', () => {
     const enabled = createEnabledWorkflows();
-    const list = [sampleDeclared('medium'), sampleDeclared('small')];
+    const list = [sampleDeclared('spike'), sampleDeclared('build')];
 
     enabled.set(list);
 
     expect(enabled.enabledWorkflows().map(({ id }) => id)).toEqual([
-      'wigley:medium',
-      'wigley:small',
+      'wigley:spike',
+      'wigley:build',
     ]);
   });
 
@@ -28,11 +28,11 @@ describe('createEnabledWorkflows', () => {
       heard.push(workflows.map(({ id }) => id)),
     );
 
-    enabled.set([sampleDeclared('small')]);
-    enabled.set([sampleDeclared('small')]);
-    enabled.set([sampleDeclared('small'), sampleDeclared('large')]);
+    enabled.set([sampleDeclared('spike')]);
+    enabled.set([sampleDeclared('spike')]);
+    enabled.set([sampleDeclared('spike'), sampleDeclared('build')]);
 
-    expect(heard).toEqual([['wigley:small'], ['wigley:small', 'wigley:large']]);
+    expect(heard).toEqual([['wigley:spike'], ['wigley:spike', 'wigley:build']]);
   });
 
   it('OnWorkflowsChanged_Disposed_HearsNoMore', () => {
@@ -40,18 +40,18 @@ describe('createEnabledWorkflows', () => {
     const heard: (readonly DeclaredWorkflow[])[] = [];
     enabled.onWorkflowsChanged((workflows) => heard.push(workflows)).dispose();
 
-    enabled.set([sampleDeclared('small')]);
+    enabled.set([sampleDeclared('spike')]);
 
     expect(heard).toEqual([]);
   });
 
   it.each([
-    { workflow: 'wigley:large', found: 'wigley:large' },
+    { workflow: 'wigley:build', found: 'wigley:build' },
     { workflow: CHECKLIST_WORKFLOW_ID, found: null },
-    { workflow: 'other:large', found: null },
+    { workflow: 'other:build', found: null },
   ])('WorkflowOf_$workflow_Gives$found', ({ workflow, found }) => {
     const enabled = createEnabledWorkflows();
-    enabled.set([sampleDeclared('small'), sampleDeclared('large')]);
+    enabled.set([sampleDeclared('spike'), sampleDeclared('build')]);
 
     expect(enabled.workflowOf(onWorkflow(workflow))?.id ?? null).toBe(found);
   });
