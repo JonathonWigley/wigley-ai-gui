@@ -1,11 +1,12 @@
 import type { Disposable } from '../../../../contracts/disposable';
 import type { PluginLog } from '../../../../contracts/log';
 import { errorText } from '../../../../shared/error-text';
-import type {
-  AgentSession,
-  HookHandler,
-  HookReply,
-  SessionInfo,
+import {
+  type AgentSession,
+  type HookHandler,
+  type HookReply,
+  modeOf,
+  type SessionInfo,
 } from '../../contract';
 
 // One handler per hook name. `add` throws on a name another live registration
@@ -22,6 +23,7 @@ export interface HookRoutes {
 export function createHookRoutes(
   sessionOf: (info: SessionInfo) => AgentSession | null,
   log: PluginLog,
+  isStopPassed: (rowId: string) => boolean,
 ): HookRoutes {
   const handlers = new Map<string, HookHandler>();
   return {
@@ -52,6 +54,9 @@ export function createHookRoutes(
           ok: false,
           error: `no live session holds host id ${info.sessionId ?? 'none'}`,
         };
+      }
+      if (modeOf(request) === 'stop' && isStopPassed(session.id)) {
+        return { ok: true, reply: {} };
       }
       try {
         return { ok: true, reply: await handler(session, request) };

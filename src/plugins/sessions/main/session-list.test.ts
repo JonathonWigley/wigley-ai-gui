@@ -81,6 +81,7 @@ function setUp(
 ) {
   let hexCount = 0;
   const emitted: [string, unknown][] = [];
+  const hostChanges: unknown[] = [];
   const store = createSlotStore(() => undefined);
   const rows = store.publish(sessionsRowsSlot);
   const selection = store.publish(sessionsSelectionSlot);
@@ -128,6 +129,9 @@ function setUp(
     log: (message) => logged.push(message),
     emit: (event, data) => {
       emitted.push([event, data]);
+      if (event === 'hostSessionChanged') {
+        hostChanges.push(structuredClone(data));
+      }
       calls.push(`emit ${event}`);
     },
     rows,
@@ -156,6 +160,7 @@ function setUp(
     clock,
     timers,
     emitted,
+    hostChanges,
     states,
     logged,
     activated,
@@ -2401,17 +2406,211 @@ describe('createSessionList', () => {
 
   it('setHostSessionId_IdHeldElsewhere_ThrowsAndChangesNothing', () => {
     const { list, states, emitted } = setUp();
-    const first = list.open(owned('host-a'));
+    const first = list.open({
+      ...owned('host-a'),
+      pastSessionIds: ['host-0'],
+    });
     list.open(owned('host-b'));
     const stateBefore = list.state();
     const lengthsBefore = [states.length, emitted.length];
 
     expect(() => first.setHostSessionId('host-b')).toThrow(/host-b.*host-a/);
+    expect(() => first.setHostSessionId('host-b', { carried: true })).toThrow(
+      /host-b.*host-a/,
+    );
 
     expect(list.state()).toEqual(stateBefore);
     expect([states.length, emitted.length]).toEqual(lengthsBefore);
     expect(first.session.info.sessionId).toBe('host-a');
+    expect(first.session.info.pastSessionIds).toEqual(['host-0']);
   });
+
+  it.each<{
+    case: string;
+    host: string | null;
+    past?: readonly string[];
+    moves: { to: string; carried?: true }[];
+    expected: readonly string[] | undefined;
+  }>([
+    {
+      case: 'first id carried',
+      host: null,
+      moves: [{ to: 'A', carried: true }],
+      expected: [],
+    },
+    {
+      case: 'first id not carried',
+      host: null,
+      moves: [{ to: 'A' }],
+      expected: [],
+    },
+    {
+      case: 'carried once',
+      host: 'A',
+      moves: [{ to: 'B', carried: true }],
+      expected: ['A'],
+    },
+    {
+      case: 'carried twice',
+      host: 'A',
+      moves: [
+        { to: 'B', carried: true },
+        { to: 'C', carried: true },
+      ],
+      expected: ['A', 'B'],
+    },
+    {
+      case: 'set back',
+      host: 'A',
+      moves: [
+        { to: 'X', carried: true },
+        { to: 'A', carried: true },
+      ],
+      expected: ['X'],
+    },
+    {
+      case: 'carried again after a set-back',
+      host: 'A',
+      moves: [
+        { to: 'X', carried: true },
+        { to: 'A', carried: true },
+        { to: 'B', carried: true },
+      ],
+      expected: ['X', 'A'],
+    },
+    {
+      case: 'same id carried, with a list',
+      host: 'B',
+      past: ['A'],
+      moves: [{ to: 'B', carried: true }],
+      expected: ['A'],
+    },
+    {
+      case: 'same id carried, with no list',
+      host: 'B',
+      moves: [{ to: 'B', carried: true }],
+      expected: undefined,
+    },
+    {
+      case: 'plain change with a list',
+      host: 'B',
+      past: ['A'],
+      moves: [{ to: 'C' }],
+      expected: [],
+    },
+  ])(
+    'setHostSessionId_PastIds_FollowTheTable: $case',
+    ({ host, past, moves, expected }) => {
+      const { list, emitted } = setUp();
+      const ownedSession = list.open({
+        ...owned(host),
+        pastSessionIds: past,
+      });
+
+      for (const { to, carried } of moves) {
+        ownedSession.setHostSessionId(to, { carried });
+      }
+
+      expect(ownedSession.session.info.pastSessionIds).toEqual(expected);
+      expect(
+        emitted
+          .filter(([event]) => event === 'hostSessionChanged')
+          .map(([, payload]) => 'carried' in (payload as object)),
+      ).toEqual(moves.map(({ carried }) => carried === true));
+    },
+  );
+
+  it('setHostSessionId_Carried_ListenerReadsTheNewList', () => {
+    const { list, hostChanges } = setUp();
+    const ownedSession = list.open(owned('host-a'));
+
+    ownedSession.setHostSessionId('host-b', { carried: true });
+
+    expect(hostChanges).toEqual([
+      {
+        id: ownedSession.session.id,
+        info: { ...owned('host-b'), pastSessionIds: ['host-a'] },
+        carried: true,
+      },
+    ]);
+  });
+
+  it('setHostSessionId_CarriedBack_OldRelayIdJoinsAndUnusedIsRefused', () => {
+    const { list } = setUp();
+    const ownedSession = list.open(owned('host-a'));
+
+    ownedSession.setHostSessionId('host-x', { carried: true });
+    ownedSession.setHostSessionId('host-a', { carried: true });
+
+    expect(list.connect(owned('host-a')).session).toBe(ownedSession.session);
+    expect(() => list.connect(owned('host-x'))).toThrow(/host-x.*retired/);
+  });
+
+  it('open_PastIds_LateHelloOfAnOldIdIsRefused', () => {
+    const { list, emitted } = setUp();
+    const ownedSession = list.open({
+      ...owned('host-b'),
+      pastSessionIds: ['host-a'],
+    });
+
+    expect(() => list.connect(owned('host-a'))).toThrow(/host-a.*retired/);
+
+    expect(ownedSession.session.info.pastSessionIds).toEqual(['host-a']);
+    expect(list.state().rows).toHaveLength(1);
+    expect(emitted.filter(([event]) => event === 'connected')).toHaveLength(1);
+  });
+
+  it.each<{
+    case: string;
+    host: string;
+    given?: readonly string[];
+    expected: readonly string[];
+    isMoved: boolean;
+  }>([
+    {
+      case: 'a list with the same host id',
+      host: 'host-b',
+      given: ['host-0', 'host-1'],
+      expected: ['host-0', 'host-1'],
+      isMoved: false,
+    },
+    {
+      case: 'a list with a new host id',
+      host: 'host-c',
+      given: ['host-0', 'host-b'],
+      expected: ['host-0', 'host-b'],
+      isMoved: true,
+    },
+    {
+      case: 'no list',
+      host: 'host-b',
+      expected: ['host-a'],
+      isMoved: false,
+    },
+  ])(
+    'open_KeptRowPastIds_GivenListWins: $case',
+    ({ host, given, expected, isMoved }) => {
+      const { list, hostChanges } = setUp();
+      const first = list.open({
+        ...owned('host-b'),
+        pastSessionIds: ['host-a'],
+      });
+      const { id } = first.session;
+      first.keep();
+
+      const adopted = list.open(
+        { ...owned(host), pastSessionIds: given },
+        { select: true, rowId: id },
+      );
+
+      const info = { ...owned(host), pastSessionIds: expected };
+      expect(adopted.session.info).toEqual(info);
+      expect(hostChanges).toEqual(isMoved ? [{ id, info }] : []);
+      for (const pastId of expected) {
+        expect(() => list.connect(owned(pastId))).toThrow(/retired/);
+      }
+    },
+  );
 
   it('setHostSessionId_AfterEnd_DoesNothing', () => {
     const { list, states, emitted, logged } = setUp();

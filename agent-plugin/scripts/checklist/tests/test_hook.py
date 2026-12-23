@@ -114,6 +114,7 @@ class DecideTests(unittest.TestCase):
             ("stop, plan 2 open", "stop", STOP_INPUT, ROW_ENV, {**PLAN_REPORTED, "running": []},
              context("Stop", PLAN_REMINDER_TWO_OPEN)),
             ("stop, no reminder due", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "remind": False}, None),
+            ("stop, an empty reply", "stop", STOP_INPUT, ROW_ENV, {}, None),
             ("compact, list not tracked", "compact", COMPACT_INPUT, ROW_ENV, {**REPORTED, "tracked": False}, None),
             ("compact, list sent", "compact", COMPACT_INPUT, ROW_ENV, REPORTED, context("SessionStart", COMPACT_LIST)),
             ("compact, plan task running", "compact", COMPACT_INPUT, ROW_ENV, PLAN_REPORTED,

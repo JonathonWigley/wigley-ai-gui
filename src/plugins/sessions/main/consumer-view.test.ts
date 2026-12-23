@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Disposable } from '../../../contracts/disposable';
 import { createRegistrations } from '../../../shared/registrations';
 import type { SessionInfo, SessionsMainExports } from '../contract';
@@ -79,6 +79,25 @@ describe('sessionsMainView', () => {
     stop(start(sessionsMainView(exports, consumer)), consumer);
 
     expect(ends()).toBe(1);
+  });
+
+  it('addStopPass_ConsumerStops_RegistrationIsDisposed', () => {
+    const dispose = vi.fn<() => void>();
+    const addStopPass = vi.fn<SessionsMainExports['addStopPass']>(() => ({
+      dispose,
+    }));
+    const consumer = createRegistrations();
+    const isPassed = () => true;
+
+    sessionsMainView(
+      { addStopPass } as unknown as SessionsMainExports,
+      consumer,
+    ).addStopPass(isPassed);
+    expect(addStopPass.mock.calls).toEqual([[isPassed]]);
+    expect(dispose).not.toHaveBeenCalled();
+    consumer.dispose();
+
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('a kept owned session ends nothing when the consumer stops', () => {

@@ -34,6 +34,8 @@ describe('createHookRoutes', () => {
     name: string;
     info: SessionInfo;
     fails: boolean;
+    mode: string;
+    isPassed: boolean;
     expected: HookReply;
     received: [AgentSession, unknown][];
     logged: string[];
@@ -43,8 +45,10 @@ describe('createHookRoutes', () => {
       name: 'board.pre',
       info: hookInfo('host-1', null),
       fails: false,
+      mode: 'edit',
+      isPassed: false,
       expected: { ok: true, reply: { verdict: 'allow' } },
-      received: [[SESSION, { tool: 'edit' }]],
+      received: [[SESSION, { tool: 'edit', mode: 'edit' }]],
       logged: [],
     },
     {
@@ -52,8 +56,10 @@ describe('createHookRoutes', () => {
       name: 'board.pre',
       info: hookInfo(null, 'row-1'),
       fails: false,
+      mode: 'edit',
+      isPassed: false,
       expected: { ok: true, reply: { verdict: 'allow' } },
-      received: [[SESSION, { tool: 'edit' }]],
+      received: [[SESSION, { tool: 'edit', mode: 'edit' }]],
       logged: [],
     },
     {
@@ -61,6 +67,8 @@ describe('createHookRoutes', () => {
       name: 'board.post',
       info: hookInfo('host-1', null),
       fails: false,
+      mode: 'edit',
+      isPassed: false,
       expected: { ok: false, error: 'no hook handler named board.post' },
       received: [],
       logged: [],
@@ -70,6 +78,8 @@ describe('createHookRoutes', () => {
       name: 'board.pre',
       info: hookInfo(null, null),
       fails: false,
+      mode: 'edit',
+      isPassed: false,
       expected: { ok: false, error: 'no live session holds host id none' },
       received: [],
       logged: [],
@@ -79,6 +89,8 @@ describe('createHookRoutes', () => {
       name: 'board.pre',
       info: hookInfo('host-9', null),
       fails: false,
+      mode: 'edit',
+      isPassed: false,
       expected: { ok: false, error: 'no live session holds host id host-9' },
       received: [],
       logged: [],
@@ -88,11 +100,58 @@ describe('createHookRoutes', () => {
       name: 'board.pre',
       info: hookInfo('host-1', null),
       fails: true,
+      mode: 'edit',
+      isPassed: false,
       expected: { ok: false, error: 'board feed unavailable' },
-      received: [[SESSION, { tool: 'edit' }]],
+      received: [[SESSION, { tool: 'edit', mode: 'edit' }]],
       logged: ['hook board.pre failed: board feed unavailable'],
     },
-  ])('answer_Outcomes: $case', async ({ name, info, fails, ...outcome }) => {
+    {
+      case: 'a passed row asks with mode stop',
+      name: 'board.pre',
+      info: hookInfo('host-1', null),
+      fails: false,
+      mode: 'stop',
+      isPassed: true,
+      expected: { ok: true, reply: {} },
+      received: [],
+      logged: [],
+    },
+    {
+      case: 'a passed row asks with mode edit',
+      name: 'board.pre',
+      info: hookInfo('host-1', null),
+      fails: false,
+      mode: 'edit',
+      isPassed: true,
+      expected: { ok: true, reply: { verdict: 'allow' } },
+      received: [[SESSION, { tool: 'edit', mode: 'edit' }]],
+      logged: [],
+    },
+    {
+      case: 'a row not passed asks with mode stop',
+      name: 'board.pre',
+      info: hookInfo('host-1', null),
+      fails: false,
+      mode: 'stop',
+      isPassed: false,
+      expected: { ok: true, reply: { verdict: 'allow' } },
+      received: [[SESSION, { tool: 'edit', mode: 'stop' }]],
+      logged: [],
+    },
+    {
+      case: 'an unknown session asks with mode stop while passed',
+      name: 'board.pre',
+      info: hookInfo('host-8', null),
+      fails: false,
+      mode: 'stop',
+      isPassed: true,
+      expected: { ok: false, error: 'no live session holds host id host-8' },
+      received: [],
+      logged: [],
+    },
+  ])('answer_Outcomes: $case', async (row) => {
+    const { name, info, fails, mode, isPassed, ...outcome } = row;
     const received: [AgentSession, unknown][] = [];
     const logged: string[] = [];
     const handler: HookHandler = async (session, request) => {
@@ -102,12 +161,14 @@ describe('createHookRoutes', () => {
       }
       return { verdict: 'allow' };
     };
-    const routes = createHookRoutes(sessionOf, (message) =>
-      logged.push(message),
+    const routes = createHookRoutes(
+      sessionOf,
+      (message) => logged.push(message),
+      (rowId) => isPassed && rowId === SESSION.id,
     );
     routes.add('board.pre', handler);
 
-    const reply = await routes.answer(name, info, { tool: 'edit' });
+    const reply = await routes.answer(name, info, { tool: 'edit', mode });
 
     expect(reply).toEqual(outcome.expected);
     expect(received).toEqual(outcome.received);
@@ -115,7 +176,11 @@ describe('createHookRoutes', () => {
   });
 
   it('add_NameHeld_Throws', async () => {
-    const routes = createHookRoutes(sessionOf, () => {});
+    const routes = createHookRoutes(
+      sessionOf,
+      () => {},
+      () => false,
+    );
     const first = routes.add('board.pre', async () => ({ from: 'first' }));
 
     expect(() =>

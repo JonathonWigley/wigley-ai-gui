@@ -33,6 +33,7 @@ import {
 import {
   type ConnectedSession,
   type GuardedToolCall,
+  HOOK_PROTOCOL,
   type OwnedSession,
   RELAY_PROTOCOL,
   type RelayHello,
@@ -390,6 +391,33 @@ const RELAY_HELLO: RelayHello = {
   deadline_seconds: null,
   harness: 'claude',
 };
+
+async function hookReply(
+  homeDir: string,
+  hook: string,
+  rowId: string,
+  mode: string,
+): Promise<unknown> {
+  const hello: RelayHello = {
+    protocol: HOOK_PROTOCOL,
+    session_id: null,
+    project_dir: null,
+    row_id: rowId,
+    hook,
+  };
+  const socket = connectSocket(
+    channelPath(platform.os, homeDir, platform.relay.username, 'app', ''),
+  );
+  socket.on('error', () => undefined);
+  try {
+    const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
+    socket.write(`${JSON.stringify(hello)}\n${JSON.stringify({ mode })}\n`);
+    const { value } = await lines.next();
+    return JSON.parse(value as string) as unknown;
+  } finally {
+    socket.destroy();
+  }
+}
 
 // The ids of the sessions `harness` saw connect and end.
 function sessionEvents(harness: Parameters<typeof dataEmitted>[0]) {
@@ -873,6 +901,68 @@ describe('sessions main part', () => {
       expect(await listedMark()).toBeUndefined();
     } finally {
       socket.destroy();
+      await started.dispose?.('end');
+      remove();
+    }
+  });
+
+  it('addStopPass_Registrations_AnyTruePassesUntilDisposed', async () => {
+    const { homeDir, remove } = relayHome();
+    const started = startSessionsPart(10, { runMode: 'live', homeDir });
+    try {
+      const view = viewOf(started);
+      const { id: rowId } = view.open(hostInfo('host-1')).session;
+      view.addHookHandler('gate', async () => ({ remind: true }));
+      const isPassed = (askedRowId: string) => askedRowId === rowId;
+      view.addStopPass(() => false);
+      const first = view.addStopPass(isPassed);
+      const second = view.addStopPass(isPassed);
+      const stopReply = () => hookReply(homeDir, 'gate', rowId, 'stop');
+
+      expect(await stopReply()).toEqual({ ok: true, reply: {} });
+
+      first.dispose();
+      first.dispose();
+      expect(await stopReply()).toEqual({ ok: true, reply: {} });
+
+      second.dispose();
+      expect(await stopReply()).toEqual({ ok: true, reply: { remind: true } });
+    } finally {
+      await started.dispose?.('end');
+      remove();
+    }
+  });
+
+  it('addStopPass_OneThrows_LoggedAndTheNextIsAsked', async () => {
+    const { homeDir, remove } = relayHome();
+    const logged: string[] = [];
+    const started = startSessionsPart(10, {
+      runMode: 'live',
+      homeDir,
+      log: (message) => logged.push(message),
+    });
+    try {
+      const view = viewOf(started);
+      const { id: rowId } = view.open(hostInfo('host-1')).session;
+      view.addHookHandler('gate', async () => ({ remind: true }));
+      view.addStopPass(() => {
+        throw new Error('no such row');
+      });
+      const passing = view.addStopPass(() => true);
+
+      const passed = await hookReply(homeDir, 'gate', rowId, 'stop');
+      passing.dispose();
+      const handled = await hookReply(homeDir, 'gate', rowId, 'stop');
+
+      expect([passed, handled]).toEqual([
+        { ok: true, reply: {} },
+        { ok: true, reply: { remind: true } },
+      ]);
+      expect(logged.filter((line) => line.startsWith('stop pass'))).toEqual([
+        'stop pass failed: no such row',
+        'stop pass failed: no such row',
+      ]);
+    } finally {
       await started.dispose?.('end');
       remove();
     }

@@ -1,4 +1,5 @@
 import type { AgentHarnessRegistry } from '../../../contracts/agent';
+import type { PluginLog } from '../../../contracts/log';
 import type {
   DriveHost,
   MainApi,
@@ -17,6 +18,7 @@ import {
   optionalString,
   requiredString,
 } from '../../../shared/drive-args';
+import { errorText } from '../../../shared/error-text';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import { channelPath } from '../../../shared/local-channel/channel-path';
 import {
@@ -151,6 +153,23 @@ function createList(api: SessionsApi): SessionList {
     ),
   );
   return list;
+}
+
+function isStopPassed(
+  stopPasses: ReadonlySet<{ isPassed: (rowId: string) => boolean }>,
+  rowId: string,
+  log: PluginLog,
+): boolean {
+  for (const registration of stopPasses) {
+    try {
+      if (registration.isPassed(rowId)) {
+        return true;
+      }
+    } catch (error) {
+      log(`stop pass failed: ${errorText(error)}`);
+    }
+  }
+  return false;
 }
 
 // Opens the channel relay.py connects to, each relay connecting one session
@@ -320,8 +339,8 @@ export function addDriveActions(
 }
 
 // Owns agent sessions: the relay they connect through, the hook calls it
-// answers with the handlers other plugins register, the tools other
-// plugins contribute for them and its own `set_session_title`, the tools
+// answers with the handlers and stop passes other plugins register, the tools
+// other plugins contribute for them and its own `set_session_title`, the tools
 // other plugins name for a session to load up front, their sidebar
 // rows and the project each row groups under, from the namers other plugins
 // register, the presenter routes other plugins register, and the sessions
@@ -343,9 +362,11 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
   start(api: SessionsApi) {
     const list = createList(api);
     const hold = createConnectHold(api.services.timers, api.services.log);
+    const stopPasses = new Set<{ isPassed: (rowId: string) => boolean }>();
     const routes = createHookRoutes(
       (info) => list.sessionOf(info),
       api.services.log,
+      (rowId) => isStopPassed(stopPasses, rowId, api.services.log),
     );
     // One entry per `addToolPreload` call, so one source added twice is two.
     const preloads = new Set<{ source: ToolPreloadSource }>();
@@ -393,6 +414,11 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
         return { dispose: () => preloads.delete(registration) };
       },
       addHookHandler: (name, handler) => routes.add(name, handler),
+      addStopPass(isPassed) {
+        const registration = { isPassed };
+        stopPasses.add(registration);
+        return { dispose: () => stopPasses.delete(registration) };
+      },
       setTitle: (sessionId, source, title) =>
         list.setTitle(sessionId, source, title),
       titles: (sessionId) => list.titles(sessionId),

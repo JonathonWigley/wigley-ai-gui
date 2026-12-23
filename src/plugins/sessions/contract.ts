@@ -104,6 +104,7 @@ export function editableTitle(titles: SessionTitles): string {
 // What a session's host and its starter say of it.
 export interface SessionInfo {
   sessionId: string | null;
+  pastSessionIds?: readonly string[];
   projectDir: string | null;
   // The agent harness's id. Null when the relay did not say.
   harness: string | null;
@@ -230,8 +231,8 @@ export interface ConnectedSession extends ToolSession {
 // A session the app started itself. `end` ends its tool sessions and removes
 // its row; a second call does nothing. `setHostSessionId` gives a session
 // opened with no host id its first one, or moves the session and its row to a
-// new host id, keeping its app id, by changing `sessionId` inside the
-// session's one info object, and emits `hostSessionChanged` either way. A
+// new host id, keeping its app id, by changing `sessionId` and
+// `pastSessionIds` inside the session's one info object, and emits `hostSessionChanged` either way. A
 // first id retires nothing and keeps the relay's join. On a move the relay
 // joined under the old id loses its join and has its later calls refused,
 // and a relay saying hello with the old id is refused while the session
@@ -244,7 +245,7 @@ export interface ConnectedSession extends ToolSession {
 export interface OwnedSession {
   session: AgentSession;
   end(): void;
-  setHostSessionId(hostSessionId: string): void;
+  setHostSessionId(hostSessionId: string, options?: { carried?: true }): void;
   keep(): void;
 }
 
@@ -458,12 +459,14 @@ export interface SessionsMainExports {
   // namer and re-asks every session; `changed()` after that does nothing. Each
   // call is its own registration, so one function added twice is two namers.
   addProjectNamer(namer: ProjectNamer): ProjectNamerHandle;
-  // Answers each hook request named `name` with `handler`, given the live
+  // Answers each hook request named `name` with `handler`, except a `stop`
+  // request an `addStopPass` predicate lets through, given the live
   // session the hook hello names, found as `connect` finds the session it
   // joins; a hook opens no session. A handler that rejects answers the hook
   // with its error. Throws on a name another live registration holds. The
   // handle's `dispose` frees the name; a second `dispose` does nothing.
   addHookHandler(name: string, handler: HookHandler): Disposable;
+  addStopPass(isPassed: (rowId: string) => boolean): Disposable;
   // The session's project, as its row shows it, also for a connected session
   // with no row; null for a session not connected. It can change at a namer's
   // `changed()` and when the origin lookup lands, so a caller reads it at each
@@ -509,6 +512,10 @@ export interface ConnectedSessionEvent extends AgentSession {
   owned: boolean;
 }
 
+export interface HostSessionChangedEvent extends AgentSession {
+  carried?: true;
+}
+
 // `closed` is a row the user closed, or one `release` closed, every guard
 // allowing; the session itself stays until it ends.
 // `hostSessionChanged` is an owned session given its first host id or moved
@@ -520,7 +527,7 @@ export interface SessionsMainEvents extends EventShape {
   connected: ConnectedSessionEvent;
   ended: { sessionId: string };
   closed: { sessionId: string };
-  hostSessionChanged: AgentSession;
+  hostSessionChanged: HostSessionChangedEvent;
   titleChanged: { sessionId: string; titles: SessionTitles };
 }
 

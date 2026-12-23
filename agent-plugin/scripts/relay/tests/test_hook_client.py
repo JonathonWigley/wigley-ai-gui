@@ -116,6 +116,7 @@ class StopHookTests(unittest.TestCase):
             ("remind with no text", STOP_INPUT, {"ok": True, "reply": {"remind": True}}, ""),
             ("remind not a bool", STOP_INPUT, {"ok": True, "reply": {"remind": "true", "text": "T"}}, ""),
             ("no remind", STOP_INPUT, {"ok": True, "reply": {"remind": False, "text": "T"}}, ""),
+            ("empty reply", STOP_INPUT, {"ok": True, "reply": {}}, ""),
             ("not ok", STOP_INPUT, {"ok": False, "error": "no handler"}, ""),
         ]
         for _, hook_id in STOP_HOOKS:

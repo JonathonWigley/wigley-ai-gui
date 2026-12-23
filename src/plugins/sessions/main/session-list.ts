@@ -68,6 +68,7 @@ export interface SessionList extends Omit<
   | 'replayCalls'
   | 'addHookHandler'
   | 'addToolPreload'
+  | 'addStopPass'
   | 'titleProblem'
   | 'addPresenterRoute'
   | 'presenterOf'
@@ -223,6 +224,19 @@ function rowOf(entry: SessionEntry): SessionRow {
     profileDir: entry.profileDir,
     owner: entry.owner,
   };
+}
+
+function pastIdsAfterMove(
+  info: SessionInfo,
+  newHostId: string,
+  isCarried: boolean,
+): readonly string[] {
+  if (!isCarried) {
+    return [];
+  }
+  const { sessionId: oldHostId, pastSessionIds = [] } = info;
+  const otherPastIds = pastSessionIds.filter((pastId) => pastId !== newHostId);
+  return oldHostId === null ? otherPastIds : [...otherPastIds, oldHostId];
 }
 
 function endEach(toolSessions: readonly ToolSession[]): void {
@@ -588,7 +602,7 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       owned,
       joinedBy: null,
       keptTimer: null,
-      retiredHostIds: new Set(),
+      retiredHostIds: new Set(info.pastSessionIds),
       titles: { user: null, agent: null, firstMessage: null },
       profileDir: deps.configFolder(info),
       owner,
@@ -693,16 +707,21 @@ export function createSessionList(deps: SessionListDeps): SessionList {
     return toolSession.call(name, args, context);
   };
 
-  // Changes `sessionId` inside the session's one info object, so every holder
-  // of it sees the new id. The relay joined under an old id loses its join; a
-  // first host id, set on a session opened with none, retires nothing and keeps
-  // the join.
-  const setHostSessionId = (entry: SessionEntry, newHostId: string) => {
-    const appId = entry.session.id;
+  // Changes `sessionId` and `pastSessionIds` inside the session's one info
+  // object, so every holder of it sees the new ids. The relay joined under an
+  // old id loses its join; a first host id, set on a session opened with none,
+  // retires nothing and keeps the join.
+  const setHostSessionId = (
+    entry: SessionEntry,
+    newHostId: string,
+    options: { carried?: true; pastSessionIds?: readonly string[] } = {},
+  ) => {
+    const isCarried = options.carried === true;
+    const { id: appId, info } = entry.session;
     if (!entries.has(appId)) {
       return;
     }
-    const oldHostId = entry.session.info.sessionId;
+    const oldHostId = info.sessionId;
     const isHeldElsewhere = entriesHolding(newHostId).some(
       (holder) => holder !== entry,
     );
@@ -711,7 +730,11 @@ export function createSessionList(deps: SessionListDeps): SessionList {
         `Host session ${newHostId} is already open; owned session ${appId} keeps host ${String(oldHostId)}`,
       );
     }
-    entry.session.info.sessionId = newHostId;
+    if (oldHostId !== newHostId) {
+      info.pastSessionIds =
+        options.pastSessionIds ?? pastIdsAfterMove(info, newHostId, isCarried);
+    }
+    info.sessionId = newHostId;
     entry.retiredHostIds.delete(newHostId);
     if (oldHostId !== null && oldHostId !== newHostId) {
       entry.retiredHostIds.add(oldHostId);
@@ -722,7 +745,10 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       rows.set(appId, { ...row, hostSessionId: newHostId });
     }
     deps.log(`owned session ${appId} now host ${newHostId}`);
-    deps.emit('hostSessionChanged', entry.session);
+    deps.emit(
+      'hostSessionChanged',
+      isCarried ? { ...entry.session, carried: true } : entry.session,
+    );
   };
 
   const setTitle: SessionsMainExports['setTitle'] = (
@@ -776,9 +802,9 @@ export function createSessionList(deps: SessionListDeps): SessionList {
           end(entry);
         }
       },
-      setHostSessionId: (newHostId) => {
+      setHostSessionId: (newHostId, options) => {
         if (!isKept) {
-          setHostSessionId(entry, newHostId);
+          setHostSessionId(entry, newHostId, { carried: options?.carried });
         }
       },
       keep: () => {
@@ -798,19 +824,27 @@ export function createSessionList(deps: SessionListDeps): SessionList {
 
   // The kept session's new owner takes it as it is: its row, written again
   // when the user closed it meanwhile, and selected unless `select` is false
-  // or the row has an owner. A null `hostId` keeps the session's own host id.
+  // or the row has an owner. A null `info.sessionId` keeps the session's own
+  // host id, and an absent `info.pastSessionIds` its past ids unless the host
+  // id moves.
   const adopt = (
     entry: SessionEntry,
-    hostId: string | null,
+    info: SessionInfo,
     select: boolean,
   ): OwnedSession => {
     const appId = entry.session.id;
+    const { sessionId: hostId, pastSessionIds } = info;
     if (entry.keptTimer !== null) {
       deps.timers.clear(entry.keptTimer);
       entry.keptTimer = null;
     }
+    for (const pastId of pastSessionIds ?? []) {
+      entry.retiredHostIds.add(pastId);
+    }
     if (hostId !== null && entry.session.info.sessionId !== hostId) {
-      setHostSessionId(entry, hostId);
+      setHostSessionId(entry, hostId, { pastSessionIds });
+    } else if (pastSessionIds !== undefined) {
+      entry.session.info.pastSessionIds = pastSessionIds;
     }
     if (rows.get(appId) === undefined) {
       rows.set(appId, rowOf(entry));
@@ -997,7 +1031,7 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       }
       const isSelecting = options?.select !== false;
       if (kept !== undefined) {
-        return adopt(kept, hostId, isSelecting);
+        return adopt(kept, info, isSelecting);
       }
       const entry = addEntry(info, true, options?.owner ?? null, rowId);
       rows.set(entry.session.id, rowOf(entry));
