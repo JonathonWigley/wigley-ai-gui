@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.132.1 — 2026-12-23
+
 ### Fixed
 
 - A worker whose turn only answered its manager may stop once its task list has no open item, instead of being sent back for reporting nothing; one that answers in the middle of a task is still sent back, and told its open items remain.
