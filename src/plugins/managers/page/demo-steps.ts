@@ -7,13 +7,8 @@ import {
   sampleFlow,
   type SessionFlow,
 } from '../../workflow/contract';
-import {
-  cardIdOf,
-  type Initiative,
-  isOpenState,
-  UNROUTED_WAITS,
-} from '../contract';
-import { localMidnightOf } from './initiatives-model';
+import { cardIdOf, type Initiative, isOpenState } from '../contract';
+import { localMidnightOf } from '../initiatives-model';
 
 export interface ManagersPageDemoDeps {
   // sessions.showOnly
@@ -74,9 +69,25 @@ function sampleInitiative(
     when: null,
     due: null,
     verdict: null,
+    note: null,
+    goal: null,
+    doneWhen: [],
+    plan: null,
+    ask: null,
+    for: [],
     ...fields,
   };
 }
+
+// The titles of the sample cards ranked after the first one that starts next.
+const NEXT_TITLES = [
+  'Search in past sessions',
+  'Theme the forms popup',
+  'Shorter build log',
+  'Pin a session to the top',
+  'Rename a worker in place',
+  'Copy a card as text',
+];
 
 // The first manager's sample cards, one or more in every group and fold of its hub, worker 1 and 2 being its first two
 // worker rows (left out of `rows` when it has fewer); the last was done the day before `now`, so it shows nowhere.
@@ -94,30 +105,28 @@ function sampleInitiatives(
         words: 'check the stop hook in the retro build',
       },
     }),
-    sampleInitiative('I29', 'Enforced board plan', 'in progress', {
-      waits: [{ kind: 'review', text: null }],
+    sampleInitiative('I29', 'Shop popup layout', 'in progress', {
+      route: 'worker',
+      waits: [{ kind: 'answer', text: 'Which of the two layouts to build' }],
       rows: rowsAt(0),
     }),
-    sampleInitiative('I47', 'Install the app 1.77.0', 'routed', {
-      waits: [{ kind: 'install', text: null }],
-    }),
-    sampleInitiative('I53', 'Check the nightly build logs', 'captured', {
-      waits: [UNROUTED_WAITS],
-      unrouted: true,
-    }),
-    sampleInitiative('I54', 'Board card moves', 'routed', {
-      waits: [
-        { kind: 'answer', text: 'Board card moves: who decides' },
-        { kind: 'review', text: 'plan ready for review' },
+    sampleInitiative('I60', 'Install Auri 1.131.0', 'routed', {
+      route: 'follow-up',
+      waits: [{ kind: 'install', text: 'Auri 1.131.0' }],
+      ask: { kind: 'install', target: 'Auri 1.131.0' },
+      for: [
+        { id: cardIdOf(SAMPLE_LEDGER, 'I70'), name: 'Faster app start' },
+        { id: cardIdOf(SAMPLE_LEDGER, 'I71'), name: 'Session search' },
       ],
-      verdict: {
-        kind: 'disproved',
-        measured: 'saves $19/wk, not $200',
-        source: 'metrics/board-moves/report.md item 2',
-        at: now,
-      },
+    }),
+    sampleInitiative('I61', 'Send the audio brief', 'routed', {
+      route: 'follow-up',
+      waits: [{ kind: 'owed', text: 'The audio brief to the sound team' }],
+      ask: { kind: 'send', target: 'The audio brief to the sound team' },
+      for: [{ id: cardIdOf(SAMPLE_LEDGER, 'I72'), name: 'Shop sounds' }],
     }),
     sampleInitiative('I48', 'Worker status fix', 'in progress', {
+      route: 'worker',
       rows: rowsAt(0),
       verdict: {
         kind: 'confirmed',
@@ -126,8 +135,24 @@ function sampleInitiatives(
         at: now,
       },
     }),
-    sampleInitiative('I31', 'Follow-up rules revisit', 'routed', {
+    sampleInitiative('I31', 'Weekly cost report', 'in progress', {
+      route: 'worker',
       rows: rowsAt(1),
+    }),
+    sampleInitiative('I33', 'Quieter build alerts', 'routed', {
+      route: 'worker',
+      rank: 1,
+      note: 'Stopped after the plan, build not started',
+    }),
+    ...NEXT_TITLES.map((title, index) =>
+      sampleInitiative(`I${62 + index}`, title, 'routed', {
+        route: 'follow-up',
+        rank: index + 2,
+      }),
+    ),
+    sampleInitiative('I20', 'Check the usage limits on Mondays', 'routed', {
+      route: 'duty',
+      when: 'every Monday',
     }),
     sampleInitiative('I40', 'Queue the weekly retro', 'parked', {
       until: 'reset',
@@ -198,11 +223,11 @@ export function registerDemoSteps(
     order: 25,
     title: 'Managers',
     caption:
-      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists what needs you, each with why, then the work in progress with the workers on it, then the folds At token reset, Parked and Done today.",
+      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists what needs you, each with why, then the work in progress with the newest session on each, then what starts next, then a Done today fold.",
     files: [
       'src/plugins/managers/page/start.ts',
       'src/plugins/managers/page/hub-sections.ts',
-      'src/plugins/managers/page/initiatives-model.ts',
+      'src/plugins/managers/initiatives-model.ts',
       'src/plugins/managers/main/start.ts',
       'src/plugins/managers/main/managers-state.ts',
       'src/plugins/managers/layouts/default/layout.js',

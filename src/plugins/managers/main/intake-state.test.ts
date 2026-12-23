@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Initiative, InitiativeWaits } from '../contract';
+import { initiativeOf } from '../contract.test-support';
 import {
   type LedgerRenumber,
   type LedgersRead,
@@ -54,29 +55,23 @@ function initiative(
   fields: Partial<Initiative> = {},
   ledger = 'harness',
 ): Initiative {
-  return {
+  return initiativeOf({
     id: `${ledger}/${id}`,
     text: `Request ${id}`,
-    title: null,
-    state: 'routed',
     open: true,
-    owner: null,
-    waits: [],
-    updated: '2026-12-02T10:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
     route: 'worker',
-    rank: null,
-    when: null,
-    due: null,
-    verdict: null,
     ...fields,
-  };
+  });
 }
+
+// A line `intake show <ledger> --json` printed, its keys in the tool's order: I1 links two decisions, the second one
+// ended since, I2 links none, and I3 is an item as a tool that links no decisions prints it.
+const TOOL_LINE =
+  '{"version": 3, "ledger": "managers", "manager_session": "Harness", "items": [' +
+  '{"id": "I1", "received": "2026-12-23T07:17:49Z", "source": null, "request": "Request I1", "title": null, "route": "worker", "owner": null, "state": "routed", "waits": [], "rows": [], "until": null, "rank": null, "origin": null, "evidence": [], "decisions": ["managers/D54", "auri-engine/D70"], "corrects": null, "covers": null, "due": null, "when": null, "note": null, "verdict": null, "moved_from": null, "updated": "2026-12-02T10:00:00Z", "closed": null, "open": true, "captured": false}, ' +
+  '{"id": "I2", "received": "2026-12-23T07:17:50Z", "source": null, "request": "Request I2", "title": null, "route": "worker", "owner": null, "state": "routed", "waits": [], "rows": [], "until": null, "rank": null, "origin": null, "evidence": [], "decisions": [], "corrects": null, "covers": null, "due": null, "when": null, "note": null, "verdict": null, "moved_from": null, "updated": "2026-12-02T10:00:00Z", "closed": null, "open": true, "captured": false}, ' +
+  '{"id": "I3", "received": "2026-12-23T07:17:51Z", "source": null, "request": "Request I3", "title": null, "route": "worker", "owner": null, "state": "routed", "waits": [], "rows": [], "until": null, "rank": null, "origin": null, "evidence": [], "corrects": null, "covers": null, "due": null, "when": null, "note": null, "verdict": null, "moved_from": null, "updated": "2026-12-02T10:00:00Z", "closed": null, "open": true, "captured": false}' +
+  '], "renamed": []}';
 
 function shown(
   initiatives: Initiative[],
@@ -508,6 +503,98 @@ describe('readLedgerShow', () => {
         ],
       ),
     },
+    {
+      case: 'every card field, a met and a dropped line, an unknown ask kind',
+      stdout: showText([
+        item('I5', {
+          note: 'at x',
+          goal: 'The goal',
+          goal_met: null,
+          plan: '/plans/a',
+          done_when: [
+            {
+              line: 'L1',
+              text: 'First',
+              met: {
+                evidence: 'proved',
+                row: '7',
+                at: '2026-12-23T17:06:11Z',
+              },
+              dropped: null,
+            },
+            { line: 'L2', text: 'Second', met: null, dropped: null },
+            {
+              line: 'L3',
+              text: 'Third',
+              met: null,
+              dropped: { why: 'not needed', at: '2026-12-23T17:06:11Z' },
+            },
+          ],
+          ask: { kind: 'mystery', target: 'the thing' },
+          for: ['harness/I1'],
+        }),
+        item('I6', {
+          note: null,
+          goal: null,
+          plan: null,
+          done_when: [],
+          ask: null,
+          for: [],
+        }),
+      ]),
+      read: shown([
+        initiative('I5', {
+          note: 'at x',
+          goal: 'The goal',
+          plan: '/plans/a',
+          doneWhen: [
+            {
+              line: 'L1',
+              text: 'First',
+              met: { evidence: 'proved' },
+              dropped: null,
+            },
+            { line: 'L2', text: 'Second', met: null, dropped: null },
+            {
+              line: 'L3',
+              text: 'Third',
+              met: null,
+              dropped: { why: 'not needed' },
+            },
+          ],
+          ask: { kind: 'mystery', target: 'the thing' },
+          for: [{ id: 'harness/I1', name: null }],
+        }),
+        initiative('I6'),
+      ]),
+    },
+    {
+      case: 'a card field of the wrong shape skips its item',
+      stdout: showText([
+        item('I1', { note: 1 }),
+        item('I2', { goal: 1 }),
+        item('I3', { plan: 1 }),
+        item('I4', { done_when: 'First' }),
+        item('I6', {
+          done_when: [{ line: 'L1', text: 'First', met: {}, dropped: null }],
+        }),
+        item('I7', { ask: { kind: 'install' } }),
+        item('I8', { for: [1] }),
+        item('I5'),
+      ]),
+      read: shown(
+        [initiative('I5')],
+        [
+          'items.0.note is not a string or null',
+          'items.1.goal is not a string or null',
+          'items.2.plan is not a string or null',
+          'items.3.done_when is not a list or null',
+          'items.4.done_when.0.met.evidence is missing',
+          'items.5.ask.target is missing',
+          'items.6.for is not an array of strings',
+        ],
+      ),
+    },
   ])('readLedgerShow ($case)', ({ stdout, read }) => {
     expect(readLedgerShow(stdout)).toEqual(read);
   });
@@ -787,6 +874,19 @@ describe('readLedgerShow', () => {
           'items.2.origin is not an object of string ledger, id and words',
           'items.3.closed is not a time',
         ],
+        'managers',
+      ),
+    },
+    {
+      case: "the tool's own line",
+      stdout: TOOL_LINE,
+      read: shown(
+        [
+          card('I1', { decisions: ['managers/D54', 'auri-engine/D70'] }),
+          card('I2'),
+          card('I3'),
+        ],
+        [],
         'managers',
       ),
     },

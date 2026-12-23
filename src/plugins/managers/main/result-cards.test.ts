@@ -41,7 +41,7 @@ async function* triesOf(script: TriesScript): AsyncGenerator<EventTry> {
 }
 
 function close(id: CardId, text: string = INSTALL_RESULT): CardEvent {
-  return { card: id, kind: 'close', evidence: text };
+  return { card: id, kind: 'close', evidence: text, cause: 'result' };
 }
 
 function install(id: CardId): CardEvent {

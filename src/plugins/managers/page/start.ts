@@ -622,15 +622,18 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const redrawAllLines = () => redrawLines([...lines.keys()]);
 
     // The manager's workers whose rows `sessions.rows` holds, in its order.
-    const workerRowsOf = (managerId: string) => {
+    const workerRowsOf = (managerId: string): string[] => {
       const links = state().workers;
-      return [...rows.all().values()]
-        .filter(
-          ({ sessionId }) =>
-            Object.hasOwn(links, sessionId) && links[sessionId] === managerId,
-        )
-        .map((row) => ({ rowId: row.sessionId, title: rowTitle(row) }));
+      return [...rows.all().keys()].filter(
+        (rowId) => Object.hasOwn(links, rowId) && links[rowId] === managerId,
+      );
     };
+
+    const openRows = () =>
+      [...rows.all().values()].map((row) => ({
+        rowId: row.sessionId,
+        title: rowTitle(row),
+      }));
 
     // The title of the first manager row, in row order, whose domains name `ledger`; null for none.
     const managerTitleOf = (ledger: string): string | null => {
@@ -649,7 +652,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       isManager: (sessionId) => Object.hasOwn(state().managers, sessionId),
       heldOf,
       initiativesOf,
-      workersOf: workerRowsOf,
+      openRows,
       managerTitleOf,
       toneOf: (rowId) =>
         topActivity(activities.get(rowId) ?? [])?.tone ?? 'idle',
@@ -836,8 +839,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     registerDemoSteps(services, {
       showOnly: (sectionId) => sessions.showOnly(sectionId),
       activate: (sessionId) => sessions.activate(sessionId),
-      workersOf: (managerId) =>
-        workerRowsOf(managerId).map(({ rowId }) => rowId),
+      workersOf: workerRowsOf,
       workersChanged: (listener) => {
         const follows = createRegistrations();
         follows.track(stateSlot.on(listener));

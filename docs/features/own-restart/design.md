@@ -15,7 +15,7 @@
 - **Undo** — when the new process fails.
 - **Who owns a form** — the one ownership rule.
 - **Events** — what each listener acts on.
-- **The first message** — what it holds, a manager's decisions included.
+- **The first message** — what it holds, a manager's waiting reviews included.
 - **What is on disk** — the row's past ids and the session log's `carried` line, for scripts.
 - **What Chat shows** — the status, the line, and history.
 - **The resume list** — one entry per session, with all of its earlier chat.
@@ -165,7 +165,7 @@ A row owns a form when both hold:
 
 | Event | When | Who acts on it |
 |---|---|---|
-| `sessions.hostSessionChanged` with `carried: true` | the new id is set, and again on an undo | what can be reversed: workflow changes its key and keeps the run; managers marks a manager as owed its decisions; board, docs and chat take the id as before |
+| `sessions.hostSessionChanged` with `carried: true` | the new id is set, and again on an undo | what can be reversed: workflow changes its key and keeps the run; managers marks a manager as owed the reviews it took in; board, docs and chat take the id as before |
 | `chat.conversationCarried` | when the swap is done, and again only after a quit in step 7 | what cannot be reversed: auto-retro, the session log, the agent roster, scoped agents, auto-compact, usage |
 | `chat.noteTurnFinished` | the note turn ended | the mailbox tries its delivery |
 
@@ -177,10 +177,12 @@ A row owns a form when both hold:
 In order: the carried text, the approval lines, each send prefix, the marked message. All of it is written at step 6;
 nothing waits for the turn to start.
 
-- A manager's decisions in force come through its own send prefix, once. `delivered` removes the mark; `returned` keeps
-  it. Nothing sends them again at turn start, and an older `decisions-pinned` mail still owed is dropped.
-- The same prefix names each worker form, held answer and held stage a turn of the old conversation took in, and marks each
-  as reminded.
+- The first message carries no pinned instruction and no decision: the new conversation's system prompt is written at its
+  start with the current ones, a manager's standing instructions and pinned and open decisions included. An undo resumes
+  the old conversation, whose next message leads with one note of what changed.
+- A manager's own send prefix names, once, each worker form, held answer and held stage a turn of the old conversation took
+  in, and marks each as reminded. `delivered` removes the mark; `returned` keeps it. An older `review-reminder` mail still
+  owed is dropped.
 - An approval is saved on the row when it is posted, with its round id, which the forms wake and the approval forward pass
   to chat with the send.
 

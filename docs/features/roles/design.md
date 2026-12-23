@@ -68,8 +68,9 @@ Chat settings:
 - A role folder that vanished, or a role name no longer in the folder, starts the session with no role and logs it.
 - A role change on a live row (`chat.setRole`) is saved at once and applies at the row's next process start. A
   resumed conversation keeps the system prompt of its first request until it compacts (`agent-chat/design.md`, the
-  instructions paragraph), so the plugin that changes a role also sends the new role's rules as a message at the
-  row's next turn start, as the managers plugin's link notes do.
+  instructions paragraph), so the plugin that changes a role calls chat's
+  `pinsMoved`, and the row's next turn leads with the new rules in the changed-pins note, as the managers plugin does at
+  a tag or untag.
 
 ## Managers
 
@@ -81,8 +82,10 @@ Chat settings:
   id.
 - The app pins its own manager rules on every manager row, so a clone of the app ships complete manager behaviour on
   any harness it runs:
-  - `agent-plugin/rules/manager.md` is the managers' procedure, which was the `auri:managing-workers` skill, written
-    free of any one harness. It is added after the role's `rules.md` at each process start.
+  - `agent-plugin/rules/manager.md` is the core of the managers' procedure, written free of any one harness. It is
+    added after the role's `rules.md` at each process start.
+  - `agent-plugin/rules/manager-reference/` holds the rest of the procedure. It is not pinned: a manager reads each file
+    on the trigger the core's table names, again after a compaction.
   - `agent-plugin/rules/worker-of-manager.md` joins a worker's note.
   - The role's `rules.md` holds only the user's own additions.
   - Pinned text survives compaction, where a skill body comes back cut to 5k tokens (R32.6, R32.7).

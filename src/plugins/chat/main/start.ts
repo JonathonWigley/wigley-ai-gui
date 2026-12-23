@@ -956,12 +956,12 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       addInstructions: (text) => consumer.track(chat.addInstructions(text)),
       addRowInstructions: (read) =>
         consumer.track(chat.addRowInstructions(read)),
+      pinsMoved: (sessionId) => chat.pinsMoved(sessionId),
       onInstructionsChanged: (listener) =>
         consumer.track(chat.onInstructionsChanged(listener)),
       setRole: (rowId, role) => chat.setRole(rowId, role),
       roleOf: (rowId) => chat.roleOf(rowId),
       defaultRole: () => chat.defaultRole(),
-      roleRules: (role) => chat.roleRules(role),
       onRoleChanged: (listener) => consumer.track(chat.onRoleChanged(listener)),
       addSendGate: (gate, options) =>
         consumer.track(chat.addSendGate(gate, options)),

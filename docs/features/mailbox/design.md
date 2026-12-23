@@ -64,9 +64,9 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`, `verdict-refused`, `cards-left-open`, `background-command`, `signed-in`. Each event kind has a typed `data` record
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `cards-stopped`, `ledger-unreadable`, `verdict-refused`, `cards-left-open`, `background-command`, `signed-in`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, plus on a `worker-stopped` the provider's refusal of the turn, `refusal`, a `TurnBlock | null` that is null when none; the round id for a hand-off, the build and outcome for a build, the cards
-  for a reset list, the card and move for a refused card move, the ledger and reason for an unreadable ledger, the entry and reasons for a refused verdict, the cards and reasons for a result not pushed, the task and its agent for a stopped command), so a check joins events by field rather than by reading text.
+  for a reset list, the card and move for a refused card move, the closed session's title and each card's stopped line for stopped cards, the ledger and reason for an unreadable ledger, the entry and reasons for a refused verdict, the cards and reasons for a result not pushed, the task and its agent for a stopped command), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
   `important` is the sender's mark that a message needs its recipient, or the manager a copy goes to, now.
   `subject` is the body's first line, cut to 200 characters, and is what a list shows. `refs` name files, branches,
@@ -135,24 +135,24 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 | Delivery | Kinds | What happens |
 |---|---|---|
 | `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `background-command`, `signed-in` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `card-refused`, `ledger-unreadable`, `verdict-refused`, `cards-left-open`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `next-turn` | `note`, `role-changed`, `domain-pending`, `card-refused`, `cards-stopped`, `ledger-unreadable`, `verdict-refused`, `cards-left-open`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
 manager a copy goes to; `progress` stays `record`.
 
-`role-changed`, `link-changed` and `standing-changed` are owed only to the process they were sent to. When a row's new
+`role-changed` is owed only to the process it was sent to. When a row's new
 process starts — a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a
 resting row — the mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the
-new process starts with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox
+new process starts with the current role in its instructions. Chat's `processStarted` event tells the mailbox
 of a start no mailbox write made; a starting write's own lead is read with them already dropped. A batch out to the old
-process that comes back unread after the row started a new one drops its `role-changed`, `link-changed` and
-`standing-changed` the same way, whatever order the return and the start arrive in. A `decisions-pinned` is not
-process-scoped: a new process's start does not drop it, and a batch returned unread keeps it owed.
+process that comes back unread after the row started a new one drops its `role-changed`
+the same way, whatever order the return and the start arrive in.
 
 A worker's stop needs its manager only when the worker went silent (managers/D38; `docs/features/managers/design.md`
 § Worker stop events). A **terminal action** is a message the worker already sends that hands the work on: a `result`,
-a `blocker` or a `question` to its manager in the turn that just ended, a form of its own still open, or its plan held
+a `blocker` or a `question` to its manager in the turn that just ended, an `answer` to it when the worker has no open
+work left (`docs/features/worker-stop-gates/design.md`), a form of its own still open, or its plan held
 for review. The policy reads one field, the event's `data.needsManager`, which managers sets:
 
 - `worker-stopped` needs the manager when the turn ended, its own stop gate having let it through, with no terminal
@@ -169,7 +169,7 @@ for review. The policy reads one field, the event's `data.needsManager`, which m
 A `review-reminder` is `interrupt`, and managers sends it only when it is due: none of the manager's own subagents or
 background tasks still run (`docs/features/managers/design.md` § The reminder).
 
-The terminal action reaches the manager on its own path: a `result`, `blocker` or `question` is `interrupt` itself, so
+The terminal action reaches the manager on its own path: a `result`, `blocker`, `question` or `answer` is `interrupt` itself, so
 it starts a resting manager, and a plan hold sends `stage-held`. In 3 days managers took 98 worker-stop wakes for $27,
 89 of which needed nothing (R46.4).
 
@@ -289,19 +289,23 @@ Every message the app sends a session on its own behalf goes through the mailbox
 (R31.2, R31.9):
 
 - `managers`: `worker-stopped`, `worker-ended` and `worker-stalled` events (its stop and stall detection stays in
-  `managers`; only the send moves); `role-changed`, `link-changed` and `standing-changed` when a row is tagged or its
-  link, worker rules or standing instructions change mid-life; `domain-pending` once per pending spell to a manager no
+  `managers`; only the send moves); `role-changed` when a row is tagged or
+  untagged mid-life; `domain-pending` once per pending spell to a manager no
   domain charter names (next turn; a new process start does not drop it); `review-reminder` at a manager's turn end with held worker forms or held worker stages; its `data` holds `rounds` and `stages: readonly { workerRowId: string; stage: string; subject: string }[]`;
   `reset-list` (`interrupt`) to a manager at most once per plan usage reset, when its ledgers hold cards parked until
   the reset (`docs/features/managers/design.md` § The reset list). Its `data` holds `resetAt`, the reset's epoch ms,
   and `cards`, each card's id (`<ledger>/I<n>`); the body lists each card with its title and asks the manager to go
   over them with the user before starting any (managers/D44).
   `card-refused` (`next-turn`) to the manager that owns a card's ledger, once per refused move the user's board still
-  expects: a worker's link, the close on its result or an install card, which the intake tool refused for good
+  expects: a worker's link, the close on its result, the close of an install the running app already is or an install
+  card, which the intake tool refused for good
   (`docs/features/managers/design.md` § Refused moves). Its `data` holds `card`, the card's id (`<ledger>/I<n>`);
-  `move`, the move in plain words (`link worker <row>`, `close it on a worker's result`, `open an install card`); and
+  `move`, the move in plain words (`link worker <row>`, `close it on a worker's result`, `close it as installed`, `open an install card`); and
   `reasons`, each reason line the tool printed. It starts nothing: the card already shows what the user sees, and the
   manager decides whether to reopen it or let it be.
+  `cards-stopped` (`next-turn`) to a card's manager when the last session on a card in progress closes
+  (`docs/features/managers/design.md` § Card links and moves). Its `data` holds `workerTitle`, the closed session's
+  title, and `cards`, each card's `id` and `stopped` line; the body names the session and each card with that line.
   `verdict-refused` (`next-turn`) to the manager that received a worker's result, once per entry of its `Judged:` line
   that does not read or that the intake tool refused (`docs/features/managers/design.md` § Result cards and install
   cards). Its `data` holds `entry`, the entry as written, and `reasons`, why it does not read or each reason line the

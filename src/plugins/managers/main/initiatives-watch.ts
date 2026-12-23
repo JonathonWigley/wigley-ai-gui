@@ -26,6 +26,7 @@ import {
   readLedgerShow,
   readLedgers,
 } from './intake-state';
+import { folderCardIdOf } from './ledger-folder';
 
 // The kind of ledger a manager session keeps; the watch shows no other kind.
 const DOMAIN_LEDGER = 'domain';
@@ -42,6 +43,8 @@ export interface LedgerInitiatives {
   kind: string;
   managerSession: string | null;
   initiatives: readonly Initiative[];
+  // `writesLanded` when the read's show started.
+  asOf: number;
 }
 
 // Every domain ledger with a good read, in `intake ledgers`' order, and the parent, the manager session and the folder
@@ -137,6 +140,8 @@ export function createInitiativesWatch(deps: {
     set(ledger: string, seq: number): void;
   };
   ready: Promise<unknown>;
+  // How many card writes have landed so far or, answered `failed`, may have, read as each show starts.
+  writesLanded(): number;
 }): InitiativesWatch {
   const { processes, files, paths, timers, log } = deps;
   const stopRuns = new AbortController();
@@ -147,7 +152,7 @@ export function createInitiativesWatch(deps: {
   // Each domain ledger's last good read, by ledger name.
   const shown = new Map<
     string,
-    { managerSession: string | null; initiatives: readonly Initiative[] }
+    Pick<LedgerInitiatives, 'managerSession' | 'initiatives' | 'asOf'>
   >();
   const unreadable = new Map<string, string>();
   const logged = new Set<string>();
@@ -163,13 +168,16 @@ export function createInitiativesWatch(deps: {
   let showRuns = 0;
   let refreshes: PendingRefresh[] = [];
 
-  const snapshot = (): InitiativesSnapshot => ({
-    ledgers: ledgers.flatMap((entry) => {
+  const shownLedgers = (): LedgerInitiatives[] =>
+    ledgers.flatMap((entry) => {
       const read = shown.get(entry.ledger);
       return isDomain(entry) && read !== undefined
         ? [{ ledger: entry.ledger, kind: entry.kind, ...read }]
         : [];
-    }),
+    });
+
+  const snapshot = (): InitiativesSnapshot => ({
+    ledgers: withCardNames(shownLedgers(), aliasesOf(ledgers)),
     parents: Object.fromEntries(
       ledgers.filter(isDomain).map((entry) => [entry.ledger, entry.parent]),
     ),
@@ -444,7 +452,7 @@ export function createInitiativesWatch(deps: {
     }
   };
 
-  const applyShow = (ledger: string, outcome: ShowOutcome) => {
+  const applyShow = (ledger: string, outcome: ShowOutcome, asOf: number) => {
     switch (outcome.kind) {
       case 'read':
         for (const reason of outcome.skipped) {
@@ -458,6 +466,7 @@ export function createInitiativesWatch(deps: {
         shown.set(ledger, {
           managerSession: outcome.managerSession,
           initiatives: outcome.initiatives,
+          asOf,
         });
         unreadable.delete(ledger);
         publish();
@@ -495,6 +504,7 @@ export function createInitiativesWatch(deps: {
     ledger: string,
     runNumber: number,
   ) => {
+    const asOf = deps.writesLanded();
     const outcome = await readShow(current, ledger);
     if (scan !== current) {
       return;
@@ -502,7 +512,7 @@ export function createInitiativesWatch(deps: {
     const runsAgain = current.showing.get(ledger)?.again === true;
     current.showing.delete(ledger);
     if (isListedDomain(ledger)) {
-      applyShow(ledger, outcome);
+      applyShow(ledger, outcome, asOf);
     }
     if (runsAgain) {
       requestShow(current, ledger);
@@ -756,6 +766,31 @@ function aliasesOf(ledgers: readonly IntakeLedger[]): Record<string, string> {
     }
   }
   return Object.fromEntries(byAlias);
+}
+
+function withCardNames(
+  read: readonly LedgerInitiatives[],
+  aliases: Readonly<Record<string, string>>,
+): LedgerInitiatives[] {
+  const names = new Map(
+    read.flatMap(({ initiatives }) =>
+      initiatives.map((each) => [each.id, each.title ?? each.text] as const),
+    ),
+  );
+  const folders = new Map(Object.entries(aliases));
+  const nameOf = (card: CardId): string | null =>
+    names.get(folderCardIdOf(card, folders) ?? card) ?? null;
+  return read.map((entry) => ({
+    ...entry,
+    initiatives: entry.initiatives.map((each) =>
+      each.for.length === 0
+        ? each
+        : {
+            ...each,
+            for: each.for.map(({ id }) => ({ id, name: nameOf(id) })),
+          },
+    ),
+  }));
 }
 
 // Each distinct folder holding a domain ledger's folder, in the ledgers' order.

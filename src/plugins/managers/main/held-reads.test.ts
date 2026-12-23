@@ -15,6 +15,7 @@ function startReads() {
   const reads: ReturnType<typeof deferred<ReadOutcome<string>>>[] = [];
   const signals: AbortSignal[] = [];
   const changes: [string, string | undefined, string][] = [];
+  const unread: string[] = [];
   const heldReads = createHeldReads<string>({
     read: (_key, signal) => {
       const read = deferred<ReadOutcome<string>>();
@@ -26,8 +27,9 @@ function startReads() {
     isSame: (before, after) => before === after,
     log: () => undefined,
     changed: (key, before, after) => changes.push([key, before, after]),
+    endedUnread: (key) => unread.push(key),
   });
-  return { heldReads, reads, signals, changes };
+  return { heldReads, reads, signals, changes, unread };
 }
 
 describe('createHeldReads', () => {
@@ -127,6 +129,30 @@ describe('createHeldReads', () => {
       value: started.heldReads.valueOf('a'),
       isSettled: started.heldReads.isSettled('a'),
     }).toEqual({ reads: 2, value: row.value, isSettled: true });
+  });
+
+  it('endedUnread_OnlyAFirstReadWithNoValue', async () => {
+    const started = startReads();
+    const kept: ReadOutcome<string> = { kind: 'kept', line: 'kept' };
+    started.heldReads.ensure(['a', 'b', 'c']);
+    const whileReading = [...started.unread];
+    started.reads[0].resolve(kept);
+    started.reads[1].resolve(held('v1'));
+    started.reads[2].reject(new Error('boom'));
+    await settled();
+    const afterFirst = [...started.unread];
+
+    started.heldReads.refresh(['a', 'b', 'c']);
+    for (const read of started.reads.slice(3)) {
+      read.resolve(kept);
+    }
+    await settled();
+
+    expect({ whileReading, afterFirst, later: started.unread }).toEqual({
+      whileReading: [],
+      afterFirst: ['a', 'c'],
+      later: ['a', 'c'],
+    });
   });
 
   // Breaks if a refresh that forgets a key mid-read still reads it again after, or holds what that read found.

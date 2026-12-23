@@ -2092,6 +2092,25 @@ describe('recover', () => {
     },
   );
 
+  it('recover_PinsMovedBeforeTheSetBack_NotesTheOldConversation', async () => {
+    const first = await quitInASwap(holdOldProcess);
+    let movePins = () => undefined as void;
+
+    const app = await startAgain(first, {
+      running: ['old'],
+      arrange(next) {
+        movePins = () => next.chat.pinsMoved(ROW_ID);
+      },
+      replay: () => movePins(),
+    });
+
+    expect(actsOf(app)).toEqual(['attach', 'gate', 'write']);
+    expect(textsAcross([first, app], OLD_ID)).toEqual([
+      'earlier',
+      WORK_AFTER_THE_RULES,
+    ]);
+  });
+
   it.each<{ given: string; next: NextStart }>([
     {
       given: 'the new process running',

@@ -71,6 +71,7 @@ export const INITIATIVE_WAITS_KINDS = [
   'review',
   'input',
   'install',
+  'owed',
   'pick',
 ] as const;
 export type InitiativeWaitsKind = (typeof INITIATIVE_WAITS_KINDS)[number];
@@ -118,9 +119,10 @@ export type CardMove = { card: CardId } & (
   | { kind: 'start' }
   | { kind: 'waits'; waits: HeldWaits }
   | { kind: 'clearWaits'; clears: HeldWaitsKind }
-  | { kind: 'close'; evidence: string }
+  | { kind: 'close'; evidence: string; cause: 'result' | 'installed' }
   | { kind: 'link'; row: string }
-  | { kind: 'unlink'; row: string }
+  | { kind: 'unlink'; row: string; stopped: string | null }
+  | { kind: 'plan'; folder: string | null }
   | { kind: 'install'; text: string }
   | { kind: 'verdict'; verdict: CardVerdict }
 );
@@ -179,16 +181,29 @@ export function isOpenState(state: Initiative['state']): boolean {
   );
 }
 
+export interface DoneLine {
+  line: string;
+  text: string;
+  met: { evidence: string } | null;
+  dropped: { why: string } | null;
+}
+
+export interface CardName {
+  id: CardId;
+  name: string | null;
+}
+
 // One ask a manager took on from the user: an item of the intake tool's ledger, `id` its card id, `text` being the
 // item's request, `title` its few-word name and `owner` the session title of who has it, each null when the ledger
-// gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` holds one entry
-// per kind it waits on from the user, `[]` for nothing. `updated` is the tool's ISO time. `rows` are the app rows of
-// the workers linked to it, `decisions` are the decisions linked to it, each `<domain>/D<n>`, `[]` when the ledger gives
-// none, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed card, and `closed` is the epoch ms of the close that made it done. `unrouted` is true on a captured card one of whose
-// waits entries `isUnroutedWaits`. `route` is the ledger's route word (`worker`, `follow-up`, …) and `rank` the card's
-// place among its domain's follow-ups, 1 first, each null when the ledger gives none. `when` is the ledger's free-text
-// time the card is next looked at and `due` its due time (a time `Date.parse` reads), each null when the ledger gives
-// none. `verdict` is the last verdict a proof recorded on it, null for none.
+// gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` holds one
+// entry per kind it waits on from the user, `[]` for nothing. `updated` is the tool's ISO time. `rows` are the app rows
+// of the sessions linked to it, workers or not, `decisions` are the decisions linked to it, each `<domain>/D<n>`, `[]`
+// when the ledger gives none, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed
+// card, and `closed` is the epoch ms of the close that made it done. `unrouted` is true on a captured card one of whose
+// waits entries `isUnroutedWaits`. `route` is the ledger's route word (`worker`, `follow-up`, …) and `rank` the
+// card's place among its domain's follow-ups, 1 first, each null when the ledger gives none. `when` is the ledger's
+// free-text time the card is next looked at and `due` its due time (a time `Date.parse` reads), each null when the
+// ledger gives none. `verdict` is the last verdict a proof recorded on it, null for none.
 export interface Initiative {
   id: CardId;
   text: string;
@@ -218,6 +233,18 @@ export interface Initiative {
   when: string | null;
   due: string | null;
   verdict: InitiativeVerdict | null;
+  note: string | null;
+  goal: string | null;
+  doneWhen: readonly DoneLine[];
+  plan: string | null;
+  ask: InitiativeAsk | null;
+  for: readonly CardName[];
+}
+
+// What an ask card asks of the user: `kind` as the ledger words it, and `target` what is owed.
+export interface InitiativeAsk {
+  kind: string;
+  target: string;
 }
 
 // An initiative that is neither open nor unrouted never needs the user, whatever its `waits`.

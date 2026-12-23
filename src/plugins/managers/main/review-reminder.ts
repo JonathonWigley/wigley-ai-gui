@@ -85,7 +85,7 @@ function stagesParagraph(stages: readonly DueStage[]): string {
 }
 
 // The message a manager gets about the worker forms and stages that wait for its review, a paragraph for each kind
-// present; the pinned manager rules read its wording.
+// present; the manager rules read its wording.
 export function reviewReminderText(
   forms: readonly DueForm[],
   stages: readonly DueStage[],

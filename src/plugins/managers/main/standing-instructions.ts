@@ -1,3 +1,4 @@
+import { STANDING_HEADING } from './decision-blocks';
 import { decisionKnowsNoDomain } from './decision-exit';
 import {
   type DomainBlockSource,
@@ -6,7 +7,7 @@ import {
 } from './domain-blocks';
 
 // The pinned block of a domain's standing instructions, headed `Standing instructions (<domain>)`.
-export const standingBlock = headedBlock('Standing instructions');
+export const standingBlock = headedBlock(STANDING_HEADING);
 
 // The standing instructions of a node a manager owns, its own records alone, read with
 // `decision show <domain> --own --kind process --brief --qualified`; a read logs `standing instructions <domain>: <n> records`
@@ -23,6 +24,7 @@ export const STANDING_INSTRUCTIONS: DomainBlockSource = {
     '--brief',
     '--qualified',
   ],
+  everyRecordFlag: '--unpinned',
   knowsNoDomain: decisionKnowsNoDomain,
   block: standingBlock,
   changedLine: (domain, block) =>
@@ -45,6 +47,7 @@ export const PASSED_DOWN_INSTRUCTIONS: DomainBlockSource = {
     '--brief',
     '--qualified',
   ],
+  everyRecordFlag: '--unpinned',
   knowsNoDomain: decisionKnowsNoDomain,
   block: standingBlock,
   changedLine: (domain, block) =>

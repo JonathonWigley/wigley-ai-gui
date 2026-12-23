@@ -9,6 +9,8 @@ import type {
   InitiativesInput,
   InitiativesKit,
   NeedsYouCardInput,
+  NextCardInput,
+  NextGroupInput,
 } from '../layout';
 import layout from './layout.js';
 
@@ -130,6 +132,7 @@ const NEEDS_YOU_CARDS: NeedsYouCardInput[] = [
       source: 'metrics/x/report.md item 2',
       text: 'disproved 2026-12-20: saves $19/wk',
     },
+    waitingCards: null,
   },
   {
     id: 'I47',
@@ -138,6 +141,7 @@ const NEEDS_YOU_CARDS: NeedsYouCardInput[] = [
     reasons: [{ reason: 'install', reasonText: 'Install', waitsText: null }],
     from: null,
     verdict: null,
+    waitingCards: 'For: Faster start, Session search',
   },
 ];
 
@@ -153,6 +157,7 @@ const SEVERAL_REASONS_CARDS: NeedsYouCardInput[] = [
     ],
     from: 'from Software Factory',
     verdict: null,
+    waitingCards: null,
   },
   {
     id: 'I53',
@@ -168,10 +173,10 @@ const SEVERAL_REASONS_CARDS: NeedsYouCardInput[] = [
     ],
     from: null,
     verdict: null,
+    waitingCards: null,
   },
 ];
 
-// A card with a worker, and one with none.
 const IN_PROGRESS_CARDS: InProgressCardInput[] = [
   {
     id: 'I29',
@@ -184,22 +189,66 @@ const IN_PROGRESS_CARDS: InProgressCardInput[] = [
       source: 'r.md',
       text: 'confirmed 2026-12-19: 12 of 12 runs',
     },
-    workers: [{ rowId: 'w1', title: 'Board Plan', tone: 'running' }],
-  },
-  {
-    id: 'I31',
-    title: 'Rules revisit',
-    request: 'Revisit the follow-up rules',
-    verdict: null,
-    workers: [],
+    worker: { rowId: 'w1', title: 'Board Plan', tone: 'running' },
   },
 ];
 
-const NO_FOLDS = [
-  fold('reset', 'At token reset', 0, false),
-  fold('parked', 'Parked', 0, false),
-  fold('done', 'Done today', 0, false),
+const NEXT_CARDS: NextCardInput[] = [
+  {
+    id: 'I33',
+    title: 'Quieter alerts',
+    request: 'Make the build alerts quieter',
+    verdict: {
+      kind: 'changed',
+      day: '2026-12-18',
+      measured: '3 a day',
+      source: 'a.md',
+      text: 'changed 2026-12-18: 3 a day',
+    },
+    note: 'Stopped after the plan',
+  },
+  {
+    id: 'I34',
+    title: 'Shorter log',
+    request: 'Shorten the build log',
+    verdict: null,
+    note: null,
+  },
 ];
+
+const NO_NEXT: NextGroupInput = {
+  title: 'Next',
+  count: 0,
+  items: [],
+  more: null,
+};
+
+// The first Next card in front, the second behind the fold.
+function nextWithMore(open: boolean): NextGroupInput {
+  return {
+    title: 'Next',
+    count: 2,
+    items: NEXT_CARDS.slice(0, 1),
+    more: { open, items: NEXT_CARDS.slice(1) },
+  };
+}
+
+const NEXT_LINES = [
+  'managers-initiatives-empty div:Nothing needs you',
+  'managers-initiative-group div:',
+  '  managers-initiative-group-head div:',
+  '     span:Next',
+  '    managers-initiative-group-count span:2',
+  '  managers-initiative div: title=Make the build alerts quieter',
+  '    managers-initiative-head div:',
+  '      managers-initiative-title span:Quieter alerts',
+  '    managers-initiative-line managers-initiative-verdict div: title=a.md',
+  '      managers-verdict-kind managers-verdict-changed span:changed',
+  '       span: 2026-12-18: 3 a day',
+  '    managers-initiative-line div:Stopped after the plan',
+];
+
+const NO_FOLDS = [fold('done', 'Done today', 0, false)];
 
 describe('default managers layout', () => {
   // Breaks if a folded worker loses its card, title or chip, the workers lose their order, or anything on the card
@@ -236,10 +285,11 @@ describe('default managers layout', () => {
   });
 
   // Breaks if the stop hold is not drawn first, a group head joins its label and count or counts wrong, a card loses
-  // its id, title, request tooltip or a reason tag (or the tag's warning tone), a Needs you head loses its wrapping
+  // its title, request tooltip or a reason tag (or the tag's warning tone), a Needs you head loses its wrapping
   // class, the from line or a waits line goes or swaps, a lone reason's line is led by its tag's word, one of several
   // is not, or a line already led is led twice, a verdict line loses its place under the from line and over the waits
-  // and worker lines, its kind's class, its dim rest or its source tooltip, a worker row loses its dot, title, chip or click, the empty line goes
+  // and worker lines, its kind's class, its dim rest or its source tooltip, an ask card loses the cards it is for, a
+  // Next card its note or its place behind the fold, a worker row loses its dot, title, chip or click, the empty line goes
   // or draws beside the hold or a Needs you card, an empty group draws a head, a fold starts open, a zero-count fold draws, or an open fold's items land
   // anywhere but under its own row.
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
@@ -249,6 +299,7 @@ describe('default managers layout', () => {
         held: null,
         needsYou: needsYou(NEEDS_YOU_CARDS),
         inProgress: inProgress(IN_PROGRESS_CARDS),
+        next: NO_NEXT,
         folds: NO_FOLDS,
       },
       expected: [
@@ -258,7 +309,6 @@ describe('default managers layout', () => {
         '    managers-initiative-group-count span:2',
         '  managers-initiative div: title=Check the stop hook in the retro build',
         '    managers-initiative-head managers-needs-you-head div:',
-        '      managers-initiative-id span:I52',
         '      managers-initiative-title span:Retro build',
         '       tag:warning:Pick now or backlog',
         '    managers-initiative-from div:from Software Factory',
@@ -268,16 +318,15 @@ describe('default managers layout', () => {
         '    managers-initiative-line div:before the weekly retro',
         '  managers-initiative div: title=Install the app 1.77.0',
         '    managers-initiative-head managers-needs-you-head div:',
-        '      managers-initiative-id span:I47',
         '      managers-initiative-title span:Install 1.77.0',
         '       tag:warning:Install',
+        '    managers-initiative-line div:For: Faster start, Session search',
         'managers-initiative-group div:',
         '  managers-initiative-group-head div:',
         '     span:In progress',
-        '    managers-initiative-group-count span:2',
+        '    managers-initiative-group-count span:1',
         '  managers-initiative div: title=Build the enforced board',
         '    managers-initiative-head div:',
-        '      managers-initiative-id span:I29',
         '      managers-initiative-title span:Board plan',
         '    managers-initiative-line managers-initiative-verdict div: title=r.md',
         '      managers-verdict-kind managers-verdict-confirmed span:confirmed',
@@ -286,10 +335,41 @@ describe('default managers layout', () => {
         '       dot:running',
         '      managers-initiative-worker-title span:Board Plan',
         '       chip:w1',
-        '  managers-initiative div: title=Revisit the follow-up rules',
+      ],
+    },
+    {
+      case: 'Next, the rest behind its closed fold',
+      input: {
+        held: null,
+        needsYou: needsYou([]),
+        inProgress: inProgress([]),
+        next: nextWithMore(false),
+        folds: NO_FOLDS,
+      },
+      expected: [
+        ...NEXT_LINES,
+        '  managers-initiative-fold managers-initiative-more div: (toggle next)',
+        '    managers-initiative-chevron span:▸',
+        '     span:1 more',
+      ],
+    },
+    {
+      case: 'Next, its fold open over the rest',
+      input: {
+        held: null,
+        needsYou: needsYou([]),
+        inProgress: inProgress([]),
+        next: nextWithMore(true),
+        folds: NO_FOLDS,
+      },
+      expected: [
+        ...NEXT_LINES,
+        '  managers-initiative-fold managers-initiative-more div: (toggle next)',
+        '    managers-initiative-chevron span:▾',
+        '     span:1 more',
+        '  managers-initiative div: title=Shorten the build log',
         '    managers-initiative-head div:',
-        '      managers-initiative-id span:I31',
-        '      managers-initiative-title span:Rules revisit',
+        '      managers-initiative-title span:Shorter log',
       ],
     },
     {
@@ -298,6 +378,7 @@ describe('default managers layout', () => {
         held: null,
         needsYou: needsYou(SEVERAL_REASONS_CARDS),
         inProgress: inProgress([]),
+        next: NO_NEXT,
         folds: NO_FOLDS,
       },
       expected: [
@@ -307,7 +388,6 @@ describe('default managers layout', () => {
         '    managers-initiative-group-count span:2',
         '  managers-initiative div: title=Move the board cards',
         '    managers-initiative-head managers-needs-you-head div:',
-        '      managers-initiative-id span:I54',
         '      managers-initiative-title span:Board card moves',
         '       tag:warning:Answer',
         '       tag:warning:Review',
@@ -316,7 +396,6 @@ describe('default managers layout', () => {
         '    managers-initiative-line div:Review: plan ready',
         '  managers-initiative div: title=Check the nightly build logs',
         '    managers-initiative-head managers-needs-you-head div:',
-        '      managers-initiative-id span:I53',
         '      managers-initiative-title span:Nightly logs',
         '       tag:warning:Answer',
         '       tag:warning:Unrouted',
@@ -325,32 +404,22 @@ describe('default managers layout', () => {
       ],
     },
     {
-      case: 'nothing needs you, then the folds stacked, an open one listing its items under its own row',
+      case: 'nothing needs you, then the open fold listing its items under its row',
       input: {
         held: null,
         needsYou: needsYou([]),
         inProgress: inProgress([]),
-        folds: [
-          fold('reset', 'At token reset', 2, true),
-          fold('parked', 'Parked', 1, false),
-          fold('done', 'Done today', 1, true),
-        ],
+        next: NO_NEXT,
+        folds: [fold('done', 'Done today', 2, true)],
       },
       expected: [
         'managers-initiatives-empty div:Nothing needs you',
         'managers-initiative-folds div:',
-        '  managers-initiative-fold div: (toggle reset)',
-        '    managers-initiative-chevron span:▾',
-        '     span:At token reset · 2',
-        '  managers-initiative-folded div:reset 0',
-        '  managers-initiative-folded div:reset 1',
-        '  managers-initiative-fold div: (toggle parked)',
-        '    managers-initiative-chevron span:▸',
-        '     span:Parked · 1',
         '  managers-initiative-fold div: (toggle done)',
         '    managers-initiative-chevron span:▾',
-        '     span:Done today · 1',
+        '     span:Done today · 2',
         '  managers-initiative-folded div:done 0',
+        '  managers-initiative-folded div:done 1',
       ],
     },
     {
@@ -359,6 +428,7 @@ describe('default managers layout', () => {
         held: null,
         needsYou: needsYou([]),
         inProgress: inProgress([]),
+        next: NO_NEXT,
         folds: NO_FOLDS.map((each) => ({ ...each, open: true })),
       },
       expected: ['managers-initiatives-empty div:Nothing needs you'],
@@ -374,6 +444,7 @@ describe('default managers layout', () => {
         },
         needsYou: needsYou(NEEDS_YOU_CARDS.slice(1)),
         inProgress: inProgress([]),
+        next: NO_NEXT,
         folds: [],
       },
       expected: [
@@ -390,9 +461,9 @@ describe('default managers layout', () => {
         '    managers-initiative-group-count span:1',
         '  managers-initiative div: title=Install the app 1.77.0',
         '    managers-initiative-head managers-needs-you-head div:',
-        '      managers-initiative-id span:I47',
         '      managers-initiative-title span:Install 1.77.0',
         '       tag:warning:Install',
+        '    managers-initiative-line div:For: Faster start, Session search',
       ],
     },
     {
@@ -406,6 +477,7 @@ describe('default managers layout', () => {
         },
         needsYou: needsYou([]),
         inProgress: inProgress([]),
+        next: NO_NEXT,
         folds: [],
       },
       expected: [

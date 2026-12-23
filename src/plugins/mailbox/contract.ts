@@ -25,9 +25,6 @@ export const EVENT_KINDS = [
   'form-handoff',
   'review-reminder',
   'role-changed',
-  'link-changed',
-  'standing-changed',
-  'decisions-pinned',
   'domain-pending',
   'build-finished',
   'question-unanswered',
@@ -42,6 +39,7 @@ export const EVENT_KINDS = [
   'cards-left-open',
   'background-command',
   'signed-in',
+  'cards-stopped',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -102,10 +100,10 @@ export interface StoppedWorker {
 }
 
 // What ended a worker's run: a `result`, `blocker` or `question` its main
-// agent sent its manager in the run, by message id; an open form of its own;
-// or a plan hold the run began.
+// agent sent its manager in the run, or an `answer` with no open work left, by
+// message id; an open form of its own; or a plan hold the run began.
 export type TerminalAction =
-  | { on: 'result' | 'blocker' | 'question'; message: number }
+  | { on: 'result' | 'blocker' | 'question' | 'answer'; message: number }
   | { on: 'open-form' }
   | { on: 'plan-hold' };
 
@@ -157,9 +155,6 @@ export type EventData =
       }[];
     }
   | { kind: 'role-changed'; role: string | null; isManager: boolean }
-  | { kind: 'link-changed'; managerRowId: string | null; managerTitle: string }
-  | { kind: 'standing-changed'; nodes: readonly string[] }
-  | { kind: 'decisions-pinned'; domains: readonly string[] }
   | { kind: 'domain-pending'; title: string }
   | {
       kind: 'build-finished';
@@ -239,6 +234,11 @@ export type EventData =
       entry: string;
       // Why it was not recorded: the reason it does not read, or each reason line the intake tool printed.
       reasons: string[];
+    }
+  | {
+      kind: 'cards-stopped';
+      workerTitle: string;
+      cards: readonly { id: string; stopped: string }[];
     }
   | {
       kind: 'cards-left-open';

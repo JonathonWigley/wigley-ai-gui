@@ -34,12 +34,12 @@ import {
 } from '../../chat/contract';
 import { formsMainKey, type RowForm } from '../../forms/contract';
 import {
-  type Initiative,
   managersDomainsSlot,
   managersInitiativesSlot,
   type ManagersState,
   managersStateSlot,
 } from '../../managers/contract';
+import { initiativeOf } from '../../managers/contract.test-support';
 import { sessionsMainKey } from '../../sessions/contract';
 import { type SessionFlow, workflowFlowsSlot } from '../../workflow/contract';
 import type { DecideFacts, LiveFacts, Verdict } from './carry-over';
@@ -97,27 +97,12 @@ const MANAGERS: ManagersState = {
   ended: {},
 };
 
-const INITIATIVE: Initiative = {
+const INITIATIVE = initiativeOf({
   id: 'factory/I1',
   text: 'Restart long sessions',
-  title: null,
-  route: null,
-  rank: null,
   state: 'in progress',
-  open: true,
-  owner: null,
-  waits: [],
-  updated: '2026-12-01T00:00:00Z',
   rows: [ROW],
-  decisions: [],
-  until: null,
-  origin: null,
-  closed: null,
-  unrouted: false,
-  when: null,
-  due: null,
-  verdict: null,
-};
+});
 
 const BOARD: readonly BoardRow[] = [
   boardRowOf(ROW, {

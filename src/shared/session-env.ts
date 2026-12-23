@@ -1,6 +1,7 @@
 // What a Claude Code session sets for its own children, which an app started
 // from a Claude Code terminal inherits: the names claude-stream.md § Launch
-// lists. Other `CLAUDE_CODE_*` names are the user's config.
+// lists. `WIGLEY_SESSION_MANAGER` marks a manager session: the manager role's
+// settings set it. Other `CLAUDE_CODE_*` names are the user's config.
 export const NESTED_SESSION_ENV: readonly string[] = [
   'AI_AGENT',
   'CLAUDECODE',
@@ -16,6 +17,7 @@ export const NESTED_SESSION_ENV: readonly string[] = [
   'CLAUDE_CODE_SESSION_ID',
   'CLAUDE_CODE_CHILD_SESSION',
   'CLAUDE_CODE_SESSION_ATTENDED',
+  'WIGLEY_SESSION_MANAGER',
 ];
 
 // The row id `unity-pool` records as a claim's holder.

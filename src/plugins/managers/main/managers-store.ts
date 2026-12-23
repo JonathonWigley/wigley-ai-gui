@@ -1,5 +1,9 @@
 import { type Files, readIfPresent } from '../../../contracts/files';
-import { isJsonObject, isWholeNumber } from '../../../shared/json';
+import {
+  isJsonObject,
+  isNonEmptyString,
+  isWholeNumber,
+} from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import {
   type CardId,
@@ -15,12 +19,16 @@ import { WAITS_SOURCES, type WaitsSource } from './card-wants';
 
 export const MANAGERS_FILE = 'managers.json';
 
-// `rows` and `unlinks` are keyed by worker row, `waits` and `clears` by card.
+// `rows`, `unlinks` and `stops` are keyed by a linked session's row, `waits`, `clears` and `plans` by card, and `kept`
+// by harness session.
 export interface WantsRecord {
   rows: Readonly<Record<string, readonly CardId[]>>;
   unlinks: Readonly<Record<string, readonly CardId[]>>;
   waits: Readonly<Record<CardId, Partial<Record<WaitsSource, HeldWaits>>>>;
   clears: Readonly<Record<CardId, readonly HeldWaitsKind[]>>;
+  stops: Readonly<Record<string, Readonly<Record<CardId, string>>>>;
+  plans: Readonly<Record<CardId, string | null>>;
+  kept: Readonly<Record<string, readonly CardId[]>>;
 }
 
 const EMPTY_WANTS: WantsRecord = {
@@ -28,6 +36,9 @@ const EMPTY_WANTS: WantsRecord = {
   unlinks: {},
   waits: {},
   clears: {},
+  stops: {},
+  plans: {},
+  kept: {},
 };
 
 // Ledger name → the `seq` of the last renumber the app applied to its links.
@@ -242,6 +253,39 @@ function clearsOf(saved: unknown): WantsRecord['clears'] {
   return clears;
 }
 
+function stopsOf(saved: unknown): WantsRecord['stops'] {
+  if (!isJsonObject(saved)) {
+    return {};
+  }
+  const stops: Record<string, Readonly<Record<CardId, string>>> = {};
+  for (const [row, lines] of Object.entries(saved)) {
+    if (!isJsonObject(lines)) {
+      continue;
+    }
+    const read = Object.entries(lines).filter(
+      (entry): entry is [CardId, string] =>
+        cardRefOf(entry[0]) !== null && isNonEmptyString(entry[1]),
+    );
+    if (read.length > 0) {
+      stops[row] = Object.fromEntries(read);
+    }
+  }
+  return stops;
+}
+
+function plansOf(saved: unknown): WantsRecord['plans'] {
+  if (!isJsonObject(saved)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(saved).filter(
+      (entry): entry is [CardId, string | null] =>
+        cardRefOf(entry[0]) !== null &&
+        (entry[1] === null || isNonEmptyString(entry[1])),
+    ),
+  );
+}
+
 // The saved wants, read part by part; with no `wants` field, the older `cards` links read as `rows`.
 function wantsOf(saved: SavedState): WantsRecord {
   if (saved.wants === undefined) {
@@ -250,12 +294,15 @@ function wantsOf(saved: SavedState): WantsRecord {
   if (!isJsonObject(saved.wants)) {
     return EMPTY_WANTS;
   }
-  const { rows, unlinks, waits, clears } = saved.wants;
+  const { rows, unlinks, waits, clears, stops, plans, kept } = saved.wants;
   return {
     rows: cardListsOf(rows),
     unlinks: cardListsOf(unlinks),
     waits: waitsOf(waits),
     clears: clearsOf(clears),
+    stops: stopsOf(stops),
+    plans: plansOf(plans),
+    kept: cardListsOf(kept),
   };
 }
 

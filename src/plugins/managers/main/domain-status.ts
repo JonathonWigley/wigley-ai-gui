@@ -37,11 +37,14 @@ export function nextDomainStatus(
   };
 }
 
+export const DOMAIN_PENDING_OPENING =
+  'This session is a manager with no domain';
+
 // The note a manager with no domain gets, through the mailbox and pinned at each of its process starts while pending.
 export function domainPendingNote(title: string): string {
   return (
-    `This session is a manager with no domain: no domain charter names its title, "${title}". Set up its domain ` +
-    "with the user before any other work, as the manager rules' § Setting up a domain says. Until a domain charter " +
+    `${DOMAIN_PENDING_OPENING}: no domain charter names its title, "${title}". Set up its domain ` +
+    "with the user before any other work, as the manager rules' `manager-reference/domains.md` § Setting up a domain says. Until a domain charter " +
     'names this title, the app starts and attaches no workers for it.'
   );
 }
@@ -49,7 +52,7 @@ export function domainPendingNote(title: string): string {
 // What `start_session` returns to a manager with no domain that starts a session other than a manager.
 export const LAUNCH_REFUSAL =
   "This session is a manager with no domain, so it starts no workers yet. Set up its domain first, as the manager rules' " +
-  "§ Setting up a domain says. If it was just bound, wait until the app's managers.domainPending state no longer lists " +
+  "`manager-reference/domains.md` § Setting up a domain says. If it was just bound, wait until the app's managers.domainPending state no longer lists " +
   'this session, then try again.';
 
 // What `start_session` returns to a manager that names no cards and starts a role that needs them: any role but the

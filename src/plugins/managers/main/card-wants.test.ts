@@ -13,7 +13,17 @@ const A = 'managers/I12';
 const B = 'auri/I3';
 const C = 'managers/I14';
 
-const NONE: WantsRecord = { rows: {}, unlinks: {}, waits: {}, clears: {} };
+const NONE: WantsRecord = {
+  rows: {},
+  unlinks: {},
+  waits: {},
+  clears: {},
+  stops: {},
+  plans: {},
+  kept: {},
+};
+
+const GONE = 'its session was gone when the app started';
 
 function setUp() {
   const logs: string[] = [];
@@ -27,8 +37,22 @@ function link(card: CardId, row: string): CardMove {
   return { card, kind: 'link', row };
 }
 
-function unlink(card: CardId, row: string): CardMove {
-  return { card, kind: 'unlink', row };
+function unlink(
+  card: CardId,
+  row: string,
+  stopped: string | null = null,
+): CardMove {
+  return { card, kind: 'unlink', row, stopped };
+}
+
+function plan(card: CardId, folder: string | null): CardMove {
+  return { card, kind: 'plan', folder };
+}
+
+type PlanlessRead = Omit<ReadCard, 'plan'>;
+
+function withNoPlan(read: PlanlessRead | undefined): ReadCard | undefined {
+  return read === undefined ? undefined : { ...read, plan: null };
 }
 
 function waits(card: CardId, want: HeldWaits): CardMove {
@@ -105,6 +129,118 @@ describe('createWantsState', () => {
       record: { rows: { w: [A] }, unlinks: { w: [B] } },
     },
     {
+      case: 'unlink moves the named cards the row holds, the rest staying linked',
+      act: (wants) => {
+        wants.link('w', [A, B]);
+        return wants.unlink('w', [C, A]);
+      },
+      changed: [A],
+      record: { rows: { w: [B] }, unlinks: { w: [A] } },
+    },
+    {
+      case: 'forget with an ending keeps the cards and each line on one line',
+      act: (wants) => {
+        const lines = new Map([
+          [A, ' stopped\n at  2 '],
+          [B, ' '],
+        ]);
+        wants.link('w', [A, B, C]);
+        return wants.forget('w', {
+          session: 's',
+          stoppedOf: (card) => lines.get(card) ?? null,
+        });
+      },
+      changed: [A, B, C],
+      record: {
+        unlinks: { w: [A, B, C] },
+        stops: { w: { [A]: 'stopped at 2' } },
+        kept: { s: [A, B, C] },
+      },
+    },
+    {
+      case: 'a second forget keeps the first one’s lines and kept cards',
+      act: (wants) => {
+        wants.link('w', [A]);
+        wants.forget('w', { session: 's', stoppedOf: () => 'first' });
+        return wants.forget('w', { session: 's', stoppedOf: () => 'second' });
+      },
+      changed: [],
+      record: {
+        unlinks: { w: [A] },
+        stops: { w: { [A]: 'first' } },
+        kept: { s: [A] },
+      },
+    },
+    {
+      case: 'a link again drops the pending unlink’s line',
+      act: (wants) => {
+        wants.link('w', [A, B]);
+        wants.forget('w', { session: null, stoppedOf: (card) => card });
+        return wants.link('w', [A]);
+      },
+      changed: [A],
+      record: {
+        rows: { w: [A] },
+        unlinks: { w: [B] },
+        stops: { w: { [B]: B } },
+      },
+    },
+    {
+      case: 'restore keeps a saved line, plan and kept cards',
+      act: (wants) =>
+        wants.restore(
+          {
+            ...NONE,
+            unlinks: { g: [A, B] },
+            stops: { g: { [A]: 'saved' } },
+            plans: { [C]: null },
+            kept: { s: [A] },
+          },
+          () => false,
+        ),
+      changed: [A, B, C],
+      record: {
+        unlinks: { g: [A, B] },
+        stops: { g: { [A]: 'saved' } },
+        plans: { [C]: null },
+        kept: { s: [A] },
+      },
+    },
+    {
+      case: 'restore keeps a current plan over the saved one',
+      act: (wants) => {
+        wants.setPlan(A, '/new');
+        return wants.restore({ ...NONE, plans: { [A]: '/old' } }, () => true);
+      },
+      changed: [A],
+      record: { plans: { [A]: '/new' } },
+    },
+    {
+      case: 'setPlan replaces the card’s plan',
+      act: (wants) => {
+        wants.setPlan(A, '/a');
+        return wants.setPlan(A, null);
+      },
+      changed: [A],
+      record: { plans: { [A]: null } },
+    },
+    {
+      case: 'an equal plan changes nothing',
+      act: (wants) => {
+        wants.setPlan(A, '/a');
+        return wants.setPlan(A, '/a');
+      },
+      changed: [],
+      record: { plans: { [A]: '/a' } },
+    },
+    {
+      case: 'setPlan skips a bad id with a log line',
+      act: (wants) => wants.setPlan('bad', '/a'),
+      changed: [],
+      record: {},
+      logs: ['card plan skipped: bad is no card id'],
+    },
+    {
       case: 'forget of a row with no cards changes nothing',
       act: (wants) => wants.forget('w'),
       changed: [],
@@ -115,6 +251,7 @@ describe('createWantsState', () => {
       act: (wants) =>
         wants.restore(
           {
+            ...NONE,
             rows: { k: [A], g: [B] },
             unlinks: { old: [C] },
             waits: { [A]: { stage: { kind: 'review', text: null } } },
@@ -126,6 +263,7 @@ describe('createWantsState', () => {
       record: {
         rows: { k: [A] },
         unlinks: { g: [B], old: [C] },
+        stops: { g: { [B]: GONE } },
         waits: { [A]: { stage: { kind: 'review', text: null } } },
         clears: { [C]: ['answer'] },
       },
@@ -411,6 +549,43 @@ describe('createWantsState', () => {
       },
     },
     {
+      case: 'the old id in stops, plans and kept',
+      act: (wants) => {
+        wants.link('g', [A, B]);
+        wants.forget('g', { session: 's', stoppedOf: (card) => `at ${card}` });
+        wants.setPlan(A, '/a');
+      },
+      renamed: [[A, C]],
+      isRenamed: true,
+      record: {
+        unlinks: { g: [C, B] },
+        stops: { g: { [C]: `at ${A}`, [B]: `at ${B}` } },
+        plans: { [C]: '/a' },
+        kept: { s: [C, B] },
+      },
+    },
+    {
+      case: 'an old id only kept',
+      act: (wants) => {
+        wants.link('g', [A]);
+        wants.forget('g', { session: 's', stoppedOf: () => null });
+        wants.dropWant(unlink(A, 'g'));
+      },
+      renamed: [[A, C]],
+      isRenamed: true,
+      record: { kept: { s: [C] } },
+    },
+    {
+      case: 'a pending unlink renamed to a card the row links is dropped',
+      act: (wants) => {
+        wants.link('w', [A, C]);
+        wants.unlink('w', [A]);
+      },
+      renamed: [[A, C]],
+      isRenamed: true,
+      record: { rows: { w: [C] } },
+    },
+    {
       case: 'an id already held keeps its own wants',
       act: (wants) => {
         wants.link('w', [A, B, C]);
@@ -469,7 +644,7 @@ describe('createWantsState', () => {
   // whose strays are not this app's to clear.
   it.each<{
     case: string;
-    read: ReadCard | undefined;
+    read: PlanlessRead | undefined;
     // Whether a held-kind entry no want names is cleared; true by default.
     clearsStrays?: false;
     moves: CardMove[];
@@ -542,7 +717,9 @@ describe('createWantsState', () => {
     ({ read, clearsStrays, moves }) => {
       const wants = wantsOnA();
 
-      expect(wants.lacking(A, read, clearsStrays ?? true)).toEqual(moves);
+      expect(wants.lacking(A, withNoPlan(read), clearsStrays ?? true)).toEqual(
+        moves,
+      );
     },
   );
 
@@ -567,6 +744,7 @@ describe('createWantsState', () => {
     const wants = wantsOnA();
     act?.(wants);
     const read: ReadCard = {
+      plan: null,
       rows: ['w'],
       waits: [
         entry('answer', 'verdict disproved: keep, re-scope or drop'),
@@ -583,6 +761,7 @@ describe('createWantsState', () => {
     const wants = wantsOnA();
     wants.setWaits('managerForm', A, null);
     const read: ReadCard = {
+      plan: null,
       rows: ['w'],
       waits: [entry('answer', 'verdict disproved: keep, re-scope or drop')],
     };
@@ -602,7 +781,7 @@ describe('createWantsState', () => {
 
   it.each<{
     case: string;
-    read: ReadCard | undefined;
+    read: PlanlessRead | undefined;
     sending: CardMove['kind'] | null;
     isDropped: boolean;
     record: Partial<WantsRecord>;
@@ -632,18 +811,25 @@ describe('createWantsState', () => {
       record: { unlinks: { g: [A] }, clears: { [A]: ['input'] } },
     },
     {
-      case: 'an undefined read',
+      case: 'a read that lists no such card ends the unlink and the clear',
       read: undefined,
       sending: null,
-      isDropped: false,
-      record: { unlinks: { g: [A] }, clears: { [A]: ['input'] } },
+      isDropped: true,
+      record: {},
+    },
+    {
+      case: 'a clear still being sent stays on a card no read lists',
+      read: undefined,
+      sending: 'clearWaits',
+      isDropped: true,
+      record: { clears: { [A]: ['input'] } },
     },
   ])('dropSettled_DropsWhatTheReadShowsDone ($case)', (row) => {
     const wants = wantsOnA();
 
     const isDropped = wants.dropSettled(
       A,
-      row.read,
+      withNoPlan(row.read),
       (move) => move.kind === row.sending,
     );
 
@@ -658,88 +844,57 @@ describe('createWantsState', () => {
     });
   });
 
-  // Breaks if an answered move drops the wrong want, or a refusal leaves a want the board will not take.
   it.each<{
     case: string;
-    outcome: 'settled' | 'refused';
     move: CardMove;
     isDropped: boolean;
     record: Partial<WantsRecord>;
   }>([
     {
-      case: 'a written unlink settles',
-      outcome: 'settled',
-      move: unlink(A, 'g'),
-      isDropped: true,
-      record: { unlinks: {} },
-    },
-    {
-      case: 'a written clear settles',
-      outcome: 'settled',
-      move: clear(A, 'input'),
-      isDropped: true,
-      record: { clears: {} },
-    },
-    {
-      case: 'a written link or waits settles nothing',
-      outcome: 'settled',
-      move: link(A, 'w'),
-      isDropped: false,
-      record: {},
-    },
-    {
-      case: 'a refused link drops the row’s link',
-      outcome: 'refused',
+      case: 'a link drops the row’s link',
       move: link(A, 'w'),
       isDropped: true,
       record: { rows: {} },
     },
     {
-      case: 'a refused unlink drops the pending unlink',
-      outcome: 'refused',
+      case: 'an unlink drops the pending unlink',
       move: unlink(A, 'g'),
       isDropped: true,
       record: { unlinks: {} },
     },
     {
-      case: 'a refused clear drops the pending clear',
-      outcome: 'refused',
+      case: 'a clear drops the pending clear',
       move: clear(A, 'input'),
       isDropped: true,
       record: { clears: {} },
     },
     {
-      case: 'a refused waits ends every source’s want of its kind',
-      outcome: 'refused',
+      case: 'a waits move ends every source’s want of its kind',
       move: waits(A, ANSWER_Q),
       isDropped: true,
       record: { waits: {} },
     },
     {
-      case: 'a refused waits of a kind nothing wants changes nothing',
-      outcome: 'refused',
+      case: 'a waits move of a kind nothing wants changes nothing',
       move: waits(A, { kind: 'review', text: null }),
       isDropped: false,
       record: {},
     },
     {
-      case: 'a refused start changes nothing',
-      outcome: 'refused',
+      case: 'a start changes nothing',
       move: { card: A, kind: 'start' },
       isDropped: false,
       record: {},
     },
-  ])('moveOutcome_DropsTheWantBehindIt ($case)', (row) => {
+  ])('dropWant_EndsTheWantBehindTheMove ($case)', (row) => {
     const wants = wantsOnA();
 
-    const isDropped =
-      row.outcome === 'settled'
-        ? wants.settled(row.move)
-        : wants.refused(row.move);
+    const isDropped = wants.dropWant(row.move);
 
     expect({ isDropped, record: wants.record() }).toEqual({
       isDropped: row.isDropped,
       record: {
+        ...NONE,
         rows: { w: [A] },
         unlinks: { g: [A] },
         waits: { [A]: { managerForm: ANSWER_Q } },
@@ -747,5 +902,122 @@ describe('createWantsState', () => {
         ...row.record,
       },
     });
+  });
+
+  it.each<{ case: string; drop: (wants: WantsState) => boolean }>([
+    { case: 'dropped', drop: (wants) => wants.dropWant(unlink(A, 'g')) },
+    {
+      case: 'shown done by a read',
+      drop: (wants) =>
+        wants.dropSettled(A, { rows: [], waits: [], plan: null }, () => false),
+    },
+    {
+      case: 'on a card a read no longer lists',
+      drop: (wants) => wants.dropSettled(A, undefined, () => false),
+    },
+  ])('stoppedLine_EndsWithItsUnlink ($case)', ({ drop }) => {
+    const { wants } = setUp();
+    wants.link('g', [A]);
+    wants.forget('g', { session: null, stoppedOf: () => 'stopped' });
+
+    const moves = wants.endsOf(A, undefined);
+    const isDropped = drop(wants);
+
+    expect({ moves, isDropped, record: wants.record() }).toEqual({
+      moves: [unlink(A, 'g', 'stopped')],
+      isDropped: true,
+      record: NONE,
+    });
+  });
+
+  it('forget_CutsALongStoppedLine', () => {
+    const { wants } = setUp();
+    wants.link('g', [A]);
+
+    wants.forget('g', {
+      session: null,
+      stoppedOf: () => '\u{1F642}'.repeat(501),
+    });
+
+    expect(Array.from(wants.record().stops.g[A])).toHaveLength(500);
+  });
+
+  it.each<{
+    case: string;
+    folder: string | null;
+    read: string | null;
+    moves: CardMove[];
+    isDropped: boolean;
+  }>([
+    {
+      case: 'another folder shown',
+      folder: '/b',
+      read: '/a',
+      moves: [plan(A, '/b')],
+      isDropped: false,
+    },
+    {
+      case: 'the folder shown',
+      folder: '/b',
+      read: '/b',
+      moves: [],
+      isDropped: true,
+    },
+    {
+      case: 'a clear while a folder is shown',
+      folder: null,
+      read: '/a',
+      moves: [plan(A, null)],
+      isDropped: false,
+    },
+    {
+      case: 'a clear while none is shown',
+      folder: null,
+      read: null,
+      moves: [],
+      isDropped: true,
+    },
+  ])('plan_IsWantedUntilAReadShowsIt ($case)', (row) => {
+    const { wants } = setUp();
+    wants.setPlan(A, row.folder);
+    const read: ReadCard = { rows: [], waits: [], plan: row.read };
+
+    const moves = wants.lacking(A, read, true);
+    const isDropped = wants.dropSettled(A, read, () => false);
+
+    expect({ moves, isDropped, left: wants.movesOf(A) }).toEqual({
+      moves: row.moves,
+      isDropped: row.isDropped,
+      left: row.isDropped ? [] : [plan(A, row.folder)],
+    });
+  });
+
+  it('dropWant_EndsOnlyItsOwnPlanFolder', () => {
+    const { wants } = setUp();
+    wants.setPlan(A, '/b');
+
+    const older = wants.dropWant(plan(A, '/a'));
+    const own = wants.dropWant(plan(A, '/b'));
+
+    expect({ older, own, record: wants.record() }).toEqual({
+      older: false,
+      own: true,
+      record: NONE,
+    });
+  });
+
+  it('takeKept_HoldsTheNewestSessionsAndAnswersOnce', () => {
+    const { wants } = setUp();
+    for (let at = 0; at <= 200; at += 1) {
+      wants.link('w', [A]);
+      wants.forget('w', { session: `s${at}`, stoppedOf: () => null });
+    }
+
+    expect({
+      oldest: wants.takeKept('s0'),
+      second: wants.takeKept('s1'),
+      newest: wants.takeKept('s200'),
+      again: wants.takeKept('s200'),
+    }).toEqual({ oldest: [], second: [A], newest: [A], again: [] });
   });
 });

@@ -21,7 +21,7 @@ const FORGET = 'forget';
 const REACHING_USER: ReadonlySet<string> = new Set(['tell_user', 'ask_round']);
 
 const REMINDER =
-  "This turn took in a worker's result or stop and told the user nothing. If it finished work the user asked for, or " +
+  "This turn took in a worker's result and told the user nothing. If it finished work the user asked for, or " +
   'the work failed, stopped for good or changed scope, call tell_user now with what finished and what the user owes ' +
   "next. If the work was not the user's, end the turn.";
 
@@ -47,8 +47,13 @@ function rowMail(
   id: number,
   kind: MailKind,
   receipts: readonly Receipt[] = [receipt(id, 'delivered', id)],
+  body = 'Status: done — x',
 ): RowMail {
-  return { message: { id, kind } as MailMessage, receipts };
+  return { message: { id, kind, body } as MailMessage, receipts };
+}
+
+function resultSaying(...lines: string[]): RowMail {
+  return rowMail(7, 'result', undefined, lines.join('\n'));
 }
 
 // A mail's delivery receipt carries its id as the turn that took it in, so a turn start for the id takes the mail in.
@@ -89,7 +94,7 @@ function toolCall(
 const TURN_FINISHED: CompletionCheckEvent = { type: 'turnFinished' };
 
 describe('createCompletionCheck', () => {
-  // Breaks if a reminder skips its manager, mail-only, untold or completion-kind test, matches mail by kind alone,
+  // Breaks if a reminder skips its manager, mail-only, untold, result-kind or done-or-blocked test, matches unread mail,
   // counts a held receipt, misses mail read in the turn or counts mail read before it, counts a subagent's call, a
   // failed call or a tool not marked as reaching the user, misses a marked tool, keeps a turn past its end or a forget,
   // or reminds or logs nothing when the mailbox read fails.
@@ -157,10 +162,42 @@ describe('createCompletionCheck', () => {
       remind: false,
     },
     {
+      given: 'a blocked result',
+      steps: [...takenIn(7)],
+      mail: [resultSaying('Status: blocked — x', 'You need to: nothing')],
+      remind: true,
+    },
+    {
+      given: 'a partial result that owes nothing',
+      steps: [...takenIn(7)],
+      mail: [resultSaying('Status: partial — x', 'You need to: nothing')],
+      remind: false,
+    },
+    {
+      given: 'a partial result that owes an install',
+      steps: [...takenIn(7)],
+      mail: [
+        resultSaying('Status: partial — x', 'You need to: install Auri 1.2.3'),
+      ],
+      remind: false,
+    },
+    {
+      given: 'a result with no labelled lines',
+      steps: [...takenIn(7)],
+      mail: [resultSaying('Done.')],
+      remind: false,
+    },
+    {
       given: 'a turn that took in a worker-stopped event',
       steps: [...takenIn(4)],
       mail: [rowMail(4, 'worker-stopped')],
-      remind: true,
+      remind: false,
+    },
+    {
+      given: 'a turn that took in a worker-stalled event',
+      steps: [...takenIn(4)],
+      mail: [rowMail(4, 'worker-stalled')],
+      remind: false,
     },
     {
       given: 'a result whose manager receipt is held only, not yet delivered',
@@ -190,6 +227,16 @@ describe('createCompletionCheck', () => {
         ]),
       ],
       remind: true,
+    },
+    {
+      given:
+        'a worker-stopped event in a turn numbered as an earlier app run numbered the turn a result came in',
+      steps: [...takenIn(3)],
+      mail: [
+        rowMail(7, 'result', [receipt(7, 'delivered', 3, NOW - 1)]),
+        rowMail(8, 'worker-stopped', [receipt(8, 'delivered', 3)]),
+      ],
+      remind: false,
     },
     {
       given: 'the next turn, which took in nothing, after a turn end',

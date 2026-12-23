@@ -538,8 +538,8 @@ User-facing features, those other work builds on first.
   an open manager holds moves only when that manager starts the hand-over (`auri:manager-handoff` § Handing over one
   domain), which starts a new manager session. A domain pending manager, or any running manager, has no route to take
   one domain, and its workers, from another open manager itself, so the manager rules' § Setting up a domain
-  (`agent-plugin/rules/manager.md`) leaves a domain in use out of the choices. Add a route the receiving manager can
-  run: the domain's rebind, its workers' links and its open forms moved from the holder. Source: the
+  (`agent-plugin/rules/manager-reference/domains.md`) leaves a domain in use out of the choices. Add a route the
+  receiving manager can run: the domain's rebind, its workers' links and its open forms moved from the holder. Source: the
   manager-domain-mandate review.
 - **Two open managers sharing one title split its domains** — *needs a feature plan*: a domain charter names its
   manager by session title, and `ledgerByRow` (`src/plugins/managers/main/initiatives-watch.ts`) gives a title's
@@ -593,8 +593,8 @@ User-facing features, those other work builds on first.
   no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
   hook writes items or only reminds.
 - **An owner line on an initiative another manager's worker holds** — *needs a look call*: the Initiatives section
-  (`src/plugins/managers/page/initiatives-model.ts`) draws worker rows only for the manager's own workers whose title
-  equals the item's owner; an item owned by another manager's worker shows no line. A dim owner line would say who has
+  (`src/plugins/managers/initiatives-model.ts`) draws a session row only on an In progress card, for its newest
+  open linked session; an item whose owner has no open linked session shows no line. A dim owner line would say who has
   it. Raised in the initiatives-needs-you review; Work Harness #5545 sent it to follow-ups.
 - **Research hits in a worker's form hand-off** — *needs a feature plan*, after the ai repo's **research: recall
   retrieval** follow-up: when the app holds a worker's form for its manager, put the cite lines of the current
@@ -870,7 +870,7 @@ Duplication and drift with no user-visible defect.
   go.
 - **A managers state module out of the managers main part** — *agent-ready*: `start()` in
   `src/plugins/managers/main/start.ts` is one long closure over the real, demo and published states, the change chain,
-  the route, link notes, the rules tool, the exemptions, controls, stop events and the demo. Eight tasks edited it, and
+  the route, pin marks, the rules tool, the exemptions, controls, stop events and the demo. Eight tasks edited it, and
   its chain is testable only through the whole-part harness. Extract the state (`load`, `queued`, `commit`, `applied`,
   `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it. It grew
   about 330 lines in the managers-gaps plan, so also lift the bases (`wantedBases`, `setBases` and the `sessions.activity`
@@ -1094,13 +1094,6 @@ because the earlier items rewrite many of these tests anyway.
 - **A gone manager dropped at load releases its workers silently** — *agent-ready*: managers' `keepRows` drops a
   saved manager whose row is gone, with its links, but emits no `released` and logs only "dropped N links", unlike the
   untag's "manager untagged: …, released N".
-- **A clear's late process end can drop its fresh process's pinned records** — *agent-ready*, unchecked theory: in
-  managers' `start.ts`, `processesHeard` forgets a row's `linkNotes` and `standingNotes` records when its
-  `chat.session` turns from running. If a `/clear`'s fresh process start (which pins) is heard before the old
-  process's `running → false`, the late end forgets the new pin: the worker's record is gone, so `checkRules` skips it
-  and it stops hearing rules changes, and the manager's told map is gone, so its next check re-sends every block.
-  Whether chat can deliver the events in that order is in `chat-sessions.ts`; check that first, then key the forget to
-  the process it ends. Source: the instruction-scopes review (lane corr-app-rules #7).
 - **A resumed row's role may reach it twice** — *agent-ready*, unchecked theory: `resume`'s `withResumedRole`
   (`chat-sessions.ts`) sets the role on an open row, and managers applies the change later on its queue; if a send
   starts the resting row first, `applyRole` finds it running and owes a role note its start already carried.

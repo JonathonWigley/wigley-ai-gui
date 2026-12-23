@@ -323,7 +323,7 @@ describe('dropOwed', () => {
     const loading = deferred<void>();
     const store = createMemoryMailStore();
     for (const [id, kind] of [
-      [1, 'decisions-pinned'],
+      [1, 'domain-pending'],
       [2, 'note'],
     ] as const) {
       await store.appendMessage(mailMessage({ id, kind, to: [MANAGER] }));
@@ -343,7 +343,7 @@ describe('dropOwed', () => {
       .started()
       .exports?.(createRegistrations()) as MailboxMainExports;
 
-    mailbox.dropOwed(MANAGER, 'decisions-pinned');
+    mailbox.dropOwed(MANAGER, 'domain-pending');
     loading.resolve();
     await settle();
 

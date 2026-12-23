@@ -9,16 +9,18 @@
 - **Initiatives** — the board: each intake item is a card, its fields and states, and how the app reads them.
 - **The board writer** — the one place the app writes cards, always through the intake tool, and which fields it
   owns.
-- **Card links and moves** — which workers hold a card, and the card states the app moves on worker events.
+- **Card links and moves** — which sessions hold a card, and the card states the app moves on their events.
 - **Capture and the route gate** — every user message to a manager and every submitted form note as a hidden card,
   and the Stop gate that makes the manager route it.
 - **Result cards and install cards** — which worker results close their cards, and the card an install or restart
   opens.
+- **Settles and the closing result** — the planned, unbuilt tools a session records its work on a card with, and what
+  then closes.
 - **Relay and pick** — work one manager hands another, waiting on the user's now-or-backlog pick (D43).
 - **The reset list** — work put off to a token reset, and the mail that brings it back at the reset (D44).
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
-- **The manager's side pane** — the Initiatives section in a manager session's own hub (Needs you, In progress and
-  three folds), beside the mailbox's Messages section.
+- **The manager's side pane** — the Initiatives section in a manager session's own hub (Needs you, In progress,
+  Next and Done today), beside the mailbox's Messages section.
 - **The manager's composer** — the box alone on a chat-only row, and its compacting mark.
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
   hold until reviewed and its reminder, the research field, `pass_round` and its per-item settle, the look guard and
@@ -30,8 +32,8 @@
 - **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls, and the wake rule:
   only a silent or dead worker wakes its manager.
 - **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
-- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's finished
-  result and told the user nothing.
+- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's done or
+  blocked result and told the user nothing.
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
   asking.
@@ -56,8 +58,10 @@ Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the
 sections after it), the stop detection, the worker note and the exemptions, sends its events through the `mailbox` plugin (`docs/features/mailbox/design.md`), and its page part draws the Managers section, a manager session's hub sections, and runs
 the commands. The seams it uses are in
 sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
-review tools). The manager rules are `agent-plugin/rules/manager.md`, and a worker's rules are
-`agent-plugin/rules/worker-of-manager.md`; the app pins both (§ Roles and links, § Worker rules and messages).
+review tools). The manager rules are `agent-plugin/rules/manager.md`, the core, and the files of
+`agent-plugin/rules/manager-reference/`, and a worker's rules are `agent-plugin/rules/worker-of-manager.md`; the app
+pins the core and the worker's rules (§ Roles and links, § Worker rules and messages), and a manager reads each
+reference file on the trigger the core's table names.
 
 ## Roles and links
 
@@ -73,22 +77,23 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   clears its rows at app start, and a connected session joins with a new id. Untagging ends every link to it.
 - **The role note**: a row tagged or untagged mid-session while its process runs gets a `role-changed` event from
   `app:managers` through the mailbox. The kind is `next-turn`: it leads the row's next turn and never starts one
-  (`docs/features/mailbox/design.md` § Delivery). The tag's event carries the role's rules and the pinned manager
-  rules, which the row's next process start pins. Each change sends its own event, and waiting events lead the next
-  turn in send order, so the last one states the role the row holds. A change of the `role` setting sends an event to
-  each row it re-tags or untags. A resting row gets none, since its next process start carries its role; a launch,
-  the restore's reconcile, the end of the row's process (a clear's old process included) and a close send none
-  either; a change after a clear's fresh process starts sends one.
+  (`docs/features/mailbox/design.md` § Delivery). The event is one line without rules: a tag's says the manager rules
+  come in chat's pinned instructions note, in this turn or a later one; an untag's says they no longer apply. Each
+  change sends its own event, and waiting events lead the next turn in send order, so the last one states the role the
+  row holds. A change of the `role` setting sends an event to each row it re-tags or untags. A resting row gets none,
+  since its next process start carries its role; a launch, the restore's reconcile, the end of the row's process (a
+  clear's old process included) and a close send none either; a change after a clear's fresh process starts sends one.
 - **The manager rules are pinned**: a manager row carries `agent-plugin/rules/manager.md` at every process start, on
   every harness, after its role's own rules (chat's row instructions), so they hold through `/clear` and compaction.
-  Main reads the file at start and again at each tag, quiet or not, and only the latest read is kept; the tag's note
-  carries the text too, and an edit reaches a manager's next process start after either. An unreadable file is
-  logged and leaves the rules out.
+  Main reads the file at start and again at each tag, quiet or not, and only the latest read is kept; an edit read
+  then reaches a manager at its next process start or with its next changed-pins note. An unreadable file is logged
+  and leaves the rules out.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
   links the new row when the starter is a manager. A build session a worker starts with Make in new session is linked to
   the worker's manager and cards (workflow's `addLaunchLink`) as soon as its row exists, so the plan session's close
-  comes after the link. A row action attaches any other row to a manager, or detaches it.
+  comes after the link; a plan session with cards and no manager passes its cards the same way (Card links and moves). A
+  row action attaches any other row to a manager, or detaches it.
   A manager cannot be a worker, and a worker has one manager: a session a manager starts with the manager role is
   not linked, and carries no worker note.
 - **The link ends** at the close of either row (sessions' `closed` and `ended` events, `ended` being how a connected session's row goes, and chat's `sessionClosed`; the second event
@@ -97,8 +102,9 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   `Manager "<title>" ended: <n> workers back in their projects`. A manager row's close also keeps its ended record
   for a successor (Handoff).
 - **Where they are kept**: the `managers` plugin's data (`managers.json`), keyed by row id, and the main slot
-  `managers.state`. The file holds `managers`, `workers` and `ended`, and beside them `wants` (what the app wants on each card: each worker row's
-  cards and each part's waits, The board writer; a file with only the older `cards` field reads those links as the wants'
+  `managers.state`. The file holds `managers`, `workers` and `ended`, and beside them `wants` (what the app wants on each
+  card: each linked session's cards and unlink lines, each card's plan folder, each part's waits and the cards of closed
+  sessions, The board writer; a file with only the older `cards` field reads those links as the wants'
   rows), `renamedSeq` (the last renumber applied per ledger) and `resets` (the plan usage resets already
   sent, per profile and plan row, The reset list). Chat rows keep their id through `/clear` and a relaunch, so links do too. A connected row (a
   terminal session) gets a new id each app run, so its links end at the relaunch; a link whose row is gone once
@@ -163,23 +169,30 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 The manager's work sits on one board, **Initiatives**, that the app keeps (managers/D38): nothing the user asks is
 lost, and everything that waits on the user stays in front of the user until it is answered. An **initiative** is one
 card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`CardId`, `managers/I29`):
-`Initiative { id, text, title, state, open, owner, waits, updated, rows, until, origin, closed, unrouted, verdict }`.
+`Initiative` in `contract.ts`, whose fields the tool's `show --json` gives.
 
 - `text` is the item's `request`, `title` its few-word name or null.
 - `verdict` is `{ kind, measured, source, at }`, the last verdict a proof recorded on the card (Result cards and
   install cards), `kind` `confirmed`, `changed` or `disproved` and `at` its epoch ms, or null. An item whose verdict
   does not read is skipped like any other unreadable field.
 - `owner` names who has it: a worker's session title, `manager`, or the owner manager on a relayed card.
-- `rows` lists the app row ids of the workers linked to the card (Card links and moves).
+- `rows` lists the app row ids of the sessions linked to the card, workers or not (Card links and moves).
 - `until` is `reset` on a card parked until the token reset (The reset list), else null.
 - `origin` is `{ ledger, id, words }` on a relayed card (Relay and pick), else null.
 - `waits` is what the card waits on from the user, one entry per kind: a list of `{ kind, text }` with `text` a short
   line or null, `[]` for nothing, in the tool's order of kinds. `kind` is `answer`, `review`, `input`, `install` (an
-  install or restart, D42) or `pick` (a relayed card's now-or-backlog pick). A card can wait on several at once, a
+  install or restart, D42), `pick` (a relayed card's now-or-backlog pick) or `owed` (an ask that is no install). A card can wait on several at once, a
   review and an answer say, and each part of the app sets and clears only its own kind. The app derives each kind from
-  facts and is its only writer (The board writer), apart from `pick`, which the tool sets.
+  facts and is its only writer (The board writer), apart from `pick` and `owed`, which the tool sets.
 - `closed` is the time the item closed, epoch ms, or null while it has not (the Done today fold reads it).
 - `unrouted` is true on a captured card the manager left unrouted past the route gate (Capture and the route gate).
+- `route` is the ledger's route word and `rank` the card's place among its domain's work, 1 first, each null for none.
+- `note` is where the work stopped, `goal` the refined goal and `doneWhen` the lines that say when the card is done, each
+  `{ line, text, met, dropped }`. `plan` is the absolute path of the plan folder the card is built from. Each is null, or
+  `[]`, for none.
+- `ask` is `{ kind, target }` on an **ask card**, the small card the tool opens for what the user owes on other cards:
+  `kind` is `install`, `push`, `send` or `do`, `target` what is owed. `for` lists the cards that wait on it. An ask card
+  is never work to start.
 
 **States.** The tool sets `state` and the `open` flag; the app keeps no list of open states, and skips an item missing
 `open` like any item with a field it cannot read.
@@ -189,7 +202,7 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
 | `captured` | neither | A user message the app recorded; hidden until the manager routes it. `show --json` gives `open: false`, `captured: true`. |
 | `new` | yes | An ask recorded, not yet routed. |
 | `routed` | yes | Routed, with no worker on it yet. |
-| `in progress` | yes | A worker or the manager works on it. |
+| `in progress` | yes | A linked session works on it. The tool sets it back to `routed` when its last row is unlinked. |
 | `offered` | yes | A relayed card waiting on the user's now-or-backlog pick. |
 | `parked` | no | Put off; `until: reset` puts it on the reset list. |
 | `done`, `dropped` | no (closed) | Finished with evidence, or dropped on the user's word. |
@@ -223,9 +236,8 @@ reason tag for each entry, so a card waiting on a review and an answer shows bot
   from `show` shows nothing for that ledger; no `intake` program, a `ledgers` run that fails, or a list that names no
   domain ledger shows nothing, logs once, and is tried again once a minute.
 - **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card,
-  and, in the Initiatives section of the manager session's hub (The manager's side pane), every card but a captured
-  one that is not unrouted, a dropped or moved one, and one done before today. An unrouted captured card shows in
-  Needs you; a card done today shows in the Done today fold. The sessions side bar shows no card, and a worker row names none: which worker holds a card
+  and, in the Initiatives section of the manager session's hub (The manager's side pane), the cards its groups take.
+  The sessions side bar shows no card, and a worker row names none: which session holds a card
   shows only in the Initiatives section (the user kept worker rows as they were, form 1797279012-f875d031).
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
 
@@ -246,7 +258,7 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 | Outcome | Meaning | What the app does |
 |---|---|---|
 | `written` | the tool wrote it | nothing more; an event's follow-on runs (Result cards and install cards) |
-| `unchanged` | the card already held it | nothing |
+| `unchanged` | the card already held it, or the move is a `start` of a card parked since its last link | nothing |
 | `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
 | `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
 
@@ -262,17 +274,27 @@ and holds the app's one write queue for 20 s at most.
 
 **What the app wants, and the sync.** Two kinds of write reach the board:
 
-- **Fields the app holds**: a card's `rows` and its `answer`, `review` and `input` waits. These are state: each part of
+- **Fields the app holds**: a card's `rows`, its `plan` and its `answer`, `review` and `input` waits, plus the line an
+  unlink leaves. These are state: each part of
   the app says what it wants on a card (`CardWants`, `card-wants.ts`, kept in `managers.json` so a restart keeps it),
   and the card sync (`card-sync.ts`) sends the moves that bring the ledger to it. When a want changes, it sends what
   the card's last read lacks (every move when the card has no read yet) and any pending unlink or clear, since the
   last read may predate the move it ends; after every read, it sends what that read shows the card lacks. The start
-  sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants. A move the ledger already holds comes back `unchanged`, so a resend
-  from a lagging read costs one short run and changes nothing. Each part sets and clears only its own want; the parts
+  sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants.
+  A ledger read that started before a card's last landed write says nothing about what that card lacks or what has ended: card sync judges neither
+  until a read that started after it, and asks for that read itself after each landed write. One rule (`judgeOwed`)
+  judges what a card is owed, when a read arrives and when a write on the card is answered: a pending unlink or clear
+  ends once such a fresh read shows the row or the mark gone and no want's write on the card still runs, so one a
+  running write held back ends at that write's answer. A `failed` write may have landed, so until a show
+  that started after it arrives, nothing ends on its card, though each read still resends what it shows the card lacks.
+  A failure asks for no read, since the resend would fail and ask again while intake is down; each `unchanged`,
+  `not-yet` or `refused` answer on the card before that show arrives does. A move
+  the ledger already holds comes back `unchanged`, so a resend costs one short run and changes nothing. Each part sets and clears only its own want; the parts
   keep no record of what they sent.
 - **Every card's ledger is read** (Every card's ledger is read, below): the sync judges each card against its
   ledger's last read, and writes nothing to a ledger it has no read of.
-- **Events**: `start` (a worker's turn started), `close` (its pushed result) and `install` (an install card). These
+- **Events**: `start` (a linked session's turn started), `close` (a worker's pushed result, or an install the running
+  app already is), `install` (an install card) and `verdict`. These
   happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
   the card's next change and `failed` sends it again at the next read. `CardSync.event` returns the event's outcome
   stream (`EventTries`): one record per try, `{ outcome, isFirst, isLast }`, ending on the try that settles it,
@@ -295,13 +317,15 @@ and holds the app's one write queue for 20 s at most.
   managers waited about 41 minutes in 3 days on 176 `intake update` runs and their kin, median 4–6 s and up to 62 s,
   each wait also a call that re-read a context of about 160k (R46.12). The board adds a write per user message and
   per worker event, so a push per write would multiply that wait.
-- **Fields the app owns**: `waits`, `rows`, and the close of a card on its worker's result. The tool refuses a
+- **Fields the app owns**: `waits`, `rows`, `plan`, the note line an unlink leaves, and the close of a card on its
+  worker's result or as an install the running app already is. The tool refuses a
   manager's `--waits` (exit 1, naming the app as its writer), except on an `offered` card, where the tool sets `pick`
-  itself. The app writes `waits` with `--actor app`. A manager that marks `waits` by hand forgets to clear it, or never
+  itself, and on an ask card, where it sets `owed` or `install`. `owed` stays out of `HELD_WAITS_KINDS`: the sync clears
+  every held kind no want names, which would erase the ask. The app writes `waits` with `--actor app`. A manager that marks `waits` by hand forgets to clear it, or never
   sets it; derived from the facts below, a card waits exactly while its fact holds.
 - **Fields the manager owns**: the route, the owner, the state it routes, parks or reopens a card to, a close on
   evidence the app cannot see, a relay and the user's pick. The manager rules (`agent-plugin/rules/manager.md`
-  § Intake) hold its steps.
+  § Intake and `agent-plugin/rules/manager-reference/routing.md`) hold its steps.
 
 ## Every card's ledger is read
 
@@ -318,7 +342,8 @@ domain's aliases, so the sync knows where every card it holds stands:
 
 - **Aliases**: a card id written with a domain's old name (`harness/I5`) is renamed to its folder's name
   (`auri-engine/I5`) at each listed snapshot, as a renumber renames it, so the read of the folder judges it. A move
-  sent between reads under the alias id is renamed at the next read.
+  sent between reads under the alias id is renamed at the next read. The guards that hold back an `answer` move know a
+  card by its folder's name from the start, so a verdict sent under the alias guards the folder's card too.
 - **Unreadable ledgers**: the first time the sync holds a write for a ledger while it is unreadable, it sends the
   ledger's manager one `ledger-unreadable` mailbox event (`next-turn`): the ledger, the reason the watch logged, and
   that the app holds the ledger's card writes until it reads again. A ledger that reads again and later turns
@@ -332,9 +357,10 @@ domain's aliases, so the sync knows where every card it holds stands:
 ## Card links and moves
 
 - **Links**: a manager names the cards a worker takes on when it starts it, `start_session` with `cards` (a list of
-  card ids). `CardWants` (`card-wants.ts`) keeps each worker row's cards as the rows wanted on them, and the card sync
-  records each link on the card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its workers
-  for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
+  card ids). `CardWants` (`card-wants.ts`) keeps each linked session's cards as the rows wanted on them: a worker's, and
+  those of a session linked by a plan folder, a hand-over or a resume (below). The card sync records each link on the
+  card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its sessions for any reader; a row the
+  app no longer wants on a card, its session closed or its cards passed on, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
 - **A worker start names its cards**: the managers plugin's launch check (`addLaunchCheck` in `start.ts`) refuses a real
   manager's `start_session` with no `cards`, with `CARDS_REFUSAL` (`domain-status.ts`), unless the role it starts (no
@@ -351,12 +377,39 @@ domain's aliases, so the sync knows where every card it holds stands:
   each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
   result reads the ledger afresh before it closes cards (`takeResultLedgerLinks`, 5 s at most), so a hand link made
   just before the result closes with the rest.
-- **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
-  worker's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes.
+- **Links by plan, hand-over and close**:
+  - A session that reports a plan folder is linked to every open card whose `plan` is that folder, whether a manager or
+    the user started it; an ask card is never linked this way. Two paths are one folder when they are the same real
+    path, or the same repo-relative folder of one clone's checkouts (`plan-folders.ts`). A card whose folder is gone,
+    such as one in a removed worktree, matches when its path ends in the reported folder's path below its checkout, two
+    segments or more. The link unlinks nobody, and a manager session is never linked.
+  - Only a reported plan counts, not one inferred from a file write, and a replayed report links nothing. The app keeps
+    reports in memory: after a restart a session links at its next report, and so does a card given its `plan` after a
+    report. A plan reported before the first good list is matched once that list is shown.
+  - Each card a session holds takes the folder the session reports as its `plan`, a card linked to it later included.
+    When the folder is deleted, each open card whose `plan` this session set last loses it. A folder that comes back, as
+    after a branch switch, is written again on the open cards no other session has set since.
+  - The finished plan's button passes the plan session's cards to the session it launches, whether or not the plan
+    session has a manager. The new session is linked first; then the plan session is unlinked from the cards it passed,
+    and only those, so each card keeps an open session throughout. When the new session's row is already closed, the
+    plan session keeps its cards.
+  - A session that closes is unlinked with one line saying where it stopped (`stopped-line.ts`): `closed`, or
+    `closed at <step>` when its workflow declares the stage, its plan folder, and for a worker the first line of the last
+    message it sent its manager. A row already gone when the app starts gets `its session was gone when the app
+    started`. The tool puts the line in the card's note when that leaves an `in progress` card with no session. The
+    card's manager gets one `cards-stopped` event (`next-turn`) naming the open `in progress` cards that no other session
+    holds, ask cards and cards a finished result is closing aside; a row found gone at app start sends none.
+  - A session resumed after its close comes back as a new row. The open cards it held, kept by its harness session id in
+    `managers.json` (200 sessions at most), are linked to that row once the first good list is in. The resume waits for a
+    running close of the same session, and takes back a kept card whose ledger is not read at that moment, holding its
+    link until the ledger reads. Its manager link is not restored, and a row resumed as a manager takes none.
+- **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one event of a linked session into wants and events
+  for that session's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes. A linked
+  session is any non-manager session that holds a card, a worker or not; only a worker's `result` closes cards.
 
-  | Worker event | Card move |
+  | Session event | Card move |
   |---|---|
-  | its turn starts | event `start`: `in progress` |
+  | its turn starts | event `start`: `in progress`. The tool leaves a card parked since its last link parked (outcome `unchanged`); the manager's `intake reopen` sets it to `routed`, and the next `start` counts |
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
   | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
   | its held stage is sent back | the `review` want ends; event `start` |
@@ -364,10 +417,10 @@ domain's aliases, so the sync knows where every card it holds stands:
   | a `result` that is not pushed | the card stays `in progress` and the manager gets `cards-left-open`; it closes the card with `intake close --evidence` once the push lands |
   | a `partial` or `blocked` `result`, or one whose `You need to:` owes the user anything but installs | nothing: the card stays open until the manager closes it by hand |
   | a pushed `result` whose `You need to:` line holds an item beginning `install` | also an install card, whether its cards close or stay open (Result cards and install cards) |
-  | it is closed with no result | nothing: the card stays open for the manager |
+  | it is closed with no result | the card stays open, and the session is unlinked (Links by plan, hand-over and close) |
 
-  A card several workers hold follows every one of them: it waits `answer` while any of their forms is with the user
-  and `review` while any of their stages is held for review, so one worker's event never ends another's want.
+  A card several sessions hold follows every one of them: it waits `answer` while any of their forms is with the user
+  and `review` while any of their stages is held for review, so one session's event never ends another's want.
 
 - **The manager's own forms**: `ask_round` from a manager takes `cards` too. Those cards wait on the user (`answer`)
   while the form is open, so a question the manager asks shows on the card it is about.
@@ -420,8 +473,9 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
   `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
   `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
-  and the result is pushed. A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
-  check, and one that is not pushed close no card: the manager closes those by hand once the work is done
+  and the result is pushed. A check named after `not checked:` on the `Checks:` line holds no card open. A `partial` or
+  `blocked` result, one whose `You need to:` line holds anything else, as a `/clear` or a push approval,
+  and one that is not pushed close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
   open row, the links the result's fresh ledger read took in included.
 - **When a result is pushed** (`unpushedReasonsOf` in `start.ts`): the checks' `commitsOf` returns, for the worker and
@@ -467,19 +521,52 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   first card, since the user hears of every install; a result not pushed opens none, since an install builds from
   `main`. While the app stops, none opens.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
-  and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
+  and the manager closes it, or the app does (below). A chat line alone was missed once, and an old build ran overnight for about $98.
+- **An install the running app already is** (`install-asks.ts`): at each good read, an installed app
+  (`services.appBuild` set), outside a drive run and a self-test, closes each open install card whose target is
+  `Auri <version>` at or below its own version, the evidence `Auri <own version> is running`. It reads the target from
+  the card's `ask`, or on a card with no `ask` from its first `install` wait's text, and only when the whole text names
+  Auri (a leading `install ` and a trailing parenthetical aside), so an install of anything else stays open. A card with
+  an ask of another kind never closes, and each card is sent once per app run. A dev app closes none.
+
+## Settles and the closing result
+
+Planned in `plan-card-settle`, not built yet. No settle is written to a real ledger before the manager of this domain
+allows it: an `intake` older than the settle event refuses a whole ledger that holds one.
+
+- **Two tools**, main agent only (`card-tools.ts`). `set_card_goal` refines a card's goal and lines in one write.
+  `settle_card` records what the session did for one card: the lines met with their evidence, where the work stopped,
+  what was not checked, what the user owes, its commits, and the verdict on the card's claim when the work checked it,
+  written first since a closed card takes none. A session may name only a card it is linked to. The answer
+  is the ledger's own: whether the card closed, which lines are left, and the ask cards. A write that failed is not sent
+  again behind the session's back; the session calls again.
+- **Commits**: the app looks up whether a remote holds each commit named, through `checks`' `commitsOf`, and the settle
+  says so per commit.
+- **What the user owes wakes the manager**: a settle that opens or joins an ask sends one `settle-owes` event at once. Any
+  other settle waits for the closing result.
+- **The shorter result**: a worker that holds a card, or settled one since its last closing result, needs only `Status:`
+  and `Not checked:`; any other worker needs the eight labels, and a worker with cards may still send all eight. A `done`
+  on the shorter list is refused while a linked open card has no settle from this session since its last closing result,
+  naming the card, and while a commit of the session is on no remote and named nowhere. `partial` and `blocked` pass.
+- **Joined settles**: the held result reaches the manager under its turn's settles, each under its card's title and goal.
+- **What closes**: a result on the shorter list closes no card and opens no install card, since its settles did. A result
+  with all eight labels keeps the path above, for the linked cards the session has not settled. `Judged:` is read on both,
+  apart from a verdict a settle already wrote.
+- **At a close**, a card the session settled is unlinked with no line, so the settle's own note stands, and no
+  `cards-stopped` names it.
+- **A session the user started** that a plan linked to a card is told its cards by one `cards-linked` event.
 
 ## Refused moves
 
 A move the tool refuses for good (`refused`: a closed, moved or unknown card) that the user's board still expects — a
-worker's link, the close on its result, an install card — reaches the manager that owns the ledger as one
+worker's link, the close on its result, the close of an install the running app already is, an install card — reaches the manager that owns the ledger as one
 `card-refused` mailbox event, sent once per refused move — the tool's `refused`, or a card on a ledger no listed
 ledger or alias names (Every card's ledger is read): the card, the move in plain words (`link worker <row>`,
-`close it on a worker's result`, `open an install card`) and each reason line the tool printed. It leads the
+`close it on a worker's result`, `close it as installed`, `open an install card`) and each reason line the tool printed. It leads the
 manager's next turn (`next-turn`) and wakes no resting manager: the card already holds what the user sees, and the
 manager decides whether to reopen it or let it be. A card on a ledger no domain holds goes to the one real manager of
 its linked workers, and to no one when the workers map to none or to several. The sync drops the move after sending, so a refusal is never sent again for the same
-want. A refused `start`, waits, clear or unlink is logged and its want dropped, with no message: the card closed or
+want. A refused `start`, waits, clear, plan or unlink is logged and its want dropped, with no message: the card closed or
 moved, and the close already cleared its waits.
 
 The wants are the whole truth for the waits the app holds (`answer`, `review`, `input`) on the ledgers this app's own
@@ -488,7 +575,12 @@ listed snapshot, not only the cards the wants name. Once it has started, a read 
 ledger that no part wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose
 part ended while the app was down, does not stay in Needs you. The `answer` a changed or disproved verdict sets,
 whose text starts `verdict ` (`isVerdictWaits`), is intake's until the user decides the card: while a read shows it,
-the sync sends that card no `answer` clear, stray or pending, and no part's `answer` want, a form's included. A mark on a ledger no own
+the sync sends that card no `answer` clear, stray or pending, and no part's `answer` want, a form's included. It also
+sends none while the card's last read is older than its last landed write or its last `failed` `verdict`, since that read cannot show whether a verdict
+set the mark, nor while a `verdict` event on the card runs, since it may be setting it. What it held back goes out once
+that verdict is answered `unchanged`, `refused` or `not-yet`, or at the next read when another write on the card failed
+and no show has started since; after a `written` or `failed` one, a show that
+started after it sends what is still lacking. A mark on a ledger no own
 manager owns is left alone:
 the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
 snapshot lacks, on a read ledger, reads as unread, and the sync sends every move wanted on it.
@@ -514,8 +606,8 @@ by the sender (managers/D43: one owner per store; other sessions relay to the ow
 
 Work the user puts off until a token reset sits on a list the app brings back at the reset (managers/D44).
 
-- **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. It shows in
-  the At token reset fold of the Initiatives section.
+- **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. Parked, it
+  leaves the Initiatives section until it is reopened.
 - **At the reset** (`reset-list.ts`): the app knows the plan's reset time from plan usage (`resetsAt`). Once it
   passes, the app reads the manager's ledgers again (the watch's `refresh`) and sends the manager one `reset-list`
   mailbox event naming each card that read shows parked until the reset, so a card the manager just reopened or
@@ -570,8 +662,8 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   tag from them (The side bar).
 - **What the manager is told**: one `domain-pending` event through the mailbox (`next-turn`: it leads the manager's
   next turn and never starts one), once per pending spell and per app run, to a running or a resting manager. Its body
-  is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
-  each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
+  is `domainPendingNote(title)`, which points to the manager rules' `manager-reference/domains.md` § Setting up a domain.
+  The same note is pinned at each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
 - **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
   manager (`LAUNCH_REFUSAL`; a real manager's start, outside the `cardFreeRoles` roles, that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
   hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
@@ -614,34 +706,37 @@ hidden on every other, right after the Main agent section (order 21). Beside it 
 which every session's hub draws. A manager draws no workflow pane, and Skills and Context are off by default
 (`plugins.disabled`).
 
-- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the board as a grouped list in
-  today's style, which the user picked over a full-page kanban (form 1797279012-f875d031). Each group head is a
-  sentence-case `text-12` semibold `fg-secondary` line with its count beside it in `fg-tertiary`, and a group with
-  nothing in it is left out. Each card, in ledger order, is a `block-background` card with a subtle border and
-  `radius-md`: a first line of the card's id (`I<n>`, the part of the card id after the ledger name) in mono
-  `fg-tertiary`, then its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
-  request as its tooltip, and a quiet `text-12` line under it inside the card. A card with a verdict has a verdict
-  line under its first line (a Needs you card's under its `from` line): `<kind> <day>: <measured>`, the day its local
-  `YYYY-MM-DD`, the kind word alone coloured (`confirmed` in `status-success`, `changed` in `status-warning`,
-  `disproved` in `status-error`), the rest quiet, the source the line's tooltip. The groups, in order:
+- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the board as a grouped list. The user
+  picked a list over a full-page kanban (form 1797279012-f875d031), and small cards in these groups
+  (form 1798011593-efe11e7d). Each group head is a sentence-case `text-12` semibold `fg-secondary` line with its count in
+  `fg-tertiary`, and a group with nothing in it is left out, Needs you apart. A card's first line is its title (its
+  request while it has none), one line cut with an ellipsis, the full request its tooltip. No card id shows: the user
+  cannot tell what one points to. A card with a verdict has a verdict line: `<kind> <day>: <measured>`, the day its local
+  `YYYY-MM-DD`, the kind word alone coloured (`confirmed` in `status-success`, `changed` in `status-warning`, `disproved`
+  in `status-error`), the source the line's tooltip. The groups, in order:
   - **Needs you**: first, while the manager is held (The stop hold), a `Held messages` card with the waiting count:
     `<n> messages wait since your stop` over the quiet line `The manager takes them up once it has dealt with what
     you stopped`; the hold counts as one in the summary. Then every card that needs you, each with one warning
     tag per thing it waits on, in the tool's order of kinds, ending its first line (`Answer`, `Review`, `Input`,
-    `Install`, `Pick now or backlog`, or `Unrouted` in place of an unrouted card's `Input`), a `from <manager title>`
+    `Install`, `Pick now or backlog`, `To do` for an ask that is no install, or `Unrouted` in place of an unrouted card's
+    `Input`), a `from <manager title>`
     line when the card came from another manager's ledger (the ledger's name when no manager row owns it), its verdict
-    line (below), and each
-    waits text on a quiet line of its own, led by its tag's word (`Review: plan ready`) when the card waits on more than
-    one thing. With no hold and no such card, a dim `Nothing needs you` line.
-  - **In progress**: every other open card, a new or routed card that waits on nothing included. Its verdict line
-    (below) comes first, then its quiet line lists each worker in its `rows` as the worker's status
-    dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
-    `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow` for it.
-  - Three dim folds, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open
-    per session for the app run, listing their cards' titles when open: `At token reset · <n>` (parked with
-    `until: reset`, The reset list), `Parked · <n>` (every other parked card), and `Done today · <n>` (cards closed
-    done on the local calendar day). Older done cards and dropped ones are not shown. The section redraws at local
-    midnight while a drawn Done today fold holds a card, so yesterday's cards leave it.
+    line, and each waits text on a quiet line of its own, led by its tag's word (`Review: plan ready`) when the card
+    waits on more than one thing. An ask card has a `For:` line naming the cards that wait on it by title. With no hold
+    and no such card, a dim `Nothing needs you` line.
+  - **In progress**: every open card that waits on nothing and has a linked session still open. Its quiet line is the
+    newest such session's status dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn
+    through sessions' `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow`
+    for it. An older session of the card is not listed.
+  - **Next**: open work with no open session that waits on nothing, in the order it starts: a duty that is due first,
+    then by rank, then by id number, a card with no rank last. It takes the routes worker, follow-up, research, amend
+    and correction, and a relay the user picked for now, and leaves out ask cards. A card shows its note, where its work
+    stopped. The first five show, and a `<n> more` fold holds the rest.
+  - **Done today**, folded, listing the titles of the cards closed done on the local calendar day. Older done cards are
+    not shown. The section redraws at local midnight while the drawn fold holds a card, so yesterday's cards leave it.
+  - Both folds open by a click (`managers.toggleHubFold`) and stay open per session for the app run.
+  - Off the list: parked cards, the token reset list among them, standing duties not yet due, rules, decisions, answers,
+    and the `moved` card a relay leaves with its sender. A list of all of them hid the work that starts next.
 - **Messages** (the `mailbox` page's section, `docs/features/mailbox/design.md` § What the user sees): on a manager's
   session it lists the manager's own messages and every message to or from its workers, the copies of its workers'
   exchanges included, so the manager's sends show beside its workers'. The section reads the links from
@@ -768,7 +863,7 @@ row shows it. The demo step's managers are not chat-only.
   verdict for each one, and refuses a fail verdict while that look has send-backs left. The app writes each verdict to
   `~/.agents/wigley-forms/look-verdicts.jsonl`, its one writer, and appends the verdict line to the item's rationale in
   the shown round only, so the user sees the critic's view beside the render. `answer_round` refuses any form holding a
-  look item. The manager's steps are `agent-plugin/rules/manager.md` § A form with a look.
+  look item. The manager's steps are `agent-plugin/rules/manager-reference/reviewing-looks.md` § A form with a look.
 - **`send_back_round`** (manager's tool): the round id, the verdicts in `looks` (on a form with a look item), a note,
   and per item its `research` and an optional note. It ends the held round back to the worker unanswered, through the agent-forms
   service's third end kind, `rework`, and the user never sees it. The `rework` payload is opaque to the service, so
@@ -872,7 +967,7 @@ The manager acts through three commands run with `run_command` and `session` the
 (§ Sessions and workflow with no Allow). The manager never blocks on the worker (D33): the hold waits with no countdown,
 survives the manager's stop and an app restart, and ends through the manager's commands, the user's own Clear & make
 or Make in new session (which records a `stage-released` event for the manager), the worker leaving the stage, or an
-unlink. The pinned rules are `agent-plugin/rules/manager.md` § Moving a worker from plan to make.
+unlink. The manager's steps are `agent-plugin/rules/manager-reference/reviewing-plans.md` § A held plan.
 
 ## Model and effort
 
@@ -920,7 +1015,8 @@ each event is delivered (§ Delivery there).
   once the hold ends. A process end (`rested`) reports at once.
 - **The wake rule**: a worker's stop wakes its manager only when the worker went silent. A worker's **terminal
   action** is a message it already sends that hands the work on: a `result`, a `blocker` or a `question` to its
-  manager, an open form, or a plan hold. The board hears each one and moves the card (Card links and moves), so the
+  manager, an `answer` to it when the worker has no open work left (`docs/features/worker-stop-gates/design.md`), an
+  open form, or a plan hold. The board hears each one and moves the card (Card links and moves), so the
   manager needs no stop event to learn of it.
   - **The run** is the worker's work since its run start: the turn start chat's `turnStarted` reported. With no turn
     start heard (the app started or reloaded mid-turn, or the worker's state was forgotten), the run starts at the
@@ -1019,9 +1115,11 @@ is sent back once when all of these hold:
 - the row is a real manager (a demo manager is out)
 - no main-agent call reaching the user finished ok in the tracked turns
 - mail alone started those turns (chat's `isMailOnlyTurn`)
-- the mailbox holds a `result` or `worker-stopped` message the manager took in during the tracked turns: a
-  `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first of them
-  started, the mailbox contract's `takenInTurn`
+- the mailbox holds a `result` whose `Status:` word is `done` or `blocked` that the manager took in during the tracked
+  turns, by a receipt made since the first of them started: a `delivered` one whose `turn` is one of them, or a `read`
+  one (`read_messages`), the mailbox contract's `takenInTurn`. The time counts for both, since a row's turn numbers
+  begin again with each app run. A `partial` result, a result with no status and a worker stop, stall or end event
+  never count
 
 The reminder asks the manager to call `tell_user` with what finished and what the user owes next when the work was
 the user's, or failed, stopped for good or changed scope, and to end the turn otherwise. The check keys on the
@@ -1110,31 +1208,57 @@ goes through. The close is the user's own close: it ends the link and queues the
 
 ## Worker rules and messages
 
-- **The worker note** names the worker's manager by title and row id, then its cards line, then carries the app's worker
-  rules, `agent-plugin/rules/worker-of-manager.md`, for forms, messages and subagents. A worker carries it at every
-  process start (chat's row instructions), so it holds through `/clear` and compaction. When the file was read, the note
-  holds only the naming line and the cards line before it; when it was not, the note carries its own short form of those
-  rules instead. Main reads the file at start and again at each tag; an unreadable file is logged and leaves the rules
-  out. The worker rules of every node on the manager's domains' chains follow it, root first, each headed `Rules from
+- **The worker note** names the worker's manager by title and row id, with its cards line under it, then carries the
+  app's worker rules, `agent-plugin/rules/worker-of-manager.md`, for forms, messages and subagents. A worker carries it
+  at every process start (chat's row instructions), so it holds through `/clear` and compaction. Main reads the file at
+  start and again at each tag; an unreadable file is logged, and the note carries its own short form of those rules,
+  headed `# Working for a manager`, instead. The worker rules of every node on the manager's domains' chains follow it, root first, each headed `Rules from
   <node>:`, and followed by that node's `Brief from <node>:` block when its folder holds a `worker-brief.md`
   (`createWorkerBriefs` in `worker-rules.ts`: read like the rules, the last good read kept when a read fails). A node's
   rules are the text of its `worker-rules.md`, set with `decision worker-rules <node> --set <file>` and read with
   `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules live in
   the domain's folder, so a successor and every manager of a domain read the same file.
-- **The note's order**: the head line naming the manager, the cards line, the pinned worker rules, the research index,
-  each node's `Rules from <node>:` block followed by its `Brief from <node>:` block (root first), then the decisions
-  blocks. The note is a list of separate row-instruction blocks (the head line, cards line and pinned rules make the
-  first; the research index, the joined rules and briefs of every node, and each decisions block one each), so a compacted or resumed
-  worker's changed-pins note re-sends only the blocks that changed; a `link-changed` note still carries the note whole.
-- **The decisions blocks**: one `Decisions in force (<node>):` block per node on the chains of the worker's card
+- **The card blocks** (`cards-block.ts`): a worker's note carries a block for each of its cards, after the pinned
+  rules: the first line `Your card <id>:`, then its `Title:`, its `Request:` (cut at 1,500 code points, with the
+  `intake show` command for the rest), its `Goal:`, each `Done when` line not dropped with whether it is met, and its
+  `Plan:`. A part the card does not have gives no line.
+- **The note's order**, each a row-instruction block of its own, since chat matches a changed block to the one it
+  replaces by its first line:
+  - the head line naming the manager, with the cards line;
+  - the pinned worker rules;
+  - each card's block;
+  - each domain's research index;
+  - each node's `Rules from <node>:` block, then its `Brief from <node>:` block, root first;
+  - each node's decisions block.
+- **The decisions blocks**: one `Pinned and open decisions (<node>)` block per node on the chains of the worker's card
   domains (`nodesOfDomains`), root first, each node once (`worker-decisions.ts`). A block holds the node's process
   records (the standing-instruction reads) then its other records (the decisions-beyond-standing reads), each line
   under its qualified id; an ancestor's reads take `--passed-down`, so its block holds only what it passes down and
-  each record shows once across the blocks. A node with no records gives no block. Main reads the decisions of the nodes on the chains of every real manager's owned domains and of its workers' card
-  domains ahead of a start, and again at each change the initiatives watch hears; a launch the launch check lets through
-  starts the read of each node on its cards' chains, so its first start rarely meets that read in flight. A failed read
-  keeps the last good one, and a domain never read, or last read with no `decision` program, gives the line `Not read:
-  run decision show <node> --own [--passed-down] --brief`. A node `decision` knows nothing of gives no block.
+  each record shows once across the blocks. Its `Not shown:` line (Handoff, Pinned and open decisions) adds the two
+  reads' counts and names `decision show <node>`, with `--passed-down` for an ancestor. A node with no record in force
+  gives no block. Main reads the decisions of the nodes on the chains of every real manager's owned domains and of its
+  workers' card domains ahead of a start, and again at each change the initiatives watch hears; a launch the launch
+  check lets through starts the read of each node on its cards' chains, so its first start rarely meets that read in
+  flight. A failed read keeps the last good one. A node whose read has ended with no good one held, or that was last
+  read with no `decision` program, gives the block's heading and, under it, the line
+  `Not read: run decision show <node> --own [--passed-down] --brief`; one whose first read is still in flight gives
+  no line. A node `decision` knows nothing of gives no block.
+- **Unread blocks**: what the app could not read is never told as gone. A manager's and a worker's reader hand chat an
+  unread entry (chat's `UnreadPins`: how the block's first line opens, and the text to stand in for it, or none) for
+  each block with no good read held: a node's standing block, decisions block, worker rules and brief, a domain's
+  research index, a card the good list does not hold, and the app's own rule files. Chat keeps the blocks the
+  conversation already holds under that opening (`docs/features/agent-chat/design.md` § Changed pins). A pinned rule
+  file that fails a later read keeps its last good text, and a worker whose rule file was never read gets the note's
+  short form.
+  - Before the first good initiatives list the nodes are unknown, so there is one entry per kind of block, by the
+    opening its blocks share. Once a list has failed, or named no domain ledger, the decisions entry carries a text:
+    `Pinned and open decisions (your nodes)`, then `Not read: no domain ledger could be listed. Run decision show
+    <node> --own --brief for a node you know.`
+  - With no good list, or with a linked card the good list does not hold, such as one whose ledger could not be read, a
+    worker's head line is an unread entry too, by its opening up to the manager's row id. Its text is the head with the
+    cards line as far as it is known, so a card's title is not lost and a new manager is still told.
+  - Until `managers.json` has loaded, the app cannot tell which row is a worker, so a changed-pins read of a row that is
+    not known as one waits, for the whole run when the file could not be read. A missing file is a good load.
 - **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)` and
   the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker searches
   what is on file before a question goes out (managers/D18). Past a cap of 16,000 characters the block keeps the newest
@@ -1145,32 +1269,45 @@ goes through. The close is the user's own close: it ends the link and queues the
   `research.jsonl` at the store's root as `research root` prints it, watched read only: with no `research` program, a
   failed `research root` or no store folder there is no watch, and main looks for the root and the folder again each
   minute. The manager's start message adds the specific findings it judged relevant
-  (`agent-plugin/rules/manager.md` § The worker brief).
-- **A domain block source**: the research index, the worker rules, the worker decisions and the manager's pinned
-  standing instructions (Handoff) are adapters over one seam. Each names its program and args, its run name, a predicate
+  (`agent-plugin/rules/manager-reference/starting-workers.md` § The start message).
+- **A domain block source**: the research index, the worker rules, the standing instructions and the decisions beyond
+  them (Handoff) are adapters over one seam. Each names its program and args, its run name, a predicate
   over the run's result that says the program knows no such domain (`knowsNoDomain`), how its block is built from the
   output and the line logged when the block changes. For `decision` that is exit 2 with a `decision: unknown domain`
   stderr line, and holds no block; a tree error exits 2 too and keeps the last good block. The research index knows no
-  unknown-domain result. The standing instructions have two adapters, one for a node the manager owns (`--own`) and one
-  for an ancestor (`--own --passed-down`). `start.ts` decides where each block is pinned: the standing instructions
-  after the manager rules at a manager-role row's process start, the research index, the worker rules and the decisions
-  in a worker's note at each worker process start and in the `link-changed` event a running worker gets. The seam runs
+  unknown-domain result. The standing instructions and the decisions beyond them have two adapters each, one for a node
+  the manager owns (`--own`) and one for an ancestor (`--own --passed-down`). `start.ts` decides where each block is
+  pinned: the standing instructions and then the decisions beyond them after the manager rules at a manager-role row's
+  process start, and the research index, the worker rules and the decisions in a worker's note at each worker process
+  start. The seam runs
   the program per domain and keeps the last good read, so the row-instructions reader stays synchronous. It holds its
   reads through `createHeldReads` (`held-reads.ts`), which the worker briefs share: one read per key at a time and one
   more after it when asked during it, a failed first read tried again by the next `ensure`, and nothing held after
   `dispose`.
-- **A change reaches a worker once**: a new link, a changed `worker-rules.md` or `worker-brief.md` on its manager's
-  chains, or a changed cards line or decisions block, once every read it comes from has ended, sends the worker a
-  `link-changed` event from `app:managers` through the mailbox, carrying the whole note again; a dropped link sends one carrying the release line. The kind is `next-turn`:
-  it leads the worker's next turn, whatever starts it, so its first reply already runs under the new rules, and it never
-  starts a turn, since a new turn would end in a stop event that wakes the manager. A turn Claude starts on its own
-  takes the event too. The worker that a launch just linked gets nothing extra, since its start carried the note. A
-  resting worker gets none, since its next process carries the note in its row instructions, and a closed worker hears
-  no link note. A note the mailbox refuses is not what the worker was told: the note before it is, and the next managers
-  change sends the worker what it is still owed, the refused link or release included. A worker whose process outlived
-  an app restart, which chat attaches to without a `chat.processStarted`, carried rules not read yet in its attach's
-  note, so the first settled read sends it the note again, headed `Current worker rules, re-read after an app restart`
-  rather than as a change; later changes go as above.
+- **A change reaches a running row once**: changed pinned text goes by no mail. `pin-marks.ts` tells chat that a row's
+  pins moved (`pinsMoved`), and chat's changed-pins note leads the row's next turn with the lines that differ
+  (`docs/features/agent-chat/design.md` § Changed pins). It starts no turn, since a new turn would end in a stop event
+  that wakes the manager. It covers each real manager and each worker whose process runs, and each row it marked before
+  that is no longer either, an unlinked worker or an untagged manager. A row is marked when its loud blocks differ from
+  those last seen on it; a row seen first is marked once, and chat sends nothing when nothing differs, so an app restart
+  sends true differences only.
+  - Loud for a manager: each node's standing block and decisions block.
+  - Loud for a worker: its manager's row id, its cards line, the worker rules and briefs of its manager's nodes and its
+    decisions blocks.
+  - Loud for both: whether a good initiatives list is held, whether the row's rule file has been read, and which of
+    those blocks are unread, so a good read that brings nothing marks a row that may still hold the old block. While a
+    worker's card is unread, its cards count by id alone, so another card's new title marks nothing until all are read.
+  - Quiet, marking no row by itself: the card blocks, the research index, the manager's title, the domain pending note,
+    the app's pinned rules and each `Not shown:` line. A quiet change goes with the next note.
+  - A row is skipped until a first initiatives list has been read, failed or not, and until the pinned rules' read has
+    ended. A manager is skipped until its decision reads have ended, and a worker until its decision reads and its
+    manager's rules and briefs have, failed or not. So a failed first list marks each row, and the first good one marks
+    it again.
+  - A read that ends with a changed value, a first read that ends with none, and each list read, failed or not, ask for
+    the check.
+  - The check runs once a burst of ledger writes and re-reads settles (`coalesced.ts`), and at once after a commit that
+    changed a link or a role. A row's last seen blocks are dropped at its process end, since its next start carries its
+    pins.
 - **Messages along a reporting line**: a worker writes to its manager and to the other workers of its manager, and a
   manager to its workers and to other managers, with `send_message`. Each message between two workers of one manager
   is copied to the manager: a copy of a `question`, `blocker` or `decision`, or of a message the sender marks
@@ -1205,12 +1342,13 @@ The user starts a handoff in plain words, with no key or button, by one of three
   skill finds a closed old row by its ended record's `title`.
 - **To the old manager, for one domain** ("move the `<domain>` domain to a new manager"): a manager may own several
   domains, and one of them can pass to a manager of its own, as a recommendation the manager makes when work keeps
-  moving into that domain (the manager rules, Intake) or on the user's ask. The old manager flushes that domain's
-  stores and starts a successor with `Take over the domain "<domain>" as manager from "<title>" (row <rowId>, session
-  <hostSessionId>, profile <profile>). Run the auri:manager-handoff skill, § Handing over one domain.` The successor
-  runs the takeover steps for that domain alone, rebinds the domain to its own title and links only that domain's
-  workers with `managers.attach`. It never runs `managers.takeOver`, which moves every worker and closes the old row,
-  so the old manager keeps its row, its other domains and their workers.
+  moving into that domain (the manager rules, `manager-reference/routing.md` § Another manager's domain) or on the
+  user's ask. The old manager flushes that domain's stores and starts a successor with `Take over the domain
+  "<domain>" as manager from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the
+  auri:manager-handoff skill, § Handing over one domain.` The successor runs the takeover steps for that domain alone,
+  rebinds the domain to its own title and links only that domain's workers with `managers.attach`. It never runs
+  `managers.takeOver`, which moves every worker and closes the old row, so the old manager keeps its row, its other
+  domains and their workers.
 
 The app does three things:
 
@@ -1223,8 +1361,9 @@ The app does three things:
   manager row as `from`. In one step on the change queue it moves every worker link of `from` to the caller and copies
   `from`'s `answersForms` onto the caller, publishing the moved links so the presenter route sends held forms to the
   caller; then closes `from` as the user's close (chat's `close` with reason `user`, so its retro queues); then sets the
-  caller's user title to `title`, or to `from`'s title when `title` is empty; and only then tells each moved worker of
-  its new link, so the note names the final title. The order is the point: the links leave `from` before the close, so
+  caller's user title to `title`, or to `from`'s title when `title` is empty. Publishing the moved links marks each
+  moved worker's pins (Worker rules and messages), and each is marked again after the title step, also when the close or
+  the title fails. The order is the point: the links leave `from` before the close, so
   the close releases no worker, and the title changes only once `from` is gone, so no two live rows share it as a mail
   address or in the Initiatives match. The close is marked as a takeover's first, so it records no ended manager. A run
   with no calling session, a demo row, a caller that is no real manager, a `from` that is neither a real manager nor an
@@ -1236,7 +1375,7 @@ The app does three things:
   manager, copies the record's `answersForms`, sets the caller's title to `title`, else the record's `title`, and drops
   the `ended` entry; the successor handles the skipped ones itself. Every refusal comes before any change and rejects
   with `managers.takeOver: <reason>`, so the `ended` entry stays; a close or title that fails after the links moved
-  still tells the workers and rejects, rolling nothing back but the takeover mark, which a failed close clears, so a
+  rejects, rolling nothing back but the takeover mark, which a failed close clears, so a
   later close of `from` records it. A command returns no result, so `run_command` replies `Ran managers.takeOver.` and
   main logs the outcome line: the workers moved or re-linked, each skipped former worker with its reason (closed, a
   manager, linked to another manager), and the final title.
@@ -1248,18 +1387,23 @@ The app does three things:
   passes down.
   A `process` record passes down by default, and `--no-inherit` keeps it to its node. Main reads them with the
   `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps the last good
-  read, so the row-instructions reader stays synchronous; a node with no `process` record has no block.
-- **Decisions after a compaction** (`decision-pins.ts`): main also reads each node on a real manager's chains with
-  the decisions-beyond-standing adapters, the standing-instruction reads with `--not-kind process` in place of `--kind
-  process` (`decision show <node> --own [--passed-down] --not-kind process --brief --qualified`), headed `Decisions in
-  force (<node>)`, refreshed with the standing instructions. The process records stay out: the system prompt pins
-  them, and chat's changed-pins note re-sends a standing block that changed. When chat reports a manager's compaction
-  ended (`compactionEnded` with outcome `done`), it sends that row one `decisions-pinned` event holding each node's
-  block, root first; a node read with no such records gets `Decisions in force (<node>): none.`, and one not read yet
-  `Decisions in force (<node>): not read; run decision show <node> --own [--passed-down] --not-kind process.`. A restart that loaded no rules by a compaction sends the same event. Its `data.domains` holds the domains the row owns. The event is `next-turn`, sent `important` for a compaction
-  other than the app's own (`trigger` not `app`) that ends while the row's turn runs, so that turn reads it; an app
-  compaction runs only on an idle process, and its pin waits for the next turn. A hook
-  cannot carry it: Claude Code caps a hook's added context at 10,000 characters, and one domain's block runs past it.
+  read, so the row-instructions reader stays synchronous; a node with no `process` record in force has no block.
+- **Pinned and open decisions** (`decisions-beyond-standing.ts`, `decision-blocks.ts`): after the standing blocks, a
+  manager row's start holds one `Pinned and open decisions (<node>)` block per node on its chains, root first, from the
+  standing reads with `--not-kind process` in place of `--kind process`. For a domain its tool lists as pins-only,
+  `--brief` prints only the pinned and open records, so each of the four decision reads runs once more with
+  `--unpinned` added, and the records in force but not shown are that run's lines less the lines shown. A block with
+  any ends ``Not shown: <n> more in force. Find one with `decision search <node> "<words>"`, or list them all with
+  `decision show <node>[ --passed-down] --not-kind process`.`` (`--kind process` on a standing block); a block with
+  nothing shown is its heading and that line, and a node with no record in force has no block.
+  Either run failing keeps the last good read. A node whose read ended with no good one held gives the block's heading
+  and, under it, `Not read: run decision show <node> --own [--passed-down] --brief`: in its decisions block, or in its
+  standing block when only that read failed, so a node says it once. A running manager's changes reach it in chat's
+  changed-pins note (Worker rules and messages). A session launched with the manager role is tagged only after its first
+  start, so that start takes the domains its launch title names, but for one another manager holds or is moving in a
+  rename, and starts the reads of its nodes; a block not read yet follows in that note. A successor's first start
+  carries its first-message title, not the domain's, so it reads the standing instructions from the `handoff` brief
+  first and gets the pinned blocks in that note once it holds the domain.
 - **Decisions in the hand-off**: a presenter route may carry hand-off sections
   (`PresenterRoute.sections`), which forms runs before it sends a `before-user` `form-handoff`, writing each
   section's lines between the Research and Images blocks. Over the 4,000-code-point cap, the hand-off cuts the image
@@ -1274,17 +1418,6 @@ The app does three things:
   once, from its owner), each record once, each line `- <label>: <domain>/<id> [<key>] <decision cut to 100
   code points>`, the label being the item's hand-off label (`question <n> "<title>"`). Each `decision` run has 4 s and
   each section 5 s; past that, or on an error, it gives no lines, and the hand-off goes on.
-- **The standing note** (`standing-notes.ts`): the app records what each manager row's pin held for each node. When a
-  node's block changes, a first read included, it sends a running manager one `standing-changed` event through the
-  mailbox, `Standing instructions changed (<node>):` with the new block, or that none are left. A manager whose
-  process outlived an app restart, which chat attaches to without a `chat.processStarted`, was pinned blocks not read
-  yet, so each pinned node's first read is sent as `Current standing instructions (<node>), re-read after an app
-  restart` rather than as a change; a change made while the app was down still reaches it. The kind is
-  `next-turn`: it leads the manager's next turn and never starts one. A resting manager is sent nothing, since its next
-  process start pins the current blocks, and the mailbox drops the event when a new process starts. A resumed
-  conversation keeps the system prompt of its first start until compaction, and a successor's first start carries its
-  first-message title, not the domain's, so a successor reads the standing instructions from the `handoff` brief first
-  and gets the pinned block from its next fresh start or compaction.
 
 Every worker of the old manager is handed off too, in progress or not. The successor captures each one with
 `handoff worker --from <host session id> [--tree <path>]...` (its original brief, messages and form answers, open
@@ -1377,7 +1510,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
   it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no mailbox rows, the composer's box alone).
 - **A worker's stop is an event, not a message**: the manager gets a typed stop event for each stopped worker, so a
   worker's `progress` is only recorded and its `note` waits for the manager's next turn; an `interrupt` kind, such as
-  a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests.
+  a `question`, `answer`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests.
 - **Only silence wakes a manager** (R46.4): 89 of 98 worker-stop wakes in 3 days needed nothing, at $0.20–0.30 each.
   A stop after a terminal action moves the card and rides the manager's next turn; only a worker that ends with none
   after its two nudges, or dies mid-turn, wakes it.
@@ -1393,10 +1526,10 @@ rows are its workers (`docs/features/board/design.md` § The board).
   manager's workers at `managers`, a domain's own at that domain.
 - **The manager tells the user of completion** (managers/D19; form 1797453672-282ad1d7): work the user asked for that
   finishes reaches the user through the manager's own `tell_user`, once per finished request, and the app posts no
-  line of its own for it. The completion check sends a manager back once when its turn took in a finished result
-  and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
+  line of its own for it. The completion check sends a manager back once when its turn took in a done or blocked
+  result and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
   cards of a done, pushed result that owes the user nothing beyond installs.
-- **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes, hand-offs,
+- **Every app message goes through the mailbox, the user's word does not**: stop events, role notes, hand-offs,
   the reminder and the reset list share one log and one delivery (managers/D16); approval forwards, the form-submit
   wake and the answer copy carry the user's word, so they stay on chat's user path. Capture records the user's words
   on a card through the intake tool, never as mail.

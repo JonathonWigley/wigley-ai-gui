@@ -45,11 +45,11 @@ Each delivered message opens with an **envelope line** the app writes, then the 
 
 How a message arrives depends on its kind:
 
-| Delivery  | Kinds                                                                                                                                                                         | Arrives                                                                                       |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| interrupt | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, and the app's events that need action                                                                       | into the running turn; at idle it starts a turn; a session with no process is started with it |
-| next turn | `note`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `card-refused`, `ledger-unreadable`, and a worker's stop that needs nothing | leads the next turn, whatever starts it; never starts one                                     |
-| record    | `progress`, `stage-released`                                                                                                                                                  | kept in the log and shown to the user; never delivered to an agent                            |
+| Delivery  | Kinds                                                                                                                                  | Arrives                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| interrupt | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, and the app's events that need action                                | into the running turn; at idle it starts a turn; a session with no process is started with it |
+| next turn | `note`, `role-changed`, `domain-pending`, `card-refused`, `cards-stopped`, `ledger-unreadable`, and a worker's stop that needs nothing | leads the next turn, whatever starts it; never starts one                                     |
+| record    | `progress`, `stage-released`                                                                                                           | kept in the log and shown to the user; never delivered to an agent                            |
 
 Several messages waiting for one session arrive together, in send order, each under its own envelope line. A session
 the user stopped receives nothing until the user starts it again; a manager the user stopped holds its messages until
@@ -136,7 +136,7 @@ send again; the user never relays a message between sessions.
 
 - A subagent writes only to the session that started it. Every subagent's prompt says so.
 - A worker writes to its manager and to the other workers of its manager.
-- A manager writes to its workers and to other managers.
+- A manager writes to its workers, to other managers and to sessions with no manager.
 - A session with no manager writes to any session with no manager, in any project.
 - A message for another manager's worker goes to that manager.
 

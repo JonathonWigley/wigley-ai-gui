@@ -2,6 +2,7 @@ import type { PluginLog } from '../../../contracts/log';
 import {
   FINAL_RESULT_LABELS,
   finalResultFields,
+  resultStatusOf,
 } from '../../../shared/final-result';
 import type { SessionCommit } from '../../checks/contract';
 import type { MailboxMainExports } from '../../mailbox/contract';
@@ -10,7 +11,6 @@ import type { CardSync, EventTries, EventTry } from './card-sync';
 import { judgedEntriesOf } from './judged-entries';
 import { sendEvent } from './send-event';
 
-const STATUS_WORD = /^[a-z]+/i;
 const INSTALL_WORD = /^install(\s|$)/i;
 const COMMITS_LABEL = 'Commits:';
 const NAMED_SHA = /\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g;
@@ -110,7 +110,12 @@ export function createResultCards(deps: ResultCardsDeps): ResultCards {
     },
     close(cards, text) {
       const closes = cards.map((card) => {
-        const tries = deps.sync.event({ card, kind: 'close', evidence: text });
+        const tries = deps.sync.event({
+          card,
+          kind: 'close',
+          evidence: text,
+          cause: 'result',
+        });
         return {
           tries: tries[Symbol.asyncIterator](),
           isHeld: deps.sync.isLedgerHeld(card),
@@ -291,11 +296,8 @@ export function unpushedReasonOf({
 
 // Whether the result is done and its `You need to:` owes the user nothing beyond installs.
 export function closesCards(text: string): boolean {
-  const fields = finalResultFields(text);
-  const status = fields.get('Status:') ?? '';
-  const youNeedTo = fields.get('You need to:') ?? '';
-  const statusWord = STATUS_WORD.exec(status)?.[0] ?? '';
-  const isDone = statusWord.toLowerCase() === 'done';
+  const youNeedTo = finalResultFields(text).get('You need to:') ?? '';
+  const isDone = resultStatusOf(text) === 'done';
   const owesNothing = youNeedTo.replace(/\.$/, '').toLowerCase() === 'nothing';
   const items = itemsOf(youNeedTo);
   const owesOnlyInstalls = items.length > 0 && items.every(isInstallItem);

@@ -4,6 +4,7 @@ import type { BoardRow, Claim } from '../../board/contract';
 import type { RestartFacts } from '../../chat/contract';
 import type { RowForm } from '../../forms/contract';
 import type { Initiative, ManagersState } from '../../managers/contract';
+import { initiativeOf as sampleInitiative } from '../../managers/contract.test-support';
 import type { SessionFlow, StageReview } from '../../workflow/contract';
 import type { DecideFacts, LiveFacts } from './carry-over';
 import {
@@ -164,28 +165,12 @@ function initiativeOf(
   id: string,
   changes: Partial<Initiative> = {},
 ): Initiative {
-  return {
+  return sampleInitiative({
     id,
     text: `Text of ${id}`,
-    title: null,
-    route: null,
-    rank: null,
     state: 'in progress',
-    open: true,
-    owner: null,
-    waits: [],
-    updated: '2026-12-01T00:00:00Z',
-    rows: [],
-    decisions: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-    when: null,
-    due: null,
-    verdict: null,
     ...changes,
-  };
+  });
 }
 
 function throughJson(value: unknown): unknown {

@@ -29,6 +29,7 @@ import type {
   InitiativeWorkerInput,
   Layout,
   ManagersPart,
+  NextCardInput,
   VerdictInput,
 } from '../layouts/layout';
 import { managersManifest } from '../manifest';
@@ -38,12 +39,15 @@ import {
   localMidnightOf,
   type NeedsYouReason,
   nextLocalMidnightOf,
-} from './initiatives-model';
+} from '../initiatives-model';
 
 export type HubFoldId = InitiativeFoldId;
 
 // The hub's folds, in the order they draw.
-export const HUB_FOLD_IDS: readonly HubFoldId[] = ['reset', 'parked', 'done'];
+export const HUB_FOLD_IDS: readonly HubFoldId[] = ['next', 'done'];
+
+// How many cards the Next group shows before its fold.
+const NEXT_SHOWN = 5;
 
 export function isHubFoldId(arg: string): arg is HubFoldId {
   return (HUB_FOLD_IDS as readonly string[]).includes(arg);
@@ -51,7 +55,7 @@ export function isHubFoldId(arg: string): arg is HubFoldId {
 
 // What the hub sections read. `isManager` answers whether a session is a tagged manager, the demo's included;
 // `heldOf` how many messages a manager's stop hold keeps, null while none is up; `initiativesOf` a manager's
-// initiatives in ledger order; `workersOf` its workers whose rows the side bar holds, in row order, by their titles;
+// initiatives in ledger order; `openRows` every open session's row, of any manager or none, with its title;
 // `managerTitleOf` the title of the manager row whose domains name a ledger, null for none; `toneOf` the tone of the
 // activity a row shows, `idle` for none; `titleOf` a row's title for the log. `drawSlimParts` is sessions' export,
 // `runFor` runs a command for a click, and `now` and `timers` place the local day Done today shows. `pageShown` calls
@@ -63,7 +67,7 @@ export interface HubSectionsDeps {
   isManager(sessionId: string): boolean;
   heldOf(managerId: string): number | null;
   initiativesOf(managerId: string): readonly Initiative[];
-  workersOf(managerId: string): readonly { rowId: string; title: string }[];
+  openRows(): readonly { rowId: string; title: string }[];
   managerTitleOf(ledger: string): string | null;
   toneOf(rowId: string): ActivityTone;
   titleOf(rowId: string): string;
@@ -128,12 +132,8 @@ const REASON_TEXTS: Record<NeedsYouReason, string> = {
   input: 'Input',
   pick: 'Pick now or backlog',
   install: 'Install',
+  owed: 'To do',
   unrouted: 'Unrouted',
-};
-const FOLD_TITLES: Record<HubFoldId, string> = {
-  reset: 'At token reset',
-  parked: 'Parked',
-  done: 'Done today',
 };
 const TOGGLE_HUB_FOLD = qualify(managersManifest.id, 'toggleHubFold');
 
@@ -165,6 +165,7 @@ function initiativesLogText(input: InitiativesInput): string {
   return [
     `${needYouOf(input)} need you`,
     `${input.inProgress.items.length} in progress`,
+    `${input.next.count} next`,
     ...input.folds.map(({ title, count }) => `${count} ${title.toLowerCase()}`),
   ].join(', ');
 }
@@ -195,10 +196,22 @@ export function verdictInputOf(initiative: Initiative): VerdictInput | null {
   };
 }
 
-function foldCardsOf(
-  model: InitiativesModel,
-): Record<HubFoldId, readonly Initiative[]> {
-  return { reset: model.atReset, parked: model.parked, done: model.doneToday };
+function nextCardOf(initiative: Initiative): NextCardInput {
+  return {
+    id: cardItemId(initiative),
+    title: initiativeTitle(initiative),
+    request: initiative.text,
+    verdict: verdictInputOf(initiative),
+    note: initiative.note,
+  };
+}
+
+// The titles of the cards an ask card is for, as its one line; null for none.
+function waitingCardsOf(initiative: Initiative): string | null {
+  const names = initiative.for.flatMap(({ name }) =>
+    name === null ? [] : [name],
+  );
+  return names.length === 0 ? null : `For: ${names.join(', ')}`;
 }
 
 // Draws the manager hub's sections, logging a manager's counts when they change and each fold toggle.
@@ -246,7 +259,9 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       title: titles.get(rowId) ?? rowId,
       tone: deps.toneOf(rowId),
     });
-    const foldCards = foldCardsOf(model);
+    const isOpen = (id: HubFoldId) =>
+      openFolds.get(managerId)?.has(id) ?? false;
+    const nextCards = model.next.map(nextCardOf);
     return {
       held: heldInput(deps.heldOf(managerId)),
       needsYou: {
@@ -258,29 +273,41 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
           reasons: reasons.map(({ reason, waits: { text } }) => ({
             reason,
             reasonText: REASON_TEXTS[reason],
-            waitsText: text,
+            waitsText: initiative.ask === null ? text : null,
           })),
           from: fromOf(initiative),
           verdict: verdictInputOf(initiative),
+          waitingCards: waitingCardsOf(initiative),
         })),
       },
       inProgress: {
         title: 'In progress',
-        items: model.inProgress.map(({ initiative, workerRowIds }) => ({
+        items: model.inProgress.map(({ initiative, rowId }) => ({
           id: cardItemId(initiative),
           title: initiativeTitle(initiative),
           request: initiative.text,
           verdict: verdictInputOf(initiative),
-          workers: workerRowIds.map(workerOf),
+          worker: workerOf(rowId),
         })),
       },
-      folds: HUB_FOLD_IDS.map((id) => ({
-        id,
-        title: FOLD_TITLES[id],
-        count: foldCards[id].length,
-        open: openFolds.get(managerId)?.has(id) ?? false,
-        items: foldCards[id].map(initiativeTitle),
-      })),
+      next: {
+        title: 'Next',
+        count: nextCards.length,
+        items: nextCards.slice(0, NEXT_SHOWN),
+        more:
+          nextCards.length > NEXT_SHOWN
+            ? { open: isOpen('next'), items: nextCards.slice(NEXT_SHOWN) }
+            : null,
+      },
+      folds: [
+        {
+          id: 'done',
+          title: 'Done today',
+          count: model.doneToday.length,
+          open: isOpen('done'),
+          items: model.doneToday.map(initiativeTitle),
+        },
+      ],
     };
   };
 
@@ -288,16 +315,17 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     layoutKey: 'initiatives',
     logLabel: 'initiatives',
     drawOf(managerId) {
-      const workers = deps.workersOf(managerId);
+      const openRows = deps.openRows();
       const model = initiativesModel(
         deps.initiativesOf(managerId),
-        workers.map(({ rowId }) => rowId),
+        openRows.map(({ rowId }) => rowId),
         localMidnightOf(deps.now()),
+        deps.now(),
       );
       const input = initiativesInputOf(
         managerId,
         model,
-        new Map(workers.map(({ rowId, title }) => [rowId, title])),
+        new Map(openRows.map(({ rowId, title }) => [rowId, title])),
       );
       return {
         inputText: JSON.stringify(input),

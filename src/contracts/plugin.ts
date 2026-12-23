@@ -1203,7 +1203,8 @@ export interface DriveHost {
 // paths, none in the self-test; a folder inside one is scratch space.
 // `userConfig` reads and writes the user's `settings.json` and `keymap.json`
 // layers through the ConfigStore's checks. `appInstance` names which app runs,
-// the stable or the dev one. `appBuild` is the commit and clone the installed
+// the stable or the dev one. `appVersion` is the running app's version, as
+// Electron's `app.getVersion()` gives it. `appBuild` is the commit and clone the installed
 // app was packaged from; null in the dev app, when the clone folder is
 // missing, and outside a live run. `images` re-encodes an image smaller, as PNG or
 // JPEG only, for `shrinkToFit`. `systemStats` reads the machine's CPU, GPU,
@@ -1265,6 +1266,7 @@ export interface MainServices {
   revealPath(path: string): void; // shows the file in Finder or Explorer; logs and does nothing in the self-test and a drive run
   runMode: RunMode;
   appInstance: AppInstance;
+  appVersion: string;
   appBuild: AppBuild | null;
   cloneDir: string | null;
   appDir: string;

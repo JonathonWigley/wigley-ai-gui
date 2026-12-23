@@ -2,8 +2,8 @@ import { errorText } from '../../../shared/error-text';
 import type { EventData, MailboxMainExports } from '../../mailbox/contract';
 
 // Sends the row `rowId` the event `data` from the app's managers plugin through the mailbox, `body` as its text;
-// `notSent` gets the mailbox's refusal or the send's rejection, `sent` runs once the mailbox took it, and `important`
-// marks the message so. No caller waits on its receipts.
+// `notSent` gets the mailbox's refusal or the send's rejection, and `sent` runs once the mailbox took it. No caller
+// waits on its receipts.
 export function sendEvent(
   mailbox: Pick<MailboxMainExports, 'send'>,
   rowId: string,
@@ -11,7 +11,6 @@ export function sendEvent(
   data: EventData,
   notSent: (reason: string) => void,
   sent?: () => void,
-  important = false,
 ): void {
   mailbox
     .send({
@@ -20,7 +19,7 @@ export function sendEvent(
       kind: data.kind,
       body,
       refs: [],
-      important,
+      important: false,
       replyTo: null,
       forwardOf: null,
       answerBy: null,

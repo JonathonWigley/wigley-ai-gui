@@ -115,14 +115,17 @@ export function createBoardWriter(deps: {
     return disposed ? stopped : outcomeOf(run, name);
   };
 
-  const writeMove = async (move: CardMove): Promise<WriteOutcome> => {
-    const ref = cardRefOf(move.card);
+  const writeMove = async (
+    move: CardMove,
+    ref: ReturnType<typeof cardRefOf>,
+    seq: number | null,
+  ): Promise<WriteOutcome> => {
     if (ref === null) {
       const error = `board move not run: ${move.card} is no card id`;
       logOnce(error);
       return { kind: 'failed', error };
     }
-    const args = argsOf(move, ref, deps.renumberSeqOf(ref.ledger));
+    const args = argsOf(move, ref, seq);
     const outcome = await runForOutcome(args, `intake ${args[0]} ${move.card}`);
     if (outcome.kind === 'failed' && outcome !== stopped) {
       logOnce(outcome.error);
@@ -174,7 +177,9 @@ export function createBoardWriter(deps: {
       if (disposed) {
         return Promise.resolve(stopped);
       }
-      return queue.run(() => writeMove(move));
+      const ref = cardRefOf(move.card);
+      const seq = ref === null ? null : deps.renumberSeqOf(ref.ledger);
+      return queue.run(() => writeMove(move, ref, seq));
     },
     dispose() {
       disposed = true;
@@ -257,6 +262,18 @@ function argsOf(
         id,
         '--row',
         move.row,
+        ...(move.stopped === null ? [] : [`--stopped=${move.stopped}`]),
+        ...sinceRenumber,
+        '--json',
+      ];
+    case 'plan':
+      return [
+        'update',
+        ledger,
+        id,
+        `--plan=${move.folder ?? 'none'}`,
+        '--actor',
+        'app',
         ...sinceRenumber,
         '--json',
       ];

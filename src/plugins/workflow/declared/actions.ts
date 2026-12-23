@@ -109,9 +109,10 @@ export function createDeclaredActions(
       profile,
       message: message(text),
       headless: chat.isHeadless(sessionId),
-      ...(link === null
+      ...(link === null ? {} : { cards: link.cards }),
+      ...(link === null || link.startedBy === null
         ? {}
-        : { startedBy: link.startedBy, cards: link.cards }),
+        : { startedBy: link.startedBy }),
     });
     link?.launched(launchedRow);
     if (then !== undefined && !deps.isStopped()) {

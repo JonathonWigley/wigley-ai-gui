@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { appNoteBlock } from '../../../shared/app-note';
 import { createCarriedPrefix } from './carried-prefix';
-import { decisionsText } from './decision-pins';
-import type { RowNode } from './domain-tree';
 import { reviewReminderText, type TakenIn } from './review-reminder';
 
 const ROW = 'm';
-const NODE: RowNode = { node: 'tiki-smash', owned: true };
-const BLOCKS = {
-  blockOf: () => 'Decisions in force (tiki-smash)\nD7 [score] Count down',
-  isEmpty: () => false,
-};
 const NO_ITEMS: TakenIn = { forms: [], stages: [] };
 const ONE_FORM: TakenIn = {
   forms: [
@@ -24,16 +17,15 @@ const ONE_FORM: TakenIn = {
   ],
   stages: [],
 };
-const DECISIONS = decisionsText('restart', [NODE], BLOCKS);
-const REMINDER = reviewReminderText(ONE_FORM.forms, []);
-const BOTH = appNoteBlock('managers', `${DECISIONS}\n\n${REMINDER}`);
+const REMINDER = appNoteBlock(
+  'managers',
+  reviewReminderText(ONE_FORM.forms, []),
+);
 
-function startPrefix(nodes: readonly RowNode[], items: TakenIn) {
+function startPrefix(items: TakenIn) {
   const reminded: string[] = [];
   const prefix = createCarriedPrefix({
-    ...BLOCKS,
     isManager: (rowId) => rowId === ROW,
-    nodesOf: () => nodes,
     takenIn: () => items,
     markReminded: (_managerId, marked) => {
       expect(marked).toBe(items);
@@ -53,7 +45,6 @@ type Started = ReturnType<typeof startPrefix>;
 describe('createCarriedPrefix', () => {
   it.each<{
     name: string;
-    nodes?: readonly RowNode[];
     items?: TakenIn;
     act: (started: Started) => void;
     next: string | null;
@@ -70,14 +61,14 @@ describe('createCarriedPrefix', () => {
     {
       name: 'returned',
       act: ({ read }) => read()?.returned?.(),
-      next: BOTH,
+      next: REMINDER,
       isMarked: true,
       reminded: ['mark', 'unmark', 'mark'],
     },
     {
       name: 'a second carried change',
       act: ({ prefix }) => prefix.carried(ROW),
-      next: BOTH,
+      next: REMINDER,
       isMarked: true,
       reminded: ['mark'],
     },
@@ -89,16 +80,7 @@ describe('createCarriedPrefix', () => {
       reminded: [],
     },
     {
-      name: 'no nodes with an item',
-      nodes: [],
-      act: () => undefined,
-      next: appNoteBlock('managers', REMINDER),
-      isMarked: true,
-      reminded: ['mark'],
-    },
-    {
-      name: 'no nodes and no item',
-      nodes: [],
+      name: 'no item',
       items: NO_ITEMS,
       act: () => undefined,
       next: null,
@@ -107,8 +89,8 @@ describe('createCarriedPrefix', () => {
     },
   ])(
     'carriedPrefix_Mark_$name',
-    ({ nodes = [NODE], items = ONE_FORM, act, next, isMarked, reminded }) => {
-      const started = startPrefix(nodes, items);
+    ({ items = ONE_FORM, act, next, isMarked, reminded }) => {
+      const started = startPrefix(items);
       started.prefix.carried(ROW);
 
       act(started);

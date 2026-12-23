@@ -931,6 +931,62 @@ describe('nextQueue', () => {
   );
 });
 
+describe('nextQueue removed', () => {
+  const removed = (
+    queue: RetroQueue,
+    ...entries: { hostId: string; until: string | null }[]
+  ) => nextQueue(queue, { kind: 'removed', entries }, WIGLEY_POLICY);
+
+  const isoOf = (at: number) => new Date(at).toISOString();
+
+  it('removed_HostAndExactUntil_DropsOnlyThatItem', () => {
+    const later = queuedItem('ha', 'clear', T2);
+    const queue = queueOf({ queued: [CLOSE_A, later, CLOSE_D] });
+
+    expect(removed(queue, { hostId: 'ha', until: isoOf(T1) }).queued).toEqual([
+      later,
+      CLOSE_D,
+    ]);
+  });
+
+  it('removed_AnyOfTheItemsHostsWithNullUntil_DropsAnItemWithNoUntil', () => {
+    const queue = queueOf({ queued: [A, B, CLOSE_D] });
+
+    expect(removed(queue, { hostId: 'b1', until: null }).queued).toEqual([
+      A,
+      CLOSE_D,
+    ]);
+  });
+
+  it.each([
+    { case: 'a newer until', hostId: 'ha', until: isoOf(T1 - 60_000) },
+    { case: 'a null until for a ranged item', hostId: 'ha', until: null },
+    { case: 'another host', hostId: 'hz', until: isoOf(T1) },
+  ])('removed_NotQueuedAsNamed_Stays: $case', ({ hostId, until }) => {
+    const queue = queueOf({ queued: [CLOSE_A] });
+
+    expect(removed(queue, { hostId, until }).queued).toEqual([CLOSE_A]);
+  });
+
+  it('removed_NamedRunningItem_LeavesRunningLaunchedAndServed', () => {
+    const queue = queueOf({
+      queued: [CLOSE_D],
+      running: { items: [CLOSE_A], hostSessionId: 'retro-1' },
+      launched: ['retro-1'],
+      served: SERVED,
+    });
+
+    expect(
+      removed(
+        queue,
+        { hostId: 'ha', until: isoOf(T1) },
+        { hostId: 'retro-1', until: null },
+        { hostId: 'hd', until: isoOf(T1) },
+      ),
+    ).toEqual({ ...queue, queued: [] });
+  });
+});
+
 describe('retro command', () => {
   it('commandPrefix_WigleyCommand_IsTheUntrimmedTextBeforeSessions', () => {
     expect(commandPrefix('/wigley:retro auto {sessions}')).toBe(

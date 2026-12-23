@@ -83,6 +83,7 @@ import {
   type OutgoingMessage,
   type PastSessionRow,
   type PermissionAnswer,
+  type PinnedBlock,
   type PoolProvider,
   type PostedApproval,
   type PreparedLaunch,
@@ -147,10 +148,12 @@ import {
 import type { RecentFolders } from './recent-folders';
 import {
   NO_PINS,
+  pinnedTexts,
   pinsAtCompaction,
   pinsAtStart,
   pinsChangedNote,
   pinsTaken,
+  pinsUnchanged,
   type RowPins,
 } from './row-pins';
 import type { ResolvedRole, RoleCatalog } from './roles';
@@ -243,9 +246,13 @@ export interface InstructionsRow {
   start: boolean;
 }
 
-// A reader's text for a row: one block, separate blocks, null for none, or
+// A reader's text for a row: one block, separate blocks (an `UnreadPins` for those it could not read), null for none, or
 // undefined while what it pins is not read yet.
-export type RowInstructions = string | readonly string[] | null | undefined;
+export type RowInstructions =
+  | string
+  | readonly PinnedBlock[]
+  | null
+  | undefined;
 
 export type RowInstructionsReader = (row: InstructionsRow) => RowInstructions;
 
@@ -319,8 +326,6 @@ export interface ChatSessions {
   isTitledAtLaunch(sessionId: string): boolean;
   // The role a session takes when nothing picks one.
   defaultRole(): string;
-  // The role's rules, read again from disk; null for none or an unknown role.
-  roleRules(role: string): Promise<string | null>;
   // Hears each `setRole` that changed a row's role. A listener that throws is
   // logged and breaks no other.
   onRoleChanged(
@@ -736,11 +741,12 @@ export interface ChatSessions {
   // launch's first start has not yet opened. It is also asked, with `start`
   // false, when a row's changed-pins note is read: such a read changes no
   // record of what the row was given. A list's texts are separate blocks,
-  // which the note compares one by one; undefined holds the note back until
+  // whose lines the note compares; undefined holds the note back until
   // the reader has read what it pins, and counts as none at a start. A reader
   // that throws is logged and counts as null. Disposing the registration drops
   // it from later reads; a second dispose does nothing.
   addRowInstructions(read: RowInstructionsReader): Disposable;
+  pinsMoved(sessionId: string): void;
   // Calls `listener` after each `addInstructions` or `addRowInstructions`
   // registration and after each disposal that drops one, until the returned
   // handle is disposed. A listener that throws is logged, and the other
@@ -1177,6 +1183,8 @@ interface HeldSession {
   // start passed, and whether its next turn compares them with the current
   // ones (`row-pins.ts`). Saved with the row.
   pins: RowPins;
+  pinMoves: number;
+  pinCompactions: number;
   approvals: readonly PostedApproval[];
   // A process start records the row's folder in the recent folders; false for
   // a row started from a project, whose folder the Project step already offers,
@@ -1302,7 +1310,7 @@ export function restartedText(
 }
 
 // A row reader's text as blocks.
-function blocksOf(text: RowInstructions): readonly string[] {
+function blocksOf(text: RowInstructions): readonly PinnedBlock[] {
   if (text === null || text === undefined) {
     return [];
   }
@@ -2944,6 +2952,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (!isReplaying && outcome === 'done') {
       session.pins = pinsAtCompaction(session.pins);
+      session.pinCompactions += 1;
       save();
     }
     if (isRestartCompaction && !isReplaying) {
@@ -4020,6 +4029,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       owner,
       unblockedAt: opening.unblockedAt,
       pins: opening.pins,
+      pinMoves: 0,
+      pinCompactions: 0,
       approvals: opening.approvals,
       recordsRecentFolder: opening.recordsRecentFolder,
       ephemeral: opening.ephemeral,
@@ -4501,6 +4512,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // when it has any, then each row reader's non-null text for `row` in
   // registration order, then `own`, then the headless note when `headless`.
   // A global text registered `omittedWhenTitled` is left out when `isTitled`.
+  // An unread block stands as the `heldBlocks` it names, else as its own text.
   // `unread` when a reader has not read what it pins yet.
   function instructionsOf(
     row: InstructionsRow,
@@ -4508,6 +4520,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     own: readonly string[],
     headless: boolean,
     isTitled: boolean,
+    heldBlocks: readonly string[] | null,
   ): { texts: string[]; unread: boolean } {
     const rules = role?.rules ?? null;
     const read = [...rowInstructionReaders].map(({ read: readInstructions }) =>
@@ -4518,7 +4531,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         .filter((registration) => !(isTitled && registration.omittedWhenTitled))
         .map((registration) => registration.text),
       ...(rules === null ? [] : [rules]),
-      ...read.flatMap(blocksOf),
+      ...pinnedTexts(read.flatMap(blocksOf), heldBlocks),
       ...own,
     ];
     return {
@@ -4558,6 +4571,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.instructions,
       session.headless,
       session.isTitledAtLaunch,
+      start ? null : session.pins.held,
     );
   }
 
@@ -7045,7 +7059,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.process === null) {
       session.processId = record.fromProcessId;
     }
-    session.pins = record.pins;
+    const isDue = record.pins.due || session.pins.due;
+    session.pins = { ...record.pins, due: isDue };
     swap.record = null;
     let isSaved = true;
     try {
@@ -8095,6 +8110,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         instructions,
         headless,
         false,
+        null,
       ).texts,
       idleCompactMinTokens: currentIdleCompactMinTokens(rowId),
       rowId,
@@ -9485,7 +9501,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Chat's own send prefix, read before every `addSendPrefix` reader: a due
-  // row's next turn leads with its changed pinned blocks.
+  // row's next turn leads with what changed in its pinned blocks.
   function pinsPrefixOf(rowId: string): SendPrefix | null {
     const session = held.get(rowId);
     if (session === undefined) {
@@ -9496,14 +9512,20 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return null;
     }
     if (note.text === null) {
-      session.pins = pinsTaken(session.pins, note.current);
+      session.pins = pinsUnchanged(session.pins, note.current);
       save();
       return null;
     }
+    const movesAtRead = session.pinMoves;
+    const compactionsAtRead = session.pinCompactions;
     return {
       text: appNoteBlock('chat', note.text),
       delivered: () => {
-        session.pins = pinsTaken(session.pins, note.current);
+        if (session.pinCompactions !== compactionsAtRead) {
+          return;
+        }
+        const taken = pinsTaken(session.pins, note.current);
+        session.pins = { ...taken, due: session.pinMoves !== movesAtRead };
         log(`session ${rowId} took in its changed pins`);
         save();
       },
@@ -9739,10 +9761,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     isTitledAtLaunch: (sessionId) =>
       held.get(sessionId)?.isTitledAtLaunch ?? false,
     defaultRole: () => deps.roles.defaultRole(),
-    async roleRules(role) {
-      await deps.roles.refresh();
-      return deps.roles.resolve(role)?.rules ?? null;
-    },
     onRoleChanged(listener) {
       return roleListeners.add(({ sessionId, role }) => {
         try {
@@ -10123,6 +10141,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           }
         },
       };
+    },
+    pinsMoved(sessionId) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        return;
+      }
+      session.pinMoves += 1;
+      if (!session.pins.due) {
+        session.pins = { ...session.pins, due: true };
+        save();
+      }
     },
     onInstructionsChanged(listener) {
       return instructionListeners.add(() => {

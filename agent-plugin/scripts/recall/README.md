@@ -26,9 +26,9 @@ is wired and on.
 store once per question and once per memory review in the form, the questions first. When current findings match and this
 session has not been shown them yet, it denies the call once. The deny reason is short: one line naming what to do,
 then each matching item's label (`Question <n>` or `Memory review <n>`) and title with its cite lines.
-The agent weighs them by § Research before a question reaches the user in the pinned manager rules
-(`agent-plugin/rules/manager.md`), revises the
-form, and sends it again. The hook never denies one form twice.
+The agent weighs them by § Researching each item in the manager rules
+(`agent-plugin/rules/manager-reference/reviewing-forms.md`), revises the form, and sends it again. The hook never
+denies one form twice.
 
 It runs in every session that loads the `auri` plugin, workers and managers alike, and in no subagent, since a
 subagent does not send forms.

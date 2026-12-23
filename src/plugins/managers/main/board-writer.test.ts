@@ -199,7 +199,12 @@ describe('createBoardWriter', () => {
     },
     {
       case: 'close',
-      move: { card: I7, kind: 'close', evidence: 'Shipped the fix' },
+      move: {
+        card: I7,
+        kind: 'close',
+        evidence: 'Shipped the fix',
+        cause: 'result',
+      },
       seqs: { managers: 3 },
       args: [
         'close',
@@ -282,7 +287,7 @@ describe('createBoardWriter', () => {
     },
     {
       case: 'unlink',
-      move: { card: I7, kind: 'unlink', row: 'w1' },
+      move: { card: I7, kind: 'unlink', row: 'w1', stopped: null },
       seqs: { managers: 3 },
       args: [
         'unlink',
@@ -292,6 +297,56 @@ describe('createBoardWriter', () => {
         'w1',
         '--since-renumber',
         '3',
+        '--json',
+      ],
+    },
+    {
+      case: 'unlink with a stopped line, as one argument',
+      move: {
+        card: I7,
+        kind: 'unlink',
+        row: 'w1',
+        stopped: '-- stopped at step 2',
+      },
+      seqs: { managers: 3 },
+      args: [
+        'unlink',
+        'managers',
+        'I7',
+        '--row',
+        'w1',
+        '--stopped=-- stopped at step 2',
+        '--since-renumber',
+        '3',
+        '--json',
+      ],
+    },
+    {
+      case: 'plan',
+      move: { card: I7, kind: 'plan', folder: '/repo/docs/plan a' },
+      seqs: { managers: 3 },
+      args: [
+        'update',
+        'managers',
+        'I7',
+        '--plan=/repo/docs/plan a',
+        '--actor',
+        'app',
+        '--since-renumber',
+        '3',
+        '--json',
+      ],
+    },
+    {
+      case: 'plan cleared',
+      move: { card: I7, kind: 'plan', folder: null },
+      args: [
+        'update',
+        'managers',
+        'I7',
+        '--plan=none',
+        '--actor',
+        'app',
         '--json',
       ],
     },
@@ -652,6 +707,26 @@ describe('createBoardWriter', () => {
         'capture managers --text=hello --source=chat:m1 --actor app --json',
       ],
     });
+  });
+
+  it('write_SendsTheSeqReadWhenTheMoveWasHandedIn', async () => {
+    const { writer, runs, state } = startWriter();
+    const held = deferred<ProcessResult>();
+    const answer = state.answer;
+    state.answer = (args) =>
+      args.includes('I7') ? held.promise : answer(args);
+    state.seqs = { managers: 3 };
+
+    const first = writer.write({ card: I7, kind: 'start' });
+    const second = writer.write({ card: I8, kind: 'start' });
+    await settled();
+    state.seqs = { managers: 4 };
+    held.resolve(exited(0, outcomeLine()));
+    await Promise.all([first, second]);
+
+    expect(runs[1]?.join(' ')).toBe(
+      'update managers I8 --state in progress --actor app --since-renumber 3 --json',
+    );
   });
 
   // Breaks if dispose leaves a run going, a write made or queued before or after it runs, resolves anything but
