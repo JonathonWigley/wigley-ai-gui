@@ -54,6 +54,9 @@ export interface OwnCommits {
     sessionId: string,
     roots: readonly CommitPlace[],
   ): Promise<void>;
+  // Reads again each call git failed for since the app started, its reflogs up
+  // to the call's end, or the first try's time when it has none.
+  retryUnread(sessionId: string): Promise<void>;
   // One sentence per reason some of the session's commits are not known.
   unreadOf(sessionId: string): Promise<string[]>;
   // Notes that these commits reached a remote, for good.
@@ -68,6 +71,15 @@ const MOVES_LIMIT = 200;
 const NOTHING_COMMITTED =
   /nothing to commit|no changes added to commit|nothing added to commit/;
 
+// What a failed command prints when the folder it was to commit in is not there.
+const NO_CHECKOUT = /No such file or directory|not a git repository/;
+
+interface FailedRead {
+  call: SettledBashCall;
+  lines: readonly CommitLine[];
+  commands: CommitCommands;
+}
+
 // Records the commits each session's own Bash calls make, kept 30 days and
 // past the session's end. A call that neither runs `git commit`, `cherry-pick`
 // or `revert` nor prints a commit line reads no git. Every commit the HEAD
@@ -81,15 +93,16 @@ const NOTHING_COMMITTED =
 //
 // A call accounted for is dealt with and never read again, so a re-attach may
 // replay it. A commit command that left no trace, and one git could not be read
-// for, leave the session a sentence (`unreadOf`), held in memory. A replayed
-// call older than the record leaves neither a sentence nor an unresolved sha.
+// for, leave the session a sentence (`unreadOf`), saved until the call is dealt
+// with; the latter is also held in memory, to read again. A replayed call older
+// than the record leaves neither a sentence nor an unresolved sha.
 export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
   const { git, log, paths } = deps;
   const store = createCommitStore(deps);
   // Each session's recordings, one at a time.
   const queues = new Map<string, SerialQueue>();
-  // Each session's sentence per call not accounted for.
-  const unread = new Map<string, Map<string, string>>();
+  // Each session's calls git could not be read for, by tool-use id.
+  const failedReads = new Map<string, Map<string, FailedRead>>();
   const clonesWithNoRemote = new Set<string>();
 
   const queueOf = (sessionId: string): SerialQueue => {
@@ -197,15 +210,21 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
       ...(folder === null ? [] : [folder]),
     ];
     const scope = new Set<string>();
-    let isEveryFolderRead = true;
+    let isAnyFolderUnknown = false;
+    let isAnyCheckoutGone = false;
     for (const each of commitFolders) {
-      const root = each === null ? null : await git.topLevel(each);
+      if (each === null) {
+        isAnyFolderUnknown = true;
+        continue;
+      }
+      const root = await git.topLevel(each);
       if (root === null) {
-        isEveryFolderRead = false;
+        isAnyCheckoutGone = true;
       } else {
         scope.add(root);
       }
     }
+    const isEveryFolderRead = !isAnyFolderUnknown && !isAnyCheckoutGone;
     if (!isEveryFolderRead && !runsInit) {
       for (const clone of await clonesOf(sessionFolders)) {
         scope.add(clone);
@@ -239,7 +258,7 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
         ...[...clones].map((root) => ({ root, mainClone: null })),
       ];
       for (const { sha, branch } of unfound) {
-        const found = await lookUpCommit(git, places, sha);
+        const found = await lookUpCommit(git, paths, places, sha);
         if (found === null) {
           if (runsCommit && !runsInit && !isOlderThanRecord) {
             store.keepUnresolved(sessionId, sha, branch, startedAt);
@@ -265,9 +284,14 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
     if (isAnyCloneUnread) {
       throw new Error('a clone was not read');
     }
-    const isTraced = recorded.length > 0 || lines.length > 0;
+    // With a commit folder gone, another clone's commit may be a peer's.
+    const isTraced =
+      lines.length > 0 || (recorded.length > 0 && !isAnyCheckoutGone);
     const isReadWhole = isEveryFolderRead && isEveryReflogReadBack;
-    const isPlainFailure = isError && output !== '';
+    const isPlainFailure =
+      isError &&
+      output !== '' &&
+      (!isAnyCheckoutGone || NO_CHECKOUT.test(output));
     return (
       !runsCommit ||
       runsInit ||
@@ -285,8 +309,12 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
     commands: CommitCommands,
   ): Promise<void> => {
     await store.loaded;
-    const { toolUseId, startedAt, replayed } = call;
+    const { toolUseId, startedAt, endedAt, replayed } = call;
+    const triedAt = deps.now();
+    const failed = failedReads.get(sessionId) ?? new Map<string, FailedRead>();
+    failedReads.set(sessionId, failed);
     if (store.isDealtWith(sessionId, toolUseId)) {
+      failed.delete(toolUseId);
       return;
     }
     const recordStartedAt = store.startedAt();
@@ -294,6 +322,7 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
       replayed && recordStartedAt !== null && startedAt < recordStartedAt;
     const ranAt = new Date(startedAt).toISOString();
     let sentence: string | null = null;
+    let isGitUnread = false;
     try {
       const isAccounted = await record(
         sessionId,
@@ -308,16 +337,20 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
     } catch (error) {
       log(`${sessionId}: commits not recorded: ${errorText(error)}`);
       if (commands.runsCommit) {
+        isGitUnread = true;
         sentence = `Git could not be read for a commit command the session ran at ${ranAt}, so what it committed is not known.`;
       }
     }
-    const sentences = unread.get(sessionId) ?? new Map<string, string>();
-    unread.set(sessionId, sentences);
+    if (isGitUnread && !isOlderThanRecord) {
+      const bounded = { ...call, endedAt: endedAt ?? triedAt };
+      failed.set(toolUseId, { call: bounded, lines, commands });
+    } else {
+      failed.delete(toolUseId);
+    }
     if (sentence === null || isOlderThanRecord) {
-      sentences.delete(toolUseId);
       store.markDealtWith(sessionId, toolUseId, startedAt);
     } else {
-      sentences.set(toolUseId, sentence);
+      store.keepUnread(sessionId, toolUseId, sentence, startedAt);
     }
   };
 
@@ -353,7 +386,7 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
         await store.loaded;
         const places = [...roots, ...store.commitsOf(sessionId)];
         for (const { sha, branch, at } of store.unresolvedOf(sessionId)) {
-          const found = await lookUpCommit(git, places, sha);
+          const found = await lookUpCommit(git, paths, places, sha);
           if (found === null) {
             continue;
           }
@@ -367,13 +400,21 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
         }
       });
     },
+    retryUnread(sessionId) {
+      return queueOf(sessionId).run(async () => {
+        const failed = failedReads.get(sessionId)?.values() ?? [];
+        for (const { call, lines, commands } of failed) {
+          await take(sessionId, call, lines, commands);
+        }
+      });
+    },
     async unreadOf(sessionId) {
       await recorded(sessionId);
       return [
         ...(store.isLoadFailed()
           ? ['The saved record of the session’s commits could not be read.']
           : []),
-        ...(unread.get(sessionId)?.values() ?? []),
+        ...store.unreadOf(sessionId),
       ];
     },
     markPushed: (sessionId, pushed) => store.markPushed(sessionId, pushed),

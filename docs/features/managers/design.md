@@ -436,7 +436,7 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   sends the manager one `cards-left-open` event naming those cards and, a line each, why: the `Commits:` line saying
   commits wait, a read that failed, an `unread` sentence, or a commit that is on no remote, on no branch with no copy,
   or in no clone the worker used. Commits with one newest copy share a line. Each commit line names the commit holding
-  the card by its short sha, with its subject (and, for one on no remote, its branch) where known, so the manager can
+  the card by its short sha, with its subject and branch where known, so the manager can
   see when it is another session's. When the result also names an install, the event says its install card was not
   opened and to tell the user of the install once the commits are pushed.
 - **Result cards** (`createResultCards` in `result-cards.ts`): `close(cards, text)` sends each closing card's `close`,

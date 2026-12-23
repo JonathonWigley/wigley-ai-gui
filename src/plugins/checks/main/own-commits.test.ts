@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Git, GitHeadMove } from '../../../contracts/git';
 import type { AgentEvent, ChatEntry } from '../../../contracts/agent';
 import { createMemoryFiles } from '../../../shared/memory-files';
@@ -167,9 +167,9 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
   });
 
   it('records the other clones’ commits, unread, when one clone cannot be read', async () => {
+    const unreadable = newClone();
     const clone = newClone();
     commit(clone, 'mine');
-    const unreadable = newClone();
     const { own } = ownCommits({
       git: {
         ...git,
@@ -272,6 +272,22 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     {
       name: 'no call that failed with output',
       settled: { isError: true, output: 'error: pathspec\n' },
+      moves: async () => [],
+      unreadCount: 0,
+    },
+    {
+      name: 'a call that failed with output, its checkout gone',
+      settled: { isError: true, output: 'error: failed to push\n' },
+      unreadCount: 1,
+    },
+    {
+      name: 'no failed call whose folder was never there',
+      settled: { isError: true, output: 'cd: x: No such file or directory\n' },
+      unreadCount: 0,
+    },
+    {
+      name: 'no failed call whose folder is no repository',
+      settled: { isError: true, output: 'fatal: not a git repository\n' },
       unreadCount: 0,
     },
     {
@@ -390,16 +406,52 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     expect(await own.unreadOf(SESSION)).toHaveLength(row.unreadCount);
   });
 
-  it.each<{ name: string; setUp: (clone: string) => string }>([
+  // A commit of `work` in a worktree of `clone`, removed after `land`.
+  const inRemovedWorktree = (clone: string, land = () => {}): string => {
+    const worktree = path.join(newFolder(), 'feat');
+    run(clone, 'worktree', 'add', '--quiet', '-b', 'feat', worktree);
+    commit(worktree, 'work');
+    land();
+    run(clone, 'worktree', 'remove', worktree);
+    return worktree;
+  };
+
+  it.each<{
+    name: string;
+    setUp: (clone: string) => string;
+    settled?: Partial<SettledBashCall>;
+    unreadCount?: number;
+  }>([
     {
       name: 'whose worktree the call removed',
+      setUp: (clone) =>
+        `git -C ${inRemovedWorktree(clone)} commit -qm work && git worktree remove feat`,
+    },
+    {
+      name: 'whose worktree the call removed, a peer committing in the main clone',
       setUp: (clone) => {
-        const worktree = path.join(newFolder(), 'feat');
-        run(clone, 'worktree', 'add', '--quiet', '-b', 'feat', worktree);
-        commit(worktree, 'work');
-        run(clone, 'worktree', 'remove', worktree);
+        const worktree = inRemovedWorktree(clone);
+        commit(clone, 'peer');
         return `git -C ${worktree} commit -qm work && git worktree remove feat`;
       },
+    },
+    {
+      name: 'merged and its worktree removed before a push that was rejected',
+      setUp: (clone) => {
+        const worktree = inRemovedWorktree(clone, () =>
+          run(clone, 'merge', '--quiet', '--ff-only', 'feat'),
+        );
+        return `git -C ${worktree} commit -qF m && git merge --ff-only feat && git worktree remove ${worktree} && git push`;
+      },
+      settled: { isError: true, output: ' ! [rejected] main -> main\n' },
+    },
+    {
+      name: 'in a folder the command does not spell out, its commit recorded',
+      setUp: (clone) => {
+        commit(clone, 'work');
+        return 'cd "$DIR" && git commit -qm work';
+      },
+      unreadCount: 0,
     },
     {
       name: 'in a checkout that keeps no reflog',
@@ -410,14 +462,75 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
         return 'git commit -qm work';
       },
     },
-  ])('has a sentence for a quiet commit $name', async ({ setUp }) => {
+  ])('counts the sentences for a quiet commit $name', async (row) => {
     const clone = newClone();
-    const command = setUp(clone);
+    const command = row.setUp(clone);
     const { own } = ownCommits();
 
-    own.bashCall(SESSION, call(clone, command));
+    own.bashCall(SESSION, { ...call(clone, command), ...row.settled });
 
+    expect(await own.unreadOf(SESSION)).toHaveLength(row.unreadCount ?? 1);
+  });
+
+  const failingGit = () => {
+    let isFailing = true;
+    return {
+      ...git,
+      headMoves: async (folder: string, limit: number) => {
+        if (isFailing) {
+          isFailing = false;
+          throw new Error('git exited 128');
+        }
+        return git.headMoves(folder, limit);
+      },
+    };
+  };
+
+  it('keeps a sentence over a restart until a replay deals with its call', async () => {
+    const clone = newClone();
+    commit(clone, 'mine');
+    const data = createMemoryFiles();
+    await data.write('commits.jsonl', '{"kind":"started","at":0}\n');
+    const made = call(clone, 'git commit -qm mine');
+    const first = ownCommits({ data, git: failingGit() });
+    first.own.bashCall(SESSION, made);
+    await first.own.settled();
+
+    const second = ownCommits({ data });
+    expect(await second.own.unreadOf(SESSION)).toHaveLength(1);
+    second.own.bashCall(SESSION, { ...made, replayed: true });
+    expect(await second.own.unreadOf(SESSION)).toEqual([]);
+    await second.own.settled();
+
+    const third = ownCommits({ data });
+    expect(await third.own.unreadOf(SESSION)).toEqual([]);
+  });
+
+  it('reads a call git failed for again on the next read, up to its first try', async () => {
+    const clone = newClone();
+    const sha = commit(clone, 'mine');
+    const { own } = ownCommits({ git: failingGit() });
+    const { commitsOf } = createSessionCommits({
+      git,
+      paths,
+      ownCommits: own,
+      runs: {
+        commitCallsHeard: async () => {},
+        recorded: async () => ({ roots: [], runs: [], uncounted: [] }),
+        wasOpened: () => true,
+      },
+    });
+    own.bashCall(SESSION, call(clone, 'git commit -qm mine'));
     expect(await own.unreadOf(SESSION)).toHaveLength(1);
+    const later = Math.floor(Date.now() / 1000) + 60;
+    vi.stubEnv('GIT_COMMITTER_DATE', `@${String(later)} +0000`);
+    commit(clone, 'later');
+
+    expect(await commitsOf(SESSION, [])).toMatchObject({
+      commits: [{ sha }],
+      unread: [],
+    });
+    expect(await own.commitsOf(SESSION)).toHaveLength(1);
   });
 
   it('saves a printed sha as pushed once its clone joins, and keeps it so', async () => {
@@ -428,7 +541,7 @@ describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
     const roots: SessionRoot[] = [];
     const { commitsOf } = createSessionCommits({
       git,
-      files,
+      paths,
       ownCommits: own,
       runs: {
         commitCallsHeard: async () => {},

@@ -89,7 +89,7 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
     });
     const commits = createSessionCommits({
       git: services.git,
-      files: services.files,
+      paths: services.paths,
       runs,
       ownCommits,
     });

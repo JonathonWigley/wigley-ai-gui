@@ -1,17 +1,16 @@
-import type { Files } from '../../../contracts/files';
 import type {
   Git,
   GitAuthoredCommit,
   GitRefCommit,
 } from '../../../contracts/git';
+import type { Paths } from '../../../contracts/paths';
 import type { SessionCommit } from '../contract';
-import { isFolderGone } from './check-runs';
-import { type CommitPlace, lookUpCommit } from './commit-lookup';
+import { cloneFolderOf, type CommitPlace, lookUpCommit } from './commit-lookup';
 import type { OwnCommit, UnresolvedSha } from './own-commits';
 
 export interface PushStateDeps {
   git: Pick<Git, 'commitsOnRefs' | 'authoredCommit' | 'topLevel' | 'hasRemote'>;
-  files: Pick<Files, 'stat'>;
+  paths: Pick<Paths, 'samePath'>;
 }
 
 interface JudgedCommit extends GitAuthoredCommit, CommitPlace {
@@ -36,27 +35,15 @@ const FOLD_PREFIXES = /^(?:(?:fixup|squash)! )+/;
 // fixup's or squash's prefixes aside. A named sha is looked up in the clones of
 // `roots` and of `recorded`. One no clone holds is `unknown`, but for a run of
 // digits, which may be a count; one only a clone with no remote holds is left
-// out. Each clone's refs are read once. Rejects when git does, but for a clone
-// no longer on disk, whose commits are `lost`.
+// out. Each clone's refs are read once. Rejects when git does; a commit whose
+// checkout and main clone are both no clone any more is `lost`.
 export async function judgedCommits(
-  { git, files }: PushStateDeps,
+  { git, paths }: PushStateDeps,
   recorded: readonly OwnCommit[],
   unresolved: readonly UnresolvedSha[],
   named: readonly string[],
   roots: readonly CommitPlace[],
 ): Promise<SessionCommit[]> {
-  const folderOf = async ({
-    root,
-    mainClone,
-  }: CommitPlace): Promise<string | null> => {
-    if (!(await isFolderGone(files, root))) {
-      return root;
-    }
-    return mainClone !== null && !(await isFolderGone(files, mainClone))
-      ? mainClone
-      : null;
-  };
-
   const isAmong = (
     commits: readonly Pick<SessionCommit, 'sha' | 'latestSha'>[],
     prefix: string,
@@ -76,7 +63,7 @@ export async function judgedCommits(
     if (isAmong(recordedShas, prefix)) {
       continue;
     }
-    const held = await lookUpCommit(git, [...roots, ...recorded], sha);
+    const held = await lookUpCommit(git, paths, [...roots, ...recorded], sha);
     if (held === null) {
       if (!/^\d+$/.test(sha)) {
         found.push(unknownCommit(sha, null));
@@ -98,7 +85,7 @@ export async function judgedCommits(
   const refs = new Map<string, GitRefCommit[]>();
   for (const [clone, commits] of clones) {
     for (const commit of commits) {
-      const folder = await folderOf(commit);
+      const folder = await cloneFolderOf(git, paths, commit);
       if (folder !== null) {
         const since = Math.min(...commits.map(({ authoredAt }) => authoredAt));
         refs.set(clone, await git.commitsOnRefs(folder, since - DAY_SECONDS));

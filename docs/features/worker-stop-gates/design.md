@@ -106,18 +106,18 @@ It reads git when a call that runs `git commit`, `cherry-pick` or `revert` (afte
 or prints git's `[<branch> <sha>]` commit line, gets its result or ends without one, one call of a session at a time.
 It fails closed, since a commit missed reads as pushed:
 
-- A commit command records every commit that the HEAD reflogs of its folders got while the call ran, a peer's in the
-  same checkout included. When a folder cannot be read, the session's clones are read too, unless the call runs
-  `git init`.
-- A printed sha no reflog gave is looked up in the clones the session and the call used, and recorded when its commit
-  is no older than the call. When none holds it, a commit command without `git init` keeps it as unresolved.
+- A commit command records every commit its folders' HEAD reflogs got while the call ran, a peer's in the same
+  checkout included. An unreadable folder adds the session's clones, unless the call runs `git init`.
+- A printed sha no reflog gave is looked up in the clones the session and the call used, and recorded if no older than
+  the call. If none holds it, a commit command without `git init` keeps it as unresolved.
 - A commit in a clone with no remote is left out everywhere: it could never be pushed.
-- A commit command leaves the session an **unread** sentence when git cannot be read for it, or when all of these hold:
-  no commit or printed sha; not every folder's reflog reaches back past its start (an empty one does not); no
-  `nothing to commit`; no failure with output; no `git init`. A saved file that cannot be read leaves one too.
-- A re-attach replays the calls made while the app was closed; the file keeps each one dealt with, which a later replay
-  skips. A replayed call older than the record itself leaves no unresolved sha and no sentence. Check runs drop a
-  replayed call, since the content it ran on is gone.
+- A commit command leaves an **unread** sentence, saved until the call is dealt with, when git cannot be read for it
+  (retried on each `commitsOf` until a restart), or when: no commit or printed sha; a folder's reflog does not reach
+  back past its start; no `nothing to commit`, `git init` or failure with output. With a spelled-out folder in no clone,
+  another clone's commit does not count, nor a failure that does not call the folder or repository missing. An
+  unreadable saved file leaves one too.
+- A re-attach replays the calls made while the app was closed, skipping those dealt with. A replayed call older than the
+  record leaves no unresolved sha or sentence. Check runs drop replayed calls: the content they ran on is gone.
 
 `commitsOf` answers with the recorded commits and the shas its caller names, each `pushed`, `unpushed`, `lost` or
 `unknown`, and the `unread` sentences. It first waits for the session's commit commands running when it is asked, until
@@ -131,18 +131,17 @@ It judges (`commit-push-state.ts`) by the refs each clone holds, with no fetch:
   `unpushed` winning a tie.
 - With no copy, its rewordings (same author and author date) are `pushed` only when all of them are; failing those,
   the newest later commit with its author and subject, a `fixup! ` or `squash! ` prefix aside, decides.
-- Otherwise it is `lost`, as when its clone is gone from disk.
+- Otherwise it is `lost`, as when neither its checkout nor main clone is still one.
 - An unresolved or named sha no clone holds is `unknown`, but a named run of digits is skipped as a count.
 
-A commit judged pushed is saved as such and never judged again, so a squash-merge and a deleted branch do not bring it
-back as `lost`.
+A commit judged pushed is saved and never judged again, so a squash-merge or deleted branch cannot make it `lost`.
 
 Known gaps:
 
 - A commit a background Bash run makes after its call settles is not recorded (a follow-up).
 - Two sessions committing in one checkout at once each record, and are held by, the other's commit.
-- A quiet commit in a checkout that cannot be read goes unnoticed when the call records another from the session's
-  clones, made in the same seconds.
+- A quiet commit in a folder the command does not spell out goes unnoticed when the call records another from the
+  session's clones, made in the same seconds.
 
 A kind is **required** in a root when the root's files changed since its base (below) match the `paths` of the kind's
 entries (pooled; a rename counts by its old and new path), or when the kind has no `paths` and its last run failed.

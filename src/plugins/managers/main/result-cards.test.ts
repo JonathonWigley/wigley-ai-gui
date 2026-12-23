@@ -645,6 +645,15 @@ describe('closesCards', () => {
     {
       commit: {
         latestSha: '1a2b3c4',
+        subject: 'Fix',
+        branch: 'login-fix',
+        state: 'lost',
+      },
+      line: 'commit 1a2b3c4 "Fix", made on login-fix, is on no branch, and no copy of it was found',
+    },
+    {
+      commit: {
+        latestSha: '1a2b3c4',
         subject: null,
         branch: null,
         state: 'unknown',

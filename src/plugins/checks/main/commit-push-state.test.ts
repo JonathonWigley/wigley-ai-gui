@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionCommit } from '../contract';
@@ -6,12 +6,12 @@ import { judgedCommits } from './commit-push-state';
 import {
   call,
   commit,
-  files,
   git,
   gitOnPath,
   newClone,
   newFolder,
   ownCommits,
+  paths,
   removeRepos,
   run,
 } from './git-repos.test-support';
@@ -27,7 +27,7 @@ function session(clone: string) {
   const judge = async (named: string[] = [], unresolved: string[] = []) => {
     const recorded = await own.commitsOf(SESSION);
     const shas = unresolved.map((sha) => ({ sha, branch: null, at: 0 }));
-    return judgedCommits({ git, files }, recorded, shas, named, [root]);
+    return judgedCommits({ git, paths }, recorded, shas, named, [root]);
   };
   return {
     record(folder: string, ...subjects: string[]) {
@@ -59,8 +59,13 @@ const unpushed = (
 });
 
 // A worktree of `clone` on branch `feat`, whose commit `work` is rebased onto a
-// moved main, merged into it, and the worktree and branch removed.
-async function landFromWorktree(clone: string, push: boolean) {
+// moved main, merged into it, and the worktree and branch removed. `leave` is
+// given the removed worktree's path.
+async function landFromWorktree(
+  clone: string,
+  push: boolean,
+  leave: (worktree: string) => void = () => {},
+) {
   const worktree = path.join(newFolder(), 'feat');
   run(clone, 'worktree', 'add', '--quiet', '-b', 'feat', worktree);
   const test = session(clone);
@@ -77,6 +82,7 @@ async function landFromWorktree(clone: string, push: boolean) {
   }
   run(clone, 'worktree', 'remove', worktree);
   run(clone, 'branch', '--quiet', '-D', 'feat');
+  leave(worktree);
   return test;
 }
 
@@ -117,11 +123,48 @@ describe.skipIf(!gitOnPath)('judgedCommits', { timeout: 30_000 }, () => {
     expect(await test.held()).toEqual([]);
   });
 
-  it('finds a commit pushed after a rebase, its worktree and branch removed', async () => {
-    const test = await landFromWorktree(newClone(), true);
+  const leaveDriveFile = (worktree: string): void => {
+    mkdirSync(worktree);
+    writeFileSync(path.join(worktree, '.drive'), '');
+  };
 
-    expect(await test.held()).toEqual([]);
-  });
+  // A clone checked out as a submodule of another.
+  const newSubmodule = (): string => {
+    const outer = newClone();
+    const origin = path.join(path.dirname(newClone()), 'origin');
+    const allow = 'protocol.file.allow=always';
+    run(outer, '-c', allow, 'submodule', 'add', '--quiet', origin, 'sub');
+    return path.join(outer, 'sub');
+  };
+
+  it.each<{
+    name: string;
+    leave?: (worktree: string) => void;
+    cloned?: () => string;
+  }>([
+    { name: 'removed' },
+    { name: 'removed but for its folder', leave: leaveDriveFile },
+    {
+      name: 'removed but for its folder, inside another repo',
+      leave: (worktree) => {
+        leaveDriveFile(worktree);
+        run(path.dirname(worktree), 'init', '--quiet');
+      },
+    },
+    {
+      name: 'of a submodule removed but for its folder',
+      leave: leaveDriveFile,
+      cloned: newSubmodule,
+    },
+  ])(
+    'finds a commit pushed after a rebase, its worktree $name',
+    async (row) => {
+      const clone = (row.cloned ?? newClone)();
+      const test = await landFromWorktree(clone, true, row.leave);
+
+      expect(await test.held()).toEqual([]);
+    },
+  );
 
   it('names the rebased copy of a commit whose push never landed', async () => {
     const clone = newClone();
@@ -372,6 +415,29 @@ describe.skipIf(!gitOnPath)('judgedCommits', { timeout: 30_000 }, () => {
       { sha: sent, latestSha: sent, state: 'pushed' },
       unpushed(kept, 'kept local'),
     ]);
+  });
+
+  it('looks for a clone once, however many commits it holds', async () => {
+    const clone = newClone();
+    const test = session(clone);
+    for (const subject of ['a', 'b', 'c']) {
+      commit(clone, subject);
+    }
+    test.record(clone, 'a', 'b', 'c');
+    const recorded = await test.recorded();
+    const topLevel = vi.fn(git.topLevel);
+
+    await judgedCommits(
+      { git: { ...git, topLevel }, paths },
+      recorded,
+      [],
+      ['feedface'],
+      [],
+    );
+
+    // One for the named sha's lookup, one for the clone's refs.
+    expect(recorded).toHaveLength(3);
+    expect(topLevel).toHaveBeenCalledTimes(2);
   });
 
   it('returns a recorded commit named again once', async () => {

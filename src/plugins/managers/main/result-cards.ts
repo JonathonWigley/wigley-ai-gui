@@ -282,7 +282,8 @@ export function unpushedReasonOf({
   }
   const commit = subject === null ? shown : `${shown} "${subject}"`;
   if (state === 'lost') {
-    return `${commit} is on no branch, and no copy of it was found`;
+    const made = branch === null ? '' : `, made on ${branch},`;
+    return `${commit}${made} is on no branch, and no copy of it was found`;
   }
   const on = branch === null ? '' : ` on ${branch}`;
   return `${commit}${on} is on no remote`;
