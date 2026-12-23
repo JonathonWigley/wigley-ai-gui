@@ -270,6 +270,16 @@ describe('createStuckWatch', () => {
     },
   );
 
+  it('stops nothing while the output file time cannot be read', async () => {
+    const run = startWatch();
+    run.files.modified.mockRejectedValue(new Error('no such file'));
+    run.emit(taskStarted());
+
+    await run.runPasses(PASSES_TO_CANDIDATE);
+
+    expect(run.chat.stopTask).not.toHaveBeenCalled();
+  });
+
   it('gives a restarted task id none of the readings its earlier task had', async () => {
     const run = startWatch();
     run.emit(taskStarted());

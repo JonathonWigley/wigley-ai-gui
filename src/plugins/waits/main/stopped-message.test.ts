@@ -20,7 +20,7 @@ function messageFor(
 describe('stoppedMessage', () => {
   it('names the program that waited for standard input', () => {
     expect(messageFor({})).toBe(
-      'I stopped background command "List the folder" (task b1x2): it was stuck and could not finish. `eza` was waiting to read standard input, and nothing feeds it. Give that program a file or path to read, or add `</dev/null` to it, and run the command again.',
+      'I stopped background command "List the folder" (task b1x2): it was stuck. `eza` was waiting to read standard input, and nothing feeds it. Give that program a file or path to read, or add `</dev/null` to it, and run the command again.',
     );
   });
 

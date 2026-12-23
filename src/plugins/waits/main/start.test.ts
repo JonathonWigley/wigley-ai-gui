@@ -85,6 +85,7 @@ function startWaits(
 describe('waitsMainPart', () => {
   it('sends the session one message for a stuck task a replay started', async () => {
     const waits = startWaits();
+    await waits.harness.files.write('/tasks/b1x2', '');
     waits.startTask();
     for (let pass = 0; pass < PASSES_TO_CANDIDATE; pass++) {
       waits.harness.advance(PASS_MS);

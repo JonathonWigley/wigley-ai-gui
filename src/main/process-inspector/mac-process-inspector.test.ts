@@ -134,6 +134,10 @@ describe('createMacProcessInspector', () => {
       paths: ['/work/x', '/work/sub'],
     },
     { commandLine: 'fgrep -R x /other', paths: ['/work/x', '/other'] },
+    { commandLine: 'grep -rn x', paths: ['/work'] },
+    { commandLine: 'grep -re x', paths: ['/work/x'] },
+    { commandLine: 'grep -r --regexp=x sub', paths: ['/work/sub'] },
+    { commandLine: 'grep -r --file=list sub', paths: ['/work/sub'] },
   ])(
     'pipeMetByGrep_Given$commandLine_AnswersThePipeItMet',
     async ({ commandLine, paths }) => {
@@ -165,6 +169,15 @@ describe('createMacProcessInspector', () => {
       given: 'AShellWhoseTextHoldsAGrep',
       commandLine: '/bin/zsh -c grep -r x .',
     },
+    { given: 'AnIncludeFilter', commandLine: 'grep -r --include=*.ts x .' },
+    { given: 'AnExcludedFolder', commandLine: 'grep -r --exclude-dir sub x .' },
+    { given: 'AShortenedDevicesOption', commandLine: 'grep -r --dev=skip x .' },
+    { given: 'ADevicesFlagInACluster', commandLine: 'grep -rD skip x .' },
+    { given: 'ADirectoriesFlag', commandLine: 'grep -r -d skip x .' },
+    { given: 'ADirectoriesOption', commandLine: 'grep -r --dir=skip x .' },
+    { given: 'AStandardInputOperand', commandLine: 'grep -r x -' },
+    { given: 'AnEndOfOptionsMark', commandLine: 'grep -r -- -x sub' },
+    { given: 'AnEmptyPattern', commandLine: 'grep -r  sub' },
   ])(
     'pipeMetByGrep_Given$given_AnswersNullAfterTheCommandLine',
     async ({ commandLine }) => {

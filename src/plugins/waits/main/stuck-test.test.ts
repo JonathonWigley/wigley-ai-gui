@@ -131,6 +131,29 @@ describe('stuckCauseOf', () => {
       expected: reading('zsh'),
     },
     {
+      name: 'cat under a bash parent',
+      probed: [
+        shell,
+        child(11, 'bash', 'wait4'),
+        { ...child(12, 'cat', 'read'), ppid: 11 },
+      ],
+      expected: reading('cat'),
+    },
+    {
+      name: 'cat under a parent that is not a shell',
+      probed: [
+        shell,
+        child(11, 'timeout', 'sigsuspend'),
+        { ...child(12, 'cat', 'read'), ppid: 11 },
+      ],
+      expected: null,
+    },
+    {
+      name: 'a childless bash in read',
+      probed: [shell, child(11, 'bash', 'read')],
+      expected: null,
+    },
+    {
       name: 'grep opening with a pipe found',
       probed: [
         shell,

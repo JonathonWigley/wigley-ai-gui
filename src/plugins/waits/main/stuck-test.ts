@@ -3,9 +3,17 @@ import type {
   ProcessInspector,
 } from '../../../contracts/process-inspector';
 import type { ProcessSample } from '../../../contracts/system-stats';
+import { descendantsOf } from '../../../shared/process-tree';
 
 const LAST_FD = 999;
 const FIRST_EXTRA_FD = 3;
+const SHELLS: ReadonlySet<string> = new Set([
+  'sh',
+  'bash',
+  'zsh',
+  'dash',
+  'ksh',
+]);
 
 export type StuckCause =
   | { how: 'reading'; program: string }
@@ -17,12 +25,10 @@ export function treeOf(
   rootPid: number,
   processes: readonly ProcessSample[],
 ): ProcessSample[] {
-  const tree = processes.filter((process) => process.pid === rootPid);
-  for (let index = 0; index < tree.length; index++) {
-    const parent = tree[index];
-    tree.push(...processes.filter((process) => process.ppid === parent.pid));
-  }
-  return tree;
+  const root = processes.find((process) => process.pid === rootPid);
+  return root === undefined
+    ? []
+    : [root, ...descendantsOf(rootPid, processes)];
 }
 
 export async function stuckCauseOf(
@@ -33,9 +39,14 @@ export async function stuckCauseOf(
   if (tree.length === 0) {
     return null;
   }
-  const childless = tree.filter(
-    (process) => !tree.some((child) => child.ppid === process.pid),
+  const parentPids = new Set(tree.map((process) => process.ppid));
+  const hasParentOtherThanShell = tree.some(
+    (process) => parentPids.has(process.pid) && !SHELLS.has(process.name),
   );
+  if (hasParentOtherThanShell) {
+    return null;
+  }
+  const childless = tree.filter((process) => !parentPids.has(process.pid));
   const pids = new Set([rootPid, ...childless.map((process) => process.pid)]);
   let files: OpenFile[];
   try {
@@ -71,7 +82,9 @@ async function classOf(
   inspector: ProcessInspector,
 ): Promise<ProcessClass> {
   const input = files.find((file) => file.fd === 0);
-  if (input === undefined) {
+  const isShellOtherThanZsh =
+    SHELLS.has(process.name) && process.name !== 'zsh';
+  if (input === undefined || isShellOtherThanZsh) {
     return 'other';
   }
   const call = await inspector.mainThreadCall(process.pid);

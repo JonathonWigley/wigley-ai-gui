@@ -10,7 +10,7 @@ export interface QuietSpell {
 
 export function readingOf(
   tree: readonly ProcessSample[],
-  outputAt: number | null,
+  outputAt: number,
 ): string {
   const cpuTimes = tree
     .toSorted((left, right) => left.pid - right.pid)

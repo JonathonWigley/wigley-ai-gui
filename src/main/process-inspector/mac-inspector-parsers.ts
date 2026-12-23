@@ -17,6 +17,9 @@ const RECURSIVE_FLAGS: readonly string[] = [
   '--dereference-recursive',
 ];
 const RECURSIVE_SHORT_FLAGS = /^-[A-Za-z]*[rR]/;
+const SKIPPING_OPTIONS = /^(--(inc|exc|dev|dir)|-[A-Za-z0-9]*[dD])/;
+const PATTERN_OPTIONS = /^(--(reg|fi)|-[A-Za-z0-9]*[ef])/;
+const UNREAD_OPERAND_MARKS: readonly string[] = ['-', '--'];
 
 export function parseOpenFiles(stdout: string): OpenFile[] {
   const files: OpenFile[] = [];
@@ -47,16 +50,19 @@ export function parseMainThreadCall(stdout: string): string | null {
   if (graphStart === -1) {
     return null;
   }
-  const threadLine = lines[graphStart + 1] ?? '';
+  const [threadLine = '', ...frameLines] = lines.slice(graphStart + 1);
+  if (frameLines.some((line) => THREAD_LINE.test(line))) {
+    return null;
+  }
   const thread = THREAD_LINE.exec(threadLine);
   if (thread === null || !threadLine.includes('com.apple.main-thread')) {
     return null;
   }
   const [, threadCount] = thread;
   let deepestFrame: string | null = null;
-  for (const line of lines.slice(graphStart + 2)) {
+  for (const line of frameLines) {
     const frame = FRAME_LINE.exec(line);
-    if (frame === null || THREAD_LINE.test(line)) {
+    if (frame === null) {
       break;
     }
     const [, frameCount, text] = frame;
@@ -72,8 +78,9 @@ export function parseMainThreadCall(stdout: string): string | null {
   return functionName.replace(/^_+/, '').replace(/_nocancel$/, '');
 }
 
-export function parseRecursiveGrepWords(commandLine: string): string[] | null {
-  const [program, ...words] = commandLine.trim().split(/\s+/);
+export function parseRecursiveGrepPaths(commandLine: string): string[] | null {
+  const trimmed = commandLine.trim();
+  const [program, ...words] = trimmed.split(/\s+/);
   const isGrep = GREP_NAMES.includes(
     program.slice(program.lastIndexOf('/') + 1),
   );
@@ -81,10 +88,19 @@ export function parseRecursiveGrepWords(commandLine: string): string[] | null {
     (word) =>
       RECURSIVE_FLAGS.includes(word) || RECURSIVE_SHORT_FLAGS.test(word),
   );
-  if (!isGrep || !isRecursive) {
+  const mayHoldAnEmptyWord = trimmed.includes('  ');
+  const mayLeavePathsUnopened = words.some(
+    (word) =>
+      SKIPPING_OPTIONS.test(word) || UNREAD_OPERAND_MARKS.includes(word),
+  );
+  if (!isGrep || !isRecursive || mayHoldAnEmptyWord || mayLeavePathsUnopened) {
     return null;
   }
-  return words.filter((word) => !word.startsWith('-'));
+  const operands = words.filter((word) => !word.startsWith('-'));
+  const namesNoPath =
+    operands.length === 1 &&
+    !words.some((word) => PATTERN_OPTIONS.test(word));
+  return namesNoPath ? ['.'] : operands;
 }
 
 export function parseWorkingFolder(stdout: string): string | null {

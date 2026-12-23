@@ -37,6 +37,7 @@ import type {
 } from '../../../contracts/session-host';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
+import { descendantsOf } from '../../../shared/process-tree';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { toolSummary } from '../../../shared/tool-summary';
 import {
@@ -108,7 +109,7 @@ import {
   type SessionFoldState,
 } from './session-fold';
 import { type SavedReply, withSavedReplies } from './session-usage';
-import { descendantsOf, STDOUT_FD, taskShellOf } from './task-shell';
+import { STDOUT_FD, taskShellOf } from './task-shell';
 import { projectFolderName } from './transcripts';
 
 // The harness id relay hellos and saved sessions carry for Claude Code.
@@ -788,11 +789,11 @@ function createClaudeSession(
       if (processInspector === null || pid === null) {
         return null;
       }
-      const files = await processInspector.openFiles(
-        descendantsOf(pid, processes),
-        STDOUT_FD,
+      const topDownPids = descendantsOf(pid, processes).map(
+        (descendant) => descendant.pid,
       );
-      return taskShellOf(taskId, files, processes);
+      const files = await processInspector.openFiles(topDownPids, STDOUT_FD);
+      return taskShellOf(taskId, files, topDownPids);
     },
   };
 

@@ -96,7 +96,7 @@ describe('mac-inspector-parsers', () => {
         '    10 Thread_178205323',
         '      10 __workq_kernreturn  (in libsystem_kernel.dylib) + 8  [0x18c9ff8b0]',
       ),
-      call: 'read',
+      call: null,
     },
     {
       given: 'ASplitGraph',

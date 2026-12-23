@@ -106,8 +106,9 @@ would emit the same events into `chat.agentEvent`'s payload shape.
   type Claude adds later shows without a change, and finishes it on its `task_notification`, or on a `task_updated`
   whose status is `completed`, `failed` or `killed`, whichever comes first (`completed` is done, any other status
   failed). A task starts in the background when its `task_started` says so, its call set `run_in_background`, or it is a
-  Monitor; a later `task_updated` with `is_backgrounded` moves a foreground task there. A task's agent id is its owning subagent's (its `parent_task_id` paired with the
-  subagent's Agent call through the subagent's own `task_started`), or `main`. A task outlives the turn and the
+  Monitor; a later `task_updated` with `is_backgrounded` moves a foreground task there. A task's agent id is its owning
+  subagent's (its `parent_task_id` paired with the subagent's Agent call through the subagent's own `task_started`), or
+  `main`. A task outlives the turn and the
   subagent that started it: neither a `result` nor an agent's end finishes it, only its own end event or
   `sessionEnded`. Foreground Bash calls of a subagent get a task too (`is_backgrounded: false`) and show the same way.
 - **`agentReplied`** is sent on a subagent's reply, on its launch receipt's `resolvedModel`, and on a `result` whose

@@ -48,8 +48,8 @@ goes out. A stop never hits a healthy command, so every doubt ends in no stop.
 - `AgentProcess.findTask(taskId, processes)` answers `{ rootPid, outputPath }`, or null when no process matches.
 - `ProcessInspector` (`src/contracts/process-inspector.ts`) answers what one process waits on: its open files, the
   system call its main thread sits in, and the named pipe a recursive `grep` walked into. `services.processInspector` is
-  null on an OS with no adapter, in the self-test and in a drive run with fake system stats, and there the watch never
-  starts.
+  null on an OS with no adapter, in the self-test and in a drive run with fake system stats, and there the watch
+  never starts.
 
 ## Finding a task's processes
 
@@ -62,8 +62,9 @@ a task with no match is never tested or stopped.
 ## The stuck watch
 
 While a session holds a running task, foreground or background, that is matched or has a lookup left, the `waits`
-plugin reads the process list every 15 s (`SystemStats.sample()`). It tests a candidate once per quiet spell. The test puts each process of the tree that has no
-child in one class:
+plugin reads the process list every 15 s (`SystemStats.sample()`). An output file whose time cannot be read gives no
+reading, so the quiet spell starts over. The watch tests a candidate once per quiet spell. The test puts each process of
+the tree that has no child in one class:
 
 | Class | Proof |
 |---|---|
@@ -72,8 +73,14 @@ child in one class:
 | Waiting on a neighbour | main thread in `read`; descriptor 0 is a pipe; nothing open at 3 or above but folders and `/dev/null` |
 | Other | everything else, a probe that failed included |
 
-The task is certainly stuck when at least one process is stuck and none is `other`. The app then samples once more, and
-stops the task only if it is still running and still quiet.
+The main thread's call counts only when the process has one thread. A process with more threads is `other`, and so is a
+childless shell other than `zsh`. A recursive `grep` with an option that skips files (`--include`, `--exclude`,
+`--exclude-dir`, `--devices`, `-D`) is `other` too. A recursive `grep` with one word and no `-e` or `-f` searches the
+working folder.
+
+The task is certainly stuck when at least one process is stuck, none is `other`, and every process with children is a
+shell (`sh`, `bash`, `zsh`, `dash`, `ksh`). The app then samples once more, and stops the task only if it is still
+running and still quiet.
 
 The watch drops a session's tasks when its process starts or ends, when the session closes or is cleared, at the
 `sessionEnded` of the host session they run under, and when the app quits. A stop still waiting for its task's end then
@@ -83,9 +90,8 @@ The message goes out once the task's `taskFinished` arrives with outcome `failed
 is logged and sends nothing. The message goes through the mailbox as app text (kind `background-command`): into the
 running turn, else it starts one. The harness itself starts no turn for a stopped task, so the session wakes once.
 
-> I stopped background command "List the folder" (task b1x2): it was stuck and could not finish. `eza` was waiting to
-> read standard input, and nothing feeds it. Give that program a file or path to read, or add `</dev/null` to it, and run
-> the command again.
+> I stopped background command "List the folder" (task b1x2): it was stuck. `eza` was waiting to read standard input,
+> and nothing feeds it. Give that program a file or path to read, or add `</dev/null` to it, and run the command again.
 
 - The opening case's reason: `` `grep` was opening the named pipe `<path>`, and nothing writes to it. Leave that folder
   or file out. ``
@@ -133,8 +139,16 @@ The build narrowed the stop, since each wider test also matches a healthy comman
   opens its own, may wait for a writer that comes later, so only a search that met a pipe by accident is stopped.
 - **No regular file at 3 or above.** A `read` of a cloud or network file blocks the same way.
 - **No `other` process in the tree.** A sleeping sibling may be about to feed the pipe.
+- **Only a shell may have children.** Another parent may be working, or may end its child itself, as `timeout` does.
+- **A childless shell must be `zsh`.** `bash` 3.2 runs `read -t` in a plain `read`, so a timed wait looks endless.
+  `zsh` runs a timed read in `select`.
+- **One thread.** Another thread may be working while the main one waits.
+- **No `grep` option that skips files.** The search may never open the pipe that was found.
 
 What the narrower test misses falls to the stated length and the backstop.
+
+One known limit: a time limit set before `exec`, as in `perl -e 'alarm 90; exec @ARGV' cat`, cannot be seen from
+outside, so such a command waiting on the unfed socket can be stopped before its limit.
 
 ## Rejected
 

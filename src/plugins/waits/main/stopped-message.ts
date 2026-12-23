@@ -9,7 +9,7 @@ export function stoppedMessage(stop: {
 }): string {
   const command = stop.isBackground ? 'background command' : 'command';
   const parts = [
-    `I stopped ${command} "${stop.description}" (task ${stop.taskId}): it was stuck and could not finish.`,
+    `I stopped ${command} "${stop.description}" (task ${stop.taskId}): it was stuck.`,
     reasonOf(stop.cause),
   ];
   if (!stop.isBackground) {

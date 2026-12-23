@@ -186,9 +186,14 @@ export function createStuckWatch(deps: StuckWatchDeps): StuckWatch {
     processes: readonly ProcessSample[],
   ): Promise<string | null> {
     const tree = treeOf(rootPid, processes);
-    return tree.length === 0
-      ? null
-      : readingOf(tree, await modifiedOrNull(deps.files, outputPath));
+    if (tree.length === 0) {
+      return null;
+    }
+    try {
+      return readingOf(tree, await deps.files.modified(outputPath));
+    } catch {
+      return null;
+    }
   }
 
   async function testCandidate(
@@ -212,7 +217,7 @@ export function createStuckWatch(deps: StuckWatchDeps): StuckWatch {
       return;
     }
     if (cause === null) {
-      log(`${labelOf(task)}: quiet but not stuck, left running`);
+      log(`${labelOf(task)}: quiet but not shown to be stuck, left running`);
       return;
     }
     const latestProcesses = await sampledProcesses();
@@ -325,15 +330,4 @@ function subagentNameOf(row: HeldRow, agentId: string): string | null {
 
 function labelOf({ sessionId, taskId }: WatchedTask): string {
   return `task ${taskId} of ${sessionId}`;
-}
-
-async function modifiedOrNull(
-  files: Pick<Files, 'modified'>,
-  path: string,
-): Promise<number | null> {
-  try {
-    return await files.modified(path);
-  } catch {
-    return null;
-  }
 }

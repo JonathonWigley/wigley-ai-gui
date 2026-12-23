@@ -5,7 +5,7 @@ import { requiredStdout } from '../processes/required-stdout';
 import {
   parseMainThreadCall,
   parseOpenFiles,
-  parseRecursiveGrepWords,
+  parseRecursiveGrepPaths,
   parseWorkingFolder,
 } from './mac-inspector-parsers';
 
@@ -69,8 +69,8 @@ async function findPipeMetByGrep(
     ['-ww', '-o', 'args=', '-p', String(pid)],
     { timeoutMs: PS_TIMEOUT_MS },
   );
-  const words = parseRecursiveGrepWords(commandLine);
-  if (words === null) {
+  const searched = parseRecursiveGrepPaths(commandLine);
+  if (searched === null) {
     return null;
   }
   const workingFolder = parseWorkingFolder(
@@ -81,11 +81,11 @@ async function findPipeMetByGrep(
       { timeoutMs: LSOF_TIMEOUT_MS },
     ),
   );
-  if (workingFolder === null || words.length === 0) {
+  if (workingFolder === null || searched.length === 0) {
     return null;
   }
-  const paths = words.map((word) =>
-    posixPaths.isAbsolute(word) ? word : posixPaths.join(workingFolder, word),
+  const paths = searched.map((path) =>
+    posixPaths.isAbsolute(path) ? path : posixPaths.join(workingFolder, path),
   );
   const namedPipes = await findStdout(processes, [
     '-x',
