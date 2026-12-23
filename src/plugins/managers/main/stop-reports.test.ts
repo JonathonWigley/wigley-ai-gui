@@ -2204,6 +2204,28 @@ describe('createStopReports', () => {
         },
       ],
     },
+    {
+      given: 'a let-through stop whose facts time out, then a flagged one',
+      steps: [
+        { gate: { ...BLOCKED_ONCE, letThrough: true }, timesOut: true },
+        { facts: testsFacts('failed') },
+      ],
+      events: [
+        {
+          flagged: 1,
+          gate: { ...BLOCKED_ONCE, letThrough: true },
+          lines: [
+            'Facts not read: timed out.',
+            'Stop gate: let through after 1 nudge; missing: This work changed app and reported nothing.',
+            'Flagged stops in a row: 1.',
+          ],
+        },
+        {
+          flagged: 2,
+          lines: ['Checks: tests failed 14:02.', 'Flagged stops in a row: 2.'],
+        },
+      ],
+    },
   ])('finished_CarriesTheWorkersFacts: $given', async (row) => {
     const { reports, requests, fake, fireTimers } = reportsFixture();
 
@@ -2978,7 +3000,49 @@ describe('createStopReports', () => {
         reports.finished(WORKER_IDLE);
         await flush();
       },
-      stops: ['Stop of this turn:\nFacts not read: git gone.\nFlagged: no'],
+      stops: [
+        'Stop of this turn:\nFacts not read: git gone.\nFlagged: unknown',
+      ],
+    },
+    {
+      given: 'a let-through report whose facts were not read',
+      async act({ reports, fake }) {
+        fake.factsWait = Promise.reject(new Error('git gone'));
+        fake.gate = { ...BLOCKED_ONCE, letThrough: true };
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: [
+        [
+          'Stop of this turn:',
+          'Facts not read: git gone.',
+          'Stop gate: let through after 1 nudge; missing: This work changed app and reported nothing.',
+          'Flagged stops in a row: 1.',
+          'Flagged: yes',
+        ].join('\n'),
+      ],
+    },
+    {
+      given: 'a report with one root unread beside passed checks',
+      async act({ reports, fake }) {
+        fake.facts = {
+          roots: [
+            rootFacts(APP),
+            rootFacts(LIB, { branch: null, unknown: 'git missing' }),
+          ],
+          checks: [check('tests', 'passed', localAt(14, 2))],
+        };
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: [
+        [
+          'Stop of this turn:',
+          'app: Checks: tests passed 14:02.',
+          'Facts unknown for lib: git missing.',
+          'Flagged: unknown',
+        ].join('\n'),
+      ],
     },
     {
       given: 'a repeat of the last report',

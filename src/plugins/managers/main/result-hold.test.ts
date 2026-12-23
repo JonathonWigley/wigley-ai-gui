@@ -21,7 +21,7 @@ const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
 const REPORT_BLOCK = stopBlock({
   factLines: ['Checks: tests passed 14:02.'],
-  flagged: false,
+  flagged: 'no',
 });
 
 const NO_FOLLOW_UPS = 'Follow-ups not started: none';

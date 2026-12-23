@@ -1092,7 +1092,7 @@ each event is delivered (§ Delivery there).
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not
   read: <error>.` line says; `gate`, the stop gate's outcome since that stop; and `flagged`, this
   worker's flagged run-ending events in a row, whether or not they needed the manager. An event that is not run-ending
-  or whose facts read failed carries the streak unchanged. The body adds a line each after the hook lines (a `Mail not
+  carries the streak unchanged, and so does one with no flag whose facts, or one root's, were not read. The body adds a line each after the hook lines (a `Mail not
   read: <reason>.` line when the mail read missed), ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
   `worker-ended` and
   `worker-stalled` carry null, null and 0. The rules, wording and flags are in
