@@ -10395,8 +10395,8 @@ describe('createChatSessions attaching', () => {
     },
   );
 
-  // Breaks if mail reaches the box from a drop chat holds no record of, or the
-  // rest of the message does not.
+  // Breaks if mail or carried text reaches the box from a drop chat holds no
+  // record of, or the rest of the message does not.
   it.each([
     { given: 'plain text', text: 'run it', box: ['run it'] },
     {
@@ -10405,8 +10405,13 @@ describe('createChatSessions attaching', () => {
       box: ['run it'],
     },
     { given: 'only mail', text: MAIL_FROM_PLANNER, box: [] },
+    {
+      given: "carried text before the user's text",
+      text: `${CARRIED_TEXT}\n\nrun it`,
+      box: ['run it'],
+    },
   ])(
-    'attach_DroppedMessageWithNoRecord_MailLeftOutAndTheRestBoxed: $given',
+    'attach_DroppedMessageWithNoRecord_OnlyTheUsersPartBoxed: $given',
     async ({ text, box }) => {
       const test = setUp();
       test.harness.scriptAttach('p1', {
@@ -19670,6 +19675,71 @@ describe('createChatSessions note turn', () => {
     expect(emittedOf(test, 'noteTurnFinished')).toEqual([]);
   });
 
+  it('writeNote_PromptDropped_RecordedAndKeptFromTheBox', async () => {
+    const test = await startedAndSent();
+    test.chat.restore(NOTHING_SAVED, []);
+    const { outcome } = askForNote(test, { prompt: FAKE_HOLD_TEXT });
+    await flushRestart();
+
+    test.process.events.messageDropped('user-9', {
+      text: FAKE_HOLD_TEXT,
+      images: [],
+    });
+    await flushRestart();
+
+    expect(await outcome).toBe('failed');
+    expect(test.saved.last()?.sessions[0].returnedDrops).toEqual(['user-9']);
+    expect(test.sentReturned()).toEqual([]);
+  });
+
+  it('writeNote_HarnessLeaves_KeepsTheMarkAndHidesTheNote', async () => {
+    const test = await startedAndSent();
+    test.chat.restore(NOTHING_SAVED, []);
+    test.harness.setHistory(OLD_CONVERSATION, [
+      userEntry('history:u1', 'earlier', 'received'),
+    ]);
+    test.setNow(2000);
+    const { outcome } = askForNote(test, { prompt: FAKE_HOLD_TEXT });
+    await flushRestart();
+    const { processId } = test.process.request;
+
+    test.leave(FAKE_HARNESS_ID);
+    await flushRestart();
+    const markAway = test.saved.last()?.sessions[0].noteTurn;
+    const spansAway = test.carried.noteSpansOf(OLD_CONVERSATION);
+    test.setNow(6000);
+    test.sessionHost.setList([hostedP1({ id: processId })]);
+    test.harness.scriptAttach(processId, {
+      outcome: 'process',
+      turns: 0,
+      replay: replayNoteSoFar,
+    });
+    test.register(test.harness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flushRestart();
+    for (const { events } of attachedOf(test)) {
+      events.activity('idle');
+    }
+    await flushRestart();
+
+    expect(await outcome).toBe('failed');
+    expect(markAway).toEqual({ from: 2000 });
+    expect(spansAway).toEqual([]);
+    expect(test.carried.noteSpansOf(OLD_CONVERSATION)).toEqual([
+      { hostSessionId: OLD_CONVERSATION, from: 2000, to: 6000 },
+    ]);
+    expect(test.saved.last()?.sessions[0].noteTurn).toBeNull();
+    expect(
+      test.chat
+        .sessions()[0]
+        .entries.flatMap((entry) =>
+          entry.kind === 'user' || entry.kind === 'assistant'
+            ? [entry.text]
+            : [],
+        ),
+    ).toEqual(['earlier']);
+  });
+
   it.each<{
     given: string;
     hosted: HostedProcessInfo[];
@@ -19708,6 +19778,19 @@ describe('createChatSessions note turn', () => {
       spans: [],
     },
     {
+      given: 'the prompt dropped in the log',
+      hosted: [hostedP1({ startedAt: 1500 })],
+      replay(events) {
+        events.messageDropped('note-prompt', {
+          text: NOTE_PROMPT,
+          images: [],
+        });
+      },
+      writtenAtFirst: [LATER.text],
+      interrupts: [],
+      spans: [],
+    },
+    {
       given: 'the process gone',
       hosted: [],
       replay: () => undefined,
@@ -19741,6 +19824,7 @@ describe('createChatSessions note turn', () => {
       expect(test.harness.processes.flatMap(interruptsOf)).toEqual(interrupts);
       expect(test.carried.noteSpansOf('host-a')).toEqual(spans);
       expect(test.saved.last()?.sessions[0].noteTurn).toBeNull();
+      expect(test.sentReturned()).toEqual([]);
       expect(asked).toEqual([LATER.text]);
       expect(test.harness.processes.map(sentTexts)).toEqual([[LATER.text]]);
       expect(

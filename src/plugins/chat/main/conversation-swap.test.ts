@@ -1331,6 +1331,44 @@ describe('swapConversation', () => {
       ).toEqual(expected.interrupts);
     });
 
+    it.each<{
+      given: string;
+      act(test: Started, resumed: Test['processes'][number]): void;
+      interrupts: number;
+    }>([
+      {
+        given: 'the message sent again is dropped',
+        act: (_test, resumed) => resumed.events.messageDropped('user-1', WORK),
+        interrupts: 0,
+      },
+      {
+        given: 'a second stop lands before its turn',
+        act: (test) => test.chat.interrupt(ROW_ID),
+        interrupts: 1,
+      },
+    ])(
+      'a stop before an undo stops no later turn: $given',
+      async ({ act, interrupts }) => {
+        const test = await startedAndSent();
+        test.silence(OLD_ID);
+        test.harness.holdEnd();
+        test.failStarts(1);
+        await sendIntoASwap(test);
+        test.chat.interrupt(ROW_ID);
+        await flush();
+        test.harness.releaseEnd();
+        await flush();
+        const resumed = test.processes[1];
+
+        act(test, resumed);
+        await flush();
+        resumed.events.agentEvent({ type: 'turnStarted', at: 2000 });
+        await flush();
+
+        expect(callsOf(resumed, 'interrupt')).toHaveLength(interrupts);
+      },
+    );
+
     it('a stop during the build sends to the old conversation', async () => {
       const test = await startedAndSent();
       const built = Promise.withResolvers<CarriedStart>();

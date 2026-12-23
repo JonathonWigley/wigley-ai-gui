@@ -1584,7 +1584,7 @@ function withApprovals(
 // box's message, its `rest` with its images, or null when nothing is left; its
 // mail stays owed in the mailbox, which rebuilds its queue at start.
 function droppedForBox(message: UserMessage): UserMessage | null {
-  const { rest } = readMail(message.text);
+  const { rest } = readMail(withoutCarriedText(message.text));
   const isEmpty = rest === '' && message.images.length === 0;
   return isEmpty ? null : { text: rest, images: message.images };
 }
@@ -3627,10 +3627,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
-        if (session.noteTurn !== null) {
-          session.noteTurn.fail('its prompt was dropped');
+        const isNotePrompt =
+          session.noteTurn !== null || session.noteTurnMark !== null;
+        if (isNotePrompt) {
+          session.noteTurn?.fail('its prompt was dropped');
+          session.returnedDrops.add(entryId);
+          save();
           return;
         }
+        session.interruptsNextTurn = false;
         session.titleCandidates.delete(entryId);
         const isSentAgain =
           isRecovering(session) && isFirstMessageText(message.text);
@@ -4887,8 +4892,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // `process`, a swap's between two processes, only rests the row.
   function restDetached(session: HeldSession, process: AgentProcess | null) {
     const { sessionId } = session;
+    const noteTurn = runningNoteTurnOf(session);
     session.noteTurn?.fail('its harness left');
-    endNoteTurn(session);
     dropSendWait(session);
     const isResumable =
       process !== null &&
@@ -4896,6 +4901,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.pendingClear === null &&
       !session.isCarriedStart;
     session.isCarriedStart = false;
+    if (isResumable && noteTurn !== null) {
+      session.noteTurnMark = { from: noteTurn.from, isWorking: false };
+    }
+    endNoteTurn(session);
     if (isResumable) {
       process.detach();
       running.delete(process);
@@ -6206,7 +6215,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const isSaved =
       end.kind === 'text' && (await saveNote(sessionId, note, end.text));
-    if (!isDetached) {
+    const isLeftToRecovery =
+      session.noteTurnMark !== null && session.noteTurn !== turn;
+    if (!isDetached && !isLeftToRecovery) {
       await deps.carried.noteEnded(span);
     }
     if (isDetached || turn.isStopped) {
@@ -9732,6 +9743,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.isTurnStopped = true;
     }
     clearCompactionDeadline(session);
+    session.interruptsNextTurn = false;
     session.process?.interrupt();
   }
 
