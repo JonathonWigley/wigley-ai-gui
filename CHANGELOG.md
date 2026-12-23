@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- Changing a key binding or the leader key while text is selected in vim's visual mode keeps the selection, and `@:` still repeats your own last command.
+
 ## 1.129.1 — 2026-12-23
 
 ### Fixed

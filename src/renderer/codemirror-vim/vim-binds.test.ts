@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EditorBind, EditorKeymap } from '../../contracts/keymap';
 import { exBindName } from './ex-command-name';
-import { appliedMappings, bindGroups, vimrcLines } from './vim-binds';
+import { appliedMappings, bindGroups, noremaps } from './vim-binds';
 
 function bind(keys: string, command: string): EditorBind {
   return { keys, scope: 'any', command };
@@ -50,16 +50,15 @@ describe('bindGroups', () => {
   });
 });
 
-describe('vimrcLines', () => {
-  it('unmaps the leader, then maps each remap, then each group to its ex command', () => {
+describe('noremaps', () => {
+  it('maps each remap, then each group to its ex command', () => {
     const map = keymap([bind('gx', 'a.one'), bind('<Leader>y', 'a.two')]);
 
-    expect(vimrcLines(map, bindGroups(map), true)).toEqual([
-      'unmap <Space>',
-      'inoremap jk <Esc>',
-      'nnoremap <Space>w :w',
-      `nnoremap gx :${exBindName(0)}<CR>`,
-      `nnoremap <Space>y :${exBindName(1)}<CR>`,
+    expect(noremaps(map, bindGroups(map))).toEqual([
+      { mode: 'insert', keys: 'jk', to: '<Esc>' },
+      { mode: 'normal', keys: '<Space>w', to: ':w' },
+      { mode: 'normal', keys: 'gx', to: `:${exBindName(0)}<CR>` },
+      { mode: 'normal', keys: '<Space>y', to: `:${exBindName(1)}<CR>` },
     ]);
   });
 
@@ -67,20 +66,37 @@ describe('vimrcLines', () => {
     const insert: EditorBind = { ...bind('<CR>', 'a.one'), mode: 'insert' };
     const map = keymap([insert, bind('gx', 'a.two')]);
 
-    expect(vimrcLines(map, bindGroups(map), true)).toEqual([
-      'unmap <Space>',
-      'inoremap jk <Esc>',
-      'nnoremap <Space>w :w',
-      `nnoremap gx :${exBindName(1)}<CR>`,
+    expect(noremaps(map, bindGroups(map))).toEqual([
+      { mode: 'insert', keys: 'jk', to: '<Esc>' },
+      { mode: 'normal', keys: '<Space>w', to: ':w' },
+      { mode: 'normal', keys: 'gx', to: `:${exBindName(1)}<CR>` },
     ]);
   });
 
-  it('leaves out the leader unmap when told the leader is already unmapped', () => {
-    const map = keymap([bind('gx', 'a.one')]);
+  it.each([
+    {
+      name: 'a target ends at its first space',
+      remap: { keys: 'Y', to: ':set nu' },
+      mapped: [{ mode: 'normal', keys: 'Y', to: ':set' }],
+    },
+    {
+      name: 'keys holding a space give the target up to their second word',
+      remap: { keys: 'g x', to: 'y$' },
+      mapped: [{ mode: 'normal', keys: 'g', to: 'x' }],
+    },
+    {
+      name: 'a blank target maps nothing',
+      remap: { keys: 'Y', to: ' ' },
+      mapped: [],
+    },
+  ])('$name', ({ remap, mapped }) => {
+    const map: EditorKeymap = {
+      leader: '<Space>',
+      remaps: [{ mode: 'normal', ...remap }],
+      binds: [],
+    };
 
-    expect(vimrcLines(map, bindGroups(map), false)[0]).toBe(
-      'inoremap jk <Esc>',
-    );
+    expect(noremaps(map, [])).toEqual(mapped);
   });
 });
 
@@ -88,7 +104,10 @@ describe('appliedMappings', () => {
   it('appliedMappings lists remaps then groups', () => {
     const map: EditorKeymap = {
       leader: '<Space>',
-      remaps: [{ mode: 'normal', keys: 'Y', to: 'y$' }],
+      remaps: [
+        { mode: 'normal', keys: 'Y', to: 'y$' },
+        { mode: 'normal', keys: ':W', to: ':w' },
+      ],
       binds: [
         bind('<Leader>a', 'a.one'),
         { ...bind('<CR>', 'a.two'), mode: 'insert' },

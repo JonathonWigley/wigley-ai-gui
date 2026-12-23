@@ -28,11 +28,7 @@ import {
   type UnboundInsertKey,
   type VimMode,
 } from '../../contracts/editor';
-import type {
-  EditorBind,
-  EditorKeymap,
-  EditorMode,
-} from '../../contracts/keymap';
+import type { EditorBind } from '../../contracts/keymap';
 import type { Disposable } from '../../contracts/disposable';
 import type { FuzzyMatcher } from '../../contracts/fuzzy';
 import type { Log } from '../../contracts/log';
@@ -64,7 +60,8 @@ import {
   appliedMappings,
   type BindGroup,
   bindGroups,
-  vimrcLines,
+  namesExCommand,
+  noremaps,
 } from './vim-binds';
 
 type VimEditor = Parameters<typeof Vim.handleEx>[0];
@@ -939,27 +936,10 @@ function closeCompletionOnLeavingInsert(view: EditorView) {
   });
 }
 
-// The mappings of `keymap` vim holds now: every one once its vimrc lines are
-// applied, and before that only the insert groups' maps, which
-// `defineBindCommands` makes with no editor.
-function heldMappings(
-  keymap: EditorKeymap,
-  groups: BindGroup[],
-  isVimrcApplied: boolean,
-): { keys: string; mode: EditorMode }[] {
-  if (isVimrcApplied) {
-    return appliedMappings(keymap, groups);
-  }
-  return appliedMappings(
-    { ...keymap, remaps: [] },
-    groups.filter((group) => group.mode === 'insert'),
-  );
-}
-
-// Vim keymaps are global to the engine; the keymap is applied through one
-// hosted editor, since the vimrc lines need an editor instance: the first one
-// created, or the first after `setKeymap` ran with none hosted. Each apply maps
-// the scroll motions again, since `:mapclear` drops them with every map.
+// Vim keymaps are global to the engine, and the keymap is applied through vim's
+// mapping calls, which touch no editor: an ex line run in one would end its
+// visual mode and take over its `:` register. Each apply maps the scroll motions
+// again, since `:mapclear` drops them with every map.
 export const createCodeMirrorVimHost: CreateEditorHost = (
   initialKeymap,
   run,
@@ -970,31 +950,39 @@ export const createCodeMirrorVimHost: CreateEditorHost = (
   const hosted: HostedEditor[] = [];
   let keymap = initialKeymap;
   let groups = bindGroups(keymap);
-  let isKeymapApplied = false;
   // Every leader whose default bind vim has dropped; vim keeps none to drop
   // again.
   const unmappedLeaders = new Set<string>();
   const pendingKeys = new PendingKeys();
   defineBindCommands(groups, hosted, log, run);
 
-  const applyKeymap = (cm: VimEditor) => {
+  const applyKeymap = () => {
     mapScrollMotions();
-    const unmapsLeader = !unmappedLeaders.has(keymap.leader);
-    for (const line of vimrcLines(keymap, groups, unmapsLeader)) {
-      Vim.handleEx(cm, line);
+    // Vim runs a complete bind at once instead of waiting for a longer one, so
+    // the leader's own default bind goes before the binds that use it. Vim
+    // files a default under no mode, which its typings leave out.
+    if (!unmappedLeaders.has(keymap.leader)) {
+      Vim.unmap(keymap.leader, undefined as unknown as string);
+      unmappedLeaders.add(keymap.leader);
     }
-    unmappedLeaders.add(keymap.leader);
-    isKeymapApplied = true;
+    for (const { keys, to, mode } of noremaps(keymap, groups)) {
+      if (namesExCommand(keys)) {
+        log('editor', `vim cannot map ${keys}, which names an ex command`);
+      } else {
+        Vim.noremap(keys, to, mode);
+      }
+    }
   };
 
   const exDefinitions = new Map<string, ExDefinition>();
   defineDocumentCommands(exDefinitions, hosted, log);
   defineChipMotions();
+  applyKeymap();
   const leaving = (left: EditorView) =>
     discardUnfinishedInput(vimEditorOf(left));
 
-  // Joins `view` to the host: the keymap, mode and pending-key reports, and the
-  // focus, blur and destroy every editor shares, which `editorOf` builds the
+  // Joins `view` to the host: the mode and pending-key reports, and the focus,
+  // blur and destroy every editor shares, which `editorOf` builds the
   // hosted editor on.
   function hostView<E extends TextEditor>(
     view: EditorView,
@@ -1006,9 +994,6 @@ export const createCodeMirrorVimHost: CreateEditorHost = (
     requireKeyBuffer(cm);
     const cursorRedraw = redrawCursorOnResize(view);
     keepPromptKeysInEditor(view);
-    if (!isKeymapApplied) {
-      applyKeymap(cm);
-    }
     cm.on('vim-mode-change', (change: { mode: string; subMode?: string }) =>
       modeChanged({
         mode: change.mode,
@@ -1109,9 +1094,8 @@ export const createCodeMirrorVimHost: CreateEditorHost = (
     defineEx: (name, prefix, handler) =>
       definePluginEx(exDefinitions, hosted, log, name, prefix, handler),
     // Unmaps the old keymap's mappings, redefines each group's command under
-    // its index, and applies the new keymap through a hosted editor, or through
-    // the next one created. A changed leader's old key keeps no mapping, since
-    // restoring vim's default for it would clear every map.
+    // its index, and applies the new keymap. A changed leader's old key keeps no
+    // mapping, since restoring vim's default for it would clear every map.
     setKeymap(next) {
       const nextGroups = bindGroups(next);
       // Rejects an insert key the editor cannot type unbound before anything
@@ -1121,11 +1105,7 @@ export const createCodeMirrorVimHost: CreateEditorHost = (
           unboundInsertKey(group);
         }
       }
-      for (const { keys, mode } of heldMappings(
-        keymap,
-        groups,
-        isKeymapApplied,
-      )) {
+      for (const { keys, mode } of appliedMappings(keymap, groups)) {
         // Vim's unmap returns true only when it removed a mapping.
         if (Vim.unmap(keys, mode) !== true) {
           log('editor', `vim held no ${mode} mapping of ${keys} to unmap`);
@@ -1134,11 +1114,7 @@ export const createCodeMirrorVimHost: CreateEditorHost = (
       keymap = next;
       groups = nextGroups;
       defineBindCommands(groups, hosted, log, run);
-      isKeymapApplied = false;
-      const first = hosted[0];
-      if (first !== undefined) {
-        applyKeymap(vimEditorOf(first.view));
-      }
+      applyKeymap();
     },
   };
 };
