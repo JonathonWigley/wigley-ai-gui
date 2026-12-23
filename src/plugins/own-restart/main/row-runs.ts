@@ -394,13 +394,13 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     if (!isNewest(run)) {
       return haltedAnswer();
     }
-    if (decision === null) {
+    if (decision === null || !deps.isCovered(run.rowId)) {
       return NEXT;
     }
     const { facts, verdict } = decision;
     switch (verdict.action) {
       case 'none':
-        return SEND;
+        return isBusyOrScheduled(facts) ? NEXT : SEND;
       case 'compact':
         changeNoteOf(run, notes, forgetNote);
         return { action: 'compact', reason: compactReason(decision) };
@@ -425,7 +425,8 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       return;
     }
     const decision = await decide(run, REST_ASK);
-    const mayAct = isNewest(run) && !deps.hasQueued(run.rowId);
+    const mayAct =
+      isNewest(run) && deps.isCovered(run.rowId) && !deps.hasQueued(run.rowId);
     if (decision === null || !mayAct) {
       return;
     }
@@ -571,6 +572,16 @@ function forgetNote(notes: NoteStates, rowId: string, hostSessionId: string) {
   if (notes.of(rowId, hostSessionId) !== null) {
     void notes.drop(rowId);
   }
+}
+
+function isBusyOrScheduled({ busy, scheduledRun }: DecideFacts): boolean {
+  return (
+    scheduledRun ||
+    busy.turn ||
+    busy.subagents > 0 ||
+    busy.background > 0 ||
+    busy.pendingPrompt
+  );
 }
 
 function compactReason({ facts, verdict }: Decision): string {

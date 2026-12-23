@@ -323,6 +323,7 @@ interface VerdictRow {
   given: string;
   verdict: Verdict | null;
   noteOutcome?: NoteOutcome;
+  facts?: Partial<RestartFacts>;
   usage?: null;
   answer: WaitOutcome;
   calls: Call[];
@@ -331,6 +332,25 @@ interface VerdictRow {
 const VERDICT_ROWS: VerdictRow[] = [
   { given: 'null', verdict: null, answer: NEXT, calls: ['decide'] },
   { given: 'none', verdict: NONE, answer: SEND, calls: ['decide'] },
+  ...[
+    { given: 'a turn', facts: { busy: { ...FACTS.busy, turn: true } } },
+    { given: 'a subagent', facts: { busy: { ...FACTS.busy, subagents: 2 } } },
+    {
+      given: 'background work',
+      facts: { busy: { ...FACTS.busy, background: 3 } },
+    },
+    {
+      given: 'a waiting prompt',
+      facts: { busy: { ...FACTS.busy, pendingPrompt: true } },
+    },
+    { given: 'a scheduled run', facts: { isUnattended: true } },
+  ].map(({ given, facts }): VerdictRow => ({
+    given: `none, ${given}`,
+    verdict: NONE,
+    facts,
+    answer: NEXT,
+    calls: ['decide'],
+  })),
   {
     given: 'compact',
     verdict: COMPACT,
@@ -362,8 +382,10 @@ const VERDICT_ROWS: VerdictRow[] = [
 ];
 
 function giveVerdict(test: Test, row: VerdictRow) {
-  const { verdict, noteOutcome, usage } = row;
+  const { verdict, noteOutcome, facts, usage } = row;
   test.replies.decide = () => Promise.resolve(verdict);
+  test.gather.decide = (input) =>
+    Promise.resolve({ ...input, facts: { ...input.facts, ...facts } });
   if (noteOutcome !== undefined) {
     test.replies.writeNote = () => Promise.resolve(noteOutcome);
   }
@@ -480,11 +502,27 @@ describe('the switch turned off during a run', () => {
   it.each<{
     given: string;
     saved?: Partial<NoteState>;
-    during?: 'notePrompt' | 'writeNote';
+    during?: 'decide' | 'notePrompt' | 'writeNote';
+    verdict?: Verdict;
     isRest?: boolean;
     calls: Call[];
     kept: KeptNote | null;
   }>([
+    {
+      given: 'during decide',
+      during: 'decide',
+      verdict: NONE,
+      calls: ['decide'],
+      kept: null,
+    },
+    {
+      given: 'in a rest, during decide',
+      during: 'decide',
+      verdict: COMPACT,
+      isRest: true,
+      calls: ['decide'],
+      kept: null,
+    },
     {
       given: 'before the note turn',
       during: 'notePrompt',
@@ -515,7 +553,12 @@ describe('the switch turned off during a run', () => {
     const switchOff = () => {
       test.row.isCovered = false;
     };
-    test.replies.decide = () => Promise.resolve(NOTE);
+    test.replies.decide = () => {
+      if (row.during === 'decide') {
+        switchOff();
+      }
+      return Promise.resolve(row.verdict ?? NOTE);
+    };
     test.replies.notePrompt = () => {
       if (row.during === 'notePrompt') {
         switchOff();

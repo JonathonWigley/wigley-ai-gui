@@ -51,7 +51,7 @@ note-ready state and the count of failed notes are `own-restart`'s own, saved in
 id they belong to.
 
 The `/restart` command asks a **restart gate**, chosen by the same rule as the send gate: `own-restart` first, then
-today's compaction gate when the script failed or the switch is off.
+today's compaction gate where that rule asks `auto-compact`'s, and when the switch is off.
 
 ## The send gate
 
@@ -59,8 +59,10 @@ today's compaction gate when the script failed or the switch is off.
 message is in the queue. Chat puts the message in its held row, follows its review, and returns. When the function's
 promise settles, chat sends the message, asks the later gates, compacts, or finds the swap has already taken it.
 
-- `own-restart`'s verdict comes first in code, whatever order the plugins start in. `none` is final. A failed script
-  asks `auto-compact`'s gate.
+- `own-restart`'s verdict comes first in code, whatever order the plugins start in. `none` is final, except for a row
+  the restart rules cannot act on: a busy one (a turn, a subagent, background work or a waiting prompt) or a scheduled
+  run. That row asks `auto-compact`'s gate, and so does one whose script failed or whose switch went off while the
+  script ran.
 - While a row waits, a later send queues behind it and `/restart` sees a busy row. `/clear` is not refused: it drops the
   wait.
 - After the wait, chat checks that the row, its process start and its conversation are the same ones.
@@ -190,8 +192,10 @@ nothing waits for the turn to start. With no waiting message, as after a `/resta
   start with the current ones, a manager's standing instructions and pinned and open decisions included. An undo resumes
   the old conversation, whose next message leads with one note of what changed.
 - A manager's own send prefix names each worker form, held answer and held stage a turn of the old conversation took
-  in, and marks each as reminded. `delivered` removes the mark; `returned` keeps it. An older `review-reminder` mail still
-  owed is dropped; a reminder already handed to chat can still arrive and name them again.
+  in. At the carry the manager is marked and those count as not yet reminded, an older `review-reminder` mail still owed
+  is dropped, and none is sent while the mark lasts; a reminder already handed to chat can still arrive and name them
+  again. The prefix marks them reminded, and `delivered` ends the mark; `returned` unmarks them. A restart that ends with
+  no prefix in flight, or a `/clear`, ends the mark and leaves them to the ordinary reminder.
 - An approval is saved on the row when it is posted, with its round id, which the forms wake and the approval forward pass
   to chat with the send.
 

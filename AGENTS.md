@@ -439,8 +439,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `carry-over` command reads and `carry-over.ts` calls it, which answers when to restart and what to carry;
                  `row-runs.ts` keeps one timer a row, answers chat's send and restart gates, which `start.ts` registers,
                  and drives chat's `writeNote` and `swapConversation`; `note-state.ts` keeps each row's ready note in
-                 `note-state.json`, `start-tokens.ts` each row's starting context size in `start-tokens.json`;
-                 `drive-actions.ts`: the `own-restart.prepare` drive
+                 `note-state.json`, `start-tokens.ts` each row's starting context size in `start-tokens.json`, both
+                 through `row-store.ts`, the one row-keyed file store; `drive-actions.ts`: the `own-restart.prepare` drive
                  action; `stand-in.ts`: the stand-in `carry-over` of the self-test and the drive run; `selftest-script.ts`);
                  `docs/features/own-restart/design.md`
   session-log/   manifest.ts, main/ and a page part that draws nothing and registers its demo step (hears chat's and sessions' lifecycle events, a restart's as a `carried` line, appends each to
@@ -784,7 +784,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  (`result-hold.ts`: a linked worker's `result` to its manager is held through the mailbox's `holdResults` until the stop report of its turn, then released with `Stop of this turn:`, the follow-ups block and the `Stale cards:` block (from the same cards read, left out at a `staleCardHours` of 0 or below) appended to the manager's copy only; the 60 s cap, a closed worker or manager also release it);
                  the review reminder (`review-reminder.ts`: one `review-reminder` event through the mailbox when a manager's turn took in held worker forms and left them unreviewed, held while the manager's own subagents or background tasks run and sent at the first turn end with none, their end at idle, or the process end, naming each once, with a stages paragraph (the event's `stages`) naming each worker stage held for its review once per hold, and at the part's start, once the load and chat's restore settle, one message per manager naming the taken-in forms already held for it; the seed sees no flow, so a stage held in an earlier app run is named as it lands only when its hand-off was already taken in, and any other gets a fresh or owed `stage-held` from workflow);
                  `carried-prefix.ts`: a restart marks a manager, drops its owed `review-reminder` mail and sends none while
-                 marked; its next message leads with a send prefix naming each taken-in form and held stage;
+                 marked; its next message leads with a send prefix naming each taken-in form and held stage. The mark ends
+                 when that message is delivered, when the restart ends with no such message in flight, or when the row is
+                 cleared or closed;
                  every real manager row chat-only through chat's `addChatOnly` (no mailbox rows, the composer's box alone);
                  the role note (`role-notes.ts`: a running row whose role changed gets a `role-changed` event through the mailbox, one short line, which leads its next turn); the pinned manager rules (`agent-plugin/rules/manager.md` and `worker-of-manager.md`, read at plugin start and again at every tag, the latest read kept, `manager.md` carried through chat's `addRowInstructions` for a manager-role row, the `manager-reference/` files never pinned but read on the triggers `manager.md`'s table names); the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
                  `managers.model` and `managers.effort` through chat's `pickControl`); the manager exemption
