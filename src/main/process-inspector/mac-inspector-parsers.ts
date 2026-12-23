@@ -1,7 +1,4 @@
-import type {
-  OpenFile,
-  OpenFileKind,
-} from '../../contracts/process-inspector';
+import type { OpenFile, OpenFileKind } from '../../contracts/process-inspector';
 
 const LSOF_TYPE_KINDS: Record<string, OpenFileKind> = {
   unix: 'unixSocket',

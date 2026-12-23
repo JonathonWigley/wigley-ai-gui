@@ -111,10 +111,7 @@ async function findPipeMetByGrep(
   return firstPipe === '' ? null : firstPipe;
 }
 
-function findStdout(
-  processes: ProcessRunner,
-  args: string[],
-): Promise<string> {
+function findStdout(processes: ProcessRunner, args: string[]): Promise<string> {
   return requiredStdout(processes, FIND, args, {
     timeoutMs: FIND_TIMEOUT_MS,
     anyExitCode: true,

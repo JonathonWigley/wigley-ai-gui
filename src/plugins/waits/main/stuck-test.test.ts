@@ -276,12 +276,7 @@ describe('stuckCauseOf', () => {
 describe('treeOf', () => {
   const stranger = sampleOf({ ...shell, pid: 90 });
   const grandchild = sampleOf({ ...stuckCat, pid: 12, ppid: 11 });
-  const processes = [
-    grandchild,
-    stranger,
-    sampleOf(stuckCat),
-    sampleOf(shell),
-  ];
+  const processes = [grandchild, stranger, sampleOf(stuckCat), sampleOf(shell)];
 
   it('answers the root and every process below it', () => {
     expect(treeOf(SHELL, processes)).toEqual([

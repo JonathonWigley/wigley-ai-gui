@@ -60,6 +60,6 @@ describe('descendantsOf', () => {
   it('descendantsOf_ProcessesTwoLevelsDown_ListsThemWithoutTheRootOrOthers', () => {
     const descendants = descendantsOf(20, PROCESSES);
 
-    expect([...descendants].sort((a, b) => a - b)).toEqual([30, 40]);
+    expect(descendants.toSorted((a, b) => a - b)).toEqual([30, 40]);
   });
 });

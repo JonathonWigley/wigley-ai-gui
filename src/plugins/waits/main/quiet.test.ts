@@ -63,6 +63,6 @@ describe('withReading', () => {
 
 describe('readingOf', () => {
   it('reads the same for the same processes listed in another order', () => {
-    expect(readingOf([...TREE].reverse(), 500)).toBe(QUIET);
+    expect(readingOf(TREE.toReversed(), 500)).toBe(QUIET);
   });
 });

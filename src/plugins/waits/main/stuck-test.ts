@@ -4,7 +4,6 @@ import type {
 } from '../../../contracts/process-inspector';
 import type { ProcessSample } from '../../../contracts/system-stats';
 
-// Above any descriptor a command that only reads its input holds.
 const LAST_FD = 999;
 const FIRST_EXTRA_FD = 3;
 
@@ -44,7 +43,9 @@ export async function stuckCauseOf(
   } catch {
     return null;
   }
-  const shellInput = files.find((file) => file.pid === rootPid && file.fd === 0);
+  const shellInput = files.find(
+    (file) => file.pid === rootPid && file.fd === 0,
+  );
   let firstCause: StuckCause | null = null;
   for (const process of childless) {
     const processClass = await classOf(

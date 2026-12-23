@@ -14,10 +14,7 @@ const SAMPLE: Command = [
   ['41', '1', '100', '-mayDie', '-file', '/dev/stdout'],
 ];
 const PS: Command = ['/bin/ps', ['-ww', '-o', 'args=', '-p', '41']];
-const CWD: Command = [
-  '/usr/sbin/lsof',
-  ['-a', '-p', '41', '-d', 'cwd', '-Fn'],
-];
+const CWD: Command = ['/usr/sbin/lsof', ['-a', '-p', '41', '-d', 'cwd', '-Fn']];
 const TIMED_OUT: ProcessResult = {
   code: -1,
   stdout: '',
@@ -187,26 +184,23 @@ describe('createMacProcessInspector', () => {
       findRuns: 1,
     },
     { given: 'ASearchWithNoPipeUnderIt', named: '', findRuns: 2 },
-  ])(
-    'pipeMetByGrep_Given$given_AnswersNull',
-    async ({ named, findRuns }) => {
-      const paths = ['/work/ready', '/work/status.fifo'];
-      const processes = grepProcesses('grep -r ready status.fifo', paths, {
-        named,
-        met: '',
-      });
+  ])('pipeMetByGrep_Given$given_AnswersNull', async ({ named, findRuns }) => {
+    const paths = ['/work/ready', '/work/status.fifo'];
+    const processes = grepProcesses('grep -r ready status.fifo', paths, {
+      named,
+      met: '',
+    });
 
-      const pipe = await createMacProcessInspector(processes).pipeMetByGrep(41);
+    const pipe = await createMacProcessInspector(processes).pipeMetByGrep(41);
 
-      expect(pipe).toBeNull();
-      expect(ranCommands(processes).slice(2)).toEqual(
-        [
-          ran(namedPipes(...paths), 10_000),
-          ran(metPipes(...paths), 10_000),
-        ].slice(0, findRuns),
-      );
-    },
-  );
+    expect(pipe).toBeNull();
+    expect(ranCommands(processes).slice(2)).toEqual(
+      [
+        ran(namedPipes(...paths), 10_000),
+        ran(metPipes(...paths), 10_000),
+      ].slice(0, findRuns),
+    );
+  });
 
   it.each([
     { step: 'Ps', command: PS },

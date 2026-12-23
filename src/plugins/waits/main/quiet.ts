@@ -12,8 +12,8 @@ export function readingOf(
   tree: readonly ProcessSample[],
   outputAt: number | null,
 ): string {
-  const cpuTimes = [...tree]
-    .sort((left, right) => left.pid - right.pid)
+  const cpuTimes = tree
+    .toSorted((left, right) => left.pid - right.pid)
     .map((process) => [process.pid, process.cpuTimeMs]);
   return JSON.stringify({ cpuTimes, outputAt });
 }
