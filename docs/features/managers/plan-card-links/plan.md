@@ -223,6 +223,8 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - a build row that already closed gets nothing and the plan row keeps its cards — if wrong, one manager link is missed · group 08
 - a resume waits for the card sync start on the first good list, and sets the form and review waits at the link · group 08
 - design.md names verdict among the once-only card events, as the code does — the line listed three — one word if wrong · group 09
+- The install target takes one trailing parenthetical with none inside it — task 02 says a target naming a second thing never counts, and its pinned pattern let one through — a nested aside leaves the card open · group main agent
+- A resume also links kept cards whose ledger is not read now — task 08 names cards the last list shows open, and an unread card is not a closed one — a card closed meanwhile sends one card-refused · group main agent
 
 ### Fixes in place
 - main/card-wants.ts rename — a renumber onto a card the same row still links left a link and a pending unlink of one card — the pending unlink is dropped · group 04
@@ -240,5 +242,6 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 
 ### Review rounds
 - check step · 5c9681ad6 · no hits; typecheck clean
+- implementation review · f4811751a2e0d640f996f8f6222ac7cadf3902a0 · NEEDS FIXES: 0 critical, 6 important, 12 minor, 2 pre-existing
 
 ### Test gate
