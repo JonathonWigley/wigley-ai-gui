@@ -176,7 +176,8 @@ finished turn answers no block and records nothing.
   after the stop; a hold from an earlier turn tells the manager nothing new and does not count). A ticked plan box
   is no terminal action. An `answer` sent to the manager counts once the worker has no open work: no open item on its
   task list, or on its plan once one is read (the workflow plugin's `hasOpenWork`, which reads the ledger again first).
-  A plan held for review, and a list that cannot be read in time, count as no open work. It blocks whether or not the work changed a root, since the manager learns of a run only
+  A plan held for review, and a list that cannot be read in time, count as no open work.
+  A silent stop blocks whether or not the work changed a root, since the manager learns of a run only
   through its terminal action. A stop while the worker's own subagents or background tasks still run is quiet: no
   nudge, and no wake of the manager.
 - **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the work changed, and the
@@ -275,12 +276,12 @@ timed out` or `stop report: facts of <title> not read: <error>`.
 
 ## The manager's send-back
 
-`agent-plugin/rules/manager.md` § When a worker stops holds the rule: a flagged event goes back to the worker as a
-`handoff` naming each flag, unless the worker's own message accounts for that flag in so many words (a test the plan
-deletes, a check the user waived). From `Flagged stops in a row: 3` the manager asks the user in its own form about
-each flag, with what the worker said, unless the worker's own message accounts for that flag the same way: a flag
-the worker accounted for goes neither back to the worker nor to the user, so a test deleted on purpose, which flags
-every event while it stays deleted, never reaches the user.
+`agent-plugin/rules/manager-reference/worker-events.md` § A stop's facts and flags holds the rule: a flagged event
+goes back to the worker as a `handoff` naming each flag, unless the worker's own message accounts for that flag in so
+many words (a test the plan deletes, a check the user waived). From `Flagged stops in a row: 3` the manager asks the
+user in its own form about each flag, with what the worker said, unless the worker's own message accounts for that
+flag the same way: a flag the worker accounted for goes neither back to the worker nor to the user, so a test deleted
+on purpose, which flags every event while it stays deleted, never reaches the user.
 
 ## The result hold
 

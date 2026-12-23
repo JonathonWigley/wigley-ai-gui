@@ -94,7 +94,8 @@ reaches the app only through the plugin API, so a new tool has the same reach as
 ```
 agent-plugin/    the `auri` agent plugin, passed to Claude Code with `--plugin-dir` and listed in
                  `.claude-plugin/marketplace.json`; its `rules/` folder holds the pinned manager
-                 rules (`manager.md`, `worker-of-manager.md`) the managers plugin reads; its `scripts/` hold the hook
+                 rules (`manager.md`, `worker-of-manager.md`) the managers plugin reads, and `manager-reference/`, the
+                 files a manager reads on the triggers `manager.md`'s table names; its `scripts/` hold the hook
                  scripts, among them the Stop hooks `route-gate/` (managers' route gate), `hold-reminder/` (managers' hold
                  reminder), `completion-check/` (managers' completion check) and `stale-list-gate/` (workflow's
                  stale-list gate), each asking its plugin's hook handler
@@ -758,7 +759,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  (`result-hold.ts`: a linked worker's `result` to its manager is held through the mailbox's `holdResults` until the stop report of its turn, then released with `Stop of this turn:`, the follow-ups block and the `Stale cards:` block (from the same cards read, left out at a `staleCardHours` of 0 or below) appended to the manager's copy only; the 60 s cap, a closed worker or manager also release it);
                  the review reminder (`review-reminder.ts`: one `review-reminder` event through the mailbox when a manager's turn took in held worker forms and left them unreviewed, held while the manager's own subagents or background tasks run and sent at the first turn end with none, their end at idle, or the process end, naming each once, with a stages paragraph (the event's `stages`) naming each worker stage held for its review once per hold, and at the part's start, once the load and chat's restore settle, one message per manager naming the taken-in forms already held for it; the seed sees no flow, so a stage held in an earlier app run is named as it lands only when its hand-off was already taken in, and any other gets a fresh or owed `stage-held` from workflow);
                  every real manager row chat-only through chat's `addChatOnly` (no mailbox rows, the composer's box alone);
-                 the role note (`role-notes.ts`: a running row whose role changed gets a `role-changed` event through the mailbox, which leads its next turn, a tag's event carrying the role's rules and the pinned manager rules); the pinned manager rules (`agent-plugin/rules/manager.md` and `worker-of-manager.md`, read at plugin start and again at every tag, the latest read kept, `manager.md` carried through chat's `addRowInstructions` for a manager-role row); the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
+                 the role note (`role-notes.ts`: a running row whose role changed gets a `role-changed` event through the mailbox, which leads its next turn, a tag's event carrying the role's rules and the pinned manager rules); the pinned manager rules (`agent-plugin/rules/manager.md` and `worker-of-manager.md`, read at plugin start and again at every tag, the latest read kept, `manager.md` carried through chat's `addRowInstructions` for a manager-role row, the `manager-reference/` files never pinned but read on the triggers `manager.md`'s table names); the manager controls (`manager-controls.ts`: the tag sets the row's model and effort from
                  `managers.model` and `managers.effort` through chat's `pickControl`); the manager exemption
                  (`manager-exemption.ts`, through agent-commands' `addRiskyExemption`: a manager's main agent runs every
                  risky `sessions.*` and `workflow.*` command with no Allow); the worker note and rules (`worker-note.ts`, with the research index block, carried
@@ -1620,9 +1621,9 @@ name and prints its file and line.
   minutes of a full Electron app against well under one for a plugin, so it runs only when the user asks for one in
   the current turn; a merge, a re-check after a fix and a final
   pass all run filtered too, and only when the change's risk tier calls for a live run
-  (`~/wigley-agents/decisions.md` § Risk). `npm run selftest -- --plugin <id>` runs only that plugin's script (repeat the flag or
-  give a comma list), and `--group <name>` (repeatable) runs that group, named `<plugin>: <name>` as the report prints
-  it or bare for that name in every script (a name several scripts share usually needs its `<plugin>: ` prefix, since a
+  (the `wigley:review` skill's `risk.md`). `npm run selftest -- --plugin <id>` runs only that plugin's script
+  (repeat the flag or give a comma list), and `--group <name>` (repeatable) runs that group, named `<plugin>: <name>`
+  as the report prints it or bare for that name in every script (a name several scripts share usually needs its `<plugin>: ` prefix, since a
   bare name that cuts an earlier script short is refused), together with the groups before it in its script, since a
   group starts from the page they left. A filtered run serves the page every script's binds and settings, checks a script's result
   only when the run reaches the script's last group, and skips the end-of-run placement check. It fails before any
@@ -1682,7 +1683,7 @@ name and prints its file and line.
   steps editing `settings.json` and `keymap.json` through the form and, as outside changes, through `writeFile`. The
   self-test emulates page focus as a drive run does, so a focus-dependent check can be a self-test step.
 - A drive run (`npm run drive`) is how the agent checks a change in the running app: a change to what the app
-  shows or how it reacts, at a risk tier that calls for a live run (`~/wigley-agents/decisions.md` § Risk),
+  shows or how it reacts, at a risk tier that calls for a live run (the `wigley:review` skill's `risk.md`),
   is driven end to end, and its captures read, before the work is done. It runs offscreen as
   an accessory app on its own temp home, beside the user's app, so the agent starts one whenever a check needs it.
   The `drive` skill (`.agents/skills/drive/SKILL.md`) holds the loop. A plugin offers its fixtures to a drive run as

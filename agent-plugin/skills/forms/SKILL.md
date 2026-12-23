@@ -131,7 +131,7 @@ One decision per question; a yes-or-no that blocks the rest stands on its own.
   - `ask_round` sends back once a question that tags no choice and is of kind `approval`, or names a gated action in a
     choice. Send it again unchanged when nothing in it is gated.
   - The line reaches only the session that sent the form: a manager carries an approval for its worker's call to that
-    worker with its forward command (the `auri` manager rules, Forwarding an approval).
+    worker with its forward command (the `auri` manager rules, `manager-reference/approvals.md`).
 - **`kind`** — tag every question with what it decides. The app reads it to
   decide which probes a question may take ([Probes](#probes)), so a wrong tag puts a test where it does not belong.
   - `design` — how something looks, behaves or feels to use.
@@ -207,7 +207,7 @@ a manager reviews. A question it settles is settled without asking.
    report in the research store, and run the test again: that report is task research.
 6. **Act.** A question with one clear answer, and a forked small question, are settled without asking; the call
    shows only as a line in the context of an open question it bears on (The form). A manager settles a worker's item
-   with `pass_round` (the manager rules, A form hand-off). A forked
+   with `pass_round` (the manager rules, `manager-reference/reviewing-forms.md` § Reviewing a held form). A forked
    question that goes up goes in the form with its `research` field, its
    rationale saying in plain words what the kept sources hold, and its recommendation moved toward what they support.
 
@@ -317,6 +317,7 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
 - A correction in a note applies to the work already done as well as the work ahead.
 - A question the user wrote in `notes` is answered in a form: the item comes back with the answer in its context.
 - Never answer a form's items with one default for the whole set.
+- A result carrying `answered_by: "reviewer"` holds the manager's answers, not the user's: the user never saw the form.
 - An answer carrying `settled_by: "reviewer"` is a manager's settle, not the user's pick: the manager took the item
   off the form by the settle test, or filled it with `release_round` after the user left it blank. The user never
   picked it. Its `notes` hold the cite, after the user's own note when the user left one. Act on it as on any answer.

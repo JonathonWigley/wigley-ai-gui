@@ -56,8 +56,10 @@ Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the
 sections after it), the stop detection, the worker note and the exemptions, sends its events through the `mailbox` plugin (`docs/features/mailbox/design.md`), and its page part draws the Managers section, a manager session's hub sections, and runs
 the commands. The seams it uses are in
 sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
-review tools). The manager rules are `agent-plugin/rules/manager.md`, and a worker's rules are
-`agent-plugin/rules/worker-of-manager.md`; the app pins both (§ Roles and links, § Worker rules and messages).
+review tools). The manager rules are `agent-plugin/rules/manager.md`, the core, and the files of
+`agent-plugin/rules/manager-reference/`, and a worker's rules are `agent-plugin/rules/worker-of-manager.md`; the app
+pins the core and the worker's rules (§ Roles and links, § Worker rules and messages), and a manager reads each
+reference file on the trigger the core's table names.
 
 ## Roles and links
 
@@ -246,7 +248,7 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 | Outcome | Meaning | What the app does |
 |---|---|---|
 | `written` | the tool wrote it | nothing more; an event's follow-on runs (Result cards and install cards) |
-| `unchanged` | the card already held it | nothing |
+| `unchanged` | the card already held it, or the move is a `start` of a card parked since its last link | nothing |
 | `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
 | `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
 
@@ -301,7 +303,7 @@ and holds the app's one write queue for 20 s at most.
   sets it; derived from the facts below, a card waits exactly while its fact holds.
 - **Fields the manager owns**: the route, the owner, the state it routes, parks or reopens a card to, a close on
   evidence the app cannot see, a relay and the user's pick. The manager rules (`agent-plugin/rules/manager.md`
-  § Intake) hold its steps.
+  § Intake and `agent-plugin/rules/manager-reference/routing.md`) hold its steps.
 
 ## Every card's ledger is read
 
@@ -356,7 +358,7 @@ domain's aliases, so the sync knows where every card it holds stands:
 
   | Worker event | Card move |
   |---|---|
-  | its turn starts | event `start`: `in progress` |
+  | its turn starts | event `start`: `in progress`. The tool leaves a card parked since its last link parked (outcome `unchanged`); the manager's `intake reopen` sets it to `routed`, and the next `start` counts |
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
   | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
   | its held stage is sent back | the `review` want ends; event `start` |
@@ -570,8 +572,8 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   tag from them (The side bar).
 - **What the manager is told**: one `domain-pending` event through the mailbox (`next-turn`: it leads the manager's
   next turn and never starts one), once per pending spell and per app run, to a running or a resting manager. Its body
-  is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
-  each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
+  is `domainPendingNote(title)`, which points to the manager rules' `manager-reference/domains.md` § Setting up a domain.
+  The same note is pinned at each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
 - **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
   manager (`LAUNCH_REFUSAL`; a real manager's start, outside the `cardFreeRoles` roles, that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
   hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
@@ -768,7 +770,7 @@ row shows it. The demo step's managers are not chat-only.
   verdict for each one, and refuses a fail verdict while that look has send-backs left. The app writes each verdict to
   `~/.agents/wigley-forms/look-verdicts.jsonl`, its one writer, and appends the verdict line to the item's rationale in
   the shown round only, so the user sees the critic's view beside the render. `answer_round` refuses any form holding a
-  look item. The manager's steps are `agent-plugin/rules/manager.md` § A form with a look.
+  look item. The manager's steps are `agent-plugin/rules/manager-reference/reviewing-looks.md` § A form with a look.
 - **`send_back_round`** (manager's tool): the round id, the verdicts in `looks` (on a form with a look item), a note,
   and per item its `research` and an optional note. It ends the held round back to the worker unanswered, through the agent-forms
   service's third end kind, `rework`, and the user never sees it. The `rework` payload is opaque to the service, so
@@ -872,7 +874,7 @@ The manager acts through three commands run with `run_command` and `session` the
 (§ Sessions and workflow with no Allow). The manager never blocks on the worker (D33): the hold waits with no countdown,
 survives the manager's stop and an app restart, and ends through the manager's commands, the user's own Clear & make
 or Make in new session (which records a `stage-released` event for the manager), the worker leaving the stage, or an
-unlink. The pinned rules are `agent-plugin/rules/manager.md` § Moving a worker from plan to make.
+unlink. The manager's steps are `agent-plugin/rules/manager-reference/reviewing-plans.md` § A held plan.
 
 ## Model and effort
 
@@ -1146,7 +1148,7 @@ goes through. The close is the user's own close: it ends the link and queues the
   `research.jsonl` at the store's root as `research root` prints it, watched read only: with no `research` program, a
   failed `research root` or no store folder there is no watch, and main looks for the root and the folder again each
   minute. The manager's start message adds the specific findings it judged relevant
-  (`agent-plugin/rules/manager.md` § The worker brief).
+  (`agent-plugin/rules/manager-reference/starting-workers.md` § The start message).
 - **A domain block source**: the research index, the worker rules, the worker decisions and the manager's pinned
   standing instructions (Handoff) are adapters over one seam. Each names its program and args, its run name, a predicate
   over the run's result that says the program knows no such domain (`knowsNoDomain`), how its block is built from the
@@ -1206,12 +1208,13 @@ The user starts a handoff in plain words, with no key or button, by one of three
   skill finds a closed old row by its ended record's `title`.
 - **To the old manager, for one domain** ("move the `<domain>` domain to a new manager"): a manager may own several
   domains, and one of them can pass to a manager of its own, as a recommendation the manager makes when work keeps
-  moving into that domain (the manager rules, Intake) or on the user's ask. The old manager flushes that domain's
-  stores and starts a successor with `Take over the domain "<domain>" as manager from "<title>" (row <rowId>, session
-  <hostSessionId>, profile <profile>). Run the auri:manager-handoff skill, § Handing over one domain.` The successor
-  runs the takeover steps for that domain alone, rebinds the domain to its own title and links only that domain's
-  workers with `managers.attach`. It never runs `managers.takeOver`, which moves every worker and closes the old row,
-  so the old manager keeps its row, its other domains and their workers.
+  moving into that domain (the manager rules, `manager-reference/routing.md` § Another manager's domain) or on the
+  user's ask. The old manager flushes that domain's stores and starts a successor with `Take over the domain
+  "<domain>" as manager from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the
+  auri:manager-handoff skill, § Handing over one domain.` The successor runs the takeover steps for that domain alone,
+  rebinds the domain to its own title and links only that domain's workers with `managers.attach`. It never runs
+  `managers.takeOver`, which moves every worker and closes the old row, so the old manager keeps its row, its other
+  domains and their workers.
 
 The app does three things:
 

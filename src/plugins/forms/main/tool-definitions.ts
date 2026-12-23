@@ -513,7 +513,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
           broken_run: {
             type: 'boolean',
             description:
-              "true when an item goes back because it rests on a test of agent docs or agent behaviour that failed to give its proof or ran larger than needed (manager rules, A form hand-off step 1); lifts the form's two-send-back limit for this call.",
+              "true when an item goes back because it rests on a test of agent docs or agent behaviour that failed to give its proof or ran larger than needed (manager rules, Reviewing a held form step 1); lifts the form's two-send-back limit for this call.",
           },
           items: {
             type: 'array',

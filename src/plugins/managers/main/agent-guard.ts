@@ -35,11 +35,11 @@ export interface AgentGuard {
 
 // `{command}` is the refused program and its subcommand, as `git push`.
 export const GIT_REFUSAL =
-  'A manager does no repo work, so `{command}` is refused here. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (Intake). When the user approved a push, forward that approval to the worker (Forwarding an approval), and the worker runs it and resolves any conflict itself.';
+  'A manager does no repo work, so `{command}` is refused here. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (`manager-reference/routing.md`). When the user approved a push, forward that approval to the worker (`manager-reference/approvals.md`), and the worker runs it and resolves any conflict itself.';
 
 // `{path}` is the edited file as the call named it.
 export const WRITE_REFUSAL =
-  "A manager does no repo work, so this edit of {path} is refused: it lies in a git working tree outside your domains' folders. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (Intake), a one-line docs or follow-ups fix included.";
+  "A manager does no repo work, so this edit of {path} is refused: it lies in a git working tree outside your domains' folders. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (`manager-reference/routing.md`), a one-line docs or follow-ups fix included.";
 
 // `{count}` is the turn's lookups so far.
 export const LOOKUP_NUDGE =

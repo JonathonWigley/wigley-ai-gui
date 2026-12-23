@@ -29,7 +29,7 @@ The plugin contributes two tools to every session, subagents included (not main-
 
 - **`show_live_view`** takes `projectPath`, the Unity project folder the editor has open, and an optional `gameRect`,
   the Game View's render area as `[x, y, width, height]` in global screen points, top-left origin. The
-  `wigley:unity-playtest` skill passes `capture.py start`'s `game_view` reply field. Without `gameRect` the whole
+  `wigley-unity:unity-playtest` skill passes `capture.py start`'s `game_view` reply field. Without `gameRect` the whole
   editor window streams. A call replaces the session's last pick, so the agent calls it again after the Game View moves.
 - **`hide_live_view`** takes nothing. It clears the session's pick and hides the section.
 
@@ -57,7 +57,7 @@ drives, and knows nothing of a particular project.
 - **Project folder:** the command's `--project-path <dir>`, else for a `unity command` the `UNITY_PROJECT_PATH` the
   same command line sets (`export UNITY_PROJECT_PATH=…;` before it, or `UNITY_PROJECT_PATH=… unity command …`), else
   the folder the line `cd`s into, as the CLI itself falls back (a folder with no editor opens nothing). The agent
-  names its editor in the command that starts the playtest, as the `wigley:unity-playtest` skill does; the app
+  names its editor in the command that starts the playtest, as the `wigley-unity:unity-playtest` skill does; the app
   guesses no folder. When one command names `--project-path` more than once, the last non-empty value counts; an
   empty or missing value keeps an earlier one. `$NAME` and `${NAME}` in the path, the program or the capture script
   expand from plain assignments (`P=<dir>`, `export P=<dir>`) and `cd <dir>` (as `$PWD`) in earlier segments of the
@@ -66,7 +66,7 @@ drives, and knows nothing of a particular project.
   `Library/EditorInstance.json` with a `process_id`), or no editor window writes no pick, only a log line; all but
   the last are checked before the probe below, so they run no `unity` call.
 - **What streams:** the Game View, `Game View · <project folder>`, cut out as for an agent's `gameRect` (§ Finding
-  the window). The app finds the rect itself, by running the `probe` action of the `wigley:unity-playtest` skill's
+  the window). The app finds the rect itself, by running the `probe` action of the `wigley-unity:unity-playtest` skill's
   `WigleyCapture.cs` in that editor (§ The Game View probe). When the probe finds no rect, or the rect lies in none
   of the editor's windows, the whole editor window streams, `Editor · <project folder>`, as `show_live_view` with no
   `gameRect` does, and the log line names why. The agent's later `show_live_view` replaces either, as the skill
@@ -84,13 +84,13 @@ drives, and knows nothing of a particular project.
 
 ## The Game View probe
 
-The app's opening reads the editor's Game View rect with the same script the `wigley:unity-playtest` skill's
+The app's opening reads the editor's Game View rect with the same script the `wigley-unity:unity-playtest` skill's
 `capture.py` runs, so both read one rect: `WigleyCapture.cs`'s `probe` reply's `window`, `[x, y, width, height]` in
 top-left global screen points.
 
 - **The script:** the `probe.file` of the first installed plugin whose `auri.json` `liveView` section names a probe,
   resolved against that plugin's root (`probeScriptOf`, `src/plugins/live-view/main/live-view-reader.ts`); with none,
-  there is no probe and the view streams the whole editor window. The user's `wigley` plugin names
+  there is no probe and the view streams the whole editor window. The user's `wigley-unity` plugin names
   `skills/unity-playtest/unity/WigleyCapture.cs`. The file runs as it is: its Recorder code compiles only under a define `capture.py` adds, and
   the probe needs none.
 - **The CLI:** `services.processes.resolveProgram('unity')`, `unity` on the PATH main swaps in from the login
