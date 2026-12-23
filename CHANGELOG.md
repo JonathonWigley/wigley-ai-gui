@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.140.0 — 2026-12-23
+
 ### Changed
 
 - The only picture in a paragraph of a form now uses the card's full width, however tall that makes it.
