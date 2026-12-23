@@ -161,10 +161,11 @@ describe('setKeymap', () => {
 
     host.setKeymap(leaderKeymap(','));
     host.setKeymap(leaderKeymap('Q'));
+    host.setKeymap(leaderKeymap(' '));
 
     const leaders = unmap.mock.calls
       .map(([keys]) => keys)
-      .filter((keys) => keys === ',' || keys === 'Q');
+      .filter((keys) => keys === ',' || keys === 'Q' || keys === ' ');
     unmap.mockRestore();
     expect(leaders).toEqual([',', 'Q']);
   });

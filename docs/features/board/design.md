@@ -93,9 +93,10 @@ after the write. A touch whose file git no longer reports as changed is dropped.
 Before an Edit, Write, MultiEdit or NotebookEdit, and before a Bash `git commit` (following `cd`, `-C`, `git add -A`/`-u`
 and pathspecs), the `auri` plugin's PreToolUse hook (`agent-plugin/scripts/board/hook.py pre`) asks the app's
 `board.pre` hook handler whether the paths touch another session's claim or uncommitted files, and adds up to five
-warning lines to the agent's context. Each path is checked in the clone holding it, symlinks resolved: that clone's
-uncommitted files, and the claims of that clone's project. A commit's glob pathspec is matched by the claim glob
-rules against both. It never blocks. After an edit, `board.post` records the touch for a terminal
+warning lines to the agent's context. A commit in a folder the command line does not tell, such as after `cd -` or
+`cd "$(…)"`, is not checked. Each path is checked in the clone holding it, symlinks resolved: that clone's uncommitted
+files, and the claims of that clone's project. A commit's glob pathspec is matched by the claim glob rules against
+both. It never blocks. After an edit, `board.post` records the touch for a terminal
 session. When a claim overlaps another session's live claim, or a warning names another session's claim or
 uncommitted files, and the two sessions are workers of one manager, the board sends that manager a `claim-conflict`
 event through the mailbox's `send`, from `app:board`, with `{ rowIds, target }` as its data. The board sends it, not

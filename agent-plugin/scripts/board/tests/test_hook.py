@@ -115,6 +115,7 @@ class RequestTests(unittest.TestCase):
             ("cd x && git commit --message=y d.ts", ["/w/x/d.ts"]),
             ("git commit -m x \\\n  c.ts", ["/w/c.ts"]),
             ('cd "$(mktemp -d)" && git commit -m x', None),
+            ("cd `pwd` && git commit -m x", None),
             ("cd - && git commit -m x", None),
             ("pushd && git commit -m x", None),
             ("popd && git commit -m x", None),
@@ -176,6 +177,10 @@ class RequestTests(unittest.TestCase):
             ("echo do cd /r && git commit -m x", "/w"),
             ("pushd /r && git commit -m x", "/r"),
             ("pushd /r && ls && popd && git commit -m x", "/w"),
+            ("cat <<\\EOF\ncd /o\nEOF\ngit commit -m x", "/w"),
+            ("cat <<EOF && \\\ncd /r\ncd /o\nEOF\ngit commit -m x", "/r"),
+            ("ls > cd /r && git commit -m x", "/w"),
+            ("case $X in a) cd /r;; esac; git commit -m x", "/r"),
         ]
         for command, folder in rows:
             with self.subTest(command):

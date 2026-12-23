@@ -3176,18 +3176,34 @@ describe('createClaudeCodeHarness accounts', () => {
     expect(await status).toEqual({ signedIn: false, account: null });
   });
 
-  it('accountStatus_SignedInNonZeroExit_RejectsWithStderr', async () => {
-    const child = authChild();
-    const { harness } = authHarness([child]);
+  it.each([
+    {
+      name: 'signed in',
+      stdout: signedInStatus,
+      stderr: 'keychain locked',
+      error: /exited with code 1.*keychain locked/,
+    },
+    {
+      name: 'no status printed',
+      stdout: '',
+      stderr: 'config unreadable',
+      error: /1.*config unreadable/,
+    },
+  ])(
+    'accountStatus_NonZeroExitNotSignedOut_RejectsWithStderr ($name)',
+    async ({ stdout, stderr, error }) => {
+      const child = authChild();
+      const { harness } = authHarness([child]);
 
-    const rejected = expect(harness.accountStatus(null)).rejects.toThrow(
-      /exited with code 1.*keychain locked/,
-    );
-    child.stderr.write('keychain locked\n');
-    await exitWith(child, signedInStatus, 1);
+      const rejected = expect(harness.accountStatus(null)).rejects.toThrow(
+        error,
+      );
+      child.stderr.write(`${stderr}\n`);
+      await exitWith(child, stdout, 1);
 
-    await rejected;
-  });
+      await rejected;
+    },
+  );
 
   it('logIn_ProcessExitsSignedIn_EndsWithStatus', async () => {
     const before = authChild();
@@ -3567,19 +3583,6 @@ describe('createClaudeCodeHarness accounts', () => {
     expect((failure as Error).message).toBe(
       'claude -p /usage gave no answer in 20 s',
     );
-  });
-
-  it('accountStatus_NonZeroExit_RejectsWithStderr', async () => {
-    const child = authChild();
-    const { harness } = authHarness([child]);
-
-    const rejected = expect(harness.accountStatus(null)).rejects.toThrow(
-      /1.*config unreadable/,
-    );
-    child.stderr.write('config unreadable\n');
-    await exitWith(child, '', 1);
-
-    await rejected;
   });
 });
 
