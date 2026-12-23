@@ -27,7 +27,13 @@ const APPROVED: Record<string, readonly string[]> = {
 
 // What the user typed in `m`'s chat, oldest first.
 const TYPED: Record<string, readonly string[]> = {
-  m: ['push it later', 'no', 'yes, push it to origin', 'thanks'],
+  m: [
+    'push it later',
+    'no',
+    'yes, push it to origin',
+    String.raw`merge "main" from C:\repo`,
+    'thanks',
+  ],
 };
 
 const FORM_RUN: ForwardRun<FormSource> = {
@@ -102,17 +108,37 @@ describe('forwardApproval', () => {
     expect(chat.send).not.toHaveBeenCalled();
   });
 
-  // Breaks if an older match wins, or only the quote is posted instead of the whole message.
-  it('forwardChatApproval_PostsTheWholeTypedMessage', async () => {
-    const { chat, forward } = setUp();
+  // Breaks if an older match wins, only the quote is posted instead of the whole message, a quote mark or backslash
+  // goes unescaped into the line, or the approval's action is escaped too.
+  it.each<{ given: string; quote: string; action: string; text: string }>([
+    {
+      given: 'a quote two messages hold',
+      quote: 'push it',
+      action: 'yes, push it to origin',
+      text: CHAT_LINE,
+    },
+    {
+      given: 'a message with quote marks and a backslash',
+      quote: 'merge',
+      action: String.raw`merge "main" from C:\repo`,
+      text: String.raw`The user wrote in their manager's chat: "merge \"main\" from C:\\repo"`,
+    },
+  ])(
+    'forwardChatApproval_PostsTheWholeTypedMessage: $given',
+    async ({ quote, action, text }) => {
+      const { chat, forward } = setUp();
 
-    await forward.forwardChatApproval(CHAT_RUN);
+      await forward.forwardChatApproval({
+        ...CHAT_RUN,
+        arg: { worker: 'w', quote },
+      });
 
-    expect(chat.sendIntoTurn).toHaveBeenCalledExactlyOnceWith(
-      'w',
-      byUser(CHAT_LINE, CHAT_APPROVALS),
-    );
-  });
+      expect(chat.sendIntoTurn).toHaveBeenCalledExactlyOnceWith(
+        'w',
+        byUser(text, [{ roundId: null, action, text }]),
+      );
+    },
+  );
 
   // Breaks if a quote padded with spaces fails to match, or the approval holds the quote as its action.
   it('forwardChatApproval_TrimsTheQuote', async () => {

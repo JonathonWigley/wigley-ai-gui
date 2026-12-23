@@ -78,7 +78,8 @@ export function forwardApproval(deps: ForwardApprovalDeps): {
           `${CHAT_COMMAND}: no message the user typed in this manager holds that quote`,
         );
       }
-      const text = `The user wrote in their manager's chat: "${typed}"`;
+      const escaped = typed.replace(/["\\]/g, '\\$&');
+      const text = `The user wrote in their manager's chat: "${escaped}"`;
       await sendAsTheUser(deps.chat, worker, text, [
         { roundId: null, action: typed, text },
       ]);

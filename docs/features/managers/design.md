@@ -931,10 +931,11 @@ arg naming the worker by row id:
 - `managers.forwardChatApproval` `{ worker, quote }`: the quote must stand verbatim in a message the user typed into
   the manager's composer. Chat keeps those messages per row (the export `userTyped`), saved with the row, since a
   `byUser` flag also marks the app's own wake lines, which carry agent-written text. The whole message posts as
-  `The user wrote in their manager's chat: "<message>"`. The app proves only that the user typed that message, not
-  that it approves the action ("don't push yet" holds the quote "push"), so the line states just that and the
-  worker's classifier judges the words. The line holds no text an agent can set, such as the manager's title, so a
-  `byUser` line carries only the user's words.
+  `The user wrote in their manager's chat: "<message>"`, each `"` and `\` of the message behind a backslash there, so
+  none reads as the end of the quote; the approval's stored action is the message as typed. The app proves only that the
+  user typed that message, not that it approves the action ("don't push yet" holds the quote "push"), so the line states
+  just that and the worker's classifier judges the words. The line holds no text an agent can set, such as the manager's
+  title, so a `byUser` line carries only the user's words.
 
 Both refuse first a run that is not from a manager's session or names a worker not linked to it, then a source that
 does not hold the approval (a form the manager's row does not own, a form with no approval the user submitted, a quote
