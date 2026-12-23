@@ -1,0 +1,122 @@
+import type { ProcessInspector } from '../../contracts/process-inspector';
+import type { ProcessRunner } from '../../contracts/processes';
+import { posixPaths } from '../../shared/paths/posix-paths';
+import { requiredStdout } from '../processes/required-stdout';
+import {
+  parseMainThreadCall,
+  parseOpenFiles,
+  parseRecursiveGrepWords,
+  parseWorkingFolder,
+} from './mac-inspector-parsers';
+
+const LSOF = '/usr/sbin/lsof';
+const LSOF_TIMEOUT_MS = 5000;
+const PS = '/bin/ps';
+const PS_TIMEOUT_MS = 5000;
+const SAMPLE = '/usr/bin/sample';
+const SAMPLE_TIMEOUT_MS = 10_000;
+const FIND = '/usr/bin/find';
+const FIND_TIMEOUT_MS = 10_000;
+
+export function createMacProcessInspector(
+  processes: ProcessRunner,
+): ProcessInspector {
+  return {
+    async openFiles(pids, lastFd) {
+      if (pids.length === 0) {
+        return [];
+      }
+      const stdout = await requiredStdout(
+        processes,
+        LSOF,
+        ['-a', '-p', pids.join(','), '-d', `0-${lastFd}`, '-Fftn'],
+        { timeoutMs: LSOF_TIMEOUT_MS, anyExitCode: true },
+      );
+      return parseOpenFiles(stdout);
+    },
+
+    async mainThreadCall(pid) {
+      try {
+        const stdout = await requiredStdout(
+          processes,
+          SAMPLE,
+          [String(pid), '1', '100', '-mayDie'],
+          { timeoutMs: SAMPLE_TIMEOUT_MS },
+        );
+        return parseMainThreadCall(stdout);
+      } catch {
+        return null;
+      }
+    },
+
+    async pipeMetByGrep(pid) {
+      try {
+        return await findPipeMetByGrep(processes, pid);
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+async function findPipeMetByGrep(
+  processes: ProcessRunner,
+  pid: number,
+): Promise<string | null> {
+  const commandLine = await requiredStdout(
+    processes,
+    PS,
+    ['-ww', '-o', 'args=', '-p', String(pid)],
+    { timeoutMs: PS_TIMEOUT_MS },
+  );
+  const words = parseRecursiveGrepWords(commandLine);
+  if (words === null) {
+    return null;
+  }
+  const workingFolder = parseWorkingFolder(
+    await requiredStdout(
+      processes,
+      LSOF,
+      ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'],
+      { timeoutMs: LSOF_TIMEOUT_MS },
+    ),
+  );
+  if (workingFolder === null || words.length === 0) {
+    return null;
+  }
+  const paths = words.map((word) =>
+    posixPaths.isAbsolute(word) ? word : posixPaths.join(workingFolder, word),
+  );
+  const namedPipes = await findStdout(processes, [
+    '-x',
+    ...paths,
+    '-maxdepth',
+    '0',
+    '-type',
+    'p',
+    '-print',
+  ]);
+  if (namedPipes !== '') {
+    return null;
+  }
+  const metPipes = await findStdout(processes, [
+    '-x',
+    ...paths,
+    '-type',
+    'p',
+    '-print',
+    '-quit',
+  ]);
+  const [firstPipe] = metPipes.split('\n');
+  return firstPipe === '' ? null : firstPipe;
+}
+
+function findStdout(
+  processes: ProcessRunner,
+  args: string[],
+): Promise<string> {
+  return requiredStdout(processes, FIND, args, {
+    timeoutMs: FIND_TIMEOUT_MS,
+    anyExitCode: true,
+  });
+}

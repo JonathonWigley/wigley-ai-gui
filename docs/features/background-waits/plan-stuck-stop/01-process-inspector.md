@@ -1,6 +1,6 @@
 # 01 — The process inspector and its macOS adapter
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
