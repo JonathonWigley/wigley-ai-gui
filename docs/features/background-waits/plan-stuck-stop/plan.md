@@ -88,8 +88,8 @@ Boundary rules:
 Critical path: 01 → 03 → 05 → 06 → 07 → 08
 
 ### Wave 1
-- [ ] [Process inspector](01-process-inspector.md)
-- [ ] [Mailbox kind](02-mailbox-kind.md)
+- [x] [Process inspector](01-process-inspector.md)
+- [x] [Mailbox kind](02-mailbox-kind.md)
 
 ### Wave 2
 - [ ] [Adapter tasks](03-adapter-tasks.md) — after 01
@@ -110,9 +110,14 @@ Critical path: 01 → 03 → 05 → 06 → 07 → 08
 Review base: 1274d1dec032afef6820b4097aec91e484799e47
 
 ### Groups
+- 01 · standard · c400f4201 · diff read; typecheck and layer check pass; the parser reads real sample output of cat, sleep and grep · concerns: sample also saves a file in /tmp per probe (fixed with -file /dev/stdout); ps loses quoting, so a quoted path with spaces splits
+- 02 · standard · 4907def2c · diff read; typecheck passes · concerns: docs/features/mailbox/design.md lists kinds and deliveries twice (lines 67 and 138): task 07 checks both
 ### Contract changes
 ### Rulings
+- an absolute grep word goes to find as printed, a relative one is joined and normalized — posixPaths does it, so the layer row adds src/shared/paths — a dir-symlink/.. searches another folder than grep does · group 01
+- ps, the cwd lsof and sample must exit 0 — any other answer is null, which means no stop — a usable answer from a failing run is lost · group 01
 ### Fixes in place
+- src/main/main.ts — the comment above offscreenRunServices left out the new parameter — it names processInspector · group 01
 ### Review depth
 ### Review rounds
 ### Test gate

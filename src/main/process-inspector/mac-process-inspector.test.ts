@@ -9,7 +9,10 @@ const OPEN_FILES: Command = [
   '/usr/sbin/lsof',
   ['-a', '-p', '41,42', '-d', '0-9', '-Fftn'],
 ];
-const SAMPLE: Command = ['/usr/bin/sample', ['41', '1', '100', '-mayDie']];
+const SAMPLE: Command = [
+  '/usr/bin/sample',
+  ['41', '1', '100', '-mayDie', '-file', '/dev/stdout'],
+];
 const PS: Command = ['/bin/ps', ['-ww', '-o', 'args=', '-p', '41']];
 const CWD: Command = [
   '/usr/sbin/lsof',

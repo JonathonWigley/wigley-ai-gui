@@ -1,6 +1,6 @@
 # 03 — Tasks in the harness contract and the Claude adapter
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the task seam 05 and 06 consume, across the decoder, the harness process and every fake
 Wave: 2 · Depends on: 01

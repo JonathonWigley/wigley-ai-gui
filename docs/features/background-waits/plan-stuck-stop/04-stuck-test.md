@@ -1,6 +1,6 @@
 # 04 — The quiet rule and the stuck test
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · default
 Wave: 2 · Depends on: 01

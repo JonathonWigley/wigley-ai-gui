@@ -1,6 +1,6 @@
 # 01 — The process inspector and its macOS adapter
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
@@ -54,3 +54,5 @@ Total number in stack (recursive counted multiple, when >=5):
 `sample` marks a branch with `+`, `!`, `:` and `|` between the indent and the count, so the parser skips those characters.
 
 ## Proof
+
+Commit c400f4201 · proof: diff read; typecheck and layer check pass; the parser reads real sample output of cat, sleep and grep · concerns: sample also saves a file in /tmp per probe (fixed with -file /dev/stdout); ps loses quoting, so a quoted path with spaces splits

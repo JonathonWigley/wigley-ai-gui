@@ -40,7 +40,7 @@ export function createMacProcessInspector(
         const stdout = await requiredStdout(
           processes,
           SAMPLE,
-          [String(pid), '1', '100', '-mayDie'],
+          [String(pid), '1', '100', '-mayDie', '-file', '/dev/stdout'],
           { timeoutMs: SAMPLE_TIMEOUT_MS },
         );
         return parseMainThreadCall(stdout);

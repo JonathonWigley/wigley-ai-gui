@@ -1,6 +1,6 @@
 # 02 — The mailbox kind for a background command
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · default
 Wave: 1 · Depends on: none
@@ -22,3 +22,5 @@ Done when: compiles; the row is written
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 4907def2c · proof: diff read; typecheck passes · concerns: docs/features/mailbox/design.md lists kinds and deliveries twice (lines 67 and 138): task 07 checks both
