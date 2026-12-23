@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A session can clear retros that were already read out of the retro queue while the app runs, with the `auto-retro.removeQueued` command.
+
 ### Changed
 
 - A worker's pinned rules say what each line of its result holds, where a check only you can run goes, and that an answer ends a run once its task list has no open item.

@@ -28,6 +28,12 @@ export const autoRetroManifest = definePlugin({
       runsIn: 'main',
       arg: { note: 'string' },
     },
+    removeQueued: {
+      label: 'remove read retros from the queue',
+      group: 'retro',
+      runsIn: 'main',
+      arg: { entries: 'string' },
+    },
   },
   scopes: {},
   settings: {

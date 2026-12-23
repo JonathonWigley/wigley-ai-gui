@@ -59,6 +59,11 @@ export interface RetroPolicy {
   on: readonly RetroTrigger[];
 }
 
+export interface QueueRemoval {
+  hostId: string;
+  until: string | null;
+}
+
 // The scheduled retro's batch: `due` once its batch time passed, `waits` before it, `held` with no task or a paused one.
 export type BatchKind = 'due' | 'waits' | 'held';
 
@@ -119,7 +124,8 @@ export type QueueEvent =
   | { kind: 'launchFailed' }
   | { kind: 'started'; profiles: readonly string[] }
   | { kind: 'restoreMissed' }
-  | { kind: 'served'; at: number };
+  | { kind: 'served'; at: number }
+  | { kind: 'removed'; entries: readonly QueueRemoval[] };
 
 // The queue after `event`: a new object, `queue` left as it was. A user close or a `/clear` whose conversation sent a
 // message, a manager's compaction and an asked retro each queue a retro of that conversation when `policy.on` holds
@@ -185,7 +191,27 @@ export function nextQueueStep(
         ...queue,
         served: new Date(event.at).toISOString(),
       });
+    case 'removed':
+      return addingNone(afterRemoved(queue, event.entries));
   }
+}
+
+export function namesItem(entry: QueueRemoval, item: RetroItem): boolean {
+  return (
+    item.hostIds.includes(entry.hostId) && (item.until ?? null) === entry.until
+  );
+}
+
+function afterRemoved(
+  queue: RetroQueue,
+  entries: readonly QueueRemoval[],
+): RetroQueue {
+  return {
+    ...queue,
+    queued: queue.queued.filter(
+      (item) => !entries.some((entry) => namesItem(entry, item)),
+    ),
+  };
 }
 
 function addingNone(queue: RetroQueue): QueueStep {
@@ -594,6 +620,32 @@ function hasQueueFieldsButRunning(value: unknown): value is JsonObject & {
       value.served === null ||
       typeof value.served === 'string')
   );
+}
+
+function isQueueRemoval(value: unknown): value is QueueRemoval {
+  return (
+    isJsonObject(value) &&
+    typeof value.hostId === 'string' &&
+    (value.until === null || typeof value.until === 'string')
+  );
+}
+
+export function parseRemovals(text: string): QueueRemoval[] {
+  const notRemovals = new Error(
+    'entries: a JSON array of { "hostId": string, "until": string | null }, not empty',
+  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw notRemovals;
+  }
+  const isRemovalList =
+    Array.isArray(parsed) && parsed.length > 0 && parsed.every(isQueueRemoval);
+  if (!isRemovalList) {
+    throw notRemovals;
+  }
+  return parsed as QueueRemoval[];
 }
 
 // The queue `queue.json` holds, without the top-level keys it does not read; throws `queue.json is not a queue` for text that is

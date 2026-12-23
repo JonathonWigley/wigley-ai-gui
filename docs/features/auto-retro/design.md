@@ -102,6 +102,14 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   the plan for nothing. The skill's ledger lock also keeps a manual run and a background run apart; an `auto` run takes
   it only around its ledger writes, after its analysis.
 - **When it launches** is The batch, below: an item waits in the queue until then.
+- **Removing a read retro.** A manual retro may read a queued conversation before its batch. The app keeps the queue in
+  memory and rewrites `queue.json`, so an outside edit of the file is lost; `auto-retro.removeQueued` drops such items
+  while the app runs. Its `entries` is a string holding a non-empty JSON array of `{ "hostId", "until" }`, `until` null
+  for an item with none. It removes a queued item only when `hostId` is one of its host ids and `until` is exactly its
+  own, so an item that took in newer text since the list was made stays. It leaves `running`, `launched` and `served` to
+  the queue's own steps, and a held batch still launches nothing. It logs the count removed, the count of entries not
+  queued as named, and each removed item's host id, `until` and title. It throws, changing nothing, for any other text,
+  when `queue.json` was not read at start, and in the self-test.
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
   data: `queued` items, `launched` (the host ids of every open retro row), `running: { items, hostSessionId }` (the
   host id of the batch's row, null until its launch resolves) and `served`. An item keeps its `trigger`, `until`,

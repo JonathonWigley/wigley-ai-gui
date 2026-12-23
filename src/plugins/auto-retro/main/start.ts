@@ -57,10 +57,13 @@ import {
   commandPrefix,
   EMPTY_QUEUE,
   type ManagerRef,
+  namesItem,
   nextQueue,
   nextQueueStep,
   opensWithRetroCommand,
+  parseRemovals,
   type QueueEvent,
+  type QueueRemoval,
   REQUEST_PLACEHOLDER,
   type RetroItem,
   type RetroPolicy,
@@ -188,6 +191,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         commands: {
           retroNow() {
             throw new Error('auto-retro queues no retro in the self-test');
+          },
+          removeQueued() {
+            throw new Error('auto-retro removes no retro in the self-test');
           },
         },
         dispose() {
@@ -995,7 +1001,27 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       );
     };
 
-    chain = file.load().then(
+    const removeNamed = (entries: readonly QueueRemoval[]) => {
+      const event: QueueEvent = { kind: 'removed', entries };
+      const next = nextQueue(queue, event, policyOf(retroPick()));
+      const removed = queue.queued.filter(
+        (item) => !next.queued.includes(item),
+      );
+      const unmatched = entries.filter(
+        (entry) => !queue.queued.some((item) => namesItem(entry, item)),
+      );
+      log(
+        `removed ${removed.length} queued retros; ${unmatched.length} of the named entries were not queued as named`,
+      );
+      for (const item of removed) {
+        log(
+          `removed queued retro of ${hostIdsText([item])} up to ${item.until ?? 'its end'}: ${item.title ?? 'untitled'}`,
+        );
+      }
+      return commit(next);
+    };
+
+    const loading = file.load().then(
       (loaded) => {
         queue = loaded;
       },
@@ -1004,6 +1030,20 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         log(`queue.json not read: ${errorText(error)}`);
       },
     );
+
+    const removeQueued = async (text: string) => {
+      const entries = parseRemovals(text);
+      await loading;
+      if (!isFileWritable) {
+        throw new Error(
+          'queue.json was not read at start, so no queued retro is removed',
+        );
+      }
+      serial(() => removeNamed(entries));
+      await chain;
+    };
+
+    chain = loading;
     serial(begin);
     chat.restored().then(() =>
       serial(() => {
@@ -1015,6 +1055,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       commands: {
         retroNow: ({ arg, callerSessionId }) =>
           queueAskedRetro(callerSessionId, arg.note),
+        removeQueued: ({ arg }) => removeQueued(arg.entries),
       },
       async dispose() {
         await chain;
