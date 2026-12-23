@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A worker's pinned rules say what each line of its result holds, where a check only you can run goes, and that an answer ends a run once its task list has no open item.
+
+### Fixed
+
+- A manager is reminded to tell you about a worker only when its result says the work is done or blocked, no longer at each stop or partial result.
+
 ## 1.132.1 — 2026-12-23
 
 ### Fixed
