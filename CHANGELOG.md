@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.135.0 — 2026-12-23
+
 ### Changed
 
 - Agents now put a past decision of yours back to you, with the evidence, when current practice or evidence contradicts it, and follow it until you answer.
