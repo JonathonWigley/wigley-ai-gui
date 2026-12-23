@@ -1016,7 +1016,7 @@ describe('withProbes', () => {
         probes: [probe],
       };
       const shown = settledRound(BUILT_IN_KINDS, sent, settles, {
-        requireReason: true,
+        isLive: true,
       });
       const fields = { probes: [probe], repeat_probes: [] };
       const body: FormBody = {
@@ -1410,7 +1410,7 @@ describe('withProbes', () => {
         BUILT_IN_KINDS,
         approvalRound(),
         settles ?? [],
-        { requireReason: true },
+        { isLive: true },
       );
       // A returned round shows only the Tag question, answered again.
       const round =

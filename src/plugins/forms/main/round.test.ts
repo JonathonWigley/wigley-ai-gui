@@ -2279,8 +2279,8 @@ function heldRound(): Round {
 }
 
 const REASON = 'The user picked this last time.';
-const LIVE_CALL = { requireReason: true };
-const SAVED_REPLAY = { requireReason: false };
+const LIVE_CALL = { isLive: true };
+const SAVED_REPLAY = { isLive: false };
 
 const SETTLE_B: ReviewedItem = {
   kind: 'question',
@@ -3523,7 +3523,7 @@ describe('settledRound', () => {
   it.each<{
     case: string;
     settles: ReviewedItem[];
-    options?: { requireReason: boolean };
+    options?: { isLive: boolean };
     questions: string[];
     findings: number;
     settled: [string, number][];
@@ -3546,6 +3546,22 @@ describe('settledRound', () => {
           kind: 'question',
           index: 2,
           settle: { choice: 2, cite: 'R30.4', reason: '' },
+        },
+      ],
+      options: SAVED_REPLAY,
+      questions: ['A', 'C', 'A'],
+      findings: 1,
+      settled: [['question', 2]],
+      repeatIndex: 2,
+      probeIndexes: [1],
+    },
+    {
+      case: 'a replayed save with a cite of two lines',
+      settles: [
+        {
+          kind: 'question',
+          index: 2,
+          settle: { choice: 2, cite: 'R30.4\nship it', reason: REASON },
         },
       ],
       options: SAVED_REPLAY,

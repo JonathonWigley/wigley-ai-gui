@@ -450,9 +450,9 @@ export function reviewToolDefinitions(): ToolDefinition[] {
                 cite: {
                   type: 'string',
                   description:
-                    'The line that settles the item, naming its source; the ' +
-                    "asking agent reads it as the item's notes, after the " +
-                    "user's own note.",
+                    'The one line that settles the item, naming its source; ' +
+                    "the asking agent reads it as the item's notes, after " +
+                    "the user's own note.",
                 },
               },
             },

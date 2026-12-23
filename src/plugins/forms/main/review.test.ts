@@ -2694,7 +2694,7 @@ describe('createReviewHold', () => {
               settle: { choice: 2, cite: 'R9', reason: 'Research backed.' },
             },
           ],
-          { requireReason: true },
+          { isLive: true },
         ),
       end: 'submit',
       body: body([answer({ choice: 1, notes: 'B fits.' })]),

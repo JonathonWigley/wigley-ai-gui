@@ -1372,7 +1372,7 @@ export function createReviewTools(deps: {
           judged,
         ),
         items,
-        { requireReason: true },
+        { isLive: true },
       );
     } catch (error) {
       return roundRefusal(kinds, error);
