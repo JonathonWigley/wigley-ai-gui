@@ -132,6 +132,8 @@ export function createCardSync(deps: {
   const told = new Set<string>();
   // The `written` count at each card's last write, until a read as new as it arrives.
   const writtenAt = new Map<CardId, number>();
+  const failedSinceRead = new Set<CardId>();
+  const answersWithheld = new Set<CardId>();
   let landed = 0;
   let started = false;
   let disposed = false;
@@ -155,6 +157,9 @@ export function createCardSync(deps: {
     running.some(
       (each) => each.move.kind === 'plan' && each.move.card === move.card,
     );
+
+  const endWant = (move: CardMove): boolean =>
+    !isPlanRunning(move) && wants.dropWant(move);
 
   const isWriting = (card: CardId) =>
     running.some((each) => each.move.card === card);
@@ -232,6 +237,56 @@ export function createCardSync(deps: {
     return state?.kind === 'read' && state.asOf < at;
   };
 
+  const isVerdictRunning = (card: CardId) =>
+    events.some(
+      ({ move, state }) =>
+        state === 'running' && move.kind === 'verdict' && move.card === card,
+    );
+
+  const mustAnswersWait = (card: CardId) =>
+    isStale(card) || isVerdictRunning(card) || answersWithheld.has(card);
+
+  const withholdAnswers = (
+    card: CardId,
+    moves: readonly CardMove[],
+  ): readonly CardMove[] => {
+    if (!mustAnswersWait(card) || !moves.some(isAnswerMove)) {
+      return moves;
+    }
+    answersWithheld.add(card);
+    return moves.filter((move) => !isAnswerMove(move));
+  };
+
+  const judgeOwed = (card: CardId, trigger: 'read' | 'answer'): boolean => {
+    const ledger = ledgerOf(card);
+    const isReadTrusted =
+      ledger?.kind === 'read' && !isStale(card) && !failedSinceRead.has(card);
+    if (!isReadTrusted) {
+      return false;
+    }
+    const shown = shownOf(card);
+    if (trigger === 'read' && changedWhileHeld.delete(card)) {
+      send(withholdAnswers(card, wants.endsOf(card, shown)));
+    }
+    const isReleased =
+      trigger === 'answer' &&
+      !isVerdictRunning(card) &&
+      answersWithheld.delete(card);
+    if (isReleased) {
+      const owed = [
+        ...wants.lacking(card, shown, ledger.isOwned),
+        ...wants.endsOf(card, shown),
+      ];
+      send(owed.filter(isAnswerMove));
+    }
+    const isRecordChanged =
+      !isWriting(card) && wants.dropSettled(card, shown, isSending);
+    if (trigger === 'read') {
+      send(withholdAnswers(card, wants.lacking(card, shown, ledger.isOwned)));
+    }
+    return isRecordChanged;
+  };
+
   // A write held for an unreadable ledger tells the manager of `card`, once until a read shows the ledger read.
   const writeHeld = (
     card: CardId,
@@ -306,14 +361,12 @@ export function createCardSync(deps: {
       }
       switch (ledger.kind) {
         case 'read': {
-          const isOutdated = isStale(card);
-          const shown = isOutdated ? undefined : shownOf(card);
-          const moves = [
-            ...wants.lacking(card, shown, ledger.isOwned),
-            ...wants.endsOf(card, shown),
-          ];
+          const shown = isStale(card) ? undefined : shownOf(card);
           send(
-            isOutdated ? moves.filter((move) => !isAnswerMove(move)) : moves,
+            withholdAnswers(card, [
+              ...wants.lacking(card, shown, ledger.isOwned),
+              ...wants.endsOf(card, shown),
+            ]),
           );
           break;
         }
@@ -364,34 +417,46 @@ export function createCardSync(deps: {
     }
   };
 
-  const followRenumber = (move: CardMove, card: CardId) => {
-    if (move.kind !== 'install' && card !== move.card) {
-      rename(new Map([[move.card, card]]));
+  const followRenumber = (move: CardMove, card: CardId): CardId => {
+    if (move.kind === 'install' || card === move.card) {
+      return move.card;
     }
+    rename(new Map([[move.card, card]]));
+    return card;
   };
 
   const moveAnswered = (move: CardMove, outcome: WriteOutcome) => {
     switch (outcome.kind) {
       case 'written':
-      case 'unchanged':
+      case 'unchanged': {
         if (outcome.kind === 'written') {
           markWritten(move.card);
         }
-        if (!isPlanRunning(move) && wants.settled(move)) {
+        const isPlanEnded = move.kind === 'plan' && endWant(move);
+        const card = followRenumber(move, outcome.card);
+        const isRecordChanged = judgeOwed(card, 'answer');
+        if (isPlanEnded || isRecordChanged) {
           save();
         }
-        followRenumber(move, outcome.card);
         return;
+      }
       case 'not-yet':
         hold(move);
-        return;
-      case 'refused':
-        refused(move, outcome.reasons);
-        if (!isPlanRunning(move) && wants.refused(move)) {
+        if (judgeOwed(move.card, 'answer')) {
           save();
         }
         return;
+      case 'refused': {
+        refused(move, outcome.reasons);
+        const isWantEnded = endWant(move);
+        const isRecordChanged = judgeOwed(move.card, 'answer');
+        if (isWantEnded || isRecordChanged) {
+          save();
+        }
+        return;
+      }
       case 'failed':
+        failedSinceRead.add(move.card);
         return;
     }
   };
@@ -453,18 +518,27 @@ export function createCardSync(deps: {
         if (outcome.kind === 'written') {
           markWritten(move.card);
         }
-        followRenumber(move, outcome.card);
+        if (judgeOwed(followRenumber(move, outcome.card), 'answer')) {
+          save();
+        }
         return;
       case 'not-yet':
         pending.state = 'held';
         pending.updated = shownOf(move.card)?.updated ?? null;
+        if (judgeOwed(move.card, 'answer')) {
+          save();
+        }
         return;
       case 'failed':
         pending.state = 'failed';
+        failedSinceRead.add(move.card);
         return;
       case 'refused':
         removeItem(events, pending);
         refused(move, outcome.reasons);
+        if (judgeOwed(move.card, 'answer')) {
+          save();
+        }
         return;
     }
   };
@@ -483,8 +557,14 @@ export function createCardSync(deps: {
       if (shown !== undefined) {
         lastShown.set(to, shown);
       }
-      if (changedWhileHeld.delete(from)) {
-        changedWhileHeld.add(to);
+      for (const cards of [
+        changedWhileHeld,
+        failedSinceRead,
+        answersWithheld,
+      ]) {
+        if (cards.delete(from)) {
+          cards.add(to);
+        }
       }
       const at = writtenAt.get(from);
       if (at !== undefined) {
@@ -504,6 +584,8 @@ export function createCardSync(deps: {
       ...wants.keptCards(),
       ...[...running, ...held, ...events].map(({ move }) => move.card),
       ...changedWhileHeld,
+      ...failedSinceRead,
+      ...answersWithheld,
       ...writtenAt.keys(),
     ];
     const renamed = new Map<CardId, CardId>();
@@ -555,9 +637,11 @@ export function createCardSync(deps: {
     renameAliases(board.aliases);
     const gapped = readAfterGapOf(board);
     lastRead = board;
-    for (const card of writtenAt.keys()) {
-      if (isOnReadLedger(card) && !isStale(card)) {
-        writtenAt.delete(card);
+    for (const cards of [writtenAt, failedSinceRead, answersWithheld]) {
+      for (const card of cards.keys()) {
+        if (isOnReadLedger(card) && !isStale(card)) {
+          cards.delete(card);
+        }
       }
     }
     lastShown.clear();
@@ -607,23 +691,9 @@ export function createCardSync(deps: {
       }
       switch (ledger.kind) {
         case 'read':
-          // The read `reread` asked for does this work.
-          if (isStale(card)) {
-            break;
-          }
-          if (changedWhileHeld.delete(card)) {
-            send(wants.endsOf(card, shownOf(card)));
-          }
-          if (
-            wants.dropSettled(
-              card,
-              shownOf(card),
-              (move) => isSending(move) || isWriting(card),
-            )
-          ) {
+          if (judgeOwed(card, 'read')) {
             isRecordChanged = true;
           }
-          send(wants.lacking(card, shownOf(card), ledger.isOwned));
           break;
         case 'unread':
         case 'unreadable':
@@ -741,6 +811,8 @@ export function createCardSync(deps: {
       events.length = 0;
       held.length = 0;
       changedWhileHeld.clear();
+      failedSinceRead.clear();
+      answersWithheld.clear();
       told.clear();
       writtenAt.clear();
     },

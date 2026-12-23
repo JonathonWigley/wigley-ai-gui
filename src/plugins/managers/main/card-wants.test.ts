@@ -129,17 +129,6 @@ describe('createWantsState', () => {
       record: { rows: { w: [A] }, unlinks: { w: [B] } },
     },
     {
-      case: 'a read from before a written unlink does not link the row again',
-      act: (wants) => {
-        wants.link('w', [A]);
-        wants.unlink('w', [A]);
-        wants.settled(unlink(A, 'w'));
-        return wants.takeLinks('w', [A]);
-      },
-      changed: [],
-      record: { unlinks: { w: [A] } },
-    },
-    {
       case: 'unlink moves the named cards the row holds, the rest staying linked',
       act: (wants) => {
         wants.link('w', [A, B]);
@@ -580,7 +569,7 @@ describe('createWantsState', () => {
       act: (wants) => {
         wants.link('g', [A]);
         wants.forget('g', { session: 's', stoppedOf: () => null });
-        wants.refused(unlink(A, 'g'));
+        wants.dropWant(unlink(A, 'g'));
       },
       renamed: [[A, C]],
       isRenamed: true,
@@ -855,84 +844,52 @@ describe('createWantsState', () => {
     });
   });
 
-  // Breaks if an answered move drops the wrong want, or a refusal leaves a want the board will not take.
   it.each<{
     case: string;
-    outcome: 'settled' | 'refused';
     move: CardMove;
     isDropped: boolean;
     record: Partial<WantsRecord>;
   }>([
     {
-      case: 'a written unlink settles nothing',
-      outcome: 'settled',
-      move: unlink(A, 'g'),
-      isDropped: false,
-      record: {},
-    },
-    {
-      case: 'a written clear settles nothing',
-      outcome: 'settled',
-      move: clear(A, 'input'),
-      isDropped: false,
-      record: {},
-    },
-    {
-      case: 'a written link or waits settles nothing',
-      outcome: 'settled',
-      move: link(A, 'w'),
-      isDropped: false,
-      record: {},
-    },
-    {
-      case: 'a refused link drops the row’s link',
-      outcome: 'refused',
+      case: 'a link drops the row’s link',
       move: link(A, 'w'),
       isDropped: true,
       record: { rows: {} },
     },
     {
-      case: 'a refused unlink drops the pending unlink',
-      outcome: 'refused',
+      case: 'an unlink drops the pending unlink',
       move: unlink(A, 'g'),
       isDropped: true,
       record: { unlinks: {} },
     },
     {
-      case: 'a refused clear drops the pending clear',
-      outcome: 'refused',
+      case: 'a clear drops the pending clear',
       move: clear(A, 'input'),
       isDropped: true,
       record: { clears: {} },
     },
     {
-      case: 'a refused waits ends every source’s want of its kind',
-      outcome: 'refused',
+      case: 'a waits move ends every source’s want of its kind',
       move: waits(A, ANSWER_Q),
       isDropped: true,
       record: { waits: {} },
     },
     {
-      case: 'a refused waits of a kind nothing wants changes nothing',
-      outcome: 'refused',
+      case: 'a waits move of a kind nothing wants changes nothing',
       move: waits(A, { kind: 'review', text: null }),
       isDropped: false,
       record: {},
     },
     {
-      case: 'a refused start changes nothing',
-      outcome: 'refused',
+      case: 'a start changes nothing',
       move: { card: A, kind: 'start' },
       isDropped: false,
       record: {},
     },
-  ])('moveOutcome_DropsTheWantBehindIt ($case)', (row) => {
+  ])('dropWant_EndsTheWantBehindTheMove ($case)', (row) => {
     const wants = wantsOnA();
 
-    const isDropped =
-      row.outcome === 'settled'
-        ? wants.settled(row.move)
-        : wants.refused(row.move);
+    const isDropped = wants.dropWant(row.move);
 
     expect({ isDropped, record: wants.record() }).toEqual({
       isDropped: row.isDropped,
@@ -948,7 +905,7 @@ describe('createWantsState', () => {
   });
 
   it.each<{ case: string; drop: (wants: WantsState) => boolean }>([
-    { case: 'refused', drop: (wants) => wants.refused(unlink(A, 'g')) },
+    { case: 'dropped', drop: (wants) => wants.dropWant(unlink(A, 'g')) },
     {
       case: 'shown done by a read',
       drop: (wants) =>
@@ -971,18 +928,6 @@ describe('createWantsState', () => {
       isDropped: true,
       record: NONE,
     });
-  });
-
-  it('stoppedLine_OutlivesTheAnswerToAnOlderUnlink', () => {
-    const { wants } = setUp();
-    wants.link('g', [A]);
-    wants.forget('g');
-    wants.link('g', [A]);
-    wants.forget('g', { session: null, stoppedOf: () => 'second' });
-
-    wants.settled(unlink(A, 'g'));
-
-    expect(wants.endsOf(A, undefined)).toEqual([unlink(A, 'g', 'second')]);
   });
 
   it('forget_CutsALongStoppedLine', () => {
@@ -1047,15 +992,15 @@ describe('createWantsState', () => {
     });
   });
 
-  it('planOutcome_DropsOnlyItsOwnFolder', () => {
+  it('dropWant_EndsOnlyItsOwnPlanFolder', () => {
     const { wants } = setUp();
     wants.setPlan(A, '/b');
 
-    const older = [wants.settled(plan(A, '/a')), wants.refused(plan(A, '/a'))];
-    const own = wants.settled(plan(A, '/b'));
+    const older = wants.dropWant(plan(A, '/a'));
+    const own = wants.dropWant(plan(A, '/b'));
 
     expect({ older, own, record: wants.record() }).toEqual({
-      older: [false, false],
+      older: false,
       own: true,
       record: NONE,
     });

@@ -69,11 +69,14 @@ const UNREADABLE: ReadOptions = {
 };
 const ALIAS = { harness: 'auri-engine' };
 
+const SLOW = 'slow';
+
 // A card sync over a store holding `saved`; each write answers the next of `script`, `written` on its own card once the
 // script runs out.
 function setUp(saved: WantsRecord = NONE) {
   const writes: CardMove[] = [];
-  const script: (WriteOutcome | Promise<WriteOutcome>)[] = [];
+  const script: (WriteOutcome | typeof SLOW)[] = [];
+  const slowWrites: ReturnType<typeof deferred<WriteOutcome>>[] = [];
   const saves: WantsRecord[] = [];
   const sends: { to: readonly string[]; body: string; data: EventData }[] = [];
   const logs: string[] = [];
@@ -83,7 +86,13 @@ function setUp(saved: WantsRecord = NONE) {
     writer: {
       write: (move) => {
         writes.push(move);
-        return Promise.resolve(script.shift() ?? written(move.card));
+        const next = script.shift() ?? written(move.card);
+        if (next !== SLOW) {
+          return Promise.resolve(next);
+        }
+        const slowWrite = deferred<WriteOutcome>();
+        slowWrites.push(slowWrite);
+        return slowWrite.promise;
       },
     },
     store: {
@@ -161,6 +170,7 @@ function setUp(saved: WantsRecord = NONE) {
     sync,
     writes,
     script,
+    slowWrites,
     saves,
     sends,
     logs,
@@ -188,6 +198,36 @@ async function writesOfSteps(
     perStep.push(setup.writes.slice(before));
   }
   return perStep;
+}
+
+function reads(item: Initiative, options?: ReadOptions): Step {
+  return ({ read }) => read({ [item.id]: item }, options);
+}
+
+function changes(apply: (sync: Setup['sync']) => void): Step {
+  return async ({ sync }) => {
+    apply(sync);
+    await flush();
+  };
+}
+
+function answersOldestSlowWrite(outcome: WriteOutcome): Step {
+  return async ({ slowWrites }) => {
+    slowWrites.shift()?.resolve(outcome);
+    await flush();
+  };
+}
+
+function owedOf(record: WantsRecord = NONE): string[] {
+  return [
+    ...Object.entries(record.unlinks).flatMap(([row, cards]) =>
+      cards.map(() => `unlink ${row}`),
+    ),
+    ...Object.values(record.clears)
+      .flat()
+      .map((kind) => `clear ${kind}`),
+    ...Object.values(record.plans).map((folder) => `plan ${folder ?? 'none'}`),
+  ];
 }
 
 async function triesOf(tries: EventTries): Promise<EventTry[]> {
@@ -337,6 +377,8 @@ function verdictOn(card: CardId, measured: string, source: string): CardEvent {
     verdict: { kind: 'confirmed', measured, source },
   };
 }
+
+const VERDICT = verdictOn(A, '2x', 'r.md');
 
 describe('createCardSync', () => {
   // Breaks if a want change or an event writes before the wiring's restore and first reconcile are done, the start sends
@@ -1578,52 +1620,455 @@ describe('createCardSync', () => {
 
   it.each<{
     case: string;
-    script?: WriteOutcome[];
+    script?: readonly (WriteOutcome | typeof SLOW)[];
     steps: Step[];
     writes: CardMove[][];
+    owed?: string[][];
   }>([
     {
-      case: 'another folder is in flight',
+      case: 'an unlink answered unchanged ends, a later read showing the row',
+      script: [unchanged(A), unchanged(A)],
       steps: [
-        ({ read }) => read({ [A]: shown(A, { plan: '/a' }) }),
-        async ({ sync, read }) => {
-          sync.setPlan(A, '/b');
-          sync.setPlan(A, '/a');
-          await read({ [A]: shown(A, { plan: '/a' }) });
-        },
-        ({ read }) => read({ [A]: shown(A, { plan: '/b' }) }),
+        reads(shown(A)),
+        changes((sync) => sync.link('w', [A])),
+        changes((sync) => sync.unlink('w', [A])),
+        reads(shown(A, { rows: ['w'] })),
       ],
-      writes: [[], [plan(A, '/b')], [plan(A, '/a')]],
+      writes: [[], [link(A, 'w')], [unlink(A, 'w')], []],
     },
     {
-      case: 'a read older than the write that cleared it lands',
+      case: 'a clear answered unchanged ends, a later read showing the mark',
+      script: [unchanged(X), unchanged(X)],
+      steps: [
+        reads(shown(X)),
+        changes((sync) => sync.setWaits('stage', X, REVIEW)),
+        changes((sync) => sync.setWaits('stage', X, null)),
+        reads(shown(X, { waits: [REVIEW] })),
+      ],
+      writes: [[], [waits(X, REVIEW)], [clear(X, 'review')], []],
+    },
+    ...[
+      {
+        end: 'unlink v',
+        want: (sync: Setup['sync']) => sync.link('v', [X]),
+        before: shown(X, { rows: ['v'] }),
+        act: (sync: Setup['sync']) => sync.unlink('v', [X]),
+        move: unlink(X, 'v'),
+        done: shown(X, { rows: ['w'] }),
+        later: shown(X, { rows: ['w', 'v'] }),
+      },
+      {
+        end: 'clear review',
+        want: (sync: Setup['sync']) => sync.setWaits('stage', X, REVIEW),
+        before: shown(X, { waits: [REVIEW] }),
+        act: (sync: Setup['sync']) => sync.setWaits('stage', X, null),
+        move: clear(X, 'review'),
+        done: shown(X, { rows: ['w'] }),
+        later: shown(X, { rows: ['w'], waits: [REVIEW] }),
+      },
+      {
+        end: 'plan /a',
+        want: () => undefined,
+        before: shown(X),
+        act: (sync: Setup['sync']) => sync.setPlan(X, '/a'),
+        move: plan(X, '/a'),
+        done: shown(X, { rows: ['w'], plan: '/a' }),
+        later: shown(X, { rows: ['w'], plan: '/b' }),
+      },
+    ].flatMap(({ end, want, before, act, move, done, later }) =>
+      [unchanged(X), refused(X)].map((outcome) => ({
+        case: `${end} a running link held back ends once that is ${outcome.kind}`,
+        script: [SLOW, FAILED] as const,
+        steps: [
+          changes(want),
+          reads(before),
+          changes((sync) => sync.link('w', [X])),
+          changes(act),
+          reads(done),
+          answersOldestSlowWrite(outcome),
+          reads(later),
+        ],
+        writes: [[], [], [link(X, 'w')], [move], [], [], []],
+        owed: [[], [], [], [end], [end], [], []],
+      })),
+    ),
+    {
+      case: 'of two running writes only the last answer ends an unlink',
+      script: [SLOW, SLOW, FAILED],
+      steps: [
+        changes((sync) => sync.link('v', [A])),
+        reads(shown(A, { rows: ['v'] })),
+        changes((sync) => sync.link('w', [A])),
+        changes((sync) => sync.link('u', [A])),
+        changes((sync) => sync.unlink('v', [A])),
+        reads(shown(A, { rows: ['w', 'u'] })),
+        answersOldestSlowWrite(unchanged(A)),
+        answersOldestSlowWrite(unchanged(A)),
+      ],
+      writes: [
+        [],
+        [],
+        [link(A, 'w')],
+        [link(A, 'u')],
+        [unlink(A, 'v')],
+        [],
+        [],
+        [],
+      ],
+      owed: [[], [], [], [], ['unlink v'], ['unlink v'], ['unlink v'], []],
+    },
+    {
+      case: 'a written unlink ends at the first read as new as it',
+      script: [unchanged(A), written(A)],
+      steps: [
+        reads(shown(A)),
+        changes((sync) => sync.link('w', [A])),
+        changes((sync) => sync.unlink('w', [A])),
+        reads(shown(A), { asOf: 0 }),
+        reads(shown(A)),
+      ],
+      writes: [[], [link(A, 'w')], [unlink(A, 'w')], [], []],
+      owed: [[], [], ['unlink w'], ['unlink w'], []],
+    },
+    {
+      case: 'a failed unlink ends at the next read',
+      script: [unchanged(A), FAILED],
+      steps: [
+        reads(shown(A)),
+        changes((sync) => sync.link('w', [A])),
+        changes((sync) => sync.unlink('w', [A])),
+        reads(shown(A)),
+      ],
+      writes: [[], [link(A, 'w')], [unlink(A, 'w')], []],
+      owed: [[], [], ['unlink w'], []],
+    },
+    {
+      case: "a failed unlink outlives another write's answer before the next read",
+      script: [SLOW, unchanged(A), FAILED],
+      steps: [
+        reads(shown(A)),
+        changes((sync) => sync.link('w', [A])),
+        changes((sync) => sync.link('v', [A])),
+        changes((sync) => sync.unlink('v', [A])),
+        answersOldestSlowWrite(unchanged(A)),
+        reads(shown(A, { rows: ['w'] })),
+      ],
+      writes: [[], [link(A, 'w')], [link(A, 'v')], [unlink(A, 'v')], [], []],
+      owed: [[], [], [], ['unlink v'], ['unlink v'], []],
+    },
+    {
+      case: 'a not-yet unlink stays held, another finished one ends',
+      script: [SLOW, FAILED],
+      steps: [
+        changes((sync) => {
+          sync.link('v', [A]);
+          sync.link('u', [A]);
+        }),
+        reads(shown(A, { rows: ['v', 'u'] })),
+        changes((sync) => sync.unlink('v', [A])),
+        changes((sync) => sync.unlink('u', [A])),
+        reads(shown(A)),
+        answersOldestSlowWrite(notYet(A)),
+        reads(shown(A, { rows: ['v', 'u'] })),
+      ],
+      writes: [[], [], [unlink(A, 'v')], [unlink(A, 'u')], [], [], []],
+      owed: [
+        [],
+        [],
+        ['unlink v'],
+        ['unlink v', 'unlink u'],
+        ['unlink v', 'unlink u'],
+        ['unlink v'],
+        ['unlink v'],
+      ],
+    },
+    {
+      case: 'an unlink on a card the answer renumbers ends under the new id',
+      script: [SLOW, FAILED],
+      steps: [
+        changes((sync) => sync.link('v', [A])),
+        reads(shown(A, { rows: ['v'] })),
+        changes((sync) => sync.link('w', [A])),
+        changes((sync) => sync.unlink('v', [A])),
+        reads(shown(A, { rows: ['w'] })),
+        answersOldestSlowWrite(unchanged(C)),
+        reads(shown(C, { rows: ['w', 'v'] })),
+      ],
+      writes: [[], [], [link(A, 'w')], [unlink(A, 'v')], [], [], []],
+      owed: [[], [], [], ['unlink v'], ['unlink v'], [], []],
+    },
+    {
+      case: 'an unchanged link the last read lacks is not resent on its answer',
+      script: [unchanged(A), unchanged(A)],
+      steps: [reads(shown(A)), changes((sync) => sync.link('w', [A]))],
+      writes: [[], [link(A, 'w')]],
+    },
+    {
+      case: 'a plan wanted again while another folder is in flight stays',
+      script: [SLOW],
+      steps: [
+        reads(shown(A, { plan: '/a' })),
+        changes((sync) => sync.setPlan(A, '/b')),
+        changes((sync) => sync.setPlan(A, '/a')),
+        reads(shown(A, { plan: '/a' })),
+        answersOldestSlowWrite(written(A)),
+        reads(shown(A, { plan: '/b' })),
+      ],
+      writes: [[], [plan(A, '/b')], [], [], [], [plan(A, '/a')]],
+      owed: [[], ['plan /b'], ['plan /a'], ['plan /a'], ['plan /a'], []],
+    },
+    {
+      case: 'a plan stays through a read older than the write that cleared it',
       script: [written(A), FAILED],
       steps: [
-        ({ read }) => read({ [A]: shown(A, { plan: '/a' }) }),
-        async ({ sync }) => {
-          sync.setPlan(A, null);
-          await flush();
-        },
-        async ({ sync }) => {
-          sync.setPlan(A, '/a');
-          await flush();
-        },
-        ({ read }) => read({ [A]: shown(A, { plan: '/a' }) }, { asOf: 0 }),
-        ({ read }) => read({ [A]: shown(A) }),
+        reads(shown(A, { plan: '/a' })),
+        changes((sync) => sync.setPlan(A, null)),
+        changes((sync) => sync.setPlan(A, '/a')),
+        reads(shown(A, { plan: '/a' }), { asOf: 0 }),
+        reads(shown(A)),
       ],
       writes: [[], [plan(A, null)], [plan(A, '/a')], [], [plan(A, '/a')]],
+      owed: [[], [], ['plan /a'], ['plan /a'], []],
     },
-  ])('plan_StaysWanted ($case)', async ({ script = [], steps, writes }) => {
+    ...[
+      {
+        end: 'clear review',
+        card: X,
+        act: (sync: Setup['sync']) => sync.setWaits('stage', X, REVIEW),
+        undo: (sync: Setup['sync']) => sync.setWaits('stage', X, null),
+        made: waits(X, REVIEW),
+        undone: clear(X, 'review'),
+        after: shown(X, { waits: [REVIEW] }),
+      },
+      {
+        end: 'unlink w',
+        card: A,
+        act: (sync: Setup['sync']) => sync.link('w', [A]),
+        undo: (sync: Setup['sync']) => sync.unlink('w', [A]),
+        made: link(A, 'w'),
+        undone: unlink(A, 'w'),
+        after: shown(A, { rows: ['w'] }),
+      },
+    ].map(({ end, card, act, undo, made, undone, after }) => ({
+      case: `${end} asked again behind slow writes goes out at the last read`,
+      script: [written(card), SLOW, SLOW] as const,
+      steps: [
+        reads(shown(card)),
+        changes(act),
+        changes(undo),
+        changes(act),
+        changes(undo),
+        answersOldestSlowWrite(written(card)),
+        reads(shown(card)),
+        answersOldestSlowWrite(written(card)),
+        reads(after),
+      ],
+      writes: [[], [made], [undone], [made], [], [], [], [], [undone]],
+      owed: [[], [], [end], [], [end], [end], [end], [end], [end]],
+    })),
+    ...[unchanged(A), refused(A), notYet(A)].flatMap((outcome) => [
+      {
+        case: `an answer want a verdict held back goes out once on ${outcome.kind}`,
+        script: [SLOW, unchanged(A)] as const,
+        steps: [
+          reads(shown(A)),
+          changes((sync) => void sync.event(VERDICT)),
+          changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+          answersOldestSlowWrite(outcome),
+          reads(shown(A, { waits: [ANSWER] })),
+        ],
+        writes: [[], [VERDICT], [], [waits(A, ANSWER)], []],
+      },
+      {
+        case: `an answer clear a verdict held back goes out once on ${outcome.kind}`,
+        script: [SLOW, unchanged(A)] as const,
+        steps: [
+          changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+          reads(shown(A, { waits: [ANSWER] })),
+          changes((sync) => void sync.event(VERDICT)),
+          changes((sync) => sync.setWaits('managerForm', A, null)),
+          answersOldestSlowWrite(outcome),
+          reads(shown(A)),
+        ],
+        writes: [[], [], [VERDICT], [], [clear(A, 'answer')], []],
+        owed: [[], [], [], ['clear answer'], ['clear answer'], []],
+      },
+    ]),
+    {
+      case: 'an answer clear a verdict held back goes out though the read lacks the mark',
+      script: [unchanged(A), SLOW, unchanged(A)],
+      steps: [
+        reads(shown(A)),
+        changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+        changes((sync) => void sync.event(VERDICT)),
+        changes((sync) => sync.setWaits('managerForm', A, null)),
+        answersOldestSlowWrite(unchanged(A)),
+      ],
+      writes: [[], [waits(A, ANSWER)], [VERDICT], [], [clear(A, 'answer')]],
+      owed: [[], [], [], ['clear answer'], []],
+    },
+    {
+      case: 'an answer want a verdict held back follows its renumbered card',
+      script: [SLOW, unchanged(C)],
+      steps: [
+        reads(shown(A)),
+        changes((sync) => void sync.event(VERDICT)),
+        changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+        answersOldestSlowWrite(unchanged(C)),
+      ],
+      writes: [[], [VERDICT], [], [waits(C, ANSWER)]],
+    },
+    {
+      case: "an answer want leaves a written verdict's mark",
+      script: [SLOW],
+      steps: [
+        reads(shown(A)),
+        changes((sync) => void sync.event(VERDICT)),
+        changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+        answersOldestSlowWrite(written(A)),
+        reads(shown(A, { waits: [VERDICT_ANSWER] })),
+      ],
+      writes: [[], [VERDICT], [], [], []],
+    },
+    {
+      case: "an answer clear leaves a written verdict's mark",
+      script: [SLOW],
+      steps: [
+        changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+        reads(shown(A, { waits: [ANSWER] })),
+        changes((sync) => void sync.event(VERDICT)),
+        changes((sync) => sync.setWaits('managerForm', A, null)),
+        answersOldestSlowWrite(written(A)),
+        reads(shown(A, { waits: [VERDICT_ANSWER] })),
+      ],
+      writes: [[], [], [VERDICT], [], [], []],
+      owed: [[], [], [], ['clear answer'], ['clear answer'], ['clear answer']],
+    },
+    {
+      case: 'an answer want behind a failed verdict waits for the next read, past a want change',
+      script: [SLOW, unchanged(A)],
+      steps: [
+        reads(shown(A)),
+        changes((sync) => void sync.event(VERDICT)),
+        changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+        answersOldestSlowWrite(FAILED),
+        changes((sync) => sync.setPlan(A, '/a')),
+        reads(shown(A, { plan: '/a' })),
+      ],
+      writes: [
+        [],
+        [VERDICT],
+        [],
+        [],
+        [plan(A, '/a')],
+        [waits(A, ANSWER), VERDICT],
+      ],
+    },
+    {
+      case: 'an answer clear behind a failed verdict waits for the next read',
+      script: [SLOW],
+      steps: [
+        changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+        reads(shown(A, { waits: [ANSWER] })),
+        changes((sync) => void sync.event(VERDICT)),
+        changes((sync) => sync.setWaits('managerForm', A, null)),
+        answersOldestSlowWrite(FAILED),
+        reads(shown(A, { waits: [ANSWER] })),
+      ],
+      writes: [[], [], [VERDICT], [], [], [clear(A, 'answer'), VERDICT]],
+      owed: [[], [], [], ['clear answer'], ['clear answer'], ['clear answer']],
+    },
+    {
+      case: 'a read while a verdict runs sends every lacking move but the answer',
+      script: [SLOW, unchanged(A), unchanged(A)],
+      steps: [
+        changes((sync) => {
+          sync.link('w', [A]);
+          sync.setWaits('managerForm', A, ANSWER);
+        }),
+        reads(shown(A, { rows: ['w'], waits: [ANSWER] })),
+        changes((sync) => void sync.event(VERDICT)),
+        reads(shown(A)),
+        answersOldestSlowWrite(unchanged(A)),
+      ],
+      writes: [[], [], [VERDICT], [link(A, 'w')], [waits(A, ANSWER)]],
+    },
+    {
+      case: "an answer want on a stale card leaves a verdict's answer",
+      steps: [
+        reads(shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] })),
+        changes((sync) => {
+          sync.link('w', [A]);
+          sync.setWaits('managerForm', A, ANSWER);
+        }),
+        changes((sync) => sync.setPlan(A, '/a')),
+        changes((sync) => sync.setWaits('stage', A, REVIEW)),
+      ],
+      writes: [[], [], [plan(A, '/a')], [link(A, 'w'), waits(A, REVIEW)]],
+    },
+    {
+      case: "an answer clear on a stale card leaves a verdict's answer",
+      steps: [
+        reads(shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] })),
+        changes((sync) => {
+          sync.link('w', [A]);
+          sync.setWaits('managerForm', A, ANSWER);
+          sync.setWaits('managerForm', A, null);
+        }),
+        changes((sync) => sync.setPlan(A, '/a')),
+        changes((sync) => sync.setWaits('stage', A, REVIEW)),
+      ],
+      writes: [[], [], [plan(A, '/a')], [link(A, 'w'), waits(A, REVIEW)]],
+      owed: [[], ['clear answer'], ['clear answer'], ['clear answer']],
+    },
+    {
+      case: 'an answer want held back on a stale card goes out at the fresh read',
+      steps: [
+        reads(shown(A)),
+        changes((sync) => sync.link('w', [A])),
+        changes((sync) => sync.setWaits('managerForm', A, ANSWER)),
+        reads(shown(A, { rows: ['w'] })),
+      ],
+      writes: [[], [link(A, 'w')], [link(A, 'w')], [waits(A, ANSWER)]],
+    },
+    {
+      case: 'an answer clear held back on a stale card goes out at the fresh read',
+      steps: [
+        changes((sync) => {
+          sync.link('w', [A]);
+          sync.setWaits('managerForm', A, ANSWER);
+        }),
+        reads(shown(A, { rows: ['w'], waits: [ANSWER] })),
+        changes((sync) => sync.setPlan(A, '/a')),
+        changes((sync) => sync.setWaits('managerForm', A, null)),
+        reads(shown(A, { rows: ['w'], waits: [ANSWER], plan: '/a' })),
+      ],
+      writes: [[], [], [plan(A, '/a')], [link(A, 'w')], [clear(A, 'answer')]],
+      owed: [[], [], [], ['clear answer'], ['clear answer']],
+    },
+  ])('owedChanges_EndOrWait ($case)', async (row) => {
     const setup = setUp();
-    setup.script.push(...script);
+    setup.script.push(...(row.script ?? []));
     await started(setup);
 
-    expect(await writesOfSteps(setup, steps)).toEqual(writes);
+    const owed: string[][] = [];
+    const writes = await writesOfSteps(
+      setup,
+      row.steps.map((step): Step => async (stepped) => {
+        await step(stepped);
+        owed.push(owedOf(stepped.saves.at(-1)));
+      }),
+    );
+
+    expect({ writes, owed }).toEqual({
+      writes: row.writes,
+      owed: row.owed ?? row.steps.map(() => []),
+    });
   });
 
   // Breaks if a read begun before the card's last write is taken for the card's state after it, so it ends a want the
-  // write left pending, takes back a link the write removed, judges a new want already met, or sends an `answer` want or
-  // clear over a mark it cannot show a verdict set; or if a `written` answer asks for no new read.
+  // write left pending, takes back a link the write removed or judges a new want already met; or if a `written` answer
+  // asks for no new read.
   it.each<{
     case: string;
     script?: WriteOutcome[];
@@ -1729,96 +2174,6 @@ describe('createCardSync', () => {
       cards: [],
       rereads: ['managers'],
     },
-    {
-      case: "a want change on a stale card leaves a verdict's answer",
-      steps: [
-        ({ read }) =>
-          read({ [A]: shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] }) }),
-        async ({ sync }) => {
-          sync.link('w', [A]);
-          sync.setWaits('managerForm', A, ANSWER);
-          await flush();
-        },
-        async ({ sync }) => {
-          sync.setPlan(A, '/a');
-          await flush();
-        },
-        async ({ sync }) => {
-          sync.setWaits('stage', A, REVIEW);
-          await flush();
-        },
-      ],
-      writes: [[], [], [plan(A, '/a')], [link(A, 'w'), waits(A, REVIEW)]],
-      cards: [A],
-      rereads: ['managers', 'managers', 'managers'],
-    },
-    {
-      case: "a pending answer clear on a stale card leaves a verdict's answer",
-      steps: [
-        ({ read }) =>
-          read({ [A]: shown(A, { rows: ['w'], waits: [VERDICT_ANSWER] }) }),
-        async ({ sync }) => {
-          sync.link('w', [A]);
-          sync.setWaits('managerForm', A, ANSWER);
-          sync.setWaits('managerForm', A, null);
-          await flush();
-        },
-        async ({ sync }) => {
-          sync.setPlan(A, '/a');
-          await flush();
-        },
-        async ({ sync }) => {
-          sync.setWaits('stage', A, REVIEW);
-          await flush();
-        },
-      ],
-      writes: [[], [], [plan(A, '/a')], [link(A, 'w'), waits(A, REVIEW)]],
-      cards: [A],
-      rereads: ['managers', 'managers', 'managers'],
-    },
-    {
-      case: 'an answer want held back on a stale card goes out at the fresh read',
-      steps: [
-        ({ read }) => read({ [A]: shown(A) }),
-        async ({ sync }) => {
-          sync.link('w', [A]);
-          await flush();
-        },
-        async ({ sync }) => {
-          sync.setWaits('managerForm', A, ANSWER);
-          await flush();
-        },
-        ({ read }) => read({ [A]: shown(A, { rows: ['w'] }) }),
-      ],
-      writes: [[], [link(A, 'w')], [link(A, 'w')], [waits(A, ANSWER)]],
-      cards: [A],
-      rereads: ['managers', 'managers', 'managers'],
-    },
-    {
-      case: 'an answer clear held back on a stale card goes out at the fresh read',
-      steps: [
-        async ({ sync, read }) => {
-          sync.link('w', [A]);
-          sync.setWaits('managerForm', A, ANSWER);
-          await read({ [A]: shown(A, { rows: ['w'], waits: [ANSWER] }) });
-        },
-        async ({ sync }) => {
-          sync.setPlan(A, '/a');
-          await flush();
-        },
-        async ({ sync }) => {
-          sync.setWaits('managerForm', A, null);
-          await flush();
-        },
-        ({ read }) =>
-          read({
-            [A]: shown(A, { rows: ['w'], waits: [ANSWER], plan: '/a' }),
-          }),
-      ],
-      writes: [[], [plan(A, '/a')], [link(A, 'w')], [clear(A, 'answer')]],
-      cards: [A],
-      rereads: ['managers', 'managers', 'managers'],
-    },
   ])('staleRead_JudgesNothing ($case)', async (row) => {
     const setup = setUp();
     setup.script.push(...(row.script ?? []));
@@ -1835,73 +2190,6 @@ describe('createCardSync', () => {
       cards: row.cards,
       rereads: row.rereads,
     });
-  });
-
-  // Breaks if an older end's answer ends a newer one, or a read taken while a write on the card still runs drops the end
-  // that has to follow it.
-  it.each<{
-    case: string;
-    card: CardId;
-    act: (sync: Setup['sync']) => void;
-    undo: (sync: Setup['sync']) => void;
-    made: CardMove;
-    undone: CardMove;
-    // The card as the second act's write leaves it.
-    after: Initiative;
-  }>([
-    {
-      case: 'waits, clear, waits, clear on a ledger no own manager owns',
-      card: X,
-      act: (sync) => sync.setWaits('stage', X, REVIEW),
-      undo: (sync) => sync.setWaits('stage', X, null),
-      made: waits(X, REVIEW),
-      undone: clear(X, 'review'),
-      after: shown(X, { waits: [REVIEW] }),
-    },
-    {
-      case: 'link, unlink, link, unlink',
-      card: A,
-      act: (sync) => sync.link('w', [A]),
-      undo: (sync) => sync.unlink('w', [A]),
-      made: link(A, 'w'),
-      undone: unlink(A, 'w'),
-      after: shown(A, { rows: ['w'] }),
-    },
-  ])('endBehindASlowWrite_GoesOutAtTheLastRead ($case)', async (row) => {
-    const setup = setUp();
-    const first = deferred<WriteOutcome>();
-    const second = deferred<WriteOutcome>();
-    setup.script.push(written(row.card), first.promise, second.promise);
-    await started(setup);
-    const change = (apply: (sync: Setup['sync']) => void) => async () => {
-      apply(setup.sync);
-      await flush();
-    };
-    const landThenRead = (slow: typeof first, card: Initiative) => async () => {
-      slow.resolve(written(row.card));
-      await flush();
-      await setup.read({ [row.card]: card });
-    };
-
-    const writes = await writesOfSteps(setup, [
-      () => setup.read({ [row.card]: shown(row.card) }),
-      change(row.act),
-      change(row.undo),
-      change(row.act),
-      change(row.undo),
-      landThenRead(first, shown(row.card)),
-      landThenRead(second, row.after),
-    ]);
-
-    expect(writes).toEqual([
-      [],
-      [row.made],
-      [row.undone],
-      [row.made],
-      [],
-      [],
-      [row.undone],
-    ]);
   });
 
   it('takeKept_SavesAndFollowsAnAlias', async () => {

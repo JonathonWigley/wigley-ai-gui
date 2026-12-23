@@ -95,11 +95,7 @@ export interface WantsState {
     read: ReadCard | undefined,
     isSending: (move: CardMove) => boolean,
   ): boolean;
-  // Drops the plan want a written move settled; a pending unlink or clear stays until `dropSettled` reads it done. True
-  // when the record changed.
-  settled(move: CardMove): boolean;
-  // Drops the want behind a refused move; true when the record changed.
-  refused(move: CardMove): boolean;
+  dropWant(move: CardMove): boolean;
   record(): WantsRecord;
 }
 
@@ -515,15 +511,7 @@ export function createWantsState(log: PluginLog): WantsState {
         dropPlan(card, read.plan);
       return doneUnlinks.length > 0 || doneClears.length > 0 || isPlanDropped;
     },
-    settled(move) {
-      switch (move.kind) {
-        case 'plan':
-          return dropPlan(move.card, move.folder);
-        default:
-          return false;
-      }
-    },
-    refused(move) {
+    dropWant(move) {
       switch (move.kind) {
         case 'link':
           return removeFrom(rows, move.row, [move.card]);
