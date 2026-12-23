@@ -103,7 +103,7 @@ Critical path: 01 → 03 → 05 → 06 → 07 → 08
 
 ### Wave 5
 - [x] [Doc re-read](07-doc-re-read.md) — after 01, 02, 03, 04, 05, 06
-- [ ] [Final verification](08-final-verification.md) — after 07
+- [x] [Final verification](08-final-verification.md) — after 07
 
 ## Run log
 
@@ -117,6 +117,7 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - 05 · standard · 9fefc9e9a · diff read; typecheck passes · concerns: the attaching test row relies on the attach not settling within one microtask
 - 06 · deep · 47b6158b5 · diff read, npm run typecheck passed · concerns: a stop pending when the app quits is never told; the last sample must match CPU times read before the probe, so a sample that charges CPU to its target would stop nothing (live check confirms)
 - 07 · standard · 9bb387c77 · diff read against the code; the plan-stuck-stop grep prints nothing · concerns: none
+- 08 · strong-low · none · live run on a90d4539f, Haiku 5.5: checks 1, 2, 4, 5, 6, 7, 8 passed; 3 passed on a rerun whose command can end by itself; every stuck command stopped 54 to 67 s after its start or the app restart; no healthy command stopped; a stopped session fixed its command and finished its task · concerns: none
 ### Contract changes
 - taskShellOf(taskId, files): as planned → taskShellOf(taskId, files, processes) · why: picking the match whose parent does not match needs parent pids · consumers: none · group 03
 - taskShellOf(taskId, files, processes) → taskShellOf(taskId, files, topDownPids) · why: the topmost process is the first in top-down order · consumers: none · review fix 1
@@ -152,6 +153,7 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - close pass · 807f5adf2 · 9 items
 ### Test gate
 - Medium: a new watch that stops a session's commands · whole suite, by the manager's landing rule · skipped: none · known: none · on 9cb04d2df (main 1.129.2 merged in): 1077 files, 26601 passed, typecheck passed; lint failed on one line's format, fixed in the next commit
+- Medium · whole suite on a90d4539f (main 1.130.0 merged in): 1077 files, 26685 passed; typecheck and lint passed
 
 ## Hand-off
 

@@ -1,6 +1,6 @@
 # 08 — Final verification
 
-Status: in progress
+Status: done
 Type: Task
 Wave: 5 · Depends on: 07 (runs on the finished tree)
 Plan: [plan.md](plan.md)
@@ -29,3 +29,5 @@ Done when: every check above has its result written in Proof, with the app log l
 Commit:    none
 
 ## Proof
+
+Commit none · proof: live run on a90d4539f, Haiku 5.5: checks 1, 2, 4, 5, 6, 7, 8 passed; 3 passed on a rerun whose command can end by itself; every stuck command stopped 54 to 67 s after its start or the app restart; no healthy command stopped; a stopped session fixed its command and finished its task · concerns: none
