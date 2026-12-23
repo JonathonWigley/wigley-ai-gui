@@ -8,7 +8,7 @@ changes for the user.
 
 ### Changed
 
-- The only picture in a paragraph of a form now uses the card's full width, up to most of the window's height.
+- The only picture in a paragraph of a form now uses the card's full width, however tall that makes it.
 - Workers of a manager now start with a line naming the research search commands instead of the whole research index, about 5,000 fewer tokens per start.
 
 ### Fixed
