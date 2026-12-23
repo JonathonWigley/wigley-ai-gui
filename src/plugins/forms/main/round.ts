@@ -152,11 +152,31 @@ export function userOnlyItemNames(
   kinds: readonly MainItemKind[],
   round: Round,
 ): string[] {
-  return kinds
-    .filter((kind) => kind.userOnly === true)
-    .flatMap((kind) =>
-      itemsOf(round, kind).map((_, i) => `${kind.noun} ${i + 1}`),
-    );
+  return itemNamesWhere(kinds, round, (kind) => kind.userOnly === true);
+}
+
+export function userAnsweredItemNames(
+  kinds: readonly MainItemKind[],
+  round: Round,
+): string[] {
+  return itemNamesWhere(
+    kinds,
+    round,
+    (kind, item, index) =>
+      kind.userOnly === true || approvesAnyChoice(kind, item, index),
+  );
+}
+
+function itemNamesWhere(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  isNamed: (kind: MainItemKind, item: unknown, index: number) => boolean,
+): string[] {
+  return kinds.flatMap((kind) =>
+    itemsOf(round, kind).flatMap((item, i) =>
+      isNamed(kind, item, i + 1) ? [`${kind.noun} ${i + 1}`] : [],
+    ),
+  );
 }
 
 // The kind's entries in a body: the one place main narrows body entries.

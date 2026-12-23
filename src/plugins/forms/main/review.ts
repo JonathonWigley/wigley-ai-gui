@@ -64,7 +64,7 @@ import {
   itemTitleOf,
   readFormBody,
   shownItemIndex,
-  userOnlyItemNames,
+  userAnsweredItemNames,
   wholeOf,
 } from './round';
 
@@ -262,16 +262,16 @@ export function handOffText(
       `${MAX_SEND_BACKS}. Pass the critic's report whole in ${ROUND_PASS_TOOL} ` +
       `or ${ROUND_SEND_BACK_TOOL} looks.`,
   );
-  const userOnlyNames = userOnlyItemNames(kinds, round);
+  const userAnsweredNames = userAnsweredItemNames(kinds, round);
   const answerStep =
-    userOnlyNames.length === 0
+    userAnsweredNames.length === 0
       ? `${ROUND_ANSWER_TOOL} when every item settles or you are sure of ` +
         'every item; '
       : '';
   const recommendOnly =
-    userOnlyNames.length === 0
+    userAnsweredNames.length === 0
       ? ''
-      : ` Only the user answers ${userOnlyNames.join(', ')}: send your pick ` +
+      : ` Only the user answers ${userAnsweredNames.join(', ')}: send your pick ` +
         `for each as its recommend in ${ROUND_PASS_TOOL}.`;
   const nextLine =
     (lookLines.length === 0
