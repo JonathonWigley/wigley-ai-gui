@@ -157,6 +157,7 @@ class RequestTests(unittest.TestCase):
             ("cd /r&&(cd /o);git commit -m x", "/r"),
             ("W=/r/wt; cd $W && git commit -m x", "/r/wt"),
             ("W=/r X=$W/wt; git -C ${X} commit -m x", "/r/wt"),
+            ("export W=/r/wt; git -C $W commit -m x", "/r/wt"),
             ("ls\ncd /r/wt\ngit commit -m x", "/r/wt"),
             ("cd /r/wt # the worktree\ngit commit -m x", "/r/wt"),
             ("cd /r/wt && \\\n  git commit -m x", "/r/wt"),

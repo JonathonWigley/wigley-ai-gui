@@ -53,6 +53,7 @@ import {
   exDefinitionProblem,
 } from './ex-definitions';
 import { isScrolledToEnd, scrollStepPx } from '../../shared/content-scroll';
+import { spellSpaces } from '../../shared/key-hints';
 import { createListeners } from '../../shared/listeners';
 import { findLanguageByFile, loadLanguage } from './languages';
 import { popupTakesKey, prefixCompletion } from './prefix-completion';
@@ -782,9 +783,6 @@ export function editsTextOutsideInsert(
   return isCharacter || (isEditingKey && !event.shiftKey);
 }
 
-// A key vim does not match and names in `<…>` form is reported unhandled, so
-// the browser or CodeMirror's keymap would edit the text with it. This runs
-// after vim's keydown handler.
 function swallowsTextKeysOutsideInsert() {
   return EditorView.domEventHandlers({
     keydown: (event, view) => {
@@ -997,9 +995,10 @@ export const createCodeMirrorVimHost: CreateEditorHost = (
     // Vim runs a complete bind at once instead of waiting for a longer one, so
     // the leader's own default bind goes before the binds that use it. Vim
     // files a default under no mode, which its typings leave out.
-    if (!unmappedLeaders.has(keymap.leader)) {
-      Vim.unmap(keymap.leader, undefined as unknown as string);
-      unmappedLeaders.add(keymap.leader);
+    const leader = spellSpaces(keymap.leader);
+    if (!unmappedLeaders.has(leader)) {
+      Vim.unmap(leader, undefined as unknown as string);
+      unmappedLeaders.add(leader);
     }
     for (const { keys, to, mode } of noremaps(keymap, groups)) {
       if (namesExCommand(keys)) {

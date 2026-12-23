@@ -33,7 +33,7 @@ FILE_TOOLS = {"Edit": "edit", "MultiEdit": "edit", "NotebookEdit": "edit", "Writ
 PUNCTUATION = "();<>|&\n"
 OPERATOR_CHARACTERS = frozenset(PUNCTUATION)
 REDIRECT_CHARACTERS = frozenset("<>")
-COMMAND_WORD_LEADERS = frozenset({"then", "do", "else", "{", "!"})
+COMMAND_WORD_LEADERS = frozenset({"then", "do", "else", "{", "!", "export"})
 CD_OPTIONS = frozenset({"-L", "-P", "--"})
 ASSIGNMENT = re.compile(r"([A-Za-z_]\w*)=(.*)", re.ASCII | re.DOTALL)
 VARIABLE = re.compile(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))", re.ASCII)
@@ -102,8 +102,9 @@ def commit_paths(command: str, cwd: str, run_git: RunGit) -> list[str] | None:
     what each earlier `git add` on the line stages (its pathspec, or the top level of its git folder for a bare `-A`
     or `-u`, which stages the whole working tree), and the commit's own pathspec. A commit given a pathspec (or
     `--pathspec-from-file`) without `-i`, or under `-o`, commits its pathspec alone, as git does. None when `command`
-    runs no `git commit`, does not tokenize, or commits in a folder the line does not tell. A failed read of the staged or tracked paths adds nothing and ends those
-    reads; a bare add whose top-level read fails names its git folder."""
+    runs no `git commit`, does not tokenize, or commits in a folder the line does not tell. A failed read of the
+    staged or tracked paths adds nothing and ends those reads; a bare add whose top-level read fails names its git
+    folder."""
     commit = _find_commit(command, cwd)
     if commit is None:
         return None
