@@ -19958,6 +19958,53 @@ describe('createChatSessions note turn', () => {
     ]);
   });
 
+  it.each([
+    {
+      given: 'the note turn itself',
+      replayUpToTheEnd: (events: AgentProcessEvents) => {
+        replayNoteSoFar(events);
+        events.agentEvent({ type: 'turnEnded', at: 2300 });
+      },
+      refusedAt: 2300,
+      isBlocked: false,
+      reportedAt: [],
+    },
+    {
+      given: 'a later turn',
+      replayUpToTheEnd: (events: AgentProcessEvents) => {
+        replayNoteThenALaterTurn(events);
+        events.agentEvent({ type: 'turnEnded', at: 3100 });
+      },
+      refusedAt: 3100,
+      isBlocked: true,
+      reportedAt: [3100],
+    },
+  ])(
+    'restore_NoteTurnMark_RefusalOf: $given',
+    async ({ replayUpToTheEnd, refusedAt, isBlocked, reportedAt }) => {
+      const test = await restoredAfterTheNote((events) => {
+        replayUpToTheEnd(events);
+        events.agentEvent({
+          type: 'turnBlocked',
+          at: refusedAt,
+          block: {
+            reason: 'signIn',
+            message: FAKE_SIGNED_OUT_ERROR,
+            resetsAt: null,
+          },
+        });
+        events.activity('idle');
+      });
+
+      expect(test.chat.sessions()[0].blocked !== null).toBe(isBlocked);
+      expect(
+        emittedOf(test, 'agentEvent')
+          .filter(({ event }) => event.type === 'turnBlocked')
+          .map(({ event }) => event.at),
+      ).toEqual(reportedAt);
+    },
+  );
+
   it('restore_NoteTurnMark_LaterTurnRunning_IsLeftToRun', async () => {
     const test = await restoredAfterTheNote(
       (events) => {

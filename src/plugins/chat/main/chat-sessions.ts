@@ -3550,7 +3550,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           !isDetached &&
           session.restartedProcessStart !== processStart;
         const isLiveEvent = isLive(session, processStart);
-        const noteTurn = isLiveEvent ? runningNoteTurnOf(session) : null;
+        const isEndedNotesRefusal =
+          replay.isReplaying &&
+          event.type === 'turnBlocked' &&
+          session.noteTurn?.endedAt === event.at;
+        const eventsNoteTurn = isEndedNotesRefusal
+          ? session.noteTurn
+          : runningNoteTurnOf(session);
+        const noteTurn = isLiveEvent ? eventsNoteTurn : null;
         // A replayed call too, so a subagent's call from while the app was
         // closed still reads as that subagent's.
         if (isLiveEvent && event.type === 'toolStarted') {
