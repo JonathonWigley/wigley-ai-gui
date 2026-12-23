@@ -86,7 +86,8 @@ The line
   rebuild work as for any expander.
 - Its CSS is the compaction line's: `--wg-fg-tertiary`, `--wg-text-12`, tabular numbers, a 1px `--wg-border-default` rule on
   each side, centred. The whole width is one button. Hover changes only the colour, to `--wg-fg-secondary`. The marker is
-  the kit's own chevron, which turns down when open.
+  the mock's small filled triangle, `▸` closed and `▾` open, at the line's own text size and one space from the text; the kit's
+  chevron is hidden on this line.
 - The opened box: `--wg-block-background`, 1px `--wg-border-subtle`, `--wg-radius-sm`, text `--wg-fg-secondary`, bold parts
   `--wg-fg`, line height 1.5. It holds the carried text as markdown (`kit.markdown`) as main answers it, without the marker lines.
 - The layout's `RestartInput` is the entry's fields but `path`, plus `text(): Promise<string | null>`. The page adds `text`
@@ -118,7 +119,7 @@ The running state
 - `clearCompaction` for `'restart'` forgets the slot and emits no `compactionEnded`: no harness compaction ran.
 
 The preview and the changelog
-- `previewEntries()` gains one `restart` entry, id `preview-restart`, right after `preview-14`: 202000 → 29000, `auto`,
+- `previewEntries()` gains one `restart` entry, id `preview-restart`, after `preview-14` with a plain message on each side: 202000 → 29000, `auto`,
   9000 ms, with a made-up path outside any user folder. Its text is an exported constant holding the mock's four parts
   (Task list, Your words, Edited files, Note) between the two marker lines.
 - The preview's first user entry, `preview-1`, gets the same carried text ahead of its own text. It draws as it does today,

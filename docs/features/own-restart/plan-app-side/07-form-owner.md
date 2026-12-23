@@ -1,6 +1,6 @@
 # 07 — Who owns a form
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the saved form's format and who gets a form back, across the form service, forms and managers
 Wave: 2 · Depends on: 03
@@ -183,3 +183,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit 6b52b7ea1 · proof: typecheck clean; 4927 tests of agent-forms, forms, managers, primer and audio-picker pass; the host-id grep finds only the folder rule · concerns: no service test covers owns on the submit context or its false answer for a null host id; no test covers a form its reviewer finished that is not yet returned reading isHeld false; the forms start tests rely on the folder watch plus one flush

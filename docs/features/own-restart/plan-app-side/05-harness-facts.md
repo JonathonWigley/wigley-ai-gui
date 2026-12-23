@@ -1,6 +1,6 @@
 # 05 — What the harness must tell
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the harness contract and the fake's members that 09, 14, 15, 16, 17, 19 and 20 consume
 Wave: 2 · Depends on: 01
@@ -137,3 +137,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit 63b5e17bb · proof: typecheck clean; 1864 tests of claude-code, agents, the fake harness, usage, auto-compact, manifests and the README coverage pass; the chat suite waits for 06 · concerns: FAKE_TURN_TEXTS lists the special texts a second time beside the branches in send; in Claude order a send, end and releaseEnd in one tick can emit ended before turnStarted; the settings text and README name own-restart.on, which 17 adds

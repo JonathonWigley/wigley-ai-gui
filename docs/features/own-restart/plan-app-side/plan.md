@@ -291,9 +291,9 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [x] [The shared usage fold](04-usage-fold.md)
 
 ### Wave 2
-- [ ] [What the harness must tell](05-harness-facts.md) — after 01
-- [ ] [A gate that waits](06-waiting-gate.md) — after 01
-- [ ] [Who owns a form](07-form-owner.md) — after 03
+- [x] [What the harness must tell](05-harness-facts.md) — after 01
+- [x] [A gate that waits](06-waiting-gate.md) — after 01
+- [x] [Who owns a form](07-form-owner.md) — after 03
 - [x] [Workflow keeps its run](11-workflow-keeps-run.md) — after 03
 
 ### Wave 3
@@ -332,6 +332,9 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 04 · standard · e6d955a67 · typecheck clean; tests of src/shared and src/plugins/auto-compact pass · concerns: auto-compact/page/demo-steps.ts lists send-gate.ts and start.ts for auto-compact.compact, not src/shared/latest-usage.ts
 - 01 · hard · bfa5a33f5 · typecheck clean; 2965 tests of chat, carried text, titles and transcripts pass; no page file names carried-text · concerns: the case "clearing a restart trigger emits no compactionEnded" has code and no test: 15 owns the test; the log line of an ended restart still says compaction ended; a real carried text needs hard breaks or blank lines between its parts to draw as the mock does; some comment lines in layout.d.ts run past their neighbours
 - 11 · hard · 772b1161c · diff read against the document: every Produces present; the tree typechecks with it in · concerns: docs/features/workflow/design.md does not describe the carried change (Signals table, run-switch table, flows.json): 21 owns it; an undo empties reloadsDue even when an earlier swap still owed reloads; the headless row asserts the note on the first result, not that it shows once
+- 05 · hard · 63b5e17bb · typecheck clean; 1864 tests of claude-code, agents, the fake harness, usage, auto-compact, manifests and the README coverage pass; the chat suite waits for 06 · concerns: FAKE_TURN_TEXTS lists the special texts a second time beside the branches in send; in Claude order a send, end and releaseEnd in one tick can emit ended before turnStarted; the settings text and README name own-restart.on, which 17 adds
+- 07 · deep, tests on hard · 6b52b7ea1 · typecheck clean; 4927 tests of agent-forms, forms, managers, primer and audio-picker pass; the host-id grep finds only the folder rule · concerns: no service test covers owns on the submit context or its false answer for a null host id; no test covers a form its reviewer finished that is not yet returned reading isHeld false; the forms start tests rely on the folder watch plus one flush
+- 06 · deep · dd25d0ebc · typecheck clean; all 2896 tests of src/plugins/chat pass, the chat suite 05 owed included · concerns: a gate run may start while restingStart is still set, so an isTurnWorkRunning check before its first await can read busy (09, 15); taken relies on the plugin having removed the waiting row, else it is written as an ordinary message; the message row for taken settles as send in the test, so only the restart table covers taken; AGENTS.md about 1068-1072, auto-compact/design.md about 90-92 and agent-chat/design.md gate lines are stale (21)
 ### Contract changes
 ### Rulings
 - Contract docs at ai own-restart 2bcfc0aa2 checked against tasks 08, 13, 14, 15, 17, 19 and design.md: the carried line keeps event, sessionId, oldHostSessionId, newHostSessionId, at, with projectDir, profile, titles, sent as additions; live approvals hold roundId and action; only 19 changed (build exits 1 for a bad live JSON) — manager amend 12550 — nothing · main agent
@@ -345,9 +348,38 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - A claim that switches the run or workflow also empties reloadsDue - dues belong to the run - nothing owed from the old run reads as a reload in the new one · group 11
 - An own claim of a due skill that is no reload uses up its due entry - a second load acts as today - a later plain reload of that skill acts as a claim · group 11
 - A carried event with a null host id folds as carried and leaves the store alone - there is no id to save under - nothing · group 11
+- 05 and 07 stopped on the monitor bounds for size, with no premise false: 05 split into the harness (same agent) and the fake harness (new agent), 07 source kept as written and its tests split over two new agents on hard - one context cannot hold the files - two agents may word fixtures differently · main agent
+- The restart line keeps the mock small filled triangle, turning down when open, in place of the app chevron - the manager sent the look back on that - the line alone draws its own marker · main agent
+- The window limits a restart size only when it is finite and above 0; start.ts tells a plan from a refusal by its sizes key - one function gives both answers - low · group 05
+- Each end signal logs its line just before it is sent - low · group 05
+- A second scriptReply before the first is used replaces it - as scriptAttach does - a test that scripts two ahead gets the last · group 05
+- A cold or context text leaves a scripted reply waiting - both are special texts - low · group 05
+- A scripted reply with a continuation emits nothing more once its turn is closed, an interrupt on the first replyEnded included - a test wanting the second entry then does not get it · group 05
+- useClaudeTurnOrder also holds back later sends and calls while an opening is pending - otherwise their events could come before turnStarted - they land a microtask later in this mode only · group 05
+- After failNextStartLate, calls before the failure are recorded and emit nothing - same rule as for a send - low · group 05
+- ownedForms uses the same rule as owns, so a row with no host id owns nothing there - it matches the manager decision - formsOf leaves out the folder-rule forms of such a row · group 07
+- isHeld also requires that the form has no end - a reviewer-finished form keeps heldFor until returned - it shows as finished a little early · group 07
+- holdsHostId and stringOrNull are exported - the service needs both rules - two extra exports · group 07
+- memory-form-store.ts has no edit - it takes the queries from form-store.ts - none · group 07
+- docs/features/managers/design.md and the approvedActions line of AGENTS.md were edited though off the Files line - the change made both untrue - two doc edits to revert · group 07
+- form-owner.test-support.ts holds the claims fakes and the owner query table for both stores - one more test file · group 07
+- toolSessionsFake().connect takes optional session info - a row with past ids could not be connected otherwise - one optional parameter · group 07
+- drawProbes_CopyAcrossARestart and openFields_ResendOfAPastConversation are rows of the tables that own the rules - a grep for the names finds nothing · group 07
+- restDetached and detachAll also drop the wait - a rested or detached row would keep a wait that blocks its queue - a late outcome after a detach is ignored · group 06
+- dropSendWait also calls skip - a runRestart awaiting the wait then ends instead of hanging - nothing · group 06
+- openSendWait calls run one microtask after the wait is set - the row must be queued and sendWait set first - callers must not expect run to have started when send returns · group 06
+- A restart whose row is busy when its wait ends waits again and its restart gates are asked again at that idle - the row changed since the gate answered - one extra script run · group 06
+- The write after a wait also stays put while a stop is requested, the process is not running or an interrupt hold is set, through letQueueGo shared with compactionEnded - the same conditions - a row waits for the next idle · group 06
+- next skips the set of gates already asked for that message, not an index - a gate added in the wait cannot shift the place - a gate added mid-wait with first is asked late, once · group 06
+- 08 is split from the start: the record file and its tests, the chat source with the open-sessions tests, then the chat-sessions and start tests by a fresh agent - 05 and 07 showed one context cannot hold such a group - fixtures may be worded differently · main agent
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
+- src/shared/fake-agent-harness.ts, emitVisualTurn - an interrupt in the same tick as the send left the hold timer to start afterwards - the hold starts only while the turn is open · group 05
+- src/plugins/claude-code/manifest.ts, compactWindows.families description - it said a change applies only to later sessions - names both uses · group 05
+- src/plugins/forms/contract.ts, RowForm - it sat between the exports comment and its type - moved above the comment · group 07
+- src/shared/agent-forms/form-service.test.ts, the two live-session cases - the ownership rule answered first - each starts from a file with no row id · group 07
+- src/plugins/chat/contract.ts and main/chat-sessions.ts, comments on the gates, compact, interrupt, sendNow, sendAllNow, restartAtIdle and runRestart - untrue with a gate that waits - reworded · group 06
 ### Review depth
 ### Review rounds
 ### Test gate
@@ -376,7 +408,8 @@ split, so whether this builds now or folds into the split is open.
 - An undone swap counts as one failed note, so a process that never starts ends in a compaction.
 - The spec's form case 10, a relay call still waiting in the old process, cannot occur in a row chat owns. 20 tests the old
   relay's abort and end in its place.
-- The line uses the app's own chevron, not the mock's `▸`. The look sign-off form says so.
+- The mock's `▸` turns to `▾` when the line is open, as every opening row in the app turns its marker. The look sign-off form
+  says so.
 
 **Accepted limits**
 - *Repeats.* A quit right after the carried event repeats a retro or log line. A waiting mail batch that already holds a

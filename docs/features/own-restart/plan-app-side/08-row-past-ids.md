@@ -1,6 +1,6 @@
 # 08 — The row's past ids and facts
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the saved fields, the record file and the facts that 09, 10, 12, 13, 15 and 18 consume
 Wave: 3 · Depends on: 01, 03, 06

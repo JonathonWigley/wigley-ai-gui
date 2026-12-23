@@ -17,7 +17,7 @@ button.div{width:100%;background:none;border:0;padding:0;font-family:inherit;cur
 <!-- Mock: three options for the restart mark in Chat -->
 <div class="opt"><p class="cap">1. A line that opens (mockup, click the line)</p><div class="pane">
 <div class="msg">The save tests pass. Next is the settings screen.</div>
-<button class="div" onclick="document.getElementById('c1').classList.toggle('hide')"><span>▸ Restarted 202k → 29k · auto · 9s</span></button>
+<button class="div" onclick="const isShut=document.getElementById('c1').classList.toggle('hide');this.querySelector('i').textContent=isShut?'▸':'▾'"><span><i style="font-style:normal">▸</i> Restarted 202k → 29k · auto · 9s</span></button>
 <div id="c1" class="carry hide"><b>Task list</b><br>3 of 5 done, on: settings screen<br><b>Your words</b><br>“keep the old layout for tablets”<br><b>Edited files</b><br>SettingsView.ts, settings.css<br><b>Note</b><br>Halfway through the settings screen. Next: hook up the reset button.</div>
 <div class="msg">The settings screen is in, with the old layout kept for tablets.</div></div></div>
 <div class="opt"><p class="cap">2. A plain line (mockup)</p><div class="pane">

@@ -1,6 +1,6 @@
 # 06 — A gate that waits
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · an async wait inside chat's send and restart paths, across process ends, clears and quits
 Wave: 2 · Depends on: 01
@@ -187,3 +187,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit dd25d0ebc · proof: typecheck clean; all 2896 tests of src/plugins/chat pass, the chat suite 05 owed included · concerns: a gate run may start while restingStart is still set, so an isTurnWorkRunning check before its first await can read busy (09, 15); taken relies on the plugin having removed the waiting row, else it is written as an ordinary message; the message row for taken settles as send in the test, so only the restart table covers taken; AGENTS.md about 1068-1072, auto-compact/design.md about 90-92 and agent-chat/design.md gate lines are stale (21)
