@@ -65,17 +65,22 @@ export interface UnpushedCommit {
   sha: string;
   subject: string | null; // null when the commit could not be read
   branch: string | null; // the branch it was made on; null when unknown
-  // `unpushed`: only local refs hold it or its copy. `lost`: no ref holds it or a copy. `unknown`: a named sha no known clone holds.
+  // `unpushed`: only local refs hold it or its copy. `lost`: no ref holds it or a copy. `unknown`: a sha no known clone holds, named or printed by the session's commit command.
   reason: 'unpushed' | 'lost' | 'unknown';
 }
 
+// `unread`: one plain sentence per reason the session's commits could not all be known. Both are empty when everything
+// reached a remote, or there is nothing to judge.
+export interface PushState {
+  unpushed: UnpushedCommit[];
+  unread: string[];
+}
+
 export interface ChecksMainExports {
-  // Waits for the session's commits still being recorded. `named`: full or short shas. Rejects when git cannot be read.
-  // [] when everything reached a remote, or there is nothing to judge.
-  pushStateOf(
-    sessionId: string,
-    named: readonly string[],
-  ): Promise<UnpushedCommit[]>;
+  // Waits for the session's running Bash calls that run a commit command, those there when it is asked, and for its
+  // commits still being recorded. `named`: full or short shas. Rejects when git cannot be read. A commit once judged
+  // pushed stays pushed.
+  pushStateOf(sessionId: string, named: readonly string[]): Promise<PushState>;
   // `since`: root → the HEAD the caller last saw; commits are read from there
   // (from `base` for a root it lacks). Waits for the session's check runs
   // still being recorded; never rejects.

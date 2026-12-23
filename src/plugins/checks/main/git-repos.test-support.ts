@@ -37,6 +37,7 @@ export const git = createProcessGit({
 let folders: string[] = [];
 // Gives each new commit its own author date, so no two look like copies.
 let commitCount = 0;
+let callCount = 0;
 
 export function removeRepos(): void {
   vi.unstubAllEnvs();
@@ -116,18 +117,24 @@ export function ownCommits(overrides: Partial<OwnCommitsDeps> = {}) {
   return { own, data, logs };
 }
 
-// A Bash call in `folder` that started a moment ago.
+// A live Bash call in `folder` that started a moment ago and ended just now.
 export function call(
   folder: string,
   command: string,
   output = '',
   roots: SettledBashCall['roots'] = [],
 ): SettledBashCall {
+  callCount += 1;
   return {
+    toolUseId: `use-${String(callCount)}`,
     command,
     output,
+    isError: false,
     startedAt: Date.now() - 2000,
+    endedAt: null,
+    replayed: false,
     folder,
+    isFolderReported: true,
     roots,
   };
 }

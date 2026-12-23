@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatEntry } from '../../../contracts/agent';
+import type { AgentEvent, ChatEntry } from '../../../contracts/agent';
 import type { CheckCommand } from '../../../contracts/contributions';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { createSlotStore } from '../../../shared/state/slot-store';
@@ -10,6 +10,7 @@ import {
   type CheckRunsDeps,
   createCheckRuns,
   type SessionRoot,
+  type SettledBashCall,
   type UncountedCheckRun,
 } from './check-runs';
 
@@ -187,6 +188,70 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
     }
   };
   return { runs, runCall, logs };
+}
+
+const STARTED: AgentEvent = {
+  type: 'toolStarted',
+  at: AT,
+  agentId: 'main',
+  toolUseId: 'use-1',
+  tool: 'Bash',
+  summary: '',
+};
+const FINISHED: AgentEvent = {
+  type: 'toolFinished',
+  at: AT,
+  agentId: 'main',
+  toolUseId: 'use-1',
+  ok: true,
+};
+
+// A session opened in APP whose one Bash call the test reports step by step:
+// `put` writes its entry, `event` reports an agent event, and `heard` holds
+// each call `onBashCall` heard.
+function commitCallSetUp() {
+  const store = createSlotStore(() => undefined);
+  const entries = store.publish(chatEntriesSlot);
+  const heard: SettledBashCall[] = [];
+  const runs = createCheckRuns({
+    git: fakeGit,
+    files: foldersThere,
+    entries: store.read(chatEntriesSlot, 'checks'),
+    paths: posixPaths,
+    homeDir: '/home/u',
+    now: () => AT,
+    log: () => {},
+    commands: () => COMMANDS,
+    onBashCall: (_sessionId, call) => {
+      heard.push(call);
+    },
+  });
+  runs.sessionOpened(SESSION, APP);
+  const put = (
+    command: string,
+    result: { text: string; isError: boolean } | null,
+  ) =>
+    entries.put(SESSION, {
+      kind: 'tool',
+      id: 'tool-1',
+      at: 0,
+      agentId: 'main',
+      toolUseId: 'use-1',
+      name: 'Bash',
+      input: { command },
+      summary: command,
+      result,
+      raw: [],
+    });
+  const event = (agentEvent: AgentEvent, replayed: boolean) =>
+    runs.agentEvent({
+      sessionId: SESSION,
+      profileDir: null,
+      hostSessionId: 'host-1',
+      event: agentEvent,
+      replayed,
+    });
+  return { runs, heard, put, event };
 }
 
 // A run of `kind` recorded from `command`, with its root's fake content id.
@@ -468,6 +533,126 @@ describe('createCheckRuns', () => {
     runCall(2, 'git commit -qm mine');
 
     expect(folders).toEqual([OTHER, APP]);
+  });
+
+  it('passes on a replayed commit call with its own times and the roots of its replay', async () => {
+    const { heard, runs, event, put } = commitCallSetUp();
+
+    put('git commit -qm mine', { text: '', isError: false });
+    event({ ...STARTED, at: AT - 9000 }, true);
+    event({ ...FINISHED, at: AT - 5000 }, true);
+    event(
+      {
+        type: 'fileWritten',
+        at: AT - 4000,
+        agentId: 'main',
+        path: `${OTHER}/a.ts`,
+      },
+      true,
+    );
+    await runs.commitCallsHeard(SESSION);
+
+    expect(heard).toEqual([
+      expect.objectContaining({
+        toolUseId: 'use-1',
+        startedAt: AT - 9000,
+        endedAt: AT - 5000,
+        replayed: true,
+        isFolderReported: false,
+        roots: [
+          { root: APP, mainClone: null },
+          { root: OTHER, mainClone: null },
+        ],
+      }),
+    ]);
+    expect((await runs.recorded(SESSION)).runs).toEqual([]);
+  });
+
+  it('passes on a replayed commit call whose result comes live', async () => {
+    const { heard, runs, event, put } = commitCallSetUp();
+    put('git commit -qm mine', null);
+    event(STARTED, true);
+
+    put('git commit -qm mine', { text: '', isError: false });
+    await runs.commitCallsHeard(SESSION);
+
+    expect(heard).toMatchObject([{ endedAt: null, replayed: true }]);
+  });
+
+  // Each row starts one live call, with no result, and asks.
+  it.each<{
+    name: string;
+    command: string | null;
+    after?: (session: ReturnType<typeof commitCallSetUp>) => void;
+    isWaiting: boolean;
+  }>([
+    {
+      name: 'waits for a running commit call',
+      command: 'git commit -qm mine',
+      isWaiting: true,
+    },
+    {
+      name: 'waits for a call whose command is not known yet',
+      command: null,
+      isWaiting: true,
+    },
+    {
+      name: 'waits for no other call',
+      command: 'npm test',
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the command shows no commit',
+      command: null,
+      after: ({ put }) => put('npm test', null),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the call has its result',
+      command: 'git commit -qm mine',
+      after: ({ put }) =>
+        put('git commit -qm mine', { text: '', isError: false }),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the turn ends',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event({ type: 'turnEnded', at: AT }, false),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the call ends with no result',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event(FINISHED, false),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once another process starts',
+      command: 'git commit -qm mine',
+      after: ({ event }) => event({ type: 'sessionStarted', at: AT }, false),
+      isWaiting: false,
+    },
+    {
+      name: 'stops waiting once the session is forgotten',
+      command: 'git commit -qm mine',
+      after: ({ runs }) => runs.forget(SESSION),
+      isWaiting: false,
+    },
+  ])('$name', async ({ command, after, isWaiting }) => {
+    const session = commitCallSetUp();
+    if (command !== null) {
+      session.put(command, null);
+    }
+    session.event(STARTED, false);
+
+    let isHeard = false;
+    void session.runs.commitCallsHeard(SESSION).then(() => {
+      isHeard = true;
+    });
+    after?.(session);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(isHeard).toBe(!isWaiting);
   });
 
   it('names a script check as Python runs it', async () => {

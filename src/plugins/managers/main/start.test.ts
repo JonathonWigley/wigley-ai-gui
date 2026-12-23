@@ -441,7 +441,7 @@ interface PartOptions {
   held?: Record<string, number>;
   // The checks' `factsOf`; no roots and no checks when not given.
   factsOf?: ChecksMainExports['factsOf'];
-  // The checks' `pushStateOf`; nothing unpushed when not given.
+  // The checks' `pushStateOf`; everything pushed when not given.
   pushStateOf?: ChecksMainExports['pushStateOf'];
   // `services.agentEnvironment`; empty when not given.
   environment?: Record<string, string>;
@@ -739,7 +739,7 @@ async function startPart(options: PartOptions = {}) {
       })),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
         factsOf: options.factsOf ?? (async () => ({ roots: [], checks: [] })),
-        pushStateOf: options.pushStateOf ?? (async () => []),
+        pushStateOf: options.pushStateOf ?? (async () => ALL_PUSHED),
       })),
       fakeDependency(formsMainKey, () => ({
         approvedActions: async (hostSessionId: string, roundId: string) =>
@@ -1573,14 +1573,19 @@ function wantsWith(
 
 type PushState = Awaited<ReturnType<ChecksMainExports['pushStateOf']>>;
 
-const UNPUSHED: PushState = [
-  {
-    sha: '1a2b3c4d5e6f7a8b',
-    subject: 'Fix the login check',
-    branch: 'login-fix',
-    reason: 'unpushed',
-  },
-];
+const ALL_PUSHED: PushState = { unpushed: [], unread: [] };
+const UNPUSHED: PushState = {
+  unpushed: [
+    {
+      sha: '1a2b3c4d5e6f7a8b',
+      subject: 'Fix the login check',
+      branch: 'login-fix',
+      reason: 'unpushed',
+    },
+  ],
+  unread: [],
+};
+const UNREAD_LINE = 'a commit made while the app was closed is not recorded';
 const UNPUSHED_LINE =
   'commit 1a2b3c4d5 "Fix the login check" on login-fix is on no remote';
 
@@ -5906,7 +5911,7 @@ describe('managersMainPart', () => {
   // ends a want another worker on the card still holds.
   it.each<{
     given: string;
-    pushState?: 'unpushed' | 'never' | 'rejects' | 'held';
+    pushState?: 'unpushed' | 'unread' | 'never' | 'rejects' | 'held';
     // The shas each push state read was asked about; unchecked when not given.
     asked?: string[][];
     // The cards the saved wants link to `w`, `[CARD]` by default.
@@ -6707,6 +6712,42 @@ describe('managersMainPart', () => {
       lines: [NOT_PUSHED_LINE],
     },
     {
+      given: 'a result whose commits could not all be known',
+      pushState: 'unread',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [leftOpenMail(UNREAD_LINE)],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
+      given: 'an unpushed done result naming an install',
+      pushState: 'unpushed',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [RELINK_W],
+      mailed: [
+        [
+          'm',
+          [
+            'The result of "Fix login" left docs/I1 open:',
+            UNPUSHED_LINE,
+            'Close each card once its commits are pushed.',
+            'Its install card was not opened: tell the user of the install once the commits are pushed.',
+          ].join('\n'),
+        ],
+      ],
+      lines: [NOT_PUSHED_LINE],
+    },
+    {
       given: 'a result whose Commits lines name two shas',
       asked: [['1a2b3c4', '5d6e7f8']],
       outcomes: [[closeArgs('I1', TWO_SHAS_TEXT), 'written']],
@@ -6971,8 +7012,9 @@ describe('managersMainPart', () => {
   ])('boardWiring_MovesCards: $given', async (row) => {
     const heldPush = deferred<PushState>();
     const read = {
-      pushed: async () => [],
+      pushed: async () => ALL_PUSHED,
       unpushed: async () => UNPUSHED,
+      unread: async () => ({ unpushed: [], unread: [UNREAD_LINE] }),
       never: () => new Promise<PushState>(() => undefined),
       rejects: async (): Promise<PushState> => {
         throw new Error('git broke');
@@ -7025,7 +7067,7 @@ describe('managersMainPart', () => {
     }
     const writesBefore = part.intakeWrites().length;
 
-    await row.act(part, () => heldPush.resolve([]));
+    await row.act(part, () => heldPush.resolve(ALL_PUSHED));
     if (row.beforeList === true) {
       await listDocs();
     }

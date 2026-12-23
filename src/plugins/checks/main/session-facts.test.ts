@@ -777,7 +777,9 @@ const gitOnPath = (() => {
   }
 })();
 
-describe('createSessionFacts over real clones', () => {
+// Each test runs real git: a second or two alone, several under a full suite's
+// load.
+describe('createSessionFacts over real clones', { timeout: 30_000 }, () => {
   const processes = hostNodeProcesses();
   const os = osPlatform(process.platform);
   const paths = os === 'windows' ? windowsPaths : posixPaths;

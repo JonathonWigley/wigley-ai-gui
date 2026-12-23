@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Git } from '../../../contracts/git';
-import type { ChatEntry } from '../../../contracts/agent';
+import type { AgentEvent, ChatEntry } from '../../../contracts/agent';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import {
   fakeDependency,
@@ -33,6 +33,7 @@ import {
   removeRepos,
   run,
 } from './git-repos.test-support';
+import type { SettledBashCall } from './check-runs';
 import type { OwnCommit } from './own-commits';
 import { checksMainPart } from './start';
 
@@ -42,7 +43,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const lineOf = (sha: string, subject: string, branch = 'main'): string =>
   `[${branch} ${sha.slice(0, 7)}] ${subject}\n 1 file changed\n`;
 
-describe.skipIf(!gitOnPath)('createOwnCommits', () => {
+// Each test runs real git: a second or two alone, several under a full suite's
+// load.
+describe.skipIf(!gitOnPath)('createOwnCommits', { timeout: 30_000 }, () => {
   afterEach(removeRepos);
 
   // Each case commits `mine` in a clone, then `peer`'s commit in the same one.
@@ -96,6 +99,156 @@ describe.skipIf(!gitOnPath)('createOwnCommits', () => {
       },
     ]);
     expect(await own.commitsOf(SESSION)).toHaveLength(1);
+  });
+
+  // `first` is the clone's own first commit, made while the call ran, as a
+  // peer's not yet recorded would be; `peer` is recorded.
+  it('records what a commit command shows no trace of from its folder’s reflog', async () => {
+    const startedAt = Date.now();
+    const clone = newClone();
+    commit(clone, 'peer');
+    const { own: peer, data } = ownCommits();
+    peer.bashCall('row-2', call(clone, 'git commit -qm peer'));
+    await peer.settled();
+    commit(clone, 'Fix `foo`');
+    const recordedFrom = async (command: string) => {
+      const saved = createMemoryFiles();
+      await saved.write('commits.jsonl', await data.read('commits.jsonl'));
+      const { own } = ownCommits({ data: saved });
+      own.bashCall(SESSION, { ...call(clone, command), startedAt });
+      return (await own.commitsOf(SESSION)).map(({ subject }) => subject);
+    };
+
+    const recorded = {
+      messageFile: await recordedFrom('git commit -qF msg.txt'),
+      escaped: await recordedFrom('git commit -qm "Fix \\`foo\\`"'),
+      afterKeyword: await recordedFrom(
+        'if true; then git commit -qF msg.txt; fi',
+      ),
+      unreadableCd: await recordedFrom('cd "$(pwd)" && git commit -qF msg.txt'),
+    };
+
+    expect(recorded).toEqual({
+      messageFile: ['first', 'Fix `foo`'],
+      escaped: ['first', 'Fix `foo`'],
+      afterKeyword: ['first', 'Fix `foo`'],
+      unreadableCd: ['first', 'Fix `foo`'],
+    });
+  });
+
+  it('records no commit in a clone with no remote, and says so once', async () => {
+    const clone = newClone();
+    commit(clone, 'mine');
+    const { own, logs } = ownCommits({
+      git: { ...git, hasRemote: async () => false },
+    });
+
+    own.bashCall(SESSION, call(clone, 'git commit -qm mine'));
+    own.bashCall(SESSION, call(clone, 'git commit -qF msg.txt'));
+
+    expect(await own.commitsOf(SESSION)).toEqual([]);
+    expect(await own.unresolvedOf(SESSION)).toEqual([]);
+    expect(logs).toEqual([expect.stringContaining(clone)]);
+  });
+
+  it.each<{ name: string; command: string; unresolved: string[] }>([
+    {
+      name: 'keeps',
+      command: 'cd "$(cat dir)" && git commit -m x',
+      unresolved: ['abc1234'],
+    },
+    {
+      name: 'drops, from a call that makes a repo,',
+      command: 'cd "$(mktemp -d)" && git init && git commit -m x',
+      unresolved: [],
+    },
+    {
+      name: 'drops, from a call that runs no commit command,',
+      command: 'cat old.log',
+      unresolved: [],
+    },
+  ])('$name a printed sha no clone holds', async ({ command, unresolved }) => {
+    const { own, data } = ownCommits({
+      git: { ...git, topLevel: async () => null },
+    });
+    own.bashCall(SESSION, call('/r/app', command, lineOf('abc1234', 'x')));
+    await own.settled();
+
+    const { own: reloaded } = ownCommits({ data });
+
+    expect(await reloaded.unresolvedOf(SESSION)).toEqual(unresolved);
+  });
+
+  it.each<{
+    name: string;
+    settled: Partial<SettledBashCall>;
+    isReadFailed?: boolean;
+    unreadCount: number;
+  }>([
+    {
+      name: 'a replayed call that tells nothing',
+      settled: { replayed: true },
+      unreadCount: 1,
+    },
+    {
+      name: 'no replayed call that failed',
+      settled: { replayed: true, isError: true },
+      unreadCount: 0,
+    },
+    { name: 'no live call that tells nothing', settled: {}, unreadCount: 0 },
+    {
+      name: 'a live call git could not be read for',
+      settled: {},
+      isReadFailed: true,
+      unreadCount: 1,
+    },
+  ])('has an unread sentence for $name', async (row) => {
+    const { own } = ownCommits({
+      git: {
+        ...git,
+        topLevel: async (folder) => folder,
+        headMoves: async () => {
+          if (row.isReadFailed === true) {
+            throw new Error('git exited 128');
+          }
+          return [];
+        },
+      },
+    });
+
+    own.bashCall(SESSION, {
+      ...call('/r/app', 'git commit -qF msg.txt'),
+      ...row.settled,
+    });
+
+    expect(await own.unreadOf(SESSION)).toHaveLength(row.unreadCount);
+  });
+
+  it('skips the replay of a call it dealt with, over a restart', async () => {
+    const clone = newClone();
+    commit(clone, 'mine');
+    const made = call(clone, 'git commit -qm mine');
+    const first = ownCommits();
+    first.own.bashCall(SESSION, made);
+    await first.own.settled();
+    const { own, logs } = ownCommits({ data: first.data, git: {} as Git });
+
+    own.bashCall(SESSION, { ...made, replayed: true });
+
+    expect(await own.commitsOf(SESSION)).toHaveLength(1);
+    expect(await own.unreadOf(SESSION)).toEqual([]);
+    expect(logs).toEqual([]);
+  });
+
+  it('says the saved record could not be read', async () => {
+    const data = {
+      ...createMemoryFiles(),
+      read: () => Promise.reject(new Error('EACCES')),
+    };
+
+    const { own } = ownCommits({ data });
+
+    expect(await own.unreadOf(SESSION)).toHaveLength(1);
   });
 
   it('leaves out a commit made before the call started', async () => {
@@ -174,13 +327,17 @@ describe.skipIf(!gitOnPath)('createOwnCommits', () => {
       'recent',
       sha,
     ]);
-    expect((await data.read('commits.jsonl')).split('\n')).toHaveLength(3);
+    const text = await data.read('commits.jsonl');
+    expect(text).not.toContain('"old"');
+    expect(text).not.toContain('not json');
   });
 });
 
-// The checks part, started with a session opened in `clone`. `runGitCall` runs
-// one live Bash call as chat reports it, `commitInto` committing while it runs;
-// `hook` sends the Bash call hook's request first.
+// The checks part, started with a session opened in `clone`. `startCall` and
+// `endCall` report one live commit call as chat does, and `runGitCall` runs it
+// whole, `commitInto` committing while it runs; `replayCall` replays it as a
+// re-attach does, its entry holding its result from the start. `hook` sends the
+// Bash call hook's request.
 function startedChecks(clone: string) {
   const handlers = new Map<string, HookHandler>();
   const harness = startMainPart(checksMainPart, {
@@ -230,30 +387,68 @@ function startedChecks(clone: string) {
   } satisfies ChatEntry;
   const hook = (request: unknown) =>
     handlers.get('checks.bashCall')?.({ id: SESSION } as AgentSession, request);
-  const runGitCall = (commitInto: string): string => {
-    entries.put(SESSION, entry);
+  const ended = { ...entry, result: { text: '', isError: false } };
+  const emit = (event: AgentEvent, replayed: boolean) =>
     harness.emit('chat.agentEvent', {
       sessionId: SESSION,
       profileDir: null,
       hostSessionId: 'host-1',
-      event: {
-        type: 'toolStarted',
-        at: Date.now() - 2000,
-        agentId: 'main',
-        toolUseId: 'use-1',
-        tool: 'Bash',
-        summary: command,
-      },
-      replayed: false,
+      event,
+      replayed,
     });
+  const started = (): AgentEvent => ({
+    type: 'toolStarted',
+    at: Date.now() - 2000,
+    agentId: 'main',
+    toolUseId: 'use-1',
+    tool: 'Bash',
+    summary: command,
+  });
+  const startCall = () => {
+    entries.put(SESSION, entry);
+    emit(started(), false);
+  };
+  const endCall = () => entries.put(SESSION, ended);
+  const printLine = (sha: string) =>
+    entries.put(SESSION, {
+      ...entry,
+      result: { text: lineOf(sha, 'mine'), isError: false },
+    });
+  const runGitCall = (commitInto: string): string => {
+    startCall();
     const sha = commit(commitInto, 'mine');
-    entries.put(SESSION, { ...entry, result: { text: '', isError: false } });
+    endCall();
     return sha;
   };
-  return { harness, checks, hook, runGitCall };
+  const replayCall = () => {
+    entries.put(SESSION, ended);
+    emit(started(), true);
+    emit(
+      {
+        type: 'toolFinished',
+        at: Date.now(),
+        agentId: 'main',
+        toolUseId: 'use-1',
+        ok: true,
+      },
+      true,
+    );
+  };
+  return {
+    harness,
+    checks,
+    hook,
+    startCall,
+    endCall,
+    printLine,
+    runGitCall,
+    replayCall,
+  };
 }
 
-describe.skipIf(!gitOnPath)('checksMainPart', () => {
+// Each test runs real git: a second or two alone, several under a full suite's
+// load.
+describe.skipIf(!gitOnPath)('checksMainPart', { timeout: 30_000 }, () => {
   afterEach(removeRepos);
 
   // The part's hook-up: chat's events record, and closing the session drops
@@ -265,8 +460,77 @@ describe.skipIf(!gitOnPath)('checksMainPart', () => {
     const sha = runGitCall(clone);
     harness.emit('sessions.closed', { sessionId: SESSION });
 
-    expect(await checks.pushStateOf(SESSION, [])).toEqual([
-      { sha, subject: 'mine', branch: 'main', reason: 'unpushed' },
+    expect(await checks.pushStateOf(SESSION, [])).toEqual({
+      unpushed: [{ sha, subject: 'mine', branch: 'main', reason: 'unpushed' }],
+      unread: [],
+    });
+  });
+
+  it('answers pushStateOf with the commit of a call that still runs when asked', async () => {
+    const clone = newClone();
+    const { checks, startCall, endCall } = startedChecks(clone);
+    startCall();
+
+    const asked = checks.pushStateOf(SESSION, []);
+    // Time for an answer that does not wait to miss the commit.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const sha = commit(clone, 'mine');
+    endCall();
+
+    expect((await asked).unpushed).toMatchObject([{ sha }]);
+  });
+
+  it('answers pushStateOf with the commit of a replayed call', async () => {
+    const clone = newClone();
+    const sha = commit(clone, 'mine');
+    const { checks, replayCall } = startedChecks(clone);
+
+    replayCall();
+
+    expect(await checks.pushStateOf(SESSION, [])).toMatchObject({
+      unpushed: [{ sha }],
+      unread: [],
+    });
+  });
+
+  it('keeps a commit pushed once its branch is squash-merged and deleted', async () => {
+    const clone = newClone();
+    run(clone, 'switch', '--quiet', '-c', 'feat');
+    const { checks, runGitCall } = startedChecks(clone);
+    const sha = runGitCall(clone);
+    run(clone, 'push', '--quiet', 'origin', 'feat');
+    const allPushed = { unpushed: [], unread: [] };
+    expect(await checks.pushStateOf(SESSION, [])).toEqual(allPushed);
+
+    run(clone, 'switch', '--quiet', 'main');
+    run(clone, 'merge', '--quiet', '--squash', 'feat');
+    commit(clone, 'A PR title');
+    run(clone, 'push', '--quiet', 'origin', 'main', ':feat');
+    run(clone, 'branch', '--quiet', '-D', 'feat');
+
+    expect(await checks.pushStateOf(SESSION, [sha.slice(0, 7)])).toEqual(
+      allPushed,
+    );
+  });
+
+  it('has an unread sentence for a session it never opened, not for one since closed', async () => {
+    const { harness, checks } = startedChecks(newFolder());
+    harness.emit('sessions.closed', { sessionId: SESSION });
+
+    const closed = await checks.pushStateOf(SESSION, []);
+    const neverOpened = await checks.pushStateOf('row-2', []);
+
+    expect(closed).toEqual({ unpushed: [], unread: [] });
+    expect(neverOpened.unread).toHaveLength(1);
+  });
+
+  it('answers pushStateOf unknown for a printed sha no clone holds', async () => {
+    const { checks, startCall, printLine } = startedChecks(newFolder());
+    startCall();
+    printLine('abc1234');
+
+    expect((await checks.pushStateOf(SESSION, [])).unpushed).toMatchObject([
+      { sha: 'abc1234', reason: 'unknown' },
     ]);
   });
 
@@ -306,7 +570,7 @@ describe.skipIf(!gitOnPath)('checksMainPart', () => {
     const sha = runGitCall(other);
 
     expect(
-      (await checks.pushStateOf(SESSION, [])).map((each) => each.sha),
+      (await checks.pushStateOf(SESSION, [])).unpushed.map((each) => each.sha),
     ).toEqual(row.isRecorded ? [sha] : []);
   });
 });

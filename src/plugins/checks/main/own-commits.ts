@@ -1,120 +1,88 @@
-import type { CommandPattern } from '../../../contracts/contributions';
-import { type Files, readIfPresent } from '../../../contracts/files';
-import type { Git, GitAuthoredCommit } from '../../../contracts/git';
-import type { PluginLog } from '../../../contracts/log';
+import type {
+  Git,
+  GitAuthoredCommit,
+  GitHeadMove,
+} from '../../../contracts/git';
 import type { Paths } from '../../../contracts/paths';
-import { matchAllCommands } from '../../../shared/command-match';
 import { errorText } from '../../../shared/error-text';
-import { fullPathOf, type SettledBashCall } from './check-runs';
+import type { SettledBashCall } from './check-runs';
+import {
+  COMMIT_COMMANDS,
+  type CommitCommands,
+  type CommitLine,
+  commitLinesOf,
+  readCommitCommands,
+} from './commit-commands';
+import {
+  type CommitStoreDeps,
+  createCommitStore,
+  type OwnCommit,
+} from './commit-store';
 
-// One commit a session's Bash call made. `authoredAt` and `committedAt` are in
-// seconds, `at` in epoch milliseconds.
-export interface OwnCommit {
-  row: string;
-  sha: string;
-  author: string;
-  authoredAt: number;
-  committedAt: number;
-  subject: string;
-  root: string;
-  // The clone's main tree when `root` is a linked worktree; null otherwise.
-  mainClone: string | null;
-  branch: string | null;
-  at: number;
-}
+export type { OwnCommit } from './commit-store';
 
-export interface OwnCommitsDeps {
-  git: Pick<Git, 'topLevel' | 'headMoves' | 'authoredCommit' | 'worktrees'>;
-  data: Pick<Files, 'read' | 'append' | 'write'>;
+export interface OwnCommitsDeps extends CommitStoreDeps {
+  git: Pick<
+    Git,
+    'topLevel' | 'headMoves' | 'authoredCommit' | 'worktrees' | 'hasRemote'
+  >;
   paths: Pick<
     Paths,
     'isAbsolute' | 'join' | 'parent' | 'expandTilde' | 'samePath'
   >;
   homeDir: string;
-  now(): number;
-  log: PluginLog;
 }
 
+// Every read waits for the file's load and the session's commits still being
+// recorded.
 export interface OwnCommits {
   bashCall(sessionId: string, call: SettledBashCall): void;
-  // Waits for the file's load and the session's commits still being recorded.
   commitsOf(sessionId: string): Promise<OwnCommit[]>;
+  // The shas the session's commit commands printed that no known clone held.
+  unresolvedOf(sessionId: string): Promise<string[]>;
+  // One sentence per reason some of the session's commits are not known.
+  unreadOf(sessionId: string): Promise<string[]>;
+  // Notes that these commits reached a remote, for good.
+  markPushed(sessionId: string, shas: readonly string[]): void;
   // Waits for every recording and file write.
   settled(): Promise<void>;
 }
 
-// A commit line git prints: `[<branch> (root-commit) <short sha>] <subject>`.
-interface CommitLine {
+// Where a commit was found: `dir` is a folder of its clone that is there.
+interface CommitPlace {
+  dir: string;
+  root: string;
+  mainClone: string | null;
   branch: string | null;
-  sha: string;
 }
 
-const FILE = 'commits.jsonl';
-const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 const MOVES_LIMIT = 200;
-const COMMIT_LINE =
-  /^\[(detached HEAD|[^\s\]]+)(?: \(root-commit\))? ([0-9a-f]{4,40})\] /gm;
-const COMMIT_COMMANDS = ['commit', 'cherry-pick', 'revert'];
-// `-C` is read as the pattern's project path, so `$NAME` in it expands.
-const GIT: CommandPattern = {
-  program: 'git',
-  words: [],
-  valueFlags: ['-c'],
-  projectPathFlag: '-C',
-};
-const CD: CommandPattern = { program: 'cd', words: [] };
 
-// Records the commits each session's own Bash calls make, one JSON line each
-// in `commits.jsonl`, kept 30 days and past the session's end. A call that
-// neither runs `git commit`, `cherry-pick` or `revert` nor prints a commit line
-// reads no git. A commit counts when a HEAD reflog of a folder the call may
-// have committed in holds it since the call started, and the call shows it is
-// its own: a printed short sha, or its subject in the command. A printed sha no
-// reflog held, as of a worktree the call removed, is looked up in the session's
-// clones.
+// Records the commits each session's own Bash calls make, kept 30 days and
+// past the session's end. A call that neither runs `git commit`, `cherry-pick`
+// or `revert` nor prints a commit line reads no git. A commit counts when a
+// HEAD reflog of a folder the call may have committed in holds it from while
+// the call ran, and the call shows it is its own: a printed short sha, or its
+// subject in the command. A printed sha no reflog held, as of a worktree the
+// call removed, is looked up in the session's clones; one a commit command
+// printed that none holds is kept as unresolved, unless the command also runs
+// `git init`. When a commit command shows none of these, every commit its
+// folder's reflog holds from while it ran is recorded, a peer's too, except one
+// a session has already recorded: a commit too many clears once pushed, and a
+// missed one reads as pushed. A commit in a clone with no remote is left out.
+//
+// A call dealt with is never read again, so a re-attach may replay it. A replayed
+// call that ran a commit command and tells nothing, unless it failed, and any
+// commit command git could not be read for, leave the session a sentence
+// (`unreadOf`), held in memory, and are not dealt with.
 export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
-  const { git, data, log, paths } = deps;
-  const commits = new Map<string, OwnCommit>();
+  const { git, log, paths } = deps;
+  const store = createCommitStore(deps);
   const pending = new Map<string, Set<Promise<void>>>();
-
-  const keyOf = ({ row, sha }: OwnCommit): string => `${row}\n${sha}`;
-
-  const load = async (): Promise<void> => {
-    try {
-      const text = (await readIfPresent(data, FILE)) ?? '';
-      const lines = text.split('\n').filter((line) => line !== '');
-      const oldest = deps.now() - KEPT_MS;
-      const kept: string[] = [];
-      for (const line of lines) {
-        const commit = commitOfLine(line);
-        if (commit !== null && commit.at >= oldest) {
-          commits.set(keyOf(commit), commit);
-          kept.push(line);
-        }
-      }
-      if (kept.length < lines.length) {
-        await data.write(FILE, kept.map((line) => `${line}\n`).join(''));
-      }
-    } catch (error) {
-      log(`own commits not loaded: ${errorText(error)}`);
-    }
-  };
-  const loaded = load();
-  let writes = loaded;
-
-  const keep = (commit: OwnCommit): void => {
-    if (commits.has(keyOf(commit))) {
-      return;
-    }
-    commits.set(keyOf(commit), commit);
-    writes = writes
-      .then(() => data.append(FILE, `${JSON.stringify(commit)}\n`))
-      .catch((error: unknown) => {
-        log(
-          `${commit.row}: commit ${commit.sha} not saved: ${errorText(error)}`,
-        );
-      });
-  };
+  // The calls being recorded, and each session's sentence per call not told.
+  const inHand = new Set<string>();
+  const unread = new Map<string, Map<string, string>>();
+  const clonesWithNoRemote = new Set<string>();
 
   const locate = async (
     root: string,
@@ -128,149 +96,277 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
     };
   };
 
-  const record = async (
+  const keep = async (
     sessionId: string,
-    { command, startedAt, folder, roots }: SettledBashCall,
-    lines: readonly CommitLine[],
-    lineFolders: readonly string[],
+    { sha, author, authoredAt, committedAt, subject }: GitAuthoredCommit,
+    { dir, root, mainClone, branch }: CommitPlace,
   ): Promise<void> => {
-    await loaded;
-    const since = Math.floor(startedAt / 1000);
-    const at = deps.now();
-    const keepCommit = (
-      { sha, author, authoredAt, committedAt, subject }: GitAuthoredCommit,
-      root: string,
-      mainClone: string | null,
-      branch: string | null,
-    ): void =>
-      keep({
-        row: sessionId,
-        sha,
-        author,
-        authoredAt,
-        committedAt,
-        subject,
-        root,
-        mainClone,
-        branch,
-        at,
-      });
+    if (!(await git.hasRemote(dir))) {
+      if (!clonesWithNoRemote.has(dir)) {
+        clonesWithNoRemote.add(dir);
+        log(`${sessionId}: commits in ${dir} not recorded: it has no remote`);
+      }
+      return;
+    }
+    store.keep({
+      row: sessionId,
+      sha,
+      author,
+      authoredAt,
+      committedAt,
+      subject,
+      root,
+      mainClone,
+      branch,
+      at: deps.now(),
+    });
+  };
 
-    const folders = new Set([
-      ...roots.map(({ root }) => root),
-      ...(folder === null ? [] : [folder]),
-      ...lineFolders,
-    ]);
+  const clonesOf = async (folders: Iterable<string>): Promise<Set<string>> => {
     const clones = new Set<string>();
-    for (const each of folders) {
-      const root = await git.topLevel(each);
+    for (const folder of new Set(folders)) {
+      const root = await git.topLevel(folder);
       if (root !== null) {
         clones.add(root);
       }
     }
+    return clones;
+  };
+
+  // Records the commits in the clones' reflogs the call shows are its own, and
+  // returns their shas, and whether every clone could be read.
+  const recordMatched = async (
+    sessionId: string,
+    call: SettledBashCall,
+    lines: readonly CommitLine[],
+    clones: ReadonlySet<string>,
+  ): Promise<{ found: string[]; isAllRead: boolean }> => {
     const found: string[] = [];
+    let isAllRead = true;
     for (const root of clones) {
       try {
-        const own = (await git.headMoves(root, MOVES_LIMIT))
-          .filter(
-            ({ commit, action, movedAt }) =>
-              movedAt >= since &&
-              COMMIT_COMMANDS.some((name) => action.startsWith(name)) &&
-              (lines.some(({ sha }) => commit.sha.startsWith(sha)) ||
-                (commit.subject !== '' && command.includes(commit.subject))),
-          )
-          .toReversed();
+        const moves = await git.headMoves(root, MOVES_LIMIT);
+        const own = commitMoves(moves, call).filter(
+          ({ sha, subject }) =>
+            lines.some((line) => sha.startsWith(line.sha)) ||
+            (subject !== '' && call.command.includes(subject)),
+        );
         if (own.length === 0) {
           continue;
         }
         const { mainClone, branch } = await locate(root);
-        for (const { commit } of own) {
+        for (const commit of own) {
           const line = lines.find(({ sha }) => commit.sha.startsWith(sha));
-          keepCommit(
-            commit,
+          await keep(sessionId, commit, {
+            dir: root,
             root,
             mainClone,
-            line === undefined ? branch : line.branch,
-          );
+            branch: line === undefined ? branch : line.branch,
+          });
           found.push(commit.sha);
         }
       } catch (error) {
+        isAllRead = false;
         log(`${sessionId}: commits of ${root} not read: ${errorText(error)}`);
       }
     }
+    return { found, isAllRead };
+  };
 
+  // The commit a printed line names, in the first clone that holds it.
+  const lookUp = async (
+    line: CommitLine,
+    roots: SettledBashCall['roots'],
+    clones: ReadonlySet<string>,
+  ): Promise<{ commit: GitAuthoredCommit; place: CommitPlace } | null> => {
     const candidates = [
       ...roots,
       ...[...clones]
         .filter((clone) => !roots.some(({ root }) => root === clone))
         .map((root) => ({ root, mainClone: null })),
     ];
+    for (const { root, mainClone } of candidates) {
+      const dir =
+        (await git.topLevel(root)) ??
+        (mainClone === null ? null : await git.topLevel(mainClone));
+      const commit =
+        dir === null ? null : await git.authoredCommit(dir, line.sha);
+      if (dir !== null && commit !== null) {
+        const place = {
+          dir,
+          root,
+          mainClone: mainClone ?? (await locate(dir)).mainClone,
+          branch: line.branch,
+        };
+        return { commit, place };
+      }
+    }
+    return null;
+  };
+
+  // Records every commit made while the call ran in the folders its commit
+  // commands ran in, or, when one cannot be read, in the session's clones;
+  // returns whether there was any.
+  const recordUnmatched = async (
+    sessionId: string,
+    call: SettledBashCall,
+    { commitFolders, runsInit }: CommitCommands,
+  ): Promise<boolean> => {
+    const scope = new Set<string>();
+    let isAnyUnreadable = false;
+    for (const folder of commitFolders) {
+      const root = folder === null ? null : await git.topLevel(folder);
+      if (root === null) {
+        isAnyUnreadable = true;
+      } else {
+        scope.add(root);
+      }
+    }
+    if (isAnyUnreadable && !runsInit) {
+      const { roots, folder } = call;
+      const wide = await clonesOf([
+        ...roots.map(({ root }) => root),
+        ...(folder === null ? [] : [folder]),
+      ]);
+      for (const clone of wide) {
+        scope.add(clone);
+      }
+    }
+    let isAnyFound = false;
+    for (const root of scope) {
+      const made = commitMoves(await git.headMoves(root, MOVES_LIMIT), call);
+      const unclaimed = made.filter(({ sha }) => !store.isRecorded(sha));
+      if (unclaimed.length < made.length) {
+        log(
+          `${sessionId}: ${String(made.length - unclaimed.length)} commits in ${root} left out: already recorded`,
+        );
+      }
+      if (unclaimed.length === 0) {
+        continue;
+      }
+      const { mainClone, branch } = await locate(root);
+      for (const commit of unclaimed) {
+        await keep(sessionId, commit, { dir: root, root, mainClone, branch });
+        isAnyFound = true;
+      }
+    }
+    return isAnyFound;
+  };
+
+  // Resolves to whether the call told what it committed. Rejects when git could
+  // not be read for it.
+  const record = async (
+    sessionId: string,
+    call: SettledBashCall,
+    lines: readonly CommitLine[],
+    commands: CommitCommands,
+  ): Promise<boolean> => {
+    const { folder, roots } = call;
+    const { runsCommit, runsInit, folders } = commands;
+    const clones = await clonesOf([
+      ...roots.map(({ root }) => root),
+      ...(folder === null ? [] : [folder]),
+      ...folders,
+    ]);
+    const { found, isAllRead } = await recordMatched(
+      sessionId,
+      call,
+      lines,
+      clones,
+    );
+    let isTold = found.length > 0;
     const unfound = lines.filter(
       (line) => !found.some((sha) => sha.startsWith(line.sha)),
     );
     for (const line of unfound) {
-      for (const { root, mainClone } of candidates) {
-        const dir =
-          (await git.topLevel(root)) ??
-          (mainClone === null ? null : await git.topLevel(mainClone));
-        if (dir === null) {
-          continue;
-        }
-        const commit = await git.authoredCommit(dir, line.sha);
-        if (commit !== null && commit.committedAt >= since) {
-          keepCommit(
-            commit,
-            root,
-            mainClone ?? (await locate(dir)).mainClone,
-            line.branch,
+      const held = await lookUp(line, roots, clones);
+      if (held === null) {
+        isTold = true;
+        if (runsCommit && !runsInit) {
+          store.keepUnresolved(sessionId, line.sha);
+        } else {
+          log(
+            `${sessionId}: printed commit ${line.sha} dropped: no known clone holds it, and the call ${runsInit ? 'made a repo' : 'ran no commit command'}`,
           );
-          break;
         }
+      } else if (held.commit.committedAt >= secondOf(call.startedAt)) {
+        isTold = true;
+        await keep(sessionId, held.commit, held.place);
+      } else {
+        log(
+          `${sessionId}: printed commit ${line.sha} dropped: older than its call`,
+        );
       }
+    }
+    if (isTold || !runsCommit) {
+      return true;
+    }
+    if (await recordUnmatched(sessionId, call, commands)) {
+      return true;
+    }
+    if (!isAllRead) {
+      throw new Error('no commit found, and a clone was not read');
+    }
+    log(
+      `${sessionId}: a commit command recorded nothing: no unrecorded commit was made where it ran`,
+    );
+    return runsInit;
+  };
+
+  const take = async (
+    sessionId: string,
+    call: SettledBashCall,
+    lines: readonly CommitLine[],
+    commands: CommitCommands,
+  ): Promise<void> => {
+    await store.loaded;
+    const { toolUseId, startedAt, replayed, isError } = call;
+    const key = `${sessionId}\n${toolUseId}`;
+    if (inHand.has(key) || store.isDealtWith(sessionId, toolUseId)) {
+      return;
+    }
+    inHand.add(key);
+    const ranAt = new Date(startedAt).toISOString();
+    let sentence: string | null = null;
+    try {
+      const isTold = await record(sessionId, call, lines, commands);
+      const isPlainFailure = isError && lines.length === 0;
+      if (replayed && !isTold && !isPlainFailure) {
+        sentence = `A commit command the session ran at ${ranAt}, while the app was closed, left no trace of what it committed.`;
+      }
+    } catch (error) {
+      log(`${sessionId}: commits not recorded: ${errorText(error)}`);
+      if (commands.runsCommit) {
+        sentence = `Git could not be read for a commit command the session ran at ${ranAt}, so what it committed is not known.`;
+      }
+    } finally {
+      inHand.delete(key);
+    }
+    const sentences = unread.get(sessionId) ?? new Map<string, string>();
+    unread.set(sessionId, sentences);
+    if (sentence === null) {
+      sentences.delete(toolUseId);
+      store.markDealtWith(sessionId, toolUseId);
+    } else {
+      sentences.set(toolUseId, sentence);
     }
   };
 
-  // The folders the command `cd`s into or names with `-C`, and whether it runs
-  // a git command that makes commits.
-  const readCommand = (command: string, callFolder: string | null) => {
-    let makesCommits = false;
-    const folders: string[] = [];
-    for (const match of matchAllCommands(command, [GIT, CD])) {
-      const isGit = match.pattern === GIT;
-      makesCommits ||=
-        isGit && COMMIT_COMMANDS.includes(match.positionals[0] ?? '');
-      if (match.cdUnreadable) {
-        continue;
-      }
-      let base = callFolder;
-      if (match.cdFolder !== null) {
-        base = fullPathOf(match.cdFolder, callFolder, deps);
-        if (base !== null) {
-          folders.push(base);
-        }
-      }
-      const named = isGit ? match.projectPath : match.positionals[0];
-      const full =
-        named === null || named === undefined
-          ? null
-          : fullPathOf(named, base, deps);
-      if (full !== null) {
-        folders.push(full);
-      }
-    }
-    return { makesCommits, folders };
+  const recorded = async (sessionId: string): Promise<void> => {
+    await store.loaded;
+    await Promise.all(pending.get(sessionId) ?? []);
   };
 
   return {
     bashCall(sessionId, call) {
-      const lines = [...call.output.matchAll(COMMIT_LINE)].map(
-        ([, branch = '', sha = '']): CommitLine => ({
-          branch: branch === 'detached HEAD' ? null : branch,
-          sha,
-        }),
+      const lines = commitLinesOf(call.output);
+      const commands = readCommitCommands(
+        call.command,
+        call.folder,
+        call.isFolderReported,
+        deps,
       );
-      const { makesCommits, folders } = readCommand(call.command, call.folder);
-      if (!makesCommits && lines.length === 0) {
+      if (!commands.runsCommit && lines.length === 0) {
         return;
       }
       let recordings = pending.get(sessionId);
@@ -278,47 +374,52 @@ export function createOwnCommits(deps: OwnCommitsDeps): OwnCommits {
         recordings = new Set();
         pending.set(sessionId, recordings);
       }
-      const recording = record(sessionId, call, lines, folders).catch(
-        (error: unknown) => {
-          log(`${sessionId}: commits not recorded: ${errorText(error)}`);
-        },
-      );
+      const recording = take(sessionId, call, lines, commands);
       recordings.add(recording);
       void recording.finally(() => recordings.delete(recording));
     },
     async commitsOf(sessionId) {
-      await loaded;
-      await Promise.all(pending.get(sessionId) ?? []);
-      return [...commits.values()].filter(({ row }) => row === sessionId);
+      await recorded(sessionId);
+      return store.commitsOf(sessionId);
     },
+    async unresolvedOf(sessionId) {
+      await recorded(sessionId);
+      return store.unresolvedOf(sessionId);
+    },
+    async unreadOf(sessionId) {
+      await recorded(sessionId);
+      return [
+        ...(store.isLoadFailed()
+          ? ['The saved record of the session’s commits could not be read.']
+          : []),
+        ...(unread.get(sessionId)?.values() ?? []),
+      ];
+    },
+    markPushed: (sessionId, shas) => store.markPushed(sessionId, shas),
     async settled() {
       await Promise.all([...pending.values()].flatMap((each) => [...each]));
-      await writes;
+      await store.settled();
     },
   };
 }
 
-// The commit a saved line holds; null for a line that holds none.
-function commitOfLine(line: string): OwnCommit | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (typeof value !== 'object' || value === null) {
-    return null;
-  }
-  const commit = value as Record<keyof OwnCommit, unknown>;
-  const isWhole =
-    [commit.row, commit.sha, commit.author, commit.subject, commit.root].every(
-      (field) => typeof field === 'string',
-    ) &&
-    [commit.authoredAt, commit.committedAt, commit.at].every(
-      (field) => typeof field === 'number',
-    ) &&
-    [commit.mainClone, commit.branch].every(
-      (field) => field === null || typeof field === 'string',
-    );
-  return isWhole ? (value as OwnCommit) : null;
+// The commits a reflog's moves made while the call ran, oldest first.
+function commitMoves(
+  moves: readonly GitHeadMove[],
+  { startedAt, endedAt }: SettledBashCall,
+): GitAuthoredCommit[] {
+  const until = endedAt === null ? Infinity : secondOf(endedAt);
+  return moves
+    .filter(
+      ({ action, movedAt }) =>
+        movedAt >= secondOf(startedAt) &&
+        movedAt <= until &&
+        COMMIT_COMMANDS.some((name) => action.startsWith(name)),
+    )
+    .map(({ commit }) => commit)
+    .toReversed();
+}
+
+function secondOf(epochMs: number): number {
+  return Math.floor(epochMs / 1000);
 }

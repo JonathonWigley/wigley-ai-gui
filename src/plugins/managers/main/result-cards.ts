@@ -34,10 +34,12 @@ export interface ResultCloses {
   settled: Promise<void>;
 }
 
-// What a result not pushed holds back: the closes of `cards`, or the install card on them.
+// What a result not pushed holds back: the closes of `cards`, the install card it names, or both.
 export interface LeftOpen {
   workerTitle: string;
-  held: 'close' | 'install';
+  holdsCloses: boolean;
+  holdsInstall: boolean;
+  // The cards whose closes are held; with none held, the card of the install card.
   cards: readonly CardId[];
   // Why the result counts as not pushed, a line each.
   reasons: readonly string[];
@@ -79,21 +81,29 @@ export function createResultCards(deps: ResultCardsDeps): ResultCards {
   };
 
   return {
-    reportLeftOpen(managerRow, { workerTitle, held, cards, reasons }) {
-      const [opening, closing] =
-        held === 'close'
-          ? [
-              `The result of "${workerTitle}" left ${cards.join(', ')} open:`,
-              'Close each card once its commits are pushed.',
-            ]
-          : [
-              `The install card on ${cards.join(', ')} for the result of "${workerTitle}" was not opened:`,
-              'Tell the user of the install once its commits are pushed.',
-            ];
+    reportLeftOpen(
+      managerRow,
+      { workerTitle, holdsCloses, holdsInstall, cards, reasons },
+    ) {
+      const named = cards.join(', ');
+      const opening = holdsCloses
+        ? `The result of "${workerTitle}" left ${named} open:`
+        : `The install card on ${named} for the result of "${workerTitle}" was not opened:`;
+      const asks: string[] = [];
+      if (holdsCloses) {
+        asks.push('Close each card once its commits are pushed.');
+        if (holdsInstall) {
+          asks.push(
+            'Its install card was not opened: tell the user of the install once the commits are pushed.',
+          );
+        }
+      } else {
+        asks.push('Tell the user of the install once its commits are pushed.');
+      }
       sendEvent(
         deps.mailbox,
         managerRow,
-        [opening, ...reasons, closing].join('\n'),
+        [opening, ...reasons, ...asks].join('\n'),
         { kind: 'cards-left-open', cards: [...cards], reasons: [...reasons] },
         (reason) => log(`result cards: cards-left-open not sent: ${reason}`),
       );

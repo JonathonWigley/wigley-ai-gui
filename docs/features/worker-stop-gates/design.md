@@ -101,19 +101,43 @@ agents wrote (`fileWritten`), and of each check run. A session's record starts w
 session opened before the checks plugin started (the plugin enabled or restarted at runtime) has no record.
 
 The plugin also records the **commits** each session's own Bash calls make (`own-commits.ts`), in `commits.jsonl` in
-its data folder, each with the session, clone and branch, kept 30 days and past the session's end. It reads git when a
-call that runs `git commit`, `cherry-pick` or `revert`, or prints git's `[<branch> <sha>]` commit line, gets its
-result. A commit counts when a HEAD reflog of a folder the call may have committed in holds it since the call started,
-and the call shows it is its own, by a printed short sha or its subject in the command; a printed sha no reflog holds,
-as of a worktree the call removed, is looked up in the session's clones. One gap: a background call gets its result as
-it starts, so a commit it makes later is not recorded (a follow-up).
+its data folder (`commit-store.ts`), each with the session, clone and branch, kept 30 days and past the session's end.
+It reads git when a call that runs `git commit`, `cherry-pick` or `revert` (after a shell keyword such as `then` too),
+or prints git's `[<branch> <sha>]` commit line, gets its result. A commit counts when a HEAD reflog of a folder the call
+may have committed in holds it from while the call ran, and the call shows it is its own, by a printed short sha or its
+subject in the command; a printed sha no reflog holds, as of a worktree the call removed, is looked up in the session's
+clones. The rest of the rules fail closed, since a commit missed reads as pushed:
 
-`pushStateOf` (`commit-push-state.ts`) judges the recorded commits, and the shas its caller names, by the refs their
-clones hold, with no fetch. A commit is pushed when a remote-tracking branch reaches it or its copy. A copy has its
-author and author date, as a rebase, cherry-pick or amend keeps them, and its subject; when no copy has its subject,
-every commit with its author and date must be pushed. A commit no ref holds, with no such copy, is also pushed when a
-later commit with its author and subject is. The rest are `unpushed`, `lost` (no ref holds it or a copy, or its clone
-is gone from disk) or `unknown` (a named sha no known clone holds).
+- A commit command that shows none of its commits (`git commit -qF msg.txt`) records every commit made while it ran in
+  the folder it ran in, or in the session's clones when that folder cannot be read, but for those a session already has
+  on record. A peer's commit caught this way clears once it is pushed.
+- A printed sha no known clone holds is kept as unresolved when the call runs a commit command, and judged as if the
+  caller named it. A call that also runs `git init` made a scratch repo, and its sha is dropped.
+- A commit in a clone with no remote is not recorded: it could never be pushed.
+- A call made while the app was closed is heard from chat's replay when the app re-attaches, with its original start and
+  end times. The file keeps each call dealt with, so a later replay skips it. Check runs still drop a replayed call,
+  since the content it ran on is gone.
+- A replayed commit command that tells nothing (one that failed aside), a commit command git could not be read for, and
+  a saved file that could not be read each give the session an **unread** sentence.
+- Everything else dropped is logged.
+
+One gap: a background call gets its result as it starts, so a commit it makes later is not recorded (a follow-up).
+
+`pushStateOf` answers with the `unpushed` commits and the `unread` sentences; both empty means everything reached a
+remote or there was nothing to judge. It first waits for the session's commit commands that run when it is asked, until
+their result, or until their turn or process ends without one; no other call is waited for. A session chat never opened
+since the app or this plugin started, with no commit on record, is unread; one opened and since closed is not. A commit
+judged pushed is marked so in the file and never judged again, so a squash-merge and a deleted branch do not bring it
+back as `lost`.
+
+It judges (`commit-push-state.ts`) the recorded commits, and the shas its caller names, by the refs their
+clones hold, with no fetch. A commit is pushed when a remote-tracking branch reaches it, or reaches a copy of it: a
+commit with its author, author date and subject, as a rebase or cherry-pick keeps. While a ref still holds the commit
+itself, only a copy committed no earlier counts, since an older one is what it was amended or picked from. Once no ref
+holds it, any pushed copy counts, and so do pushed rewordings (its author and author date) when all of them are pushed,
+and a later pushed commit with its author and subject, a `fixup! ` or `squash! ` prefix aside. The rest are `unpushed`,
+`lost` (no ref holds it or a copy, or its clone is gone from disk) or `unknown` (a sha, named or printed, no known clone
+holds).
 
 A kind is **required** in a root when the root's files changed since its base (below) match the `paths` of the kind's
 entries (pooled; a rename counts by its old and new path), or when the kind has no `paths` and its last run failed.

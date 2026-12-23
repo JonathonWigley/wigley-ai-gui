@@ -18,7 +18,7 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { checksMainKey, type UnpushedCommit } from '../../checks/contract';
+import { checksMainKey, type PushState } from '../../checks/contract';
 import {
   formsCardsSlot,
   formsHeldSlot,
@@ -1972,7 +1972,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     // Why the worker's result is not pushed, a line each, none when it is: its `Commits:` line says commits wait, one
-    // of its commits reached no remote, or their push state was not read within the deadline.
+    // of its commits reached no remote, not all of them could be known, or their push state was not read within the
+    // deadline.
     const unpushedReasonsOf = async (
       workerRow: string,
       body: string,
@@ -1986,9 +1987,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`result of ${titleOf(workerRow)}: commits not read: ${reason}`);
         return [...claimed, `its commits could not be read: ${reason}`];
       };
-      let commits: readonly UnpushedCommit[] | typeof TIMED_OUT;
+      let state: PushState | typeof TIMED_OUT;
       try {
-        commits = await withinDeadline(
+        state = await withinDeadline(
           checks.pushStateOf(workerRow, named),
           services.timers,
           RESULT_PUSH_DEADLINE_MS,
@@ -1996,10 +1997,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       } catch (error) {
         return unread(errorText(error));
       }
-      if (commits === TIMED_OUT) {
+      if (state === TIMED_OUT) {
         return unread('timed out');
       }
-      return [...claimed, ...commits.map(unpushedReasonOf)];
+      return [
+        ...claimed,
+        ...state.unpushed.map(unpushedReasonOf),
+        ...state.unread,
+      ];
     };
 
     // A fresh read of the manager's ledgers within the deadline, so the worker's ledger links reach the card wants; a
@@ -2104,7 +2109,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (holdsCloses || install !== null) {
           resultCards.reportLeftOpen(managerRow, {
             workerTitle: titleOf(workerRow),
-            held: holdsCloses ? 'close' : 'install',
+            holdsCloses,
+            holdsInstall: install !== null,
             cards: holdsCloses ? closing : [cards[0]],
             reasons: unpushed,
           });
