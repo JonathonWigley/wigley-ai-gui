@@ -2485,11 +2485,12 @@ describe('managersMainPart', () => {
     part.rows.set('m', sessionRow('m', 'Docs manager'));
 
     await part.enterDemo();
+    part.rows.set('m', sessionRow('m', 'API manager'));
     part.rows.delete('m');
     await part.emit('sessions.closed', { sessionId: 'm' });
 
     expect(part.released().events).toEqual([
-      { managerId: 'm', managerTitle: 'Docs manager', workers: 1 },
+      { managerId: 'm', managerTitle: 'API manager', workers: 1 },
     ]);
   });
 

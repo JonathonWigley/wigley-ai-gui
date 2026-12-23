@@ -2239,7 +2239,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     );
 
     const rowHostsHeard = rows.on((rowId, row) => {
-      if (row !== undefined && isHeld(published, rowId)) {
+      if (row !== undefined && isHeld(everyRowState(real, demo), rowId)) {
         titles.set(rowId, rowTitle(row));
       }
       if (row !== undefined && isRealManager(rowId)) {
