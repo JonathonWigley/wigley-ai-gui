@@ -8,7 +8,7 @@ import { registerSampleDemoSteps } from './sample-demo-steps';
 
 const NOW = 1_000_000;
 
-// The four sample steps over fakes that append to one ordered log: each added
+// The two sample steps over fakes that append to one ordered log: each added
 // page half logs `add <id>` and its dispose `remove <id>`, each draw `draw
 // <id>` and `undraw <id>`, and each shown sample is kept in `shown`.
 function registerSampleSteps() {
@@ -57,10 +57,8 @@ const CONTEXT = { scratchDir: '/scratch', sessions: { session: 's1' } };
 describe('workflow sample demo steps', () => {
   // Breaks: a step lost, or in the wrong section or order.
   it.each([
-    { id: 'workflow.small', order: 20, title: 'Small workflow' },
-    { id: 'workflow.medium', order: 30, title: 'Medium workflow' },
-    { id: 'workflow.spike', order: 40, title: 'Spike workflow' },
-    { id: 'workflow.large', order: 50, title: 'Large workflow' },
+    { id: 'workflow.build', order: 20, title: 'Build workflow' },
+    { id: 'workflow.spike', order: 30, title: 'Spike workflow' },
   ])('registers $id', ({ id, order, title }) => {
     const { stepOf } = registerSampleSteps();
 
@@ -77,53 +75,34 @@ describe('workflow sample demo steps', () => {
   // while the real one is added, or one left after the step.
   it('a step adds its demo page half for its life', async () => {
     const { stepOf, log } = registerSampleSteps();
-    const stage = await stepOf('workflow.small').enter(CONTEXT);
+    const stage = await stepOf('workflow.build').enter(CONTEXT);
     await stage.beats[0].show();
 
     stage.dispose();
 
     expect(log).toEqual([
-      'draw demo:small',
-      'add demo:small',
-      'unshow build',
-      'remove demo:small',
-      'undraw demo:small',
+      'draw demo:build',
+      'add demo:build',
+      'unshow make',
+      'remove demo:build',
+      'undraw demo:build',
     ]);
   });
 
-  // Breaks: a wrong done count, stage or fix count that ships with no other
-  // check.
+  // Breaks: a wrong done count or stage that ships with no other check.
   it.each([
     {
-      id: 'small',
+      id: 'build',
       name: 'Make',
-      stage: 'build',
+      stage: 'make',
       done: 1,
-      counters: {},
       turnRunning: true,
     },
     {
-      id: 'small',
+      id: 'build',
       name: 'Done',
       stage: 'done',
       done: 3,
-      counters: {},
-      turnRunning: false,
-    },
-    {
-      id: 'medium',
-      name: 'Make',
-      stage: 'build',
-      done: 1,
-      counters: { fix: 0 },
-      turnRunning: true,
-    },
-    {
-      id: 'medium',
-      name: 'Done',
-      stage: 'done',
-      done: 3,
-      counters: { fix: 1 },
       turnRunning: false,
     },
     {
@@ -131,7 +110,6 @@ describe('workflow sample demo steps', () => {
       name: 'Make',
       stage: 'build',
       done: 1,
-      counters: {},
       turnRunning: true,
     },
     {
@@ -139,12 +117,11 @@ describe('workflow sample demo steps', () => {
       name: 'Done',
       stage: 'done',
       done: 3,
-      counters: {},
       turnRunning: false,
     },
   ])(
     '$id beat $name shows its flow',
-    async ({ id, name, stage, done, counters, turnRunning }) => {
+    async ({ id, name, stage, done, turnRunning }) => {
       const { stepOf, shown } = registerSampleSteps();
       const entered = await stepOf(`workflow.${id}`).enter(CONTEXT);
 
@@ -157,7 +134,6 @@ describe('workflow sample demo steps', () => {
         stage: flow?.stage,
         done: flow?.checklist?.filter((item) => item.done).length,
         items: flow?.checklist?.length,
-        counters: flow?.counters,
         turnRunning: flow?.turnRunning,
       }).toEqual({
         sessionId: 's1',
@@ -165,7 +141,6 @@ describe('workflow sample demo steps', () => {
         stage,
         done,
         items: 3,
-        counters,
         turnRunning,
       });
     },
@@ -173,9 +148,9 @@ describe('workflow sample demo steps', () => {
 
   // Breaks: a beat that shows another stage's sample or review state, or a
   // closed run with no plan to draw.
-  it('the Large beats show the interview, the review states, then the closed run', async () => {
+  it('the Build beats show the checklist run, the interview, the review states, then the closed run', async () => {
     const { stepOf, shown } = registerSampleSteps();
-    const stage = await stepOf('workflow.large').enter(CONTEXT);
+    const stage = await stepOf('workflow.build').enter(CONTEXT);
 
     for (const beat of stage.beats) {
       await beat.show();
@@ -198,6 +173,8 @@ describe('workflow sample demo steps', () => {
               },
       })),
     ).toEqual([
+      { stage: 'make', review: null, countdownEndsAt: null, plan: null },
+      { stage: 'done', review: null, countdownEndsAt: null, plan: null },
       { stage: 'interview', review: null, countdownEndsAt: null, plan: null },
       ...(['ready', 'held', 'revising', 'released'] as const).map((state) => ({
         stage: 'planReady',
@@ -228,9 +205,9 @@ describe('workflow sample demo steps', () => {
 
   // Breaks: a demo review that names another file than the plan's, or a
   // released one still naming its reviewer.
-  it('the Large review beats name the plan file and their reviewer', async () => {
+  it('the Build review beats name the plan file and their reviewer', async () => {
     const { stepOf, shown } = registerSampleSteps();
-    const stage = await stepOf('workflow.large').enter(CONTEXT);
+    const stage = await stepOf('workflow.build').enter(CONTEXT);
 
     for (const beat of stage.beats) {
       await beat.show();

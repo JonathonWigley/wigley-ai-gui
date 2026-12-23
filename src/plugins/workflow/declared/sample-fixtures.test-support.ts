@@ -22,9 +22,8 @@ export const SAMPLE_WORKFLOWS: readonly WorkflowDecl[] =
 export const SAMPLE_PLAN_FORMAT: PlanFormat = SAMPLE_AURI_FILE.planFormat ?? {};
 
 // Fresh copies of single sample declarations.
-export const SAMPLE_SMALL: WorkflowDecl = sampleDeclared('small').decl;
-export const SAMPLE_MEDIUM: WorkflowDecl = sampleDeclared('medium').decl;
-export const SAMPLE_LARGE: WorkflowDecl = sampleDeclared('large').decl;
+export const SAMPLE_BUILD: WorkflowDecl = sampleDeclared('build').decl;
+export const SAMPLE_SPIKE: WorkflowDecl = sampleDeclared('spike').decl;
 
 // The sample plugin as a reader sees its source.
 export const SAMPLE_SOURCE: ContributionSource = {

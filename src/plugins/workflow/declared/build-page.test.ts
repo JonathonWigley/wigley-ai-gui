@@ -58,12 +58,12 @@ function stageOf(page: PageWorkflow, id: string) {
   return stage;
 }
 
-const SMALL = sampleDeclared('small');
-const LARGE = sampleDeclared('large');
+const SPIKE = sampleDeclared('spike');
+const BUILD = sampleDeclared('build');
 
-const largeFlow = (fields: Partial<SessionFlow> = {}): SessionFlow => ({
+const buildFlow = (fields: Partial<SessionFlow> = {}): SessionFlow => ({
   ...newFlow('s1', '/r'),
-  workflow: LARGE.id,
+  workflow: BUILD.id,
   stage: 'planReady',
   plan: samplePlan({
     title: 'Spec',
@@ -73,9 +73,9 @@ const largeFlow = (fields: Partial<SessionFlow> = {}): SessionFlow => ({
   ...fields,
 });
 
-const smallFlow = (fields: Partial<SessionFlow> = {}): SessionFlow => ({
+const spikeFlow = (fields: Partial<SessionFlow> = {}): SessionFlow => ({
   ...newFlow('s1', '/r'),
-  workflow: SMALL.id,
+  workflow: SPIKE.id,
   stage: 'build',
   checklist: [
     { text: 'a', done: true },
@@ -85,10 +85,37 @@ const smallFlow = (fields: Partial<SessionFlow> = {}): SessionFlow => ({
   ...fields,
 });
 
-describe('buildPageWorkflow › Small', () => {
-  const { page } = buildPage(SMALL);
+describe('buildPageWorkflow › Spike', () => {
+  const { page } = buildPage(SPIKE);
 
+  it.each([
+    { stage: 'build', fields: {}, status: 'paused' },
+    { stage: 'build', fields: { turnRunning: true }, status: 'running' },
+    { stage: 'done', fields: {}, status: 'done' },
+  ])('Status_$stage_$fields_Is$status', ({ stage, fields, status }) => {
+    expect(stageOf(page, stage).status(spikeFlow(fields))).toBe(status);
+  });
+
+  it('BuildProgress_CountsTheChecklist', () => {
+    const build = stageOf(page, 'build');
+
+    expect(build.statusProgress?.(spikeFlow())).toBe(' 1/3');
+    expect(build.chipProgress?.(spikeFlow())).toBe(' 1/3');
+  });
+
+  it('Checklist_IsTheDefaultChecklist_AndProgressTheCount', () => {
+    const flow = spikeFlow();
+
+    expect(page.checklist?.(flow)).toEqual(defaultChecklist(flow));
+    expect(page.progressText?.(flow)).toBe('1/3');
+    expect(page.hasPlan).toBeUndefined();
+  });
+});
+
+describe('buildPageWorkflow › Build', () => {
   it('Stages_KeepTheirOrderStepperAndSlot', () => {
+    const { page } = buildPage(BUILD);
+
     expect(
       page.stages.map(({ id, inStepper, stepSlot, order }) => ({
         id,
@@ -97,61 +124,47 @@ describe('buildPageWorkflow › Small', () => {
         order,
       })),
     ).toEqual([
-      { id: 'scope', inStepper: true, stepSlot: undefined, order: 0 },
-      { id: 'build', inStepper: true, stepSlot: undefined, order: 1 },
-      { id: 'check', inStepper: true, stepSlot: undefined, order: 2 },
-      { id: 'land', inStepper: true, stepSlot: 'land', order: 3 },
-      { id: 'done', inStepper: true, stepSlot: 'land', order: 4 },
-      { id: 'answered', inStepper: false, stepSlot: undefined, order: 5 },
+      { id: 'idle', inStepper: false, stepSlot: undefined, order: 0 },
+      { id: 'primer', inStepper: true, stepSlot: 'start', order: 1 },
+      { id: 'explore', inStepper: true, stepSlot: 'start', order: 2 },
+      { id: 'interview', inStepper: true, stepSlot: undefined, order: 3 },
+      { id: 'plan', inStepper: true, stepSlot: 'plan', order: 4 },
+      { id: 'coldRead', inStepper: true, stepSlot: 'plan', order: 5 },
+      { id: 'planReady', inStepper: true, stepSlot: 'make', order: 6 },
+      { id: 'make', inStepper: true, stepSlot: 'make', order: 7 },
+      { id: 'review', inStepper: true, stepSlot: undefined, order: 8 },
+      { id: 'fix', inStepper: true, stepSlot: undefined, order: 9 },
+      { id: 'land', inStepper: true, stepSlot: 'land', order: 10 },
+      { id: 'closed', inStepper: true, stepSlot: 'land', order: 11 },
+      { id: 'done', inStepper: true, stepSlot: 'land', order: 12 },
+      { id: 'answered', inStepper: false, stepSlot: undefined, order: 13 },
     ]);
   });
 
-  it.each([
-    { stage: 'build', fields: {}, status: 'paused' },
-    { stage: 'build', fields: { turnRunning: true }, status: 'running' },
-    { stage: 'done', fields: {}, status: 'done' },
-    { stage: 'answered', fields: {}, status: null },
-  ])('Status_$stage_$fields_Is$status', ({ stage, fields, status }) => {
-    expect(stageOf(page, stage).status(smallFlow(fields))).toBe(status);
-  });
+  it('Answered_HasNoStatusAndItsUnseenActivity', () => {
+    const { page } = buildPage(BUILD);
+    const answered = stageOf(page, 'answered');
 
-  it('BuildProgress_CountsTheChecklist', () => {
-    const build = stageOf(page, 'build');
-
-    expect(build.statusProgress?.(smallFlow())).toBe(' 1/3');
-    expect(build.chipProgress?.(smallFlow())).toBe(' 1/3');
-  });
-
-  it('Answered_HasItsUnseenActivity', () => {
-    expect(stageOf(page, 'answered').unseenActivity).toEqual({
+    expect(answered.status(buildFlow({ stage: 'answered' }))).toBeNull();
+    expect(answered.unseenActivity).toEqual({
       word: 'answered',
       tone: 'success',
       rank: STAGE_ACTIVITY_RANK,
     });
   });
 
-  it('Checklist_IsTheDefaultChecklist_AndProgressTheCount', () => {
-    const flow = smallFlow();
-
-    expect(page.checklist?.(flow)).toEqual(defaultChecklist(flow));
-    expect(page.progressText?.(flow)).toBe('1/3');
-    expect(page.hasPlan).toBeUndefined();
-  });
-});
-
-describe('buildPageWorkflow › Large', () => {
   it('PlanReady_HasCancelThenItsActions_AndItsActivity', () => {
-    const { page } = buildPage(LARGE);
+    const { page } = buildPage(BUILD);
     const planReady = stageOf(page, 'planReady');
 
     expect(planReady.actions?.map(({ command }) => command)).toEqual([
       'cancelCountdown',
-      'wigley-large-clearAndMake',
-      'wigley-large-makeInNewSession',
-      'wigley-large-openPlan',
+      'wigley-build-clearAndMake',
+      'wigley-build-makeInNewSession',
+      'wigley-build-openPlan',
     ]);
-    expect(planReady.status(largeFlow())).toBe('ready');
-    expect(planReady.detail?.(largeFlow())).toBe('Spec · 2 tasks');
+    expect(planReady.status(buildFlow())).toBe('ready');
+    expect(planReady.detail?.(buildFlow())).toBe('Spec · 2 tasks');
     expect(planReady.rowActivity).toEqual({
       word: 'ready to make',
       tone: 'attention',
@@ -176,46 +189,46 @@ describe('buildPageWorkflow › Large', () => {
     },
     { name: 'no countdown', fields: {}, shown: false },
   ])('Cancel with $name is shown: $shown', ({ fields, shown }) => {
-    const { page } = buildPage(LARGE);
+    const { page } = buildPage(BUILD);
     const [cancel] = stageOf(page, 'planReady').actions ?? [];
 
-    expect(cancel.available(largeFlow(fields))).toBe(shown);
+    expect(cancel.available(buildFlow(fields))).toBe(shown);
   });
 
   it.each([
-    { action: 'wigley-large-openPlan', dir: null, shown: false },
-    { action: 'wigley-large-openPlan', dir: SAMPLE_PLAN_DIR, shown: true },
-    { action: 'wigley-large-clearAndMake', dir: null, shown: false },
-    { action: 'wigley-large-clearAndMake', dir: SAMPLE_PLAN_DIR, shown: true },
+    { action: 'wigley-build-openPlan', dir: null, shown: false },
+    { action: 'wigley-build-openPlan', dir: SAMPLE_PLAN_DIR, shown: true },
+    { action: 'wigley-build-clearAndMake', dir: null, shown: false },
+    { action: 'wigley-build-clearAndMake', dir: SAMPLE_PLAN_DIR, shown: true },
   ])(
     '$action with plan dir $dir is shown: $shown',
     ({ action, dir, shown }) => {
-      const { page } = buildPage(LARGE);
+      const { page } = buildPage(BUILD);
       const spec = stageOf(page, 'planReady').actions?.find(
         ({ command }) => command === action,
       );
-      const flow = largeFlow({ plan: samplePlan({ tasks: [] }, { dir }) });
+      const flow = buildFlow({ plan: samplePlan({ tasks: [] }, { dir }) });
 
       expect(spec?.available(flow)).toBe(shown);
     },
   );
 
   it('ResumeMake_IsKeyOnly_AndEnabledOnlyIdle', () => {
-    const { page } = buildPage(LARGE);
+    const { page } = buildPage(BUILD);
     const resume = stageOf(page, 'make').actions?.find(
-      ({ command }) => command === 'wigley-large-resumeMake',
+      ({ command }) => command === 'wigley-build-resumeMake',
     );
 
     expect(resume?.keyOnly).toBe(true);
-    expect(resume?.enabled(largeFlow({ stage: 'make' }))).toBe(true);
+    expect(resume?.enabled(buildFlow({ stage: 'make' }))).toBe(true);
     expect(
-      resume?.enabled(largeFlow({ stage: 'make', turnRunning: true })),
+      resume?.enabled(buildFlow({ stage: 'make', turnRunning: true })),
     ).toBe(false);
   });
 
   it('MakeDetail_LeavesOutTheVerificationTask', () => {
-    const { page } = buildPage(LARGE);
-    const flow = largeFlow({
+    const { page } = buildPage(BUILD);
+    const flow = buildFlow({
       stage: 'make',
       plan: samplePlan({
         title: 'Spec',
@@ -232,17 +245,17 @@ describe('buildPageWorkflow › Large', () => {
   });
 
   it('Checklist_ReadsThePlanPaneWithThePlanFormat', () => {
-    const { page, paneCalls } = buildPage(LARGE);
+    const { page, paneCalls } = buildPage(BUILD);
 
-    expect(page.checklist?.(largeFlow())).toBe(PLAN_PANE_VIEW);
-    expect(paneCalls).toEqual([LARGE.planFormat]);
+    expect(page.checklist?.(buildFlow())).toBe(PLAN_PANE_VIEW);
+    expect(paneCalls).toEqual([BUILD.planFormat]);
   });
 
   it.each([
     {
       name: 'plan pane',
-      workflow: LARGE,
-      flow: largeFlow({
+      workflow: BUILD,
+      flow: buildFlow({
         plan: samplePlan({
           checked: 3,
           total: 8,
@@ -254,20 +267,20 @@ describe('buildPageWorkflow › Large', () => {
     },
     {
       name: 'plan pane with no wave or review',
-      workflow: LARGE,
-      flow: largeFlow({ plan: samplePlan({ checked: 3, total: 8 }) }),
+      workflow: BUILD,
+      flow: buildFlow({ plan: samplePlan({ checked: 3, total: 8 }) }),
       text: '3/8',
     },
     {
       name: 'plan pane with the plan unread',
-      workflow: LARGE,
-      flow: largeFlow({ plan: samplePlan(null) }),
+      workflow: BUILD,
+      flow: buildFlow({ plan: samplePlan(null) }),
       text: null,
     },
     {
       name: 'checklist pane',
-      workflow: SMALL,
-      flow: smallFlow(),
+      workflow: SPIKE,
+      flow: spikeFlow(),
       text: '1/3',
     },
   ])('ProgressText_$name', ({ workflow, flow, text }) => {
@@ -279,37 +292,37 @@ describe('buildPageWorkflow › Large', () => {
     { plan: samplePlan(null), has: false },
     { plan: null, has: false },
   ])('HasPlan_$has', ({ plan, has }) => {
-    expect(buildPage(LARGE).page.hasPlan?.(largeFlow({ plan }))).toBe(has);
+    expect(buildPage(BUILD).page.hasPlan?.(buildFlow({ plan }))).toBe(has);
   });
 });
 
 describe('buildPageWorkflow › runAction', () => {
   it('runAction_OpenPlan_OpensThePlanFile', async () => {
-    const { page, opened, ran } = buildPage(LARGE);
+    const { page, opened, ran } = buildPage(BUILD);
 
-    await page.runAction?.('s1', 'wigley-large-openPlan', largeFlow(), null);
+    await page.runAction?.('s1', 'wigley-build-openPlan', buildFlow(), null);
 
     expect(opened).toEqual([`${SAMPLE_PLAN_DIR}/plan.md`]);
     expect(ran).toEqual([]);
   });
 
   it('runAction_OpenPlanWithNoPlanFile_OpensPlanMd', async () => {
-    const workflow = { ...sampleDeclared('large'), planFormat: null };
+    const workflow = { ...sampleDeclared('build'), planFormat: null };
     const { page, opened } = buildPage(workflow);
 
-    await page.runAction?.('s1', 'wigley-large-openPlan', largeFlow(), null);
+    await page.runAction?.('s1', 'wigley-build-openPlan', buildFlow(), null);
 
     expect(opened).toEqual([`${SAMPLE_PLAN_DIR}/plan.md`]);
   });
 
   it('runAction_OpenPlanWithNoPlan_Rejects', async () => {
-    const { page, opened } = buildPage(LARGE);
+    const { page, opened } = buildPage(BUILD);
 
     await expect(
       page.runAction?.(
         's1',
-        'wigley-large-openPlan',
-        largeFlow({ plan: null }),
+        'wigley-build-openPlan',
+        buildFlow({ plan: null }),
         null,
       ),
     ).rejects.toThrow('the session has no plan');
@@ -317,26 +330,26 @@ describe('buildPageWorkflow › runAction', () => {
   });
 
   it('runAction_OtherCommand_RunsInMain', async () => {
-    const { page, ran, opened } = buildPage(LARGE);
+    const { page, ran, opened } = buildPage(BUILD);
 
     await page.runAction?.(
       's1',
-      'wigley-large-clearAndMake',
-      largeFlow(),
+      'wigley-build-clearAndMake',
+      buildFlow(),
       null,
     );
 
-    expect(ran).toEqual([['s1', 'wigley-large-clearAndMake', null]]);
+    expect(ran).toEqual([['s1', 'wigley-build-clearAndMake', null]]);
     expect(opened).toEqual([]);
   });
 
   // Breaks: a manager's approval that reaches main as the user's press.
   it('runAction_DeclaredAction_PassesTheCaller', async () => {
-    const { page, ran } = buildPage(LARGE);
+    const { page, ran } = buildPage(BUILD);
 
-    await page.runAction?.('s1', 'wigley-large-clearAndMake', largeFlow(), 'm');
+    await page.runAction?.('s1', 'wigley-build-clearAndMake', buildFlow(), 'm');
 
-    expect(ran).toEqual([['s1', 'wigley-large-clearAndMake', 'm']]);
+    expect(ran).toEqual([['s1', 'wigley-build-clearAndMake', 'm']]);
   });
 });
 
@@ -353,8 +366,8 @@ function previewStages(
 
 describe('buildPageWorkflow › previews', () => {
   it.each([
-    { workflow: SMALL, stages: previewStages(SMALL, []) },
-    { workflow: LARGE, stages: previewStages(LARGE, ['planReady']) },
+    { workflow: SPIKE, stages: previewStages(SPIKE, []) },
+    { workflow: BUILD, stages: previewStages(BUILD, ['planReady']) },
   ])('Previews_$workflow.id_OneSamplePerStage', ({ workflow, stages }) => {
     const flows = buildPage(workflow).page.previewFlows?.('p1', 1000) ?? [];
 
@@ -365,7 +378,7 @@ describe('buildPageWorkflow › previews', () => {
   });
 
   it('previewFlows_EverySample_RunsTheCountdownSetting', () => {
-    const flows = buildPage(LARGE).page.previewFlows?.('p1', 1000) ?? [];
+    const flows = buildPage(BUILD).page.previewFlows?.('p1', 1000) ?? [];
 
     expect(
       flows
@@ -380,7 +393,7 @@ describe('buildPageWorkflow › previews', () => {
   // Breaks: a review sample lost, out of order, running a countdown, naming
   // its reviewer once released, or naming another file than the plan's.
   it('Previews_ReviewedStage_SamplesHeldRevisingReleased', () => {
-    const flows = buildPage(LARGE).page.previewFlows?.('p1', 1000) ?? [];
+    const flows = buildPage(BUILD).page.previewFlows?.('p1', 1000) ?? [];
 
     const reviewed = flows.filter(({ review }) => review !== null);
 
@@ -407,7 +420,7 @@ describe('buildPageWorkflow › previews', () => {
   });
 
   it('Previews_PlanPane_SampleAPlanWithEveryNamedCounter', () => {
-    const [flow] = buildPage(LARGE).page.previewFlows?.('p1', 1000) ?? [];
+    const [flow] = buildPage(BUILD).page.previewFlows?.('p1', 1000) ?? [];
 
     expect(flow.plan?.progress?.counters).toEqual({ reviewRounds: 1 });
     expect(flow.checklist).toBeNull();

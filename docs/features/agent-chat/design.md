@@ -154,7 +154,7 @@ interview on 2026-10-23; this file is the record of both.
 - **Locality**: listing a folder's past sessions and reading a transcript into chat entries are adapter
   calls, so Claude's undocumented transcript format stays in the adapter. A line it cannot read becomes a raw entry,
   marked `outsideConversation` when it cannot tell that the line belongs to the conversation.
-- Slash commands typed in the chat run as in the terminal (`/model`, `/compact`, `/wigley:feature …`), except the
+- Slash commands typed in the chat run as in the terminal (`/model`, `/compact`, `/wigley:build …`), except the
   app slash commands, which the app runs itself (§ Chat plugin).
 - **Commands**: `AgentProcessEvents.commands` reports the session's commands and skills as the whole list of
   `AgentCommand` records each time: `name` and `aliases` without a leading `/`, and `description` and `argumentHint`
@@ -553,7 +553,7 @@ interview on 2026-10-23; this file is the record of both.
   on by default), so a resumed conversation keeps the instructions of its first launch. After the global texts come the
   rules of the row's role (its `rules.md`, read again before each start; none for a role without rules or one the roles
   folder lacks), then the row readers' texts (`addRowInstructions`), in registration order, then the row's own: chat
-  asks each reader at every start of a row's process, a launch, a relaunch, a resume, a `/clear` and a Clear & make,
+  asks each reader at every start of a row's process, a launch, a relaunch, a resume, a `/clear` and a Clear & build,
   with the row's id and `startedBy`, the launching row during a launch's first start (the link a launcher makes on
   `sessionOpened` lands after that start), else null. A reader returns the row's text, a list of blocks (one it could
   not read as an `UnreadPins`, § Changed pins) or null; one that throws is logged
@@ -797,7 +797,7 @@ interview on 2026-10-23; this file is the record of both.
   matcher the commands shortest text first, so the shorter text and then the list's own order break ties; an app
   command whose `leadsIn(sessionId)` answers true for the row goes ahead of the shorter ones, as managers' `/restart-all`
   does in a manager row, so Tab on `/rest` there restarts every manager rather than the row alone. A row shows
-  and inserts the full name, so `/feature` offers `/wigley:feature` first. It runs through CodeMirror's completion
+  and inserts the full name, so `/build` offers `/wigley:build` first. It runs through CodeMirror's completion
   (`@codemirror/autocomplete` 6.20.3, already on disk, added as a direct dependency) inside the editor adapter,
   behind an option on the editor contract. While the popup is open its keys (`Ctrl+n` and `Ctrl+p` among them) run
   ahead of the page's chord binds.

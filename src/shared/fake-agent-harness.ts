@@ -71,7 +71,7 @@ import { typedSkill } from './typed-skill';
 // pid included: the replay stands for them. An `attach` with a null session id
 // rejects. Once a process has detached, it emits nothing. The workflow sends
 // (`FAKE_WORKFLOW_FEATURE_TEXT`, the sample plugin's
-// `/<plugin>:make <plan folder>`, `FAKE_WORKFLOW_STEP_TEXT`) change a fake
+// `/<plugin>:build <plan folder>`, `FAKE_WORKFLOW_STEP_TEXT`) change a fake
 // plan through the injected `files`.
 
 // A send of this text opens a turn that stays open until `interrupt` or `end`.
@@ -138,12 +138,12 @@ export const FAKE_CONTEXT_TEXT = 'fake: context';
 // tool, allowed or refused, and replies. The turn stays open while the request
 // waits.
 export const FAKE_PERMISSION_TEXT = 'fake: permission';
-// A send of this text, or the sample plugin's `/<plugin>:feature ` before it
-// (`sample-plugin.ts`), runs a feature-skill turn that writes
+// A send of this text, or the sample plugin's `/<plugin>:build ` before it
+// (`sample-plugin.ts`), runs a build-skill turn that writes
 // `fakeWorkflowPlan(0, 0)` at `FAKE_WORKFLOW_PLAN_PATH` under the process's
 // project folder.
 export const FAKE_WORKFLOW_FEATURE_TEXT = 'fake: workflow feature';
-// After the sample plugin's `/<plugin>:make <that plan's folder>`, each
+// After the sample plugin's `/<plugin>:build <that plan's folder>`, each
 // send of this text runs the
 // next make step: a tick, a tick with a review round, then the folder removed.
 export const FAKE_WORKFLOW_STEP_TEXT = 'fake: workflow step';
@@ -1156,13 +1156,13 @@ function workflowTurnOf(
   }
   const typed = typedSkill(text);
   const isTypedFeature =
-    typed?.skill === sampleQualified('feature') &&
+    typed?.skill === sampleQualified('build') &&
     typed.args === FAKE_WORKFLOW_FEATURE_TEXT;
   if (isTypedFeature) {
     return { kind: 'feature', runsSkill: false };
   }
   const typedMakeFolder =
-    typed?.skill === sampleQualified('make') ? typed.args : null;
+    typed?.skill === sampleQualified('build') ? typed.args : null;
   const folder =
     typedMakeFolder ?? (text === FAKE_WORKFLOW_STEP_TEXT ? makeFolder : null);
   const plan = folder === null ? undefined : workflowPlans.get(folder);
@@ -1863,7 +1863,7 @@ export function createFakeAgentHarness(
           clock,
           turn,
           1,
-          sampleQualified('feature'),
+          sampleQualified('build'),
         );
       }
       const change = await writeWorkflowPlan(

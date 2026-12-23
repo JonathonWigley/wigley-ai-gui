@@ -586,6 +586,9 @@ async function startPart(options: PartOptions = {}) {
       git: { topLevel: async () => null } as never,
       agentEnvironment: options.environment ?? {},
       selfTest: options.selfTest === true ? { run: () => undefined } : null,
+      systemStats: {
+        sample: async () => ({ processes: [] }) as never,
+      },
       appVersion: options.installedVersion ?? options.devVersion ?? '0.0.0',
       appBuild:
         options.installedVersion === undefined
@@ -2715,6 +2718,65 @@ describe('managersMainPart', () => {
       ],
     ]);
   });
+
+  it.each([
+    {
+      given: 'a replayed spawn',
+      isProcessRestarted: false,
+      line: '- Subagent "Fix stop gate": unknown if it still runs',
+    },
+    {
+      given: 'a new process after it',
+      isProcessRestarted: true,
+      line: '- 1 more the app has no record of',
+    },
+  ])(
+    'stallEvent_NamesTheWorkOfTheRunningProcess: $given',
+    async ({ isProcessRestarted, line }) => {
+      const part = await startPart({
+        rows: ['m', 'w'],
+        file: JSON.stringify(LINKED),
+      });
+      await flush();
+      await part.emit('chat.agentEvent', {
+        sessionId: 'w',
+        event: {
+          type: 'agentSpawned',
+          at: 0,
+          agentId: 'a1',
+          parentAgentId: MAIN_AGENT_ID,
+          agentType: 'general-purpose',
+          description: 'Fix stop gate',
+          name: 'Fix stop gate',
+          model: null,
+          effort: null,
+        },
+        replayed: true,
+      });
+      if (isProcessRestarted) {
+        await part.emit('chat.processStarted', { sessionId: 'w' });
+      }
+      part.chatSessions.set('w', {
+        running: true,
+        activity: 'idle',
+        background: 1,
+      } as ChatSessionInfo);
+      await part.emit('chat.turnFinished', {
+        sessionId: 'w',
+        how: 'idle',
+        turn: 1,
+      });
+
+      part.harness.advance(30 * 60_000);
+      await flush();
+
+      expect(part.mailed().at(-1)).toEqual([
+        'm',
+        'worker-stalled',
+        expect.stringContaining(line),
+      ]);
+    },
+  );
 
   // Breaks if the result hold is not registered with the mailbox, a turn start, a turn finish or a worker's close
   // does not reach it, its release does not reach the mailbox, or a manager's ledger the app could not read does not

@@ -39,9 +39,11 @@ const publishedFeaturesSlot = contributionsFeaturesSlot as KeyedSlotKey<
 // Scans the app's own agent plugin and every install a registered profile
 // lists for `auri.json`, serves each registered feature's strategies through
 // its exports and `contributionsFeaturesSlot`, and serves the files' problems
-// through `services.configProblems`. It rescans, after the reload's delay, on
-// a change to a profile's installs list, to a source's `auri.json`, or to
-// `core.agentHarnesses`.
+// through `services.configProblems`. The first scan runs once every main part
+// has started, so it sees each harness registered at launch; `ready` resolves
+// when it settles, or when the part stops before it runs. It rescans, after the
+// reload's delay, on a change to a profile's installs list, to a source's
+// `auri.json`, or to `core.agentHarnesses`.
 export const contributionsMainPart: MainPart<typeof contributionsManifest> = {
   manifest: contributionsManifest,
   start(api: ContributionsApi) {
@@ -88,8 +90,8 @@ export const contributionsMainPart: MainPart<typeof contributionsManifest> = {
         ];
       },
     });
-    harnessInfos.on(() => reload.changed());
-    const ready = reload.start();
+    const { promise: ready, resolve: resolveReady } =
+      Promise.withResolvers<void>();
     return {
       commands: {},
       exports: (consumer): ContributionsMainExports => ({
@@ -101,9 +103,14 @@ export const contributionsMainPart: MainPart<typeof contributionsManifest> = {
           consumer.track(registry.onChanged(key, listener)),
         ready,
       }),
+      ready() {
+        harnessInfos.on(() => reload.changed());
+        void reload.start().then(resolveReady);
+      },
       dispose() {
         isStopped = true;
         reload.stop();
+        resolveReady();
       },
     };
   },

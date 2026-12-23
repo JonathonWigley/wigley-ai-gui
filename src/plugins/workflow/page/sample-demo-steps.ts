@@ -1,5 +1,5 @@
-// The four sample workflows' demo steps. Each adds only a page half of its
-// sample, under the plugin name `demo` (`demo:small`), for the step's life: a
+// The two sample workflows' demo steps. Each adds only a page half of its
+// sample, under the plugin name `demo` (`demo:build`), for the step's life: a
 // real `wigley:<id>` may already be added, and a page half claims nothing,
 // adds no step, and registers no command or key.
 
@@ -67,9 +67,7 @@ interface SampleStep {
 function checklistBeat(
   name: string,
   items: readonly string[],
-  fields: { stage: string; done: number; turnRunning: boolean } & Partial<
-    Pick<SessionFlow, 'counters'>
-  >,
+  fields: { stage: string; done: number; turnRunning: boolean },
 ): { name: string; flow: BeatFlow } {
   const { done, ...flowFields } = fields;
   return {
@@ -83,13 +81,13 @@ function checklistBeat(
   };
 }
 
-const SMALL_ITEMS = [
+const MAKE_ITEMS = [
   'Find where the quest timer reads the clock',
   'Fix the drift after a clock change',
   'Run the timer tests',
 ];
 
-const MEDIUM_ITEMS = [
+const DONE_ITEMS = [
   'Agree the quest reset rules',
   'Build the reset',
   "Fix the review's findings",
@@ -112,12 +110,12 @@ const PREVIEW_TASKS: readonly Pick<PlanTaskLine, 'group' | 'text'>[] = [
   { group: 3, text: 'Run the self-test' },
 ];
 
-const LARGE_PLAN_TITLE = 'Daily quests';
+const BUILD_PLAN_TITLE = 'Daily quests';
 
 // The demo's plan in the scratch folder, `checked` of its tasks done and
 // `reviewRounds` review rounds in its Run log; null leaves the flow with no
 // plan, as the plan stages before Plan have none.
-function largePlan(
+function buildPlan(
   context: DemoPageContext,
   paths: PageServices['paths'],
   reached: { checked: number; reviewRounds: number } | null,
@@ -143,7 +141,7 @@ function largePlan(
     reported: false,
     unreportedDir: null,
     progress: {
-      title: LARGE_PLAN_TITLE,
+      title: BUILD_PLAN_TITLE,
       checked: reached.checked,
       total: tasks.length,
       wave: tasks.find((task) => !task.done)?.group ?? null,
@@ -156,10 +154,10 @@ function largePlan(
 
 function sampleSteps(services: PageServices): readonly SampleStep[] {
   const { paths, clock } = services;
-  const large = sampleDeclared('large');
-  // A Large beat at `stage`, busy when `turnRunning`, with the plan as far as
+  const build = sampleDeclared('build');
+  // A Build beat at `stage`, busy when `turnRunning`, with the plan as far as
   // `reached` and the stage's review in `review`, none for null.
-  const largeBeat = (
+  const buildBeat = (
     name: string,
     stage: string,
     turnRunning: boolean,
@@ -171,15 +169,15 @@ function sampleSteps(services: PageServices): readonly SampleStep[] {
       const flow = sampleFlow(sessionId, context.scratchDir, {
         workflow: workflowId,
         stage,
-        plan: largePlan(context, paths, reached),
+        plan: buildPlan(context, paths, reached),
         turnRunning,
       });
       if (review === null) {
         return flow;
       }
       const subject = renderReviewSubject(
-        large.decl.stages.find((each) => each.id === stage)?.review?.subject,
-        large,
+        build.decl.stages.find((each) => each.id === stage)?.review?.subject,
+        build,
         flow,
         paths,
       );
@@ -190,7 +188,7 @@ function sampleSteps(services: PageServices): readonly SampleStep[] {
     },
   });
   const planReadyBeat = (name: string, review: StageReviewState | null) =>
-    largeBeat(
+    buildBeat(
       name,
       'planReady',
       false,
@@ -199,48 +197,33 @@ function sampleSteps(services: PageServices): readonly SampleStep[] {
     );
   return [
     {
-      id: 'small',
+      id: 'build',
       order: 20,
-      title: 'Small workflow',
+      title: 'Build workflow',
       caption:
-        'Small workflow: a clear change scoped, built, checked and landed in one go',
+        'Build workflow: any change from exploring to landing, with an interview when a decision is open and a plan when the work is large',
       beats: [
-        checklistBeat('Make', SMALL_ITEMS, {
-          stage: 'build',
+        checklistBeat('Make', MAKE_ITEMS, {
+          stage: 'make',
           done: 1,
           turnRunning: true,
         }),
-        checklistBeat('Done', SMALL_ITEMS, {
+        checklistBeat('Done', DONE_ITEMS, {
           stage: 'done',
           done: 3,
           turnRunning: false,
         }),
-      ],
-    },
-    {
-      id: 'medium',
-      order: 30,
-      title: 'Medium workflow',
-      caption:
-        'Medium workflow: an interview, a build, one review and its fixes, then land',
-      beats: [
-        checklistBeat('Make', MEDIUM_ITEMS, {
-          stage: 'build',
-          done: 1,
-          counters: { fix: 0 },
-          turnRunning: true,
-        }),
-        checklistBeat('Done', MEDIUM_ITEMS, {
-          stage: 'done',
-          done: 3,
-          counters: { fix: 1 },
-          turnRunning: false,
-        }),
+        buildBeat('Interview', 'interview', true, null),
+        planReadyBeat('Ready to build', null),
+        planReadyBeat('Plan approval', 'held'),
+        planReadyBeat('Revising', 'revising'),
+        planReadyBeat('Handed to you', 'released'),
+        buildBeat('Closed', 'closed', false, { checked: 7, reviewRounds: 1 }),
       ],
     },
     {
       id: 'spike',
-      order: 40,
+      order: 30,
       title: 'Spike workflow',
       caption:
         'Spike workflow: a throwaway prototype, built and checked fast for the user to try',
@@ -257,21 +240,6 @@ function sampleSteps(services: PageServices): readonly SampleStep[] {
         }),
       ],
     },
-    {
-      id: 'large',
-      order: 50,
-      title: 'Large workflow',
-      caption:
-        "Large workflow: a planned feature from primer to plan, held for a manager's approval when one reviews it, then make, review and close",
-      beats: [
-        largeBeat('Interview', 'interview', true, null),
-        planReadyBeat('Ready to make', null),
-        planReadyBeat('Plan approval', 'held'),
-        planReadyBeat('Revising', 'revising'),
-        planReadyBeat('Handed to you', 'released'),
-        largeBeat('Closed', 'closed', false, { checked: 7, reviewRounds: 1 }),
-      ],
-    },
   ];
 }
 
@@ -283,8 +251,7 @@ const FILES = [
   'src/plugins/workflow/declared/build-main.ts',
 ];
 
-// Registers the `workflow.small`, `workflow.medium`, `workflow.spike` and
-// `workflow.large` demo steps.
+// Registers the `workflow.build` and `workflow.spike` demo steps.
 export function registerSampleDemoSteps(
   services: PageServices,
   deps: SampleDemoDeps,

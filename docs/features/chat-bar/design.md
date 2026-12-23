@@ -91,7 +91,7 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
       repo ⎇ branch           chat: the Session header — folder, then worktree, harness and model · effort tags, then other plugins' tags
       ▾ Main agent   2:05     chat: the activity dock
       ▾ Live  Game View · game   live-view: the Unity Game View the agent streams (`live-view/design.md`)
-      ▾ Plan         5/7      workflow: the side pane (`workflow/design.md` § Where it draws); Checklist for Small and Medium
+      ▾ Plan         5/7      workflow: the side pane (`workflow/design.md` § Where it draws); Checklist for Spike
       ▾ Initiatives  2 need you   managers: the asks that wait on the user, grouped, with their workers, on a manager's session only
       ▸ Messages     1 not taken in   mailbox: the session's messages sent and received, a manager's adding its workers', folded by default
       ▾ Skills       4        agent-skills: each skill the main agent started (off by default)
@@ -131,12 +131,12 @@ The sidebar's working line (shown while a session runs a subagent or task) and t
   session, kept in `uiState` as `hub-width` across a relaunch. While the hub has the keys `Alt+Shift+h`/`l` move it 24 px; from the
   transcript, box or strip they stay with the chat panes' dividers and the side bar.
 - **Plan or Checklist:** the section is the workflow plugin's side pane, one section for each workflow, drawn only while
-  a session's flow is of that workflow. It is titled `Plan` for Large, which draws it from the first read of a plan until
-  Dismiss or a new plan, and `Checklist` for Small and Medium, which draw it once the agent has set a checklist
+  a session's flow is of that workflow. It is titled `Plan` for Build, which draws it from the first read of a plan until
+  Dismiss or a new plan, and `Checklist` for Spike, which draws it once the agent has set a checklist
   (`workflow/design.md` § Where it draws). The section hides at every other time.
 - **Skills:** the skills the main agent started in this row's session, by a Skill call or a typed slash command (the
   `skillStarted` agent event): a chip per skill, in start order, grouped under its namespace (`wigley` for
-  `wigley:feature`) with the namespace dim above its chips and skills with none first, each chip holding the rest of
+  `wigley:build`) with the namespace dim above its chips and skills with none first, each chip holding the rest of
   the name in mono and the full name as its tooltip; a project-scoped skill shows without its folder path. The summary
   counts skills. A subagent's skills stay in the roster and are not listed. A skill's row
   stays through a compaction, the agent's end and a `/clear`, until the session's row ends. After an app relaunch a re-attached process's

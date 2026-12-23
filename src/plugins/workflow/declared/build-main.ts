@@ -84,7 +84,13 @@ export function buildMainWorkflow(
       const match = matchTrigger(before, signal, workflow);
       return match === null && next.stage === before.stage
         ? next
-        : afterMatch(before, next, match, workflow);
+        : afterMatch(
+            before,
+            next,
+            match,
+            workflow,
+            planFold.namesPlan(signal, workflow),
+          );
     },
     fixCycles(flow) {
       const { fixCycles } = decl;
@@ -146,6 +152,7 @@ function afterMatch(
   next: SessionFlow,
   match: TriggerMatch | null,
   workflow: DeclaredWorkflow,
+  namesPlan: boolean,
 ): SessionFlow {
   const changed = next.stage !== before.stage;
   const entered = workflow.decl.stages.find((stage) => stage.id === next.stage);
@@ -154,7 +161,12 @@ function afterMatch(
     byTrigger &&
     typeof match.trigger === 'object' &&
     'clearsPlan' in match.trigger &&
-    match.trigger.clearsPlan === true;
+    match.trigger.clearsPlan === true &&
+    !(
+      namesPlan &&
+      'planFromArgs' in match.trigger &&
+      match.trigger.planFromArgs === true
+    );
   const after: SessionFlow = { ...next };
   if (clearsPlan) {
     after.plan = null;

@@ -73,8 +73,8 @@ import {
   WORKFLOW_OFFLINE_ANSWER,
 } from '../contract';
 import {
-  SAMPLE_MEDIUM,
-  SAMPLE_SMALL,
+  SAMPLE_BUILD,
+  SAMPLE_SPIKE,
   samplePlan,
   strategyOf,
   taskLine,
@@ -2787,37 +2787,37 @@ function startWithContributed(decls: readonly WorkflowDecl[]) {
 
 describe('workflowMainPart › declared workflows', () => {
   it('Contributed_ADeclaredWorkflow_OffersItsStepsInTheStepTool', async () => {
-    const workflow = startWithContributed([SAMPLE_SMALL]);
+    const workflow = startWithContributed([SAMPLE_SPIKE]);
 
     workflow.contributionsFake.resolveReady();
     await settled();
 
-    expect(declaredIds(workflow)).toEqual(['wigley:small']);
+    expect(declaredIds(workflow)).toEqual(['wigley:spike']);
     expect(stepsOffered(workflow)).toEqual([
+      'interview',
       'make',
       'review',
       'close',
       'done',
-      'answered',
     ]);
   });
 
   it('Off_ADeclaredWorkflow_LeavesTheSlotAndTheStepsOnlyItDeclares', async () => {
-    const workflow = startWithContributed([SAMPLE_SMALL, SAMPLE_MEDIUM]);
+    const workflow = startWithContributed([SAMPLE_BUILD, SAMPLE_SPIKE]);
     workflow.contributionsFake.resolveReady();
     await settled();
     const stepsBefore = stepsOffered(workflow);
 
     await workflow.pushSettings({
-      off: ['wigley:small'],
+      off: ['wigley:build'],
       autoStart: [],
       layout: 'default',
     });
 
     expect(stepsBefore).toContain('answered');
-    expect(declaredIds(workflow)).toEqual(['wigley:medium']);
+    expect(declaredIds(workflow)).toEqual(['wigley:spike']);
     expect(stepsOffered(workflow)).toEqual(
-      expect.arrayContaining(['make', 'review', 'fix', 'close', 'done']),
+      expect.arrayContaining(['interview', 'make', 'review', 'close', 'done']),
     );
     expect(stepsOffered(workflow)).not.toContain('answered');
   });
@@ -2825,17 +2825,17 @@ describe('workflowMainPart › declared workflows', () => {
   it('addDeclared_AnIdThatIsOff_PublishesIt_AndDisposeRemovesIt', async () => {
     const workflow = startWorkflowPart({ selfTest: true });
     await workflow.pushSettings({
-      off: ['wigley:small'],
+      off: ['wigley:build'],
       autoStart: [],
       layout: 'default',
     });
 
-    const added = addDeclared(workflow, sampleDeclared('small'));
+    const added = addDeclared(workflow, sampleDeclared('build'));
     const whileAdded = declaredIds(workflow);
     const stepsWhileAdded = stepsOffered(workflow);
     added.dispose();
 
-    expect(whileAdded).toEqual(['wigley:small']);
+    expect(whileAdded).toEqual(['wigley:build']);
     expect(stepsWhileAdded).toContain('answered');
     expect(declaredIds(workflow)).toEqual([]);
     expect(stepsOffered(workflow)).not.toContain('answered');
@@ -2843,7 +2843,7 @@ describe('workflowMainPart › declared workflows', () => {
 
   it('addDeclared_AWorkerIdleAtItsReviewedStage_IsHeld', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       stage: 'planReady',
     });
     const workflow = startWorkflowPart({ data, selfTest: true });
@@ -2851,7 +2851,7 @@ describe('workflowMainPart › declared workflows', () => {
     await workflow.openS1();
     const before = workflow.lastFlow()?.review;
 
-    addDeclared(workflow, sampleDeclared('large'));
+    addDeclared(workflow, sampleDeclared('build'));
     await settled();
 
     expect(before).toBeNull();
@@ -2863,7 +2863,7 @@ describe('workflowMainPart › declared workflows', () => {
 
   it('opened_ARevisingRecord_IsHeldAtItsTurnEndNotAtTheOpen', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       stage: 'planReady',
       review: {
         stage: 'planReady',
@@ -2876,7 +2876,7 @@ describe('workflowMainPart › declared workflows', () => {
     });
     const workflow = startWorkflowPart({ data, selfTest: true });
     workflow.presenters.set('s1', 'm1');
-    addDeclared(workflow, sampleDeclared('large'));
+    addDeclared(workflow, sampleDeclared('build'));
 
     await workflow.openS1();
     const mailAtTheOpen = mailOf(workflow);
@@ -2890,26 +2890,26 @@ describe('workflowMainPart › declared workflows', () => {
   it('addDeclared_AnIdAlreadyEnabled_LeavesTheContributedEntry', async () => {
     const contributions = fakeContributions();
     contributions.set('workflows', [
-      strategyOf(SAMPLE_PLUGIN_NAME, [SAMPLE_SMALL]),
+      strategyOf(SAMPLE_PLUGIN_NAME, [SAMPLE_BUILD]),
     ]);
     const workflow = startWorkflowPart({ contributions, selfTest: true });
     workflow.contributionsFake.resolveReady();
     await settled();
-    const changed = sampleDeclared('small');
+    const changed = sampleDeclared('build');
     changed.decl.label = 'Changed label';
 
     addDeclared(workflow, changed);
 
     const held = workflow.store
       .read(workflowDeclaredSlot, 'test')
-      .get('wigley:small');
-    expect(held?.decl.label).toBe(SAMPLE_SMALL.label);
+      .get('wigley:build');
+    expect(held?.decl.label).toBe(SAMPLE_BUILD.label);
   });
 
   it('SkillStartedBeforeContributionsReady_FoldsAfter_AndClaims', async () => {
-    const workflow = startWithContributed([SAMPLE_SMALL]);
+    const workflow = startWithContributed([SAMPLE_BUILD]);
     await workflow.openS1();
-    await workflow.agentEvent(skill('wigley:small', ''));
+    await workflow.agentEvent(skill('wigley:build', ''));
     const flowBeforeReady = workflow.lastFlow();
 
     workflow.contributionsFake.resolveReady();
@@ -2917,24 +2917,24 @@ describe('workflowMainPart › declared workflows', () => {
 
     expect(flowBeforeReady).toBeUndefined();
     expect(workflow.lastFlow()).toMatchObject({
-      workflow: 'wigley:small',
-      stage: 'scope',
+      workflow: 'wigley:build',
+      stage: 'explore',
     });
   });
 
   it('ClaimFromTheChecklistFlow_MetersTheRunFromTheClaim', async () => {
     const workflow = startWorkflowPart({ selfTest: true });
-    addDeclared(workflow, sampleDeclared('small'));
+    addDeclared(workflow, sampleDeclared('spike'));
     await workflow.openS1();
     await workflow.foldTasks([{ id: 'T1', text: 'a', done: false }]);
     workflow.setActiveTime(activeFor(3000));
-    await workflow.agentEvent(skill('wigley:small', ''));
+    await workflow.agentEvent(skill('wigley:spike', ''));
     workflow.setActiveTime(activeFor(5000));
 
     await workflow.callStepTool('s1', 'done');
 
     expect(await runLogLines(workflow)).toMatchObject([
-      { workflow: 'wigley:small', activeMs: 2000, movedUpFrom: null },
+      { workflow: 'wigley:spike', activeMs: 2000, movedUpFrom: null },
     ]);
   });
 
@@ -2943,15 +2943,15 @@ describe('workflowMainPart › declared workflows', () => {
   it.each<{ name: string; claim: string | null; step: string | null }>([
     { name: 'on the Checklist flow', claim: null, step: null },
     {
-      name: 'on a Large stage with a step',
-      claim: 'wigley:feature',
+      name: 'on a Build stage with a step',
+      claim: 'wigley:build',
       step: 'explore',
     },
   ])(
     'ChecklistHook_AfterAChecklist_RepliesReportedWithItsOpenItems ($name)',
     async ({ claim, step }) => {
       const workflow = startWorkflowPart({ selfTest: true });
-      addDeclared(workflow, sampleDeclared('large'));
+      addDeclared(workflow, sampleDeclared('build'));
       workflow.scriptTasks([]);
       await workflow.openS1();
       if (claim !== null) {
@@ -3044,52 +3044,58 @@ const PLAN =
   '# Plan A — plan\n\n## Tasks\n\n- [ ] one\n- [ ] two\n- [ ] three\n';
 const STARTED_PLAN = PLAN.replace('- [ ] one', '- [x] one');
 const PLAN_WITH_TWO_ROUNDS = `${PLAN}\n## Run log\n\n### Review rounds\n- one\n- two\n`;
-const LARGE_ID = 'wigley:large';
-const AUTO_START = [{ workflow: LARGE_ID, seconds: 10 }];
+const BUILD_ID = 'wigley:build';
+const AUTO_START = [{ workflow: BUILD_ID, seconds: 10 }];
 
-// The part with the sample Large added through the self-test hooks.
-function startWithLarge(
+// The part with the sample Build added through the self-test hooks.
+function startWithBuild(
   options: Omit<
     NonNullable<Parameters<typeof startWorkflowPart>[0]>,
     'selfTest'
   > = {},
 ) {
   const workflow = startWorkflowPart({ ...options, selfTest: true });
-  addDeclared(workflow, sampleDeclared('large'));
+  addDeclared(workflow, sampleDeclared('build'));
   return workflow;
 }
 
-// A wigley:feature turn's events, in log order, each stamped `at`.
-function featureTurnEvents(at: number): AgentEvent[] {
+// A wigley:build turn's events, in log order, each stamped `at`.
+function buildTurnEvents(at: number): AgentEvent[] {
   return [
-    { ...skill('wigley:feature', ''), at },
+    { ...skill('wigley:build', ''), at },
     { type: 'turnStarted', at },
     { type: 'fileWritten', at, agentId: 'main', path: PLAN_FILE },
     { type: 'turnEnded', at },
   ];
 }
 
-// Opens s1 and runs a wigley:feature turn that writes the plan and ends, its
-// events flagged `replayed` as given.
-async function runFeatureTurn(
+// Opens s1 and runs a wigley:build turn that reports its plan step, writes the
+// plan and ends, its events flagged `replayed` as given.
+async function runBuildTurn(
   workflow: ReturnType<typeof startWorkflowPart>,
   replayed = false,
   plan = PLAN,
 ): Promise<void> {
+  const afterTheStep = replayed ? START + 1 : 1;
   await workflow.openS1();
-  await workflow.agentEvent(skill('wigley:feature', ''), 'h1', replayed);
+  await workflow.agentEvent(skill('wigley:build', ''), 'h1', replayed);
   await workflow.agentEvent({ type: 'turnStarted', at: 1 }, 'h1', replayed);
+  await workflow.callStepTool('s1', 'plan');
   await workflow.project.write(PLAN_FILE, plan);
   await workflow.agentEvent(
-    { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
+    { type: 'fileWritten', at: afterTheStep, agentId: 'main', path: PLAN_FILE },
     'h1',
     replayed,
   );
-  await workflow.agentEvent({ type: 'turnEnded', at: 1 }, 'h1', replayed);
+  await workflow.agentEvent(
+    { type: 'turnEnded', at: afterTheStep },
+    'h1',
+    replayed,
+  );
 }
 
-// The fields of s1's flow the Large rows read.
-function largeFieldsOf(flow: SessionFlow | undefined) {
+// The fields of s1's flow the Build rows read.
+function buildFieldsOf(flow: SessionFlow | undefined) {
   return {
     stage: flow?.stage,
     planDir: flow?.plan?.dir ?? null,
@@ -3098,19 +3104,19 @@ function largeFieldsOf(flow: SessionFlow | undefined) {
   };
 }
 
-describe('workflowMainPart › the sample Large', () => {
+describe('workflowMainPart › the sample Build', () => {
   it.each([
     { name: 'its side-bar label', sessionLabel: 'r 2', ranIn: 'r 2' },
     { name: 'its folder with no label', sessionLabel: undefined, ranIn: 'r' },
   ])(
-    'featureTurnWritingAPlan_ReachesPlanReady_AndAutoStartsClearAndMake_LoggingTheSessionBy_$name',
+    'buildTurnWritingAPlan_ReachesPlanReady_AndAutoStartsClearAndMake_LoggingTheSessionBy_$name',
     async ({ sessionLabel, ranIn }) => {
-      const workflow = startWithLarge({ autoStart: AUTO_START, sessionLabel });
+      const workflow = startWithBuild({ autoStart: AUTO_START, sessionLabel });
 
-      await runFeatureTurn(workflow);
+      await runBuildTurn(workflow);
 
       const ready = workflow.lastFlow();
-      expect(largeFieldsOf(ready)).toEqual({
+      expect(buildFieldsOf(ready)).toEqual({
         stage: 'planReady',
         planDir: PLAN_DIR,
         total: 3,
@@ -3140,22 +3146,26 @@ describe('workflowMainPart › the sample Large', () => {
       await settled();
       expect(workflow.chatCalls).toEqual([
         ['clear', 's1'],
-        ['send', 's1', `/wigley:make ${PLAN_DIR}\n\n[written by app:workflow]`],
+        [
+          'send',
+          's1',
+          `/wigley:build ${PLAN_DIR}\n\n[written by app:workflow]`,
+        ],
       ]);
       expect(workflow.logged).toContainEqual(
-        `ran wigley-large-clearAndMake in ${ranIn}`,
+        `ran wigley-build-clearAndMake in ${ranIn}`,
       );
     },
   );
 
-  // Breaks if a feature turn whose plan already has a ticked box waits in
+  // Breaks if a build turn whose plan already has a ticked box waits in
   // planReady, whose countdown clears the session that is making the plan.
-  it('featureTurnWithAStartedPlan_EntersMake_StartsNoCountdown', async () => {
-    const workflow = startWithLarge({ autoStart: AUTO_START });
+  it('buildTurnWithAStartedPlan_EntersMake_StartsNoCountdown', async () => {
+    const workflow = startWithBuild({ autoStart: AUTO_START });
 
-    await runFeatureTurn(workflow, false, STARTED_PLAN);
+    await runBuildTurn(workflow, false, STARTED_PLAN);
 
-    expect(largeFieldsOf(workflow.lastFlow())).toEqual({
+    expect(buildFieldsOf(workflow.lastFlow())).toEqual({
       stage: 'make',
       planDir: PLAN_DIR,
       total: 3,
@@ -3166,12 +3176,12 @@ describe('workflowMainPart › the sample Large', () => {
     expect(workflow.chatCalls).toEqual([]);
   });
 
-  it('replayedFeatureTurn_ReachesPlanReady_StartsNoCountdown', async () => {
-    const workflow = startWithLarge({ autoStart: AUTO_START });
+  it('replayedBuildTurn_ReachesPlanReady_StartsNoCountdown', async () => {
+    const workflow = startWithBuild({ autoStart: AUTO_START });
 
-    await runFeatureTurn(workflow, true);
+    await runBuildTurn(workflow, true);
 
-    expect(largeFieldsOf(workflow.lastFlow())).toMatchObject({
+    expect(buildFieldsOf(workflow.lastFlow())).toMatchObject({
       stage: 'planReady',
       planDir: PLAN_DIR,
       countdownEndsAt: null,
@@ -3181,15 +3191,16 @@ describe('workflowMainPart › the sample Large', () => {
     expect(workflow.chatCalls).toEqual([]);
   });
 
-  it('replayBurstOfAFeatureTurn_ItsPlanReadStartsNoCountdown', async () => {
-    const workflow = startWithLarge({ autoStart: AUTO_START });
+  it('replayBurstOfABuildTurn_ItsPlanReadStartsNoCountdown', async () => {
+    const data = await savedFlowData({ workflow: BUILD_ID, stage: 'plan' });
+    const workflow = startWithBuild({ data, autoStart: AUTO_START });
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
 
-    await workflow.replayBurst(featureTurnEvents(1));
+    await workflow.replayBurst(buildTurnEvents(AFTER_SAVE).slice(1));
     await settled();
 
-    expect(largeFieldsOf(workflow.lastFlow())).toEqual({
+    expect(buildFieldsOf(workflow.lastFlow())).toEqual({
       stage: 'planReady',
       planDir: PLAN_DIR,
       total: 3,
@@ -3200,12 +3211,12 @@ describe('workflowMainPart › the sample Large', () => {
     expect(workflow.chatCalls).toEqual([]);
   });
 
-  it('PlanTool_AFlowReopenedOnTheLargeWorkflow_FoldsPlanReported', async () => {
+  it('PlanTool_AFlowReopenedOnTheBuildWorkflow_FoldsPlanReported', async () => {
     const workflow = startWorkflowPart({
       selfTest: true,
-      data: await savedFlowData({ workflow: LARGE_ID, stage: 'explore' }),
+      data: await savedFlowData({ workflow: BUILD_ID, stage: 'explore' }),
     });
-    addDeclared(workflow, sampleDeclared('large'));
+    addDeclared(workflow, sampleDeclared('build'));
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
 
@@ -3213,14 +3224,14 @@ describe('workflowMainPart › the sample Large', () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toBe(`Plan folder set to ${PLAN_DIR}.`);
-    expect(largeFieldsOf(workflow.lastFlow())).toMatchObject({
+    expect(buildFieldsOf(workflow.lastFlow())).toMatchObject({
       planDir: PLAN_DIR,
       total: 3,
     });
   });
 
   it('PlanTool_ASessionWithNoFlow_AnswersIgnored', async () => {
-    const workflow = startWithLarge();
+    const workflow = startWithBuild();
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
 
@@ -3235,7 +3246,7 @@ describe('workflowMainPart › the sample Large', () => {
   // Breaks if a flow saved on a retired workflow id reopens on it: no stage, no
   // plan watch, and the next claim logs it as moved up from.
   it('Open_FlowSavedOnARetiredWorkflow_OpensOnTheChecklistFlow', async () => {
-    const workflow = startWithLarge({
+    const workflow = startWithBuild({
       data: await savedFlowData({ workflow: 'workflow-large', stage: 'make' }),
     });
     await workflow.openS1();
@@ -3244,17 +3255,75 @@ describe('workflowMainPart › the sample Large', () => {
       workflow: CHECKLIST_WORKFLOW_ID,
       stage: CHECKLIST_STAGE,
     });
-    await workflow.agentEvent(skill('wigley:feature', ''));
+    await workflow.agentEvent(skill('wigley:build', ''));
     expect(workflow.lastFlow()).toMatchObject({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       movedUpFrom: null,
     });
   });
 
-  it('StepTool_Large', async () => {
-    const workflow = startWithLarge();
+  it.each<{
+    name: string;
+    declared: readonly WorkflowDecl[] | null;
+    added?: DeclaredWorkflow;
+    workflow: string;
+  }>([
+    {
+      name: 'its plugin no longer declares it',
+      declared: [SAMPLE_SPIKE],
+      workflow: CHECKLIST_WORKFLOW_ID,
+    },
+    {
+      name: 'its plugin declares it',
+      declared: [{ ...SAMPLE_BUILD, id: 'old' }],
+      workflow: 'wigley:old',
+    },
+    {
+      name: 'no plugin contributes',
+      declared: null,
+      workflow: 'wigley:old',
+    },
+    {
+      name: 'an added declaration holds it',
+      declared: [SAMPLE_SPIKE],
+      added: { ...sampleDeclared('build'), id: 'wigley:old' },
+      workflow: 'wigley:old',
+    },
+  ])(
+    'Ready_FlowSavedOnAContributedId: $name',
+    async ({ declared, added, workflow: expected }) => {
+      const checklist = [{ id: 'T1', text: 'a', done: false }];
+      const data = await savedFlowData({ workflow: 'wigley:old', checklist });
+      const contributions = fakeContributions();
+      if (declared !== null) {
+        contributions.set('workflows', [
+          strategyOf(SAMPLE_PLUGIN_NAME, declared),
+        ]);
+      }
+      const workflow = startWorkflowPart({
+        data,
+        contributions,
+        selfTest: true,
+      });
+      if (added !== undefined) {
+        addDeclared(workflow, added);
+      }
+      contributions.resolveReady();
+      await settled();
+
+      await workflow.openS1();
+
+      expect(workflow.lastFlow()).toMatchObject({
+        workflow: expected,
+        checklist,
+      });
+    },
+  );
+
+  it('StepTool_Build', async () => {
+    const workflow = startWithBuild();
     await workflow.openS1();
-    await workflow.agentEvent(skill('wigley:feature', ''));
+    await workflow.agentEvent(skill('wigley:build', ''));
     workflow.time.advance(5);
 
     const result = await workflow.callStepTool('s1', 'cold_read');
@@ -3273,11 +3342,11 @@ describe('workflowMainPart › the sample Large', () => {
 
   it('Open_SavedCountdown_RunsNone', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       stage: 'planReady',
       countdownEndsAt: 9000,
     });
-    const workflow = startWithLarge({ data, autoStart: AUTO_START });
+    const workflow = startWithBuild({ data, autoStart: AUTO_START });
 
     await workflow.openS1();
 
@@ -3287,8 +3356,8 @@ describe('workflowMainPart › the sample Large', () => {
   });
 
   it('Countdown_CancelStopsTheTimer', async () => {
-    const workflow = startWithLarge({ autoStart: AUTO_START });
-    await runFeatureTurn(workflow);
+    const workflow = startWithBuild({ autoStart: AUTO_START });
+    await runBuildTurn(workflow);
     const timersWhileCounting = workflow.time.liveTimers();
 
     await workflow.invokeHandlers.get('runAction')?.({
@@ -3306,7 +3375,7 @@ describe('workflowMainPart › the sample Large', () => {
   });
 
   it("Countdown_CancelOnAnotherWorkflow'sFlow_LeavesIt", async () => {
-    const workflow = startWithLarge({ autoStart: AUTO_START });
+    const workflow = startWithBuild({ autoStart: AUTO_START });
     workflow.exported().addWorkflow(stubWorkflow());
     await workflow.openS1();
     await workflow.agentEvent(skill('x:stub', ''));
@@ -3322,11 +3391,12 @@ describe('workflowMainPart › the sample Large', () => {
     expect(workflow.exported().flowOf('s1')).toBe(before);
   });
 
-  it('RunLog_LargeClosed', async () => {
-    const workflow = startWithLarge();
+  it('RunLog_BuildClosed', async () => {
+    const workflow = startWithBuild();
     await workflow.project.write(PLAN_FILE, PLAN_WITH_TWO_ROUNDS);
     await workflow.openS1();
-    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent(skill('wigley:build', PLAN_DIR));
+    await workflow.callStepTool('s1', 'make');
     workflow.setActiveTime(activeFor(4000));
     await workflow.agentEvent(spent(1.25));
     workflow.setActiveTime(activeFor(0));
@@ -3344,7 +3414,7 @@ describe('workflowMainPart › the sample Large', () => {
         at: START + 90_000,
         sessionId: 's1',
         projectDir: '/r',
-        workflow: LARGE_ID,
+        workflow: BUILD_ID,
         movedUpFrom: null,
         activeMs: 5500,
         costUsd: 3.75,
@@ -3354,7 +3424,7 @@ describe('workflowMainPart › the sample Large', () => {
   });
 
   it('RunLog_MovedUp', async () => {
-    const workflow = startWithLarge();
+    const workflow = startWithBuild();
     workflow.exported().addWorkflow(
       stubWorkflow({
         id: 'small',
@@ -3365,22 +3435,23 @@ describe('workflowMainPart › the sample Large', () => {
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
     await workflow.agentEvent(skill('x:small', ''));
-    await workflow.agentEvent(skill('wigley:feature', ''));
-    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent(skill('wigley:build', PLAN_DIR));
+    await workflow.callStepTool('s1', 'make');
 
     workflow.project.remove(PLAN_DIR);
     await settled();
 
     expect(await runLogLines(workflow)).toMatchObject([
-      { workflow: LARGE_ID, movedUpFrom: 'small' },
+      { workflow: BUILD_ID, movedUpFrom: 'small' },
     ]);
   });
 
   it('RunLog_OnlyOnEntry', async () => {
-    const workflow = startWithLarge();
+    const workflow = startWithBuild();
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
-    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent(skill('wigley:build', PLAN_DIR));
+    await workflow.callStepTool('s1', 'make');
     workflow.project.remove(PLAN_DIR);
     await settled();
     expect(workflow.lastFlow()?.stage).toBe('closed');
@@ -3402,7 +3473,7 @@ describe('workflowMainPart › the sample Large', () => {
     {
       name: 'a write restoring the plan reopens the run',
       restoresThePlan: true,
-      expected: { workflow: LARGE_ID, stage: 'make' },
+      expected: { workflow: BUILD_ID, stage: 'make' },
     },
     {
       name: 'a code write starts new work',
@@ -3419,10 +3490,11 @@ describe('workflowMainPart › the sample Large', () => {
     'workResumed_OnAReopeningStage_WaitsForThePlanRead ($name)',
     async ({ restoresThePlan, readBeforeWriteSettlesLate, expected }) => {
       const planStats = heldStatFiles(PLAN_DIR);
-      const workflow = startWithLarge({ project: planStats.files });
+      const workflow = startWithBuild({ project: planStats.files });
       await workflow.project.write(PLAN_FILE, PLAN);
       await workflow.openS1();
-      await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+      await workflow.agentEvent(skill('wigley:build', PLAN_DIR));
+      await workflow.callStepTool('s1', 'make');
       workflow.project.remove(PLAN_DIR);
       await settled();
       expect(workflow.lastFlow()?.stage).toBe('closed');
@@ -3462,12 +3534,12 @@ describe('workflowMainPart › the sample Large', () => {
   );
 
   it('UnclaimedWork_ClaimedInTurn_StaysFalse', async () => {
-    const workflow = startWithLarge();
+    const workflow = startWithBuild();
     await workflow.openS1();
 
     for (const event of [
       { type: 'turnStarted', at: 1 },
-      skill('wigley:feature', ''),
+      skill('wigley:build', ''),
       USAGE,
       { type: 'turnEnded', at: 1 },
     ] satisfies AgentEvent[]) {
@@ -3476,15 +3548,16 @@ describe('workflowMainPart › the sample Large', () => {
 
     expect(workflow.lastFlow()).toMatchObject({
       unclaimedWork: false,
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
     });
   });
 
   it('PlanRun_AfterAnEdit_APlanTickTouchesTheTurnsList', async () => {
-    const workflow = startWithLarge();
+    const workflow = startWithBuild();
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
-    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent(skill('wigley:build', PLAN_DIR));
+    await workflow.callStepTool('s1', 'make');
     await workflow.agentEvent({ type: 'turnStarted', at: 1 });
     await workflow.agentEvent(EDIT_STARTED);
     expect(await workflow.remind()).toBe(true);
@@ -3504,11 +3577,12 @@ describe('workflowMainPart › the sample Large', () => {
   });
 
   it('PlanRun_AfterAnEdit_ALedgerChangeLeavesTheReminderDue', async () => {
-    const workflow = startWithLarge();
+    const workflow = startWithBuild();
     workflow.scriptTasks([]);
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
-    await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+    await workflow.agentEvent(skill('wigley:build', PLAN_DIR));
+    await workflow.callStepTool('s1', 'make');
     await workflow.agentEvent({ type: 'turnStarted', at: 1 });
     await workflow.agentEvent(EDIT_STARTED);
 
@@ -3533,10 +3607,10 @@ const SAVED_PLAN = samplePlan(
   { tasks: [taskLine('two', false)] },
   { dir: PLAN_DIR },
 );
-const CLEAR_AND_MAKE = 'wigley-large-clearAndMake';
+const CLEAR_AND_MAKE = 'wigley-build-clearAndMake';
 const MADE = [
   ['clear', 's1'],
-  ['send', 's1', `/wigley:make ${PLAN_DIR}\n\n[written by app:workflow]`],
+  ['send', 's1', `/wigley:build ${PLAN_DIR}\n\n[written by app:workflow]`],
 ];
 
 // Each mail the part sent, as its kind and recipients.
@@ -3553,20 +3627,20 @@ const HELD_TURN_END = {
 // The starts of the lines the part logs about a turn end's plan read.
 const PLAN_READ_LOGS = ['plan file not read', 'plan read for s1'];
 
-// The sample Large with s1 reviewed by `reviewer` (none for null), its
-// countdown at AUTO_START, run through a feature turn into planReady.
+// The sample Build with s1 reviewed by `reviewer` (none for null), its
+// countdown at AUTO_START, run through a build turn into planReady.
 async function startAtPlanReady(
   reviewer: string | null,
   options: { demo?: boolean } = {},
 ) {
-  const workflow = startWithLarge({ autoStart: AUTO_START });
+  const workflow = startWithBuild({ autoStart: AUTO_START });
   if (reviewer !== null) {
     workflow.presenters.set('s1', reviewer);
   }
   if (options.demo === true) {
     await workflow.setDemoRunning(true);
   }
-  await runFeatureTurn(workflow);
+  await runBuildTurn(workflow);
   return workflow;
 }
 
@@ -3587,15 +3661,16 @@ describe('workflowMainPart › stage review', () => {
     { name: 'a reviewer', reviewer: 'm1', expected: 'm1' },
     { name: 'no reviewer', reviewer: null, expected: null },
   ])(
-    'ReviewerAtTurnEnd_FeatureTurnWithAPlanBeforeItsEnd_NamesTheHold_$name',
+    'ReviewerAtTurnEnd_BuildTurnWithAPlanBeforeItsEnd_NamesTheHold_$name',
     async ({ reviewer, expected }) => {
-      const workflow = startWithLarge({ autoStart: AUTO_START });
+      const workflow = startWithBuild({ autoStart: AUTO_START });
       if (reviewer !== null) {
         workflow.presenters.set('s1', reviewer);
       }
       await workflow.openS1();
-      await workflow.agentEvent(skill('wigley:feature', ''), 'h1');
+      await workflow.agentEvent(skill('wigley:build', ''), 'h1');
       await workflow.agentEvent({ type: 'turnStarted', at: 1 }, 'h1');
+      await workflow.callStepTool('s1', 'plan');
       await workflow.project.write(PLAN_FILE, PLAN);
       await workflow.agentEvent(
         { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
@@ -3759,7 +3834,7 @@ describe('workflowMainPart › stage review', () => {
       after: [],
       clearsInTheWait: false,
       waitMs: 0,
-      ended: { stage: 'explore', turnRunning: false, review: null },
+      ended: { stage: 'plan', turnRunning: false, review: null },
       lastRunning: false,
       logged: ['plan file not read'],
     },
@@ -3769,7 +3844,7 @@ describe('workflowMainPart › stage review', () => {
       after: [],
       clearsInTheWait: false,
       waitMs: PLAN_READ_WAIT_MS,
-      ended: { stage: 'explore', turnRunning: false, review: null },
+      ended: { stage: 'plan', turnRunning: false, review: null },
       lastRunning: false,
       logged: ['plan read for s1'],
     },
@@ -3820,12 +3895,13 @@ describe('workflowMainPart › stage review', () => {
         read: (path) =>
           path === PLAN_FILE ? planReads[read]() : files.read(path),
       };
-      const workflow = startWithLarge({ project });
+      const workflow = startWithBuild({ project });
       workflow.presenters.set('s1', 'm1');
       await files.write(PLAN_FILE, PLAN);
       await workflow.openS1();
-      await workflow.agentEvent(skill('wigley:feature', ''));
+      await workflow.agentEvent(skill('wigley:build', ''));
       await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+      await workflow.callStepTool('s1', 'plan');
       const writesBefore = workflow.sent.length;
 
       await workflow.liveBurst([
@@ -3857,12 +3933,12 @@ describe('workflowMainPart › stage review', () => {
 
   it('Restart_SavedHeldRecordWhoseReviewerWent_IsReleasedAtOpen', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       stage: 'planReady',
       plan: SAVED_PLAN,
       review: SAVED_HOLD,
     });
-    const workflow = startWithLarge({ data });
+    const workflow = startWithBuild({ data });
     await workflow.project.write(PLAN_FILE, PLAN);
 
     await workflow.openS1();
@@ -3892,11 +3968,11 @@ describe('workflowMainPart › stage review', () => {
     },
   ])('Restart_TurnEndedWhileClosed_Holds: $name', async ({ saved, at }) => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       plan: SAVED_PLAN,
       ...saved,
     });
-    const workflow = startWithLarge({ data, autoStart: AUTO_START });
+    const workflow = startWithBuild({ data, autoStart: AUTO_START });
     workflow.presenters.set('s1', 'm1');
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
@@ -3924,11 +4000,11 @@ describe('workflowMainPart › stage review', () => {
     'Restart_AfterASendBackOfAReplayedHold_StaysRevisingUntilALaterTurnEnd: $name',
     async ({ takenBefore }) => {
       const data = await savedFlowData({
-        workflow: LARGE_ID,
+        workflow: BUILD_ID,
         stage: 'plan',
         plan: SAVED_PLAN,
       });
-      const workflow = startWithLarge({ data });
+      const workflow = startWithBuild({ data });
       workflow.presenters.set('s1', 'm1');
       await workflow.project.write(PLAN_FILE, PLAN);
       await workflow.openS1();
@@ -3944,7 +4020,7 @@ describe('workflowMainPart › stage review', () => {
         await workflow.emit('mailbox.receipt', NOTE_TAKEN_IN);
       }
       await workflow.dispose();
-      const restarted = startWithLarge({ data, project: workflow.project });
+      const restarted = startWithBuild({ data, project: workflow.project });
       restarted.presenters.set('s1', 'm1');
       restarted.mail.storeMail(async () => [rowMail(2)]);
       await restarted.openS1();
@@ -4094,11 +4170,11 @@ describe('workflowMainPart › stage review', () => {
       mail,
     }) => {
       const data = await savedFlowData({
-        workflow: LARGE_ID,
+        workflow: BUILD_ID,
         plan: SAVED_PLAN,
         ...saved,
       });
-      const workflow = startWithLarge({ data, autoStart: AUTO_START });
+      const workflow = startWithBuild({ data, autoStart: AUTO_START });
       workflow.presenters.set('s1', 'm1');
       workflow.mail.storeMail(async () => [rowMail(2)]);
       await workflow.project.write(PLAN_FILE, PLAN);
@@ -4124,7 +4200,7 @@ describe('workflowMainPart › stage review', () => {
 
   it('Restart_NoteTakenInWhileThePluginWasStopped_ReplayedTurnEndHolds', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       plan: SAVED_PLAN,
       stage: 'planReady',
       review: {
@@ -4132,7 +4208,7 @@ describe('workflowMainPart › stage review', () => {
         handOff: { messageId: 2, takenInTurn: null },
       },
     });
-    const workflow = startWithLarge({ data });
+    const workflow = startWithBuild({ data });
     workflow.presenters.set('s1', 'm1');
     workflow.mail.storeMail(async () => [rowMail(2, [NOTE_TAKEN_IN])]);
     await workflow.project.write(PLAN_FILE, PLAN);
@@ -4148,7 +4224,7 @@ describe('workflowMainPart › stage review', () => {
   it('NoteTakenIn_WhileAnEarlierTurnEndWaitsOnThePlanRead_HoldsAfterTheNotesTurn', async () => {
     const files = createMemoryFiles();
     let planRead: Promise<void> = Promise.resolve();
-    const workflow = startWithLarge({
+    const workflow = startWithBuild({
       project: {
         ...files,
         read: (path) =>
@@ -4160,8 +4236,9 @@ describe('workflowMainPart › stage review', () => {
     workflow.presenters.set('s1', 'm1');
     await files.write(PLAN_FILE, PLAN);
     await workflow.openS1();
-    await workflow.agentEvent(skill('wigley:feature', ''));
+    await workflow.agentEvent(skill('wigley:build', ''));
     await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.callStepTool('s1', 'plan');
     await workflow.liveBurst([
       { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
       { type: 'turnEnded', at: 1 },
@@ -4200,11 +4277,11 @@ describe('workflowMainPart › stage review', () => {
 
   it('TurnLost_WithNoRevision_ChangesNothing', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       plan: SAVED_PLAN,
       stage: 'plan',
     });
-    const workflow = startWithLarge({ data, autoStart: AUTO_START });
+    const workflow = startWithBuild({ data, autoStart: AUTO_START });
     workflow.presenters.set('s1', 'm1');
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
@@ -4225,12 +4302,12 @@ describe('workflowMainPart › stage review', () => {
 
   it('Restart_CutPlanningTurn_WaitsForALaterTurnToMove', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       plan: SAVED_PLAN,
       stage: 'plan',
       turnRunning: true,
     });
-    const workflow = startWithLarge({ data, autoStart: AUTO_START });
+    const workflow = startWithBuild({ data, autoStart: AUTO_START });
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
     await workflow.replayBurst([]);
@@ -4293,12 +4370,12 @@ describe('workflowMainPart › stage review', () => {
     'openRowsAlreadyOpen_CutPlanningTurn: a row $given',
     async ({ row, stage, turnCut }) => {
       const data = await savedFlowData({
-        workflow: LARGE_ID,
+        workflow: BUILD_ID,
         plan: SAVED_PLAN,
         stage: 'plan',
         turnRunning: true,
       });
-      const workflow = startWithLarge({ data, autoStart: AUTO_START });
+      const workflow = startWithBuild({ data, autoStart: AUTO_START });
       await workflow.project.write(PLAN_FILE, PLAN);
       workflow.state.publish(coreAgentHarnessesSlot).set(
         'claude',
@@ -4325,11 +4402,11 @@ describe('workflowMainPart › stage review', () => {
 
   it('TurnLost_OfALiveTurn_LeavesTheFlowCut', async () => {
     const data = await savedFlowData({
-      workflow: LARGE_ID,
+      workflow: BUILD_ID,
       plan: SAVED_PLAN,
       stage: 'make',
     });
-    const workflow = startWithLarge({ data });
+    const workflow = startWithBuild({ data });
     await workflow.project.write(PLAN_FILE, PLAN);
     await workflow.openS1();
     await workflow.agentEvent({ type: 'turnStarted', at: AFTER_SAVE });
@@ -4375,7 +4452,7 @@ describe('workflowMainPart › stage review', () => {
 
     expect(workflow.lastFlow()?.review).toEqual(held);
     expect(held).toMatchObject({ state: 'held', reviewer: 'm1' });
-    const restarted = startWithLarge({
+    const restarted = startWithBuild({
       data: workflow.data,
       project: workflow.project,
       autoStart: AUTO_START,
@@ -4455,7 +4532,7 @@ describe('workflowMainPart › stage review', () => {
 
     expect(workflow.lastFlow()?.review).toBeNull();
     expect(workflow.chatCalls).toEqual(MADE);
-    expect(workflow.logged).toContain('Approved "s1": Clear & make runs.');
+    expect(workflow.logged).toContain('Approved "s1": Clear & build runs.');
   });
 
   it.each<{

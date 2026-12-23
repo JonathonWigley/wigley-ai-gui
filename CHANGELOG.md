@@ -15,6 +15,41 @@ changes for the user.
 
 - A manager can no longer settle a form item with a source of more than one line.
 
+## 1.138.1 — 2026-12-23
+
+### Fixed
+
+- A stalled worker's message to its manager now names each subagent and background task it waits on, whether it still runs and when it was last active, and the manager is woken when nothing waited on still runs.
+- A worker whose process crashes while it waits on its own work now wakes its manager.
+- A worker whose wait ends with no turn of its own is now reported to its manager after a minute, not at the next stall mark.
+
+## 1.138.0 — 2026-12-23
+
+### Changed
+
+- The app follows the Build and Spike workflows. A session saved on Small, Medium or Large moves to the plain checklist once the plugin drops them.
+- The text a manager reads when it starts a worker or answers its escalation no longer names the old workflow sizes.
+
+### Added
+
+- A workflow's start can clear the old plan while keeping one its argument names.
+
+### Fixed
+
+- Features that read an installed plugin's settings have them from the start instead of a moment later.
+
+## 1.137.0 — 2026-12-23
+
+### Added
+
+- A manager now does an intent check every 50 turns: it looks back over the work for drift, contradictions and lost asks, and asks you about anything that needs changing or reconfirming. It also runs the free manager check scripts and cards each real miss.
+
+### Changed
+
+- A manager now carries feedback that changes direction to every task in progress it affects, other managers' tasks included, and asks you which holds when it contradicts an earlier choice of yours.
+- A manager now records a rule that binds only its own domains without a change card, and shows you one for any rule that reaches further.
+- A manager now pins only what workers need from their first message, and reviews those pins before each worker start.
+
 ## 1.136.0 — 2026-12-23
 
 ### Changed

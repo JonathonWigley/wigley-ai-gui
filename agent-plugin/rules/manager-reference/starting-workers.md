@@ -5,6 +5,7 @@
 - **Starting a worker** — cards, decisions, role, model and effort.
 - **The start message** — the ask, research, references and checks.
 - **Linking and changing a running worker** — attach, detach, model and effort.
+- **Pins** — review them before each worker start.
 
 ## Starting a worker
 
@@ -21,6 +22,13 @@
   manager role's rules, § Starting a worker, give. A model named in the prompt does nothing, and a left-out one falls to
   the profile's default, Opus on a Claude profile, whatever the work: the user cancelled such workers.
 
+## Pins
+
+Before each worker start, review every pin of the domains its cards belong to
+(`decision show <domain> --own --brief --qualified`). Keep one that is still true and that this domain's workers or
+manager still need from the start. Unpin any other with `decision unpin <domain> <id>`, and correct one that is out of
+date. An open record prints there because it is undecided: leave it out of the review.
+
 ## The start message
 
 The start message carries only the worker's ask, its `Task research:` line, and what its pinned note lacks. The note
@@ -28,7 +36,7 @@ already holds the worker rules, the domain's `worker-brief.md`, the cards' title
 worker reads the decisions linked to its cards itself: repeat none of it, and tell the worker to read or run nothing at
 start, apart from what the manager role's rules, § Starting a worker, have you name.
 
-- A new worker's start message states the ask and tells the worker to start with its size skill's interview. It may
+- A new worker's start message states the ask and tells the worker to start with its workflow's interview. It may
   add checks, never narrow which designs get a form: those forms are the user's spec, and a message that allowed forms
   only for core design let a worker settle a schema change and a new saved field alone.
 - A start message or ruling for work with a look — a screen, a popup, a card — names the **reference** the render is

@@ -16,7 +16,8 @@
   Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`. When
   `decide` refuses for an overlap, answer each listed record: `--supersedes` names only a record of the domain
   written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
-- A record that every session of its domain needs in its prompt is pinned: `decision pin <domain> <id>`. One that
+- Pin a record that every worker of its domain, or its manager, must hold from the first message, such as a safety
+  limit: `decision pin <domain> <id>`. You pin and unpin your own domains' records yourself, with no card. One that
   supersedes a pinned record starts pinned.
 - Answers marked `answered_by: reviewer` are your own: never report or record them as the user's decision.
 - Tell a worker already running on a card the new decision bears on with a `decision` message.
@@ -34,21 +35,23 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   - how managers work: `managers`. An instruction for every manager goes, in the user's words, to the managers domain's
     manager, which raises the change card for the manager doc and records it.
   - how every agent session works: not a decision. Relay it as an agent-docs change.
-- Show each one to the user on a change card before recording it: a question in a form sent in the turn the user
-  gives it, holding the user's words, the drafted record (level, statement, `--until`) and the text of any record it
-  replaces, recommending the record as drafted. Follow the instruction meanwhile. Draw it in the card shape
-  the wigley factory skill's `card.md` gives (§ Card, § Proof); its **Lands in** line names the domain the record
-  lands in, such as `managers domain`.
-- On approval, record it as a `process` decision at that level: `decision decide <level> --kind process --decider
-  user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required flags, the
-  `--decision` statement as the change card showed it or as the user's note changed it. Record nothing on a no. A
-  `process` record passes down to the domains below its level by default; `--no-inherit` keeps it to its own node. Keep
-  the user's words whole, a "for now" included: it tells the next reader the rule may end.
+- Put each one through the change card's checks before recording it. One that binds only your own domain you record
+  yourself once it passes. Show any other to the user on a change card first: a question in a form sent in the turn the
+  user gives it, holding the user's words, the drafted record (level, statement, `--until`) and the text of any record
+  it replaces, recommending the record as drafted. Follow the instruction meanwhile. Draw it in the card shape the
+  wigley factory skill's `card.md` gives (§ Card, § Proof); its **Lands in** line names the domain the record lands in,
+  such as `managers domain`.
+- Once it passes, or on approval, record it as a `process` decision at that level: `decision decide <level> --kind
+  process --decider user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required
+  flags, the `--decision` statement as the change card showed it or as the user's note changed it. Record nothing on a
+  no. A `process` record passes down to the domains below its level by default; `--no-inherit` keeps it to its own node.
+  Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
 - An objective change needs no card: withdrawing a record that states something untrue, guides only a finished task,
   or whose reason a built feature now carries, or moving one task's guidance to that task's card. Apply it, then
-  report it. Rewording, merging or narrowing a record takes a card.
+  report it. Rewording, merging or narrowing a record takes the same checks as a new one, and a card when it reaches past
+  your own domain.
 - A standing instruction you flag at a milestone — a release, a direction change, the event its `--until` names —
   goes to the user as a question in your next form, while the milestone is fresh: the instruction in the user's
   words, what changed, and your recommendation to keep, change or end it. Record the answer: a keep with `decision review
