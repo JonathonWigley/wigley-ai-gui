@@ -6,7 +6,8 @@ import { definePlugin } from '../../shared/define-plugin';
 // titles and projects, `chat` for each session's state and file writes,
 // `workflow` for the flows and finishing stages, and `mailbox` for the
 // `claim-conflict` send, and reads `unity-pool` for the clones and `managers`
-// for each session's manager.
+// for each session's manager. It runs `decision lock-holder` to read who holds
+// the ledger writer lock.
 export const boardManifest = definePlugin({
   id: 'board',
   label: 'Session board',

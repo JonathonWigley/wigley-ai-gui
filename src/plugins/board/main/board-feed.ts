@@ -8,21 +8,26 @@ import type { ChatAgentEvent, ChatSessionInfo } from '../../chat/contract';
 import type { RowActivitySource } from '../../sessions/contract';
 import type { PoolSnapshot } from '../../unity-pool/contract';
 import type { SessionFlow } from '../../workflow/contract';
-import type { BoardRow, Claim } from '../contract';
+import type { BoardLock, BoardRow, Claim } from '../contract';
 import {
   type BoardSession,
   buildBoardRows,
   createTouchTracker,
+  ENDED_SESSION_TITLE,
   type GitFolderState,
   leasedClonePath,
   type Touch,
 } from './board-rows';
 import { claimCoversPath } from './claim-targets';
 import type { PathMatch } from './claims';
+import type { LockRecord } from './lock-reads';
 import { folderHolding, type RealPathDeps, realPathOf } from './real-paths';
 
 // The shortest time between the starts of two git reads of one clone.
 export const GIT_READ_WINDOW_MS = 2_000;
+
+const LEDGER_WRITER_LOCK = 'ledger writer lock';
+const OUTSIDE_HOLDER = 'a session outside the app';
 
 // What the board shows of a live session beside its folder, read at each
 // build: `marked` is its sessions row's mark, false with no row; `closed` true
@@ -63,6 +68,7 @@ export interface BoardFeedDeps {
   pools(): PoolSnapshot | null;
   workers(): Readonly<Record<string, string>>;
   claims(): Promise<readonly Claim[]>;
+  lockRecord(): Promise<LockRecord | null>;
   onAgentEvent(listener: (event: ChatAgentEvent) => void): Disposable;
   onRowChanged(listener: (rowId: string) => void): Disposable;
 }
@@ -82,7 +88,8 @@ export interface BoardFeed {
   // The tracked rows of `project`, every project's for null, in attention
   // order, from the last git reads and claim read; never waits.
   rows(project: string | null): BoardRow[];
-  // Reads the claims, and the git state of the roots of `project`'s rows
+  locks(): BoardLock[];
+  // Reads the claims, the ledger writer lock, and the git state of the roots of `project`'s rows
   // (every root for null); resolves once each root had a read that started at
   // or after the call. Never rejects.
   refresh(project: string | null): Promise<void>;
@@ -110,8 +117,6 @@ export interface BoardFeed {
   ): Promise<string | null>;
   // Resolves once every read started so far has settled.
   settled(): Promise<void>;
-  // Clears the window timers, stops hearing events and resolves every
-  // pending `refresh`.
   stop(): void;
 }
 
@@ -138,6 +143,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
   const reads = new Map<string, RootReads>();
   const inFlight = new Set<Promise<unknown>>();
   let claims: readonly Claim[] = [];
+  let lockRecord: LockRecord | null = null;
   let isStopped = false;
 
   const keepUntilSettled = (work: Promise<unknown>): void => {
@@ -330,6 +336,45 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     return read;
   };
 
+  const readLock = (): Promise<void> => {
+    const read = deps.lockRecord().then((record) => {
+      if (!isStopped) {
+        lockRecord = record;
+      }
+    });
+    keepUntilSettled(read);
+    return read;
+  };
+
+  const lockHolderRow = ({ row, owner }: LockRecord): string | null => {
+    if (row !== null && tracked.has(row)) {
+      return row;
+    }
+    if (owner === null) {
+      return null;
+    }
+    return (
+      [...tracked.keys()].find(
+        (rowId) => deps.facts(rowId).hostSessionId === owner,
+      ) ?? null
+    );
+  };
+
+  const boardLock = (record: LockRecord): BoardLock => {
+    const holderRowId = lockHolderRow(record);
+    const missingHolder =
+      record.row === null ? OUTSIDE_HOLDER : ENDED_SESSION_TITLE;
+    return {
+      resource: LEDGER_WRITER_LOCK,
+      holderRowId,
+      holder: holderRowId === null ? missingHolder : deps.title(holderRowId),
+      owner: record.owner,
+      since: record.since,
+      pid: record.pid,
+      command: record.command,
+    };
+  };
+
   // A write in no clone, or by a row not tracked once its clone is known, is
   // dropped.
   const heardAgentEvent = ({ sessionId, event }: ChatAgentEvent): void => {
@@ -446,11 +491,16 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
         ? built
         : built.filter((row) => row.project === project);
     },
+    locks: () => (lockRecord === null ? [] : [boardLock(lockRecord)]),
     async refresh(project) {
       if (isStopped) {
         return;
       }
-      await Promise.all([readClaims(), ...[...rootsOf(project)].map(readRoot)]);
+      await Promise.all([
+        readClaims(),
+        readLock(),
+        ...[...rootsOf(project)].map(readRoot),
+      ]);
     },
     noteTouched(rowId, agentId, files) {
       if (!tracked.has(rowId)) {

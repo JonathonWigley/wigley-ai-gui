@@ -13,6 +13,12 @@ changes for the user.
 - A session you tag as a manager while it runs is guarded as a manager at once, not only after its next restart.
 - A form hand-off to a manager that is still over its length limit after its cuts now leaves a line in the app log.
 
+## 1.123.0 — 2026-12-23
+
+### Added
+
+- `read_board` shows which session holds the ledger writer lock, for how long, and the command it runs.
+
 ## 1.122.0 — 2026-12-23
 
 ### Changed

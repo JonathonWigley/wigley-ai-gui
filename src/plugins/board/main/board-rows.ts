@@ -18,7 +18,7 @@ import type {
 
 export const MAX_LISTED_PATHS = 200;
 
-const ENDED_SESSION_TITLE = 'an ended session';
+export const ENDED_SESSION_TITLE = 'an ended session';
 
 const ATTENTION_ORDER: readonly BoardState[] = [
   'needs you',
