@@ -1,6 +1,6 @@
 import { isJsonObject } from '../../../shared/json';
 import type { PinnedBlock } from '../contract';
-import { isNotReadStandIn, pinnedChanges } from './pinned-units';
+import { isNotShownBlock, isStatusBlock, pinnedChanges } from './pinned-units';
 
 // The pinned instruction blocks of a row's conversation: a resumed Claude Code process keeps its conversation's system
 // prompt, and a compaction rewrites it from the blocks its process started with (R36.1, R36.2).
@@ -81,7 +81,7 @@ const GONE_UNITS_LINE = 'No longer in this block:';
 // The note telling a conversation holding `held` what differs in the `current` blocks, blocks matched by their first
 // line: a block under a first line not held whole, one under a held first line as its changed and gone units
 // (`pinned-units.ts`) or whole when that is no longer, and each held first line with no current block, a block of
-// `Not read:` lines alone left out. Null when
+// `Not shown:` or `Not read:` lines alone left out. Null when
 // nothing differs but `Not shown:` lines, which go only beside another part. An unknown `held` gets every current block.
 export function pinsChangedNote(
   held: readonly string[] | null,
@@ -97,13 +97,13 @@ export function pinsChangedNote(
   const sections = [...currentByHead].map(([head, blocks]) => {
     const heldBlocks = heldByHead.get(head);
     return heldBlocks === undefined
-      ? { texts: blocks, isQuiet: false }
+      ? { texts: blocks, isQuiet: blocks.every(isNotShownBlock) }
       : changedParts(head, heldBlocks, blocks);
   });
   const goneLines = [...heldByHead]
     .filter(
       ([head, blocks]) =>
-        !currentByHead.has(head) && !blocks.every(isNotReadStandIn),
+        !currentByHead.has(head) && !blocks.every(isStatusBlock),
     )
     .map(([head]) => `- ${head}`);
   if (goneLines.length === 0 && sections.every(({ isQuiet }) => isQuiet)) {

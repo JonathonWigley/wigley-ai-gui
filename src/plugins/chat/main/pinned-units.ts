@@ -122,9 +122,17 @@ function placeOf(unit: Unit): string {
   return `${unit.heading ?? ''}\n${unit.text}`;
 }
 
-export function isNotReadStandIn(block: string): boolean {
+function hasOnlyLinesOf(block: string, openings: readonly string[]): boolean {
   const body = unitsOf(block).slice(1);
-  return body.length > 0 && body.every((unit) => unit.key === NOT_READ);
+  return body.length > 0 && body.every((unit) => openings.includes(unit.key));
+}
+
+export function isNotShownBlock(block: string): boolean {
+  return hasOnlyLinesOf(block, [NOT_SHOWN]);
+}
+
+export function isStatusBlock(block: string): boolean {
+  return hasOnlyLinesOf(block, [NOT_SHOWN, NOT_READ]);
 }
 
 export function pinnedChanges(
@@ -182,6 +190,9 @@ export function pinnedChanges(
     isOnlyNotShown:
       added.size > 0 &&
       gone.length === 0 &&
+      !heldUnits.some(
+        (unit) => unit.key === NOT_READ && !currentPlaces.has(placeOf(unit)),
+      ) &&
       [...added.values()].every((unit) => unit.key === NOT_SHOWN),
   };
 }

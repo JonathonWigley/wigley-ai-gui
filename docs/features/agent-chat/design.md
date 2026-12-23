@@ -669,7 +669,8 @@ interview on 2026-10-23; this file is the record of both.
   not only `/restart`.
   - **What the note carries**: blocks are matched by their first line, and blocks sharing one are compared as one. A
     block under a first line not held goes whole, and a `No longer in force` line names each held first line with no
-    current block, unless that block holds only `Not read:` lines under its first line, whose going alone makes no note.
+    current block, unless that block holds only `Not shown:` or `Not read:` lines under its first line, whose going
+    alone makes no note.
     Under a held first line only the changed units go (`pinned-units.ts`), under
     `Changed in "<first line>":`, in their current order, each group under the nearest markdown heading above it in its
     block. A unit is a paragraph, a top-level list item with the indented lines under it, a table row, a fenced block,
@@ -681,7 +682,8 @@ interview on 2026-10-23; this file is the record of both.
     whose record id, else first 60 characters, a changed unit shares is not listed, since that one replaces it, and
     nor is a `Not shown:` or `Not read:` line. The whole current block goes instead when the part would be no shorter.
     Units that only moved within a heading or were spaced anew make no note, and nor does a difference in `Not shown:`
-    lines alone, which goes beside the next note's other parts.
+    lines alone, a new block of nothing else included, which goes beside the next note's other parts. A `Not shown:`
+    line that takes the place of a `Not read:` line does make one.
   - **Blocks a reader could not read**: a reader lists an `UnreadPins` in their place, whose `unread` is how their
     first lines open and whose `text` stands in for them. A start passes `text`, unless it is null. In a changed-pins
     read the held blocks whose first line starts with `unread` stand as they are, neither changed nor gone, and stay

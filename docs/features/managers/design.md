@@ -1250,10 +1250,14 @@ goes through. The close is the user's own close: it ends the link and queues the
   file that fails a later read keeps its last good text, and a worker whose rule file was never read gets the note's
   short form.
   - Before the first good initiatives list the nodes are unknown, so there is one entry per kind of block, by the
-    opening its blocks share. Once a list has failed, the decisions entry carries a text:
-    `Pinned and open decisions (your nodes)`, then `Not read: the ledger list could not be read. Run decision show
-    <node> --own --brief.` A worker's head line is then an unread entry too, by its opening up to the manager's row
-    id, its text the head with the cards line's bare ids, so a card's title is not lost and a new manager is still told.
+    opening its blocks share. Once a list has failed, or named no domain ledger, the decisions entry carries a text:
+    `Pinned and open decisions (your nodes)`, then `Not read: no domain ledger could be listed. Run decision show
+    <node> --own --brief for a node you know.`
+  - With no good list, or with a linked card the good list does not hold, such as one whose ledger could not be read, a
+    worker's head line is an unread entry too, by its opening up to the manager's row id. Its text is the head with the
+    cards line as far as it is known, so a card's title is not lost and a new manager is still told.
+  - Until `managers.json` has loaded, the app cannot tell which row is a worker, so a changed-pins read of a row that is
+    not known as one waits, for the whole run when the file could not be read. A missing file is a good load.
 - **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)` and
   the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker searches
   what is on file before a question goes out (managers/D18). Past a cap of 16,000 characters the block keeps the newest
@@ -1289,8 +1293,9 @@ goes through. The close is the user's own close: it ends the link and queues the
   - Loud for a manager: each node's standing block and decisions block.
   - Loud for a worker: its manager's row id, its cards line, the worker rules and briefs of its manager's nodes and its
     decisions blocks.
-  - Loud for both: whether a good initiatives list is held, and which of those blocks are unread, so a good read that
-    brings nothing marks a row that may still hold the old block.
+  - Loud for both: whether a good initiatives list is held, whether the row's rule file has been read, and which of
+    those blocks are unread, so a good read that brings nothing marks a row that may still hold the old block. While a
+    worker's card is unread, its cards count by id alone, so another card's new title marks nothing until all are read.
   - Quiet, marking no row by itself: the card blocks, the research index, the manager's title, the domain pending note,
     the app's pinned rules and each `Not shown:` line. A quiet change goes with the next note.
   - A row is skipped until a first initiatives list has been read, failed or not, and until the pinned rules' read has

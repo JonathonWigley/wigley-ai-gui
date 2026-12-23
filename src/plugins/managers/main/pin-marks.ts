@@ -1,7 +1,7 @@
 export interface PinMarksDeps {
   pinnedRows(): readonly string[];
   processRuns(rowId: string): boolean;
-  loudBlocksOf(rowId: string): readonly string[] | null;
+  loudBlocksOf(rowId: string): readonly (string | boolean | null)[] | null;
   pinsMoved(rowId: string): void;
 }
 

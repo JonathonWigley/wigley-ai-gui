@@ -164,7 +164,8 @@ export function createWorkerPackets(deps: {
       );
       return {
         packet: {
-          isListed: list === 'listed',
+          areCardsRead:
+            list === 'listed' && listed.every(({ detail }) => detail !== null),
           cards: cardsLine(
             listed.map(({ card, detail }) => ({
               id: card,

@@ -2,14 +2,14 @@ import type { PinnedBlock, UnreadPins } from '../../chat/contract';
 import type { NodeBlock } from './decision-blocks';
 
 export interface WorkerPacket {
-  isListed: boolean;
+  areCardsRead: boolean;
   cards: string | null;
   details: readonly PinnedBlock[];
   decisions: readonly NodeBlock[];
 }
 
 export const NO_PACKET: WorkerPacket = {
-  isListed: true,
+  areCardsRead: true,
   cards: null,
   details: [],
   decisions: [],
@@ -47,7 +47,7 @@ export function workerNote(
     text: fallbackRules,
   };
   return [
-    packet.isListed ? head : { unread: managerLine, text: head },
+    packet.areCardsRead ? head : { unread: managerLine, text: head },
     pinnedRules ?? unreadRules,
     ...packet.details,
     ...researchIndexes,

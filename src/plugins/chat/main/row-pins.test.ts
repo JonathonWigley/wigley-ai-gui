@@ -158,6 +158,30 @@ describe('pinsChangedNote', () => {
       current: ['rules'],
       expected: `${LEAD}\n\n${GONE}\n- Decisions (a)`,
     },
+    {
+      name: 'a Not read line that a Not shown line replaced',
+      held: ['Decisions (a)\nNot read: run it.'],
+      current: ['Decisions (a)\nNot shown: 1 more'],
+      expected: `${LEAD}\n\nDecisions (a)\nNot shown: 1 more`,
+    },
+    {
+      name: 'a block of a Not shown line alone added',
+      held: ['rules'],
+      current: ['rules', 'Decisions (a)\nNot shown: 1 more'],
+      expected: null,
+    },
+    {
+      name: 'a block of a Not shown line alone gone',
+      held: ['rules', 'Decisions (a)\nNot shown: 1 more'],
+      current: ['rules'],
+      expected: null,
+    },
+    {
+      name: 'blocks of a Not shown line alone added and gone beside another change',
+      held: ['rules', 'Decisions (a)\nNot shown: 1 more'],
+      current: ['rules', 'Decisions (b)\nNot shown: 2 more', 'Cards\nI1 x'],
+      expected: `${LEAD}\n\nDecisions (b)\nNot shown: 2 more\n\nCards\nI1 x`,
+    },
   ])('pinsChangedNote: $name', ({ held, current, expected }) => {
     expect(pinsChangedNote(held, current)).toBe(expected);
   });

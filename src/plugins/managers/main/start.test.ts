@@ -1393,7 +1393,7 @@ const OTHER_RECORD =
 function otherCardNote(decisions: readonly string[]): string {
   return asSent(
     workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
-      isListed: true,
+      areCardsRead: true,
       cards: 'Your cards: other/I4 — Port the guide',
       details: [
         'Your card other/I4:\nTitle: Port the guide\nRequest: Write the guide',
@@ -1412,7 +1412,7 @@ const FAILED_RUN: ProcessResult = {
 
 const UNLISTED_DECISIONS: PinnedBlock = {
   unread: 'Pinned and open decisions (',
-  text: 'Pinned and open decisions (your nodes)\nNot read: the ledger list could not be read. Run decision show <node> --own --brief.',
+  text: 'Pinned and open decisions (your nodes)\nNot read: no domain ledger could be listed. Run decision show <node> --own --brief for a node you know.',
 };
 
 // Scripts `other`'s standing-instructions read, owned, to print nothing, and holds its decisions beyond them open on
@@ -4796,7 +4796,7 @@ describe('managersMainPart', () => {
       ],
       failedWorker: [
         ...workerNote({ title: 'Docs', rowId: 'm', rules: [] }, null, [], {
-          isListed: false,
+          areCardsRead: false,
           cards: null,
           details: [],
           decisions: [],
@@ -5133,6 +5133,137 @@ describe('managersMainPart', () => {
       }).toEqual({ untagged: null, manager: true });
     },
   );
+
+  it('noteRead_LinkedCardNotRead_HeadUnreadAndLabelsNotLoud', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ w: ['other/I4', 'third/I1'] }),
+      }),
+      running: ['m', 'w'],
+    });
+    await flush();
+    scriptDocsManagerReads(part);
+    scriptNoDecisionsInForce(part, ['other', 'third']);
+    for (const node of ['other', 'third']) {
+      scriptShow(part.harness.processes, ownArgs(node), exitedZero(''));
+    }
+    const list = async (title: string, third: ScriptedShow) => {
+      await scriptLedgers(part, [
+        { ledger: 'docs', managerSession: 'Docs', items: [] },
+        {
+          ledger: 'other',
+          managerSession: 'Elsewhere',
+          items: [{ ...OTHER_CARD, title }],
+        },
+        { ledger: 'third', managerSession: 'Third', items: third },
+      ]);
+      for (const ledger of ['other', 'third']) {
+        await part.harness.files.write(
+          `/domains/${ledger}/intake.jsonl`,
+          `${title}\n`,
+        );
+      }
+      await settleChecks(part);
+      return part.pinsMoved.splice(0).toSorted();
+    };
+    const head = () =>
+      part
+        .noteRead('w')
+        .flat()
+        .find((block) =>
+          (typeof block === 'string' ? block : block?.unread)?.startsWith(
+            'You are a worker',
+          ),
+        );
+
+    const first = await list('Port the guide', 'unreadable');
+    const unreadHead = head();
+    const labelMoved = await list('Port every guide', 'unreadable');
+    const readMoved = await list('Port every guide!', [
+      { ...ledgerItem('I1', 'captured'), title: 'Third card' },
+    ]);
+
+    expect({
+      first,
+      unreadHead,
+      labelMoved,
+      readMoved,
+      readHead: head(),
+    }).toEqual({
+      first: ['m', 'w'],
+      unreadHead: expect.objectContaining({
+        unread: 'You are a worker of the manager session "Docs" (row m)',
+      }),
+      labelMoved: [],
+      readMoved: ['w'],
+      readHead: expect.stringContaining(
+        'Your cards: other/I4 — Port every guide!; third/I1 — Third card',
+      ),
+    });
+  });
+
+  it('noteRead_BeforeTheLoad_WaitsForWorkersAndPlainRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      holdsRead: true,
+    });
+    await flush();
+    const reads = () => ({
+      worker: part.noteRead('w').includes(undefined),
+      plain: part.noteRead('p'),
+      start: part.rowNote({ rowId: 'p', startedBy: null }),
+    });
+
+    const before = reads();
+    part.heldRead.resolve();
+    await scriptTree(part, TIKI_TREE);
+    const after = reads();
+
+    expect({ before, after }).toEqual({
+      before: { worker: true, plain: [undefined, null], start: null },
+      after: { worker: false, plain: [null, null], start: null },
+    });
+  });
+
+  it.each<{ given: string; file?: string; worker: null | undefined }>([
+    { given: 'no managers.json', worker: null },
+    { given: 'a managers.json not read', file: '[]', worker: undefined },
+  ])('noteRead_PlainRowAfterTheLoad: $given', async ({ file, worker }) => {
+    const part = await startPart({ rows: ROWS, file });
+    await settleRuns();
+    await part.call('toggleManager', 'm');
+    await settleRuns();
+
+    expect(part.noteRead('p')).toEqual([worker, null]);
+  });
+
+  it('pins_RuleFilesFirstReadLater_MarksTheRows', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      running: ['m', 'w'],
+    });
+    await flush();
+    await scriptTree(part, [TIKI_TREE[0]]);
+    await settleChecks(part);
+    const firstMoved = part.pinsMoved.splice(0).toSorted();
+
+    await part.harness.files.write(PINNED_MANAGER_PATH, `${PINNED_MANAGER}\n`);
+    await part.harness.files.write(PINNED_WORKER_PATH, `${PINNED_WORKER}\n`);
+    await part.call('toggleManager', 'p');
+    await settleChecks(part);
+
+    expect({ firstMoved, moved: part.pinsMoved.toSorted() }).toEqual({
+      firstMoved: ['m', 'w'],
+      moved: ['m', 'w'],
+    });
+  });
 
   it('pins_CardsBlockIndexOrCountAloneChanges_MarksNoRow', async () => {
     const part = await startPart({

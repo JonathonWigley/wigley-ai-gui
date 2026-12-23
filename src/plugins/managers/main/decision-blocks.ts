@@ -25,7 +25,7 @@ const KIND_ARGS: Readonly<Record<RecordKinds, string>> = {
   all: '',
 };
 
-const NO_LIST_TEXT = `${DECISIONS_HEADING} (your nodes)\nNot read: the ledger list could not be read. Run decision show <node> --own --brief.`;
+const NO_LIST_TEXT = `${DECISIONS_HEADING} (your nodes)\nNot read: no domain ledger could be listed. Run decision show <node> --own --brief for a node you know.`;
 
 export function isReadWell(
   read: Pick<DomainBlocks, 'isRead' | 'isProgramMissing'>,

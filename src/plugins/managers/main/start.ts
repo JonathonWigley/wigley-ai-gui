@@ -397,6 +397,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       demo !== null && isHeld(demo, rowId) ? demo : real;
     // Set by a load that failed: the file is the user's state, so this run writes none.
     let savesNothing = false;
+    let isLoaded = false;
     let isStopped = false;
     // Row id → the title its row last had, so a row that left `sessions.rows` keeps its name.
     const titles = new Map<string, string>();
@@ -823,8 +824,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         const isInAState = isHeld(real, rowId) || stateOf(rowId) === demo;
         const state = stateOf(isInAState ? rowId : (startedBy ?? rowId));
         const managerId = managerAtStart(state, rowId, startedBy);
-        if (managerId === null || isManagerRole(rowId)) {
+        if (isManagerRole(rowId)) {
           return null;
+        }
+        if (managerId === null) {
+          return start || isLoaded ? null : undefined;
         }
         const linkedCards = cardsOfWorker(rowId);
         const workerCards = linkedCards.length > 0 ? linkedCards : cards;
@@ -932,7 +936,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const realDomainsOf = (rowId: string): readonly string[] =>
       domainsOf(real, rowId);
 
-    const loudBlocksOf = (rowId: string): readonly string[] | null => {
+    const loudBlocksOf = (
+      rowId: string,
+    ): readonly (string | boolean | null)[] | null => {
       if (!areListsAndRulesRead()) {
         return null;
       }
@@ -941,6 +947,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return areDecisionsSettled(nodes, blocksOf, beyondOf)
           ? [
               'manager',
+              pinned.manager !== null,
               listState(),
               ...loudTexts(managerDecisionBlocks(nodes, blocksOf, beyondOf)),
             ]
@@ -948,13 +955,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
       const managerId = real.workers[rowId];
       const rules = composedRulesOf(managerId);
-      const { packet, settled } = workerPackets.packetOf(cardsOfWorker(rowId));
+      const cards = cardsOfWorker(rowId);
+      const { packet, settled } = workerPackets.packetOf(cards);
       return rules.settled && settled
         ? [
             'worker',
+            pinned.workerOfManager !== null,
             listState(),
             managerId,
-            packet.cards ?? '',
+            packet.areCardsRead ? packet.cards : unreadKey(cards.join(' ')),
             ...rules.blocks.map((block) =>
               typeof block === 'string' ? block : unreadKey(block.unread),
             ),
@@ -2531,6 +2540,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
+      isLoaded = true;
       setReal(state);
     });
 

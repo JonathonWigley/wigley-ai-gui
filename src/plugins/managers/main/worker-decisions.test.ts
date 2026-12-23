@@ -287,7 +287,7 @@ describe('createWorkerPackets', () => {
     const { packet } = packets.packetOf(['child/I1', 'child/I2']);
 
     expect(packet).toEqual({
-      isListed: true,
+      areCardsRead: false,
       cards: 'Your cards: child/I1 — Brief merge; child/I2',
       details: [
         'Your card child/I1:\nTitle: Brief merge\nRequest: Merge the briefs',
@@ -452,7 +452,7 @@ describe('createWorkerPackets', () => {
     { list: 'reading', text: null },
     {
       list: 'failed',
-      text: 'Pinned and open decisions (your nodes)\nNot read: the ledger list could not be read. Run decision show <node> --own --brief.',
+      text: 'Pinned and open decisions (your nodes)\nNot read: no domain ledger could be listed. Run decision show <node> --own --brief for a node you know.',
     },
   ])('packetOf_NoGoodList_OnlyTheFamilies ($list)', ({ list, text }) => {
     const held = `Pinned and open decisions (child)\n${CHILD_DESIGN}`;
@@ -467,7 +467,7 @@ describe('createWorkerPackets', () => {
 
     expect(packets.packetOf(['child/I1'])).toEqual({
       packet: {
-        isListed: false,
+        areCardsRead: false,
         cards: 'Your cards: child/I1',
         details: [{ unread: 'Your card ', text: null }],
         decisions: [

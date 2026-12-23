@@ -135,7 +135,7 @@ describe('workerNote', () => {
       PINNED,
       [INDEX],
       {
-        isListed: true,
+        areCardsRead: true,
         cards: CARDS,
         details: [DETAILS, OTHER_DETAILS],
         decisions: [ROOT_DECISIONS, CHILD_DECISIONS].map(nodeBlock),
@@ -177,7 +177,7 @@ describe('workerNote', () => {
           PINNED,
           [INDEX],
           {
-            isListed: true,
+            areCardsRead: true,
             cards: CARDS,
             details: [DETAILS, OTHER_DETAILS],
             decisions: [ROOT_DECISIONS, child].map(nodeBlock),
@@ -208,7 +208,7 @@ describe('workerNote', () => {
         { title: 'Harness', rowId: 'n', rules: [] },
         pinned,
         [],
-        { isListed: true, cards: CARDS, details: [], decisions: [] },
+        { areCardsRead: true, cards: CARDS, details: [], decisions: [] },
       );
 
       expect(firstLine(after[1])).toBe(firstLine(before[1]));
@@ -221,7 +221,7 @@ describe('workerNote', () => {
       PINNED,
       [],
       {
-        isListed: false,
+        areCardsRead: false,
         cards: 'Your cards: child/I4',
         details: [],
         decisions: [],
