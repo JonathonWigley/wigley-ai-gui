@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.138.0 — 2026-12-23
+
 ### Changed
 
 - The app follows the Build and Spike workflows. A session saved on Small, Medium or Large moves to the plain checklist once the plugin drops them.
