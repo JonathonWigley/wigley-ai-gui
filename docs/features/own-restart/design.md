@@ -1,0 +1,208 @@
+# Own restart: design
+
+> **Planned, not built.** No session restarts itself this way until the plan beside this file is made. File facts are
+> from `main` at `8a878ca62` (auri 1.129.1).
+
+**Contents**
+
+- **Intent** — what the user gets, and what a good restart is.
+- **Words** — swap, note turn, carried, past ids.
+- **Modules** — what each part owns.
+- **The send gate** — how a message waits for a script.
+- **The note turn** — a turn that is not a turn of the work.
+- **The swap** — its steps and its saved record.
+- **Quit and recovery** — what the next app start does, by quit point.
+- **Undo** — when the new process fails.
+- **Who owns a form** — the one ownership rule.
+- **Events** — what each listener acts on.
+- **The first message** — what it holds, a manager's decisions included.
+- **What is on disk** — the row's past ids and the session log's `carried` line, for scripts.
+- **What Chat shows** — the status, the line, and history.
+- **Settings** — the switch and the sizes.
+
+## Intent
+
+A long session restarts as a fresh conversation in the same row. It loses no form, message, task or claim, and no
+message goes out twice. When to restart and what to carry are the `carry-over` command's rules; the app collects facts,
+holds the queue, and starts and ends processes. With `own-restart.on` off, every path is as it is without this feature.
+
+## Words
+
+- **Swap**: the change from the old conversation to the new one, under one row.
+- **Note turn**: the turn before a swap in which the agent writes one short note.
+- **Carried**: a change of conversation id that is the same work going on, unlike `/clear`.
+- **Past ids**: the conversation ids the row held before its current one, since its last `/clear`.
+
+## Modules
+
+| Module | Owns |
+|---|---|
+| `src/plugins/chat/main/note-turn.ts` | the note turn: what is hidden, its end, its text |
+| `src/plugins/chat/main/conversation-swap.ts` | the swap's steps, its record, undo and recovery |
+| `src/plugins/own-restart/` (main part, no page state) | facts for `carry-over`, one timer per row, the four calls, the note-ready state |
+| `src/shared/agent-forms/` | the ownership rule |
+| `src/plugins/claude-code/` | the tier and size of a model, the cache lifetime, the end of a message |
+
+`own-restart` depends on chat and drives it through two exports: run a note turn, and swap. How a conversation starts
+stays behind the swap export, so a fork can replace a fresh start later.
+
+## The send gate
+
+`SendGate` stays one synchronous kind of gate. Its verdict gains `wait`, which carries a function chat calls once the
+message is in the queue. Chat puts the message in its held row, follows its review, and returns. When the function's
+promise settles, chat sends the message, asks the later gates, compacts, or finds the swap has already taken it.
+
+- `own-restart`'s verdict comes first in code, whatever order the plugins start in. `none` is final. A failed script
+  asks `auto-compact`'s gate.
+- While a row waits, a later send queues behind it, and `/restart` and `/clear` see a busy row.
+- After the wait, chat checks that the row, its process start and its conversation are the same ones.
+- After a note turn at rest, the first waiting message is written through the path that asks the gates. The queue's
+  ordinary drain between turns asks none, as before.
+
+## The note turn
+
+- Chat writes the prompt to the process directly. It asks no send prefix and emits no `messageSent`.
+- The `compaction` slot holds a `restart` trigger from the start of the note turn to the end of the swap. A compaction
+  Claude Code starts itself never overwrites it: that ends the note turn as failed, and its events go out as usual.
+- Chat emits no `turnStarted` or `turnFinished`. Of the agent events it forwards `usage` and `sessionEnded`. It emits
+  `noteTurnFinished` at the end.
+- The note is the text of the first main message that ends the turn. The adapter reports that point from the
+  stream's `message_delta` with `end_turn`; when a Stop hook makes the turn go on, chat interrupts once. A second
+  interrupt within five seconds kills the process, so one guard covers the hook and the user's stop.
+- A tool call before that point fails the note.
+- `createHookRoutes.answer` (`src/plugins/sessions/main/relay/hook-routes.ts`) answers `{}` to every `stop` request of a
+  row in a note turn, before its handler runs, so all seven Stop hooks pass and none records anything.
+- Its entries are left out live, and from history by its saved time span.
+
+## The swap
+
+1. Mark the first waiting message and hold the rest.
+2. Run `carry-over build`.
+3. Save the swap record and take the message off the queue, in one awaited write of the row.
+4. End the old process and wait for its end. `running` stays true to the end of the swap or its undo.
+5. Start a process with no resume and no conversation id. When the harness reports the new id, set it as carried and
+   save the row: the new id, the past ids and the record's new process id go in one write.
+6. When that write has landed, send the first message.
+7. At the agent's own turn start in the new conversation, the swap is done: remove the record, add the line, emit
+   `conversationCarried`, clear the slot, let the queue go.
+
+The **swap record** holds the waiting message itself (text, images, whether the user sent it), or the mailbox ids when it
+is mail; the old and new conversation ids; the old and new process ids; the note's state; the carried text's path; the
+approvals to post; and the line's fields.
+
+A swap is busy to every check that asks: a send, a mail into the turn, a send-now, `/clear`, `/restart`, a compaction and a
+pull-back all wait or refuse. A form answer or mail that arrives in a swap waits in the queue and is delivered once, to the
+conversation that is left standing. No stop or ended event for the old process reaches the row's manager.
+
+## Quit and recovery
+
+Processes outlive the app on the session host. So the next start reads the swap record before it resumes or attaches,
+and asks the host about the recorded processes. The transcript alone never decides: a live process can hold a message
+its transcript does not show yet.
+
+| The app quit | What the host and disk show | The next start |
+|---|---|---|
+| in the note turn | a note-turn mark on the row | attaches, interrupts the turn, drops the note |
+| after 3 | the old process may run, no new id | ends nothing, puts the message back, keeps the note ready, asks the gate again |
+| after 4 | no process, no new id | resumes the old conversation, then the same |
+| in 5, before the row's save | a new process the record does not name, never written to | ends each process of this row the record does not name, then as after 4 |
+| after 5 | the new process runs, never written to | ends it, sets the old id back, then as after 4 |
+| after 6, the process still runs | its log holds the first message | attaches and finishes the swap |
+| after 6, the process has ended | the transcript holds the marker line | finishes the swap |
+| after 6, the process has ended | no marker line | sets the old id back, then as after 4 |
+
+Each row of this table has a test. In each, the message is delivered once and one conversation is left.
+
+## Undo
+
+A failed start arrives as the process's end, or as a throw, or as an id another row holds. The swap handles each before
+chat's ordinary end of a process, so `running` never turns false, no `processEnded` goes out, and no message returns to the
+box. Undo ends the new process, sets the old id back as carried, resumes the old conversation and sends the message to it.
+
+The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
+step 3 on the swap finishes, then the new turn stops.
+
+## Who owns a form
+
+No form file is rewritten. A form keeps the conversation id it was made in, and gains the row id it was made in
+(`row_id`, at the top level beside `session_id`, null in older files). A form with a null `row_id` is matched by its
+conversation id alone. One function in `src/shared/agent-forms/` decides ownership, and every check calls it:
+the store's queries, `leaveFormsOfPastHost`, the end of a form, the approval forward, a manager's lookup of its own forms,
+held forms and held answers, the probes, the resent check, and the primer and audio picker through the shared service.
+
+A row owns a form when both hold:
+
+1. the form's conversation id is the row's current id or one of its past ids
+2. no other open row that made the form holds that id among its past ids
+
+- `/clear` empties the past ids, so a real clear lets go of its forms.
+- Rule 2 covers an old conversation opened in a second row: the forms stay with the row that restarted, and the second row
+  owns only the forms it makes itself.
+- An undo sets the old id back, and the unused new id stays in the past ids, so a form made in between is kept. That id
+  never held a conversation: chat's history and the `hosts` list sent to `carry-over` leave it out.
+
+## Events
+
+| Event | When | Who acts on it |
+|---|---|---|
+| `sessions.hostSessionChanged` with `carried: true` | the new id is set, and again on an undo | what can be reversed: workflow changes its key and keeps the run; managers marks a manager as owed its decisions; board, docs and chat take the id as before |
+| `chat.conversationCarried` | once, when the swap is done | what cannot be reversed: auto-retro, the session log, the agent roster, scoped agents, auto-compact, usage |
+| `chat.noteTurnFinished` | the note turn ended | the mailbox tries its delivery |
+
+`carried` is an optional field on the payload, which stays the session. A swap's `contextReset` makes mail whole again and
+does not count as a new conversation, so mail that a `/clear` would drop is kept.
+
+## The first message
+
+In order: the carried text, the approval lines, each send prefix, the marked message. All of it is written at step 6;
+nothing waits for the turn to start.
+
+- A manager's decisions in force come through its own send prefix, once. `delivered` removes the mark; `returned` keeps
+  it. Nothing sends them again at turn start, and an older `decisions-pinned` mail still owed is dropped.
+- The same prefix names each worker form, held answer and held stage a turn of the old conversation took in, and marks each
+  as reminded.
+- An approval is saved on the row when it is posted, with its round id, which the forms wake and the approval forward pass
+  to chat with the send.
+
+## What is on disk
+
+Two places give a row's past ids. Both are in the app's data folder, under `plugins/`.
+
+**The session log**, `session-log/session-events.jsonl`, covers open and closed rows. It is append-only and never pruned.
+A swap adds one line when it is done:
+
+| Field | Type | Holds |
+|---|---|---|
+| `at` | number | epoch milliseconds |
+| `event` | `"carried"` | |
+| `sessionId` | string | the row id |
+| `oldHostSessionId` | string | the conversation that ended |
+| `newHostSessionId` | string | the conversation that goes on |
+| `projectDir` | string | the row's folder |
+| `profile` | string | the row's profile |
+| `titles` | object | the row's titles, as on `cleared` |
+| `sent` | boolean | whether a message was ever sent in the row |
+
+A row's past ids are its `carried` lines' `oldHostSessionId` values since its last `cleared` line. To go from a
+conversation id to its past ones, follow `newHostSessionId` back to `oldHostSessionId`. An undone swap writes no line.
+
+**The open rows**, `chat/open-sessions.json`: each row's `pastHostSessionIds`, oldest first, `[]` when it has none. A
+closed row is not in this file.
+
+## What Chat shows
+
+- From the note turn to the end of the swap the status reads `Restarting…`, and a waiting message reads
+  `sends after restart`.
+- After it, one dim line: `Restarted 202k → 29k · auto · 9s`. A click opens the carried text, which the page asks main for
+  by entry id; main reads the path saved with the entry. The look is `look/mock-closed.png` and `look/mock-open.png`,
+  option 1, in the type and colour of `look/reference-compaction-line.png`.
+- The carried text is cut from a drawn message, a title and copied text by one rule in `src/shared/`: when the first line
+  starts `[carry-over v1 row `, cut through the line `[end of the carried text]`.
+- After an app start the history is every conversation in the past ids, oldest first, with each line between two of them.
+
+## Settings
+
+- `own-restart.on`, default off.
+- `claude-code.restartSizes`: a size per model tier (weakest 100,000, weak 150,000, strong 200,000, strongest 200,000,
+  unplaced 150,000), read at each call. A size at or above the tier's compaction window is refused and logged.
+- `auto-compact.minTokens` is sent as the size under which a cold send never restarts.
