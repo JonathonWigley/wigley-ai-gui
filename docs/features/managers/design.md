@@ -9,16 +9,18 @@
 - **Initiatives** — the board: each intake item is a card, its fields and states, and how the app reads them.
 - **The board writer** — the one place the app writes cards, always through the intake tool, and which fields it
   owns.
-- **Card links and moves** — which workers hold a card, and the card states the app moves on worker events.
+- **Card links and moves** — which sessions hold a card, and the card states the app moves on their events.
 - **Capture and the route gate** — every user message to a manager and every submitted form note as a hidden card,
   and the Stop gate that makes the manager route it.
 - **Result cards and install cards** — which worker results close their cards, and the card an install or restart
   opens.
+- **Settles and the closing result** — the planned, unbuilt tools a session records its work on a card with, and what
+  then closes.
 - **Relay and pick** — work one manager hands another, waiting on the user's now-or-backlog pick (D43).
 - **The reset list** — work put off to a token reset, and the mail that brings it back at the reset (D44).
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
-- **The manager's side pane** — the Initiatives section in a manager session's own hub (Needs you, In progress and
-  three folds), beside the mailbox's Messages section.
+- **The manager's side pane** — the Initiatives section in a manager session's own hub (Needs you, In progress,
+  Next and Done today), beside the mailbox's Messages section.
 - **The manager's composer** — the box alone on a chat-only row, and its compacting mark.
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
   hold until reviewed and its reminder, the research field, `pass_round` and its per-item settle, the look guard and
@@ -30,8 +32,8 @@
 - **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls, and the wake rule:
   only a silent or dead worker wakes its manager.
 - **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
-- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's finished
-  result and told the user nothing.
+- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's done or
+  blocked result and told the user nothing.
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
   asking.
@@ -283,8 +285,10 @@ and holds the app's one write queue for 20 s at most.
   until a read that started after it, and asks for that read itself after each landed write. One rule (`judgeOwed`)
   judges what a card is owed, when a read arrives and when a write on the card is answered: a pending unlink or clear
   ends once such a fresh read shows the row or the mark gone and no want's write on the card still runs, so one a
-  running write held back ends at that write's answer. A `failed` write may have landed, so only the next read judges
-  its card. A move
+  running write held back ends at that write's answer. A `failed` write may have landed, so until a show
+  that started after it arrives, nothing ends on its card, though each read still resends what it shows the card lacks.
+  A failure asks for no read, since the resend would fail and ask again while intake is down; each `unchanged`,
+  `not-yet` or `refused` answer on the card before that show arrives does. A move
   the ledger already holds comes back `unchanged`, so a resend costs one short run and changes nothing. Each part sets and clears only its own want; the parts
   keep no record of what they sent.
 - **Every card's ledger is read** (Every card's ledger is read, below): the sync judges each card against its
@@ -338,7 +342,8 @@ domain's aliases, so the sync knows where every card it holds stands:
 
 - **Aliases**: a card id written with a domain's old name (`harness/I5`) is renamed to its folder's name
   (`auri-engine/I5`) at each listed snapshot, as a renumber renames it, so the read of the folder judges it. A move
-  sent between reads under the alias id is renamed at the next read.
+  sent between reads under the alias id is renamed at the next read. The guards that hold back an `answer` move know a
+  card by its folder's name from the start, so a verdict sent under the alias guards the folder's card too.
 - **Unreadable ledgers**: the first time the sync holds a write for a ledger while it is unreadable, it sends the
   ledger's manager one `ledger-unreadable` mailbox event (`next-turn`): the ledger, the reason the watch logged, and
   that the app holds the ledger's card writes until it reads again. A ledger that reads again and later turns
@@ -468,8 +473,9 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
   `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
   `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
-  and the result is pushed. A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
-  check, and one that is not pushed close no card: the manager closes those by hand once the work is done
+  and the result is pushed. A check named after `not checked:` on the `Checks:` line holds no card open. A `partial` or
+  `blocked` result, one whose `You need to:` line holds anything else, as a `/clear` or a push approval,
+  and one that is not pushed close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
   open row, the links the result's fresh ledger read took in included.
 - **When a result is pushed** (`unpushedReasonsOf` in `start.ts`): the checks' `commitsOf` returns, for the worker and
@@ -570,10 +576,11 @@ ledger that no part wants is cleared like any other lacked move, so a mark an ol
 part ended while the app was down, does not stay in Needs you. The `answer` a changed or disproved verdict sets,
 whose text starts `verdict ` (`isVerdictWaits`), is intake's until the user decides the card: while a read shows it,
 the sync sends that card no `answer` clear, stray or pending, and no part's `answer` want, a form's included. It also
-sends none while the card's last read is older than its last landed write, since that read cannot show whether a verdict
+sends none while the card's last read is older than its last landed write or its last `failed` `verdict`, since that read cannot show whether a verdict
 set the mark, nor while a `verdict` event on the card runs, since it may be setting it. What it held back goes out once
-that verdict is answered `unchanged`, `refused` or `not-yet`; after a `written` or `failed` one, the next read sends
-what is still lacking. A mark on a ledger no own
+that verdict is answered `unchanged`, `refused` or `not-yet`, or at the next read when another write on the card failed
+and no show has started since; after a `written` or `failed` one, a show that
+started after it sends what is still lacking. A mark on a ledger no own
 manager owns is left alone:
 the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
 snapshot lacks, on a read ledger, reads as unread, and the sync sends every move wanted on it.
@@ -600,7 +607,7 @@ by the sender (managers/D43: one owner per store; other sessions relay to the ow
 Work the user puts off until a token reset sits on a list the app brings back at the reset (managers/D44).
 
 - **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. Parked, it
-  leaves the Initiatives section until the reset brings it back.
+  leaves the Initiatives section until it is reopened.
 - **At the reset** (`reset-list.ts`): the app knows the plan's reset time from plan usage (`resetsAt`). Once it
   passes, the app reads the manager's ledgers again (the watch's `refresh`) and sends the manager one `reset-list`
   mailbox event naming each card that read shows parked until the reset, so a card the manager just reopened or
@@ -722,8 +729,8 @@ which every session's hub draws. A manager draws no workflow pane, and Skills an
     through sessions' `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow`
     for it. An older session of the card is not listed.
   - **Next**: open work with no open session that waits on nothing, in the order it starts: a duty that is due first,
-    then by rank, then by age, a card with no rank last. It takes the routes worker, follow-up, research, amend and
-    correction, and a relay the user picked for now, and leaves out ask cards. A card shows its note, where its work
+    then by rank, then by id number, a card with no rank last. It takes the routes worker, follow-up, research, amend
+    and correction, and a relay the user picked for now, and leaves out ask cards. A card shows its note, where its work
     stopped. The first five show, and a `<n> more` fold holds the rest.
   - **Done today**, folded, listing the titles of the cards closed done on the local calendar day. Older done cards are
     not shown. The section redraws at local midnight while the drawn fold holds a card, so yesterday's cards leave it.
@@ -1108,9 +1115,10 @@ is sent back once when all of these hold:
 - the row is a real manager (a demo manager is out)
 - no main-agent call reaching the user finished ok in the tracked turns
 - mail alone started those turns (chat's `isMailOnlyTurn`)
-- the mailbox holds a `result` or `worker-stopped` message the manager took in during the tracked turns: a
-  `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first of them
-  started, the mailbox contract's `takenInTurn`
+- the mailbox holds a `result` whose `Status:` word is `done` or `blocked` that the manager took in during the tracked
+  turns: a `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first
+  of them started, the mailbox contract's `takenInTurn`. A `partial` result, a result with no status and a worker stop,
+  stall or end event never count
 
 The reminder asks the manager to call `tell_user` with what finished and what the user owes next when the work was
 the user's, or failed, stopped for good or changed scope, and to end the turn otherwise. The check keys on the
@@ -1512,8 +1520,8 @@ rows are its workers (`docs/features/board/design.md` § The board).
   manager's workers at `managers`, a domain's own at that domain.
 - **The manager tells the user of completion** (managers/D19; form 1797453672-282ad1d7): work the user asked for that
   finishes reaches the user through the manager's own `tell_user`, once per finished request, and the app posts no
-  line of its own for it. The completion check sends a manager back once when its turn took in a finished result
-  and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
+  line of its own for it. The completion check sends a manager back once when its turn took in a done or blocked
+  result and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
   cards of a done, pushed result that owes the user nothing beyond installs.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role notes, hand-offs,
   the reminder and the reset list share one log and one delivery (managers/D16); approval forwards, the form-submit

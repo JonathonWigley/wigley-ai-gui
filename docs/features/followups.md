@@ -593,8 +593,8 @@ User-facing features, those other work builds on first.
   no item. The app reads the ledger as the manager pane's Initiatives section (plan-managers-gaps). Open: whether the
   hook writes items or only reminds.
 - **An owner line on an initiative another manager's worker holds** — *needs a look call*: the Initiatives section
-  (`src/plugins/managers/initiatives-model.ts`) draws worker rows only for the manager's own workers whose title
-  equals the item's owner; an item owned by another manager's worker shows no line. A dim owner line would say who has
+  (`src/plugins/managers/initiatives-model.ts`) draws a session row only on an In progress card, for its newest
+  open linked session; an item whose owner has no open linked session shows no line. A dim owner line would say who has
   it. Raised in the initiatives-needs-you review; Work Harness #5545 sent it to follow-ups.
 - **Research hits in a worker's form hand-off** — *needs a feature plan*, after the ai repo's **research: recall
   retrieval** follow-up: when the app holds a worker's form for its manager, put the cite lines of the current

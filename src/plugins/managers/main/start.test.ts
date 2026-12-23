@@ -570,6 +570,7 @@ async function startPart(options: PartOptions = {}) {
         kind: 'result',
         from: { app: 'test' },
         to: ['m'],
+        body: 'Status: done',
       } as unknown as MailMessage,
       receipts: [
         {
@@ -6497,6 +6498,7 @@ describe('managersMainPart', () => {
         "a launch whose link is refused on a card under a listed ledger's alias, the card's workers of two managers",
       docsAliases: ['old-docs'],
       cards: ['old-docs/I2'],
+      items: [HAND_LINKED_I2],
       outcomes: [
         [
           ['link', 'old-docs', 'I2', '--row', 'n', ...writeTail(0)],
@@ -6973,7 +6975,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result naming an install for a card already closed',
-      items: [ledgerItem('I1', 'done')],
+      items: [{ ...ledgerItem('I1', 'done'), rows: ['w'] }],
       outcomes: [[closeArgs('I1', INSTALL_TEXT), 'unchanged']],
       act: async (part) => {
         part.setMail(
@@ -6982,7 +6984,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [
-        RELINK_W,
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
       ],
@@ -7014,6 +7015,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result whose close is refused',
+      items: [CARD_OF_W],
       outcomes: [
         [
           closeArgs('I1', RESULT_TEXT),
@@ -7026,7 +7028,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
+      writes: [closeArgs('I1', RESULT_TEXT)],
       mailed: [
         [
           'm',
@@ -7979,7 +7981,10 @@ describe('managersMainPart', () => {
 
   it.each<{
     given: string;
-    app: Pick<PartOptions, 'installedVersion' | 'devVersion'>;
+    app: Pick<
+      PartOptions,
+      'installedVersion' | 'devVersion' | 'drive' | 'environment'
+    >;
     closes: unknown[][];
   }>([
     {
@@ -7995,6 +8000,18 @@ describe('managersMainPart', () => {
     {
       given: 'a dev app at the asked version',
       app: { devVersion: '1.130.0' },
+      closes: [],
+    },
+    {
+      given: 'an installed app in a drive run on the real intake',
+      app: {
+        installedVersion: '1.130.0',
+        drive: true,
+        environment: {
+          MANAGERS_DRIVE_REAL_INTAKE: '1',
+          DECISION_DOMAINS_ROOT: '/real-domains',
+        },
+      },
       closes: [],
     },
   ])('installAsks_CloseOncePerRun: $given', async (row) => {

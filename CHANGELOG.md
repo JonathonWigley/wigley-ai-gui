@@ -8,16 +8,46 @@ changes for the user.
 
 ### Changed
 
-- A manager's Initiatives list shows what needs you, what is in progress with its newest session, and what starts next in rank order, the first five with the rest behind a fold. Parked work and card ids are gone from the list.
-- A card now stays with its work when you start a build by typing it in a new session, when a plan session with no manager passes it to its build session, and when you resume a closed session.
-- A card whose session closes now says where the work stopped, and its manager is told which cards no session is working on.
 - Instructions that change while a manager or worker runs now reach it once, at its next turn, as only the lines that changed.
 - Managers and workers now start with their domains' pinned and open decisions, and a count of the other decisions in force.
 
+## 1.135.0 — 2026-12-23
+
+### Changed
+
+- Agents now put a past decision of yours back to you, with the evidence, when current practice or evidence contradicts it, and follow it until you answer.
+- A manager with the Answers forms switch off may now answer a form itself when its remaining items are small forked ones the settle test leaves to its judgement.
+
+### Fixed
+
+- The mailbox skill now says a manager may write to sessions with no manager, as the app already allows.
+
+## 1.134.0 — 2026-12-23
+
+### Changed
+
+- A manager's Initiatives list shows what needs you, what is in progress with its newest session, and what starts next in rank order, the first five with the rest behind a fold. Parked work and card ids are gone from the list.
+- A card now stays with its work when you start a build by typing it in a new session, when a plan session with no manager passes it to its build session, and when you resume a closed session.
+- A card whose session closes now says where the work stopped, and its manager is told which cards no session is working on.
+
 ### Added
 
-- An install card now closes itself once the app you are running is at or above the version it asks for.
+- An install card for Auri now closes itself once the Auri you are running is at or above the version it asks for.
 - A worker's note now holds each of its cards' goal and what makes that card done.
+
+## 1.133.0 — 2026-12-23
+
+### Added
+
+- A session can clear retros that were already read out of the retro queue while the app runs, with the `auto-retro.removeQueued` command.
+
+### Changed
+
+- A worker's pinned rules say what each line of its result holds, where a check only you can run goes, and that an answer ends a run once its task list has no open item.
+
+### Fixed
+
+- A manager is reminded to tell you about a worker only when its result says the work is done or blocked, no longer at each stop or partial result.
 
 ## 1.132.1 — 2026-12-23
 

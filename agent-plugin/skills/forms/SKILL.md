@@ -177,7 +177,9 @@ a manager reviews. A question it settles is settled without asking.
    block in the session's note lists, and read the findings the manager named. Make each recommendation agree with the
    decisions found, or name the clash. Keep only sources in scope: the same product, version and case as the question.
    Each kept source settles only the questions its tier names:
-   - **A user decision** in force (the `decision` tool's records): settles any question.
+   - **A user decision** in force (the `decision` tool's records): settles any question, unless current best practice or
+     evidence contradicts it. Then the question goes to the user as a challenge: what was decided, the evidence against
+     it and the recommendation. The decision is followed until the user answers.
    - **Task research**: a `current` finding from a report done for this task, either one the user asked for and the
      work is planned from (a manager's brief names it on its `Task research` line; otherwise the user's ask or the plan
      names it), or one this run filed for one of its own questions (step 5). Settles any question.
@@ -191,11 +193,11 @@ a manager reviews. A question it settles is settled without asking.
    any other session every kept source settles any question but the always-the-user's items, so older research and
    intent settle a big question there too, as the user's own deciding rules allow.
 
-3. **Always the user's items.** These go up whatever the research says: a look sign-off (`look`), a question with a choice
-   that `approves` an action, a memory review or any other question to keep or discard a possibly stale rule,
-   what a player or the user sees or presses (a screen, copy, a key), work that
-   crosses into another repo or team, and a question the user already answered in this run. A user decision in force
-   that names the case still settles one, except a look sign-off, an `approves` question and a memory review.
+3. **Always the user's items.** These go up whatever the research says: a look sign-off (`look`), a question with a
+   choice that `approves` an action, a memory review or any other question to keep or discard a possibly stale rule,
+   what a player or the user sees or presses (a screen, copy, a key), work that crosses into another repo or team, and a
+   question the user already answered in this run. A user decision in force that names the case and that nothing
+   contradicts (step 2) still settles one, except a look sign-off, an `approves` question and a memory review.
 4. **Eliminate.** Strike a choice only where a source that may settle this question rules it out in so many words.
    The question has **one clear answer** when exactly one choice survives, the survivor rests on at least one such
    source, and nothing kept contradicts it. Several viable choices surviving, or a survivor resting on nothing that may

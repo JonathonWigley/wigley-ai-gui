@@ -27,6 +27,7 @@ function setUp(
   const kept = new Map(Object.entries(options.kept ?? {}));
   const shown = options.shown ?? [workedOn(FIRST), workedOn(SECOND)];
   const openRows = new Set(['w', 'n']);
+  const managers = new Set<string>();
   const stopped: (readonly CardId[])[] = [];
   const linked: [string, readonly CardId[]][] = [];
   const reads = deferred<void>();
@@ -69,7 +70,7 @@ function setUp(
       },
     },
     isOpenRow: (row) => openRows.has(row),
-    isManager: () => false,
+    isManager: (row) => managers.has(row),
     titleOf: (row) => row,
     flowOf: () => undefined,
     declaredWorkflowOf: () => undefined,
@@ -92,6 +93,7 @@ function setUp(
     stopped,
     linked,
     kept,
+    managers,
     close: (row: string) => {
       openRows.delete(row);
       closes.closed(row);
@@ -206,6 +208,12 @@ describe('createSessionCloses', () => {
     {
       given: 'the reopened session closing first',
       during: ({ close }) => close('n'),
+      linked: [],
+      kept: { 'host-w': [FIRST] },
+    },
+    {
+      given: 'the reopened row made a manager',
+      during: ({ managers }) => managers.add('n'),
       linked: [],
       kept: { 'host-w': [FIRST] },
     },

@@ -80,7 +80,9 @@ the `auri:manager-handoff` skill's one-domain route.
 - the worker's `result` with all its commits pushed: `done`, with the result as its evidence. A result with an
   unpushed commit, or with no commits named, closes nothing: the card stays `in progress` until you close it
   yourself once the push lands
-- the worker closed with no `result`: a note, and the card stays open
+- the worker closed with no `result`: its session is unlinked and the card stays open. An `in progress` card with no
+  other session takes a note of where the work stopped, and shows under Next unless it waits on the user. One
+  `cards-stopped` message names those cards, ask cards aside
 
 You make the others:
 
@@ -91,9 +93,8 @@ You make the others:
 ## The token reset list
 
 Work the user puts off to the token reset is a parked card, not a duty:
-`intake park <ledger> <id> --until reset --why "<the user's words>"`. It shows in the Initiatives section's At token
-reset fold. When the plan's usage resets, the app sends you one `reset-list` message naming those cards, which starts
-your turn. Review the list with the user in a form that names the cards in `cards`, and start a card only on the
+`intake park <ledger> <id> --until reset --why "<the user's words>"`. When the plan's usage resets, the app sends you
+one `reset-list` message naming those cards, which starts your turn. Review the list with the user in a form that names the cards in `cards`, and start a card only on the
 user's pick, or at once where the user said to start it at the reset: `intake reopen <ledger> <id> --why "<the
 user's pick>"`, which routes it, then start its worker.
 
