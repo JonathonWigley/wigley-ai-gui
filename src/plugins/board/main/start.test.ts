@@ -245,6 +245,37 @@ describe('boardMainPart', () => {
     await harness.stop();
   });
 
+  it('locks_NameTheHolderDecisionLockHolderPrints', async () => {
+    const { harness, board, drive } = startBoard({ demo: false });
+    harness.processes.script('decision', ['lock-holder'], {
+      code: 0,
+      stdout:
+        '{"owner":"host-a","since":"2026-12-01T00:00:00Z","row":"rA","pid":"71","command":"intake add app"}\n',
+      stderr: '',
+      timedOut: false,
+    });
+    await settle();
+
+    const reading = drive.run('locks', {});
+    await settle();
+    harness.advance(GIT_READ_WINDOW_MS);
+    const read = await reading;
+
+    expect(board.locks()).toEqual([
+      {
+        resource: 'ledger writer lock',
+        holderRowId: 'rA',
+        holder: 'rA',
+        owner: 'host-a',
+        since: Date.UTC(2026, 11, 1),
+        pid: 71,
+        command: 'intake add app',
+      },
+    ]);
+    expect(read).toEqual(board.locks());
+    await harness.stop();
+  });
+
   it('hostSessionChanged_MakesThePoolClaimThisRows', async () => {
     const { harness, board } = startBoard({ demo: false });
     await settle();

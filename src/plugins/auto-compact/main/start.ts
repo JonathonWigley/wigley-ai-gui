@@ -37,10 +37,8 @@ type AutoCompactApi = MainApi<
 // applies at the next send, process start or restart. It also compacts a
 // session waiting on its subagents through chat's `compact`, asked at each
 // `workflow.flows` change and each `chat.turnFinished`: the flow's turn end folds after chat's idle, and an
-// idle can come after the flow's last change. Each compaction carries the
-// `deadlineMinutes` read at its start, past which chat interrupts it. It
-// registers the auto compact demo step's main half, which launches its cold
-// sessions on the demo harness.
+// idle can come after the flow's last change. It registers the auto compact
+// demo step's main half, which launches its cold sessions on the demo harness.
 export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
   manifest: autoCompactManifest,
   start(api: AutoCompactApi) {
@@ -59,8 +57,7 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
         minTokens: api.settings().agentWaitMinTokens,
         phase: waits.get(sessionId),
       });
-      const deadlineMs = compactionDeadlineMs(api.settings().deadlineMinutes);
-      if (reason !== null && chat.compact(sessionId, reason, deadlineMs)) {
+      if (reason !== null && chat.compact(sessionId, reason)) {
         waits = withCompactStarted(waits, sessionId);
       }
     };
@@ -90,7 +87,6 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
       sendGateVerdict(
         latest.get(input.hostSessionId) ?? null,
         api.settings().minTokens,
-        compactionDeadlineMs(api.settings().deadlineMinutes),
         input.text,
         input.now,
       ),
@@ -99,6 +95,9 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
       const { minTokens } = api.settings();
       return minTokens > 0 ? minTokens : null;
     });
+    chat.addCompactionDeadline(() =>
+      compactionDeadlineMs(api.settings().deadlineMinutes),
+    );
     chat.addRestartCompactGate(({ hostSessionId }) =>
       restartCompacts(
         latest.get(hostSessionId) ?? null,

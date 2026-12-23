@@ -479,6 +479,31 @@ describe('createRegistry', () => {
     );
   });
 
+  it.each<{ name: string; text: string }>([
+    {
+      name: 'a refused section',
+      text: file({ workflows: { bad: ['x'] } }),
+    },
+    { name: 'a file that is not JSON', text: BROKEN_TEXT },
+  ])(
+    "serves the last good copy with the current scan's source for $name",
+    (row) => {
+      const { registry } = setUp();
+      registry.register('workflows', reader('Workflows'));
+      const first = scanned('p', file({ workflows: { n: 1 } }));
+      const source = { ...first.source, root: '/p2/p', version: '2.0.0' };
+      registry.scanned([first]);
+
+      registry.scanned([{ source, file: { text: row.text } }]);
+
+      expect(
+        registry
+          .strategies('workflows')
+          .map((each) => ({ source: each.source, value: each.value })),
+      ).toEqual([{ source, value: { n: 1 } }]);
+    },
+  );
+
   it('tells listeners the new strategies on a change', () => {
     const { registry } = setUp();
     registry.register('retro', reader('Retro'));

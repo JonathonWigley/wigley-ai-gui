@@ -64,8 +64,8 @@ Settings mode: every setting, grouped by plugin, each with its description.
   each session's task list from its ledger through it. Without it a session's list does not show.
 - git.
 - The `intake` command on `PATH` or in `~/.local/bin`, for a manager session's Initiatives; without it they show none.
-- The `decision` command on `PATH` or in `~/.local/bin`, for a manager session's pinned standing instructions; without
-  it none are pinned.
+- The `decision` command on `PATH` or in `~/.local/bin`, for a manager session's pinned standing instructions, and for
+  the ledger writer lock's holder on the board; without it none are pinned and the board shows no holder.
 - The `research` command on `PATH` or in `~/.local/bin`, for the research index in the note of a manager's worker;
   without it no index is pinned.
 - The GitHub CLI (`gh`), logged in, for the Board's suggested moves from pull requests; without it those suggestions
@@ -342,7 +342,7 @@ The `auri` server offers these tools to every session, unless the row says other
 | `set_workflow_plan`         | Sets the plan folder the session's run writes. Offered while an enabled workflow uses the plan capability.                                                                                         |
 | `send_message`              | Sends a message of a kind to other sessions, named by title or row id, within the sender's reporting lines; it always arrives.                                                                     |
 | `read_messages`             | Reads the messages waiting for this session that no transport delivered, one message whole, or a conversation.                                                                                     |
-| `read_board`                | Reads the board: each live session's state, branch, uncommitted files, claims and manager, in attention order.                                                                                     |
+| `read_board`                | Reads the board: who holds the ledger writer lock, and each live session's state, branch, uncommitted files, claims and manager, in attention order.                                               |
 | `claim`                     | Claims a path glob, a branch or a named resource for a time; advisory, it warns and never blocks.                                                                                                  |
 | `release_claim`             | Ends one claim, or every claim of this session.                                                                                                                                                    |
 | `read_backlog_state`        | Reads what the user sees in Backlog. Answers only the Backlog assistant.                                                                                                                           |

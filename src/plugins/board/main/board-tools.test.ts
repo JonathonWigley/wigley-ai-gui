@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import type { AgentSession, ToolResult } from '../../sessions/contract';
-import type { BoardRow, ClaimTarget } from '../contract';
+import type { BoardLock, BoardRow, ClaimTarget } from '../contract';
 import {
   type BoardToolsDeps,
   CLAIM_TOOL,
@@ -42,6 +42,8 @@ let now: number;
 let nextHex: number;
 let claims: Claims;
 let rows: BoardRow[];
+let locks: BoardLock[];
+let locksAtNextRefresh: BoardLock[];
 let refreshed: (string | null)[];
 let overlaps: OverlapCall[];
 
@@ -51,9 +53,11 @@ function deps(): BoardToolsDeps {
     feed: {
       async refresh(project) {
         refreshed.push(project);
+        locks = locksAtNextRefresh;
       },
       rows: (project) =>
         rows.filter((row) => project === null || row.project === project),
+      locks: () => locks,
       projectOfClone: async (root) => CLONES[root] ?? null,
     },
     conflicts: {
@@ -147,6 +151,19 @@ function boardRow(
   };
 }
 
+function boardLock(fields: Partial<BoardLock>): BoardLock {
+  return {
+    resource: 'ledger writer lock',
+    holderRowId: 'rA',
+    holder: 'Alpha',
+    owner: 'host-a',
+    since: START - 12_900,
+    pid: 71,
+    command: 'decision decide app',
+    ...fields,
+  };
+}
+
 beforeEach(() => {
   now = START;
   nextHex = 0;
@@ -158,6 +175,8 @@ beforeEach(() => {
     claimMinutes: () => 30,
   });
   rows = [];
+  locks = [];
+  locksAtNextRefresh = [];
   refreshed = [];
   overlaps = [];
 });
@@ -364,6 +383,131 @@ describe('createBoardTools', () => {
     const result = await call(READ_BOARD_TOOL, {});
 
     expect(textOf(result)).toBe('No live sessions.');
+  });
+
+  it.each<{
+    name: string;
+    lock: Partial<BoardLock>;
+    project: string | null;
+    text: string[];
+  }>([
+    {
+      name: 'a live holder, on the top line and after its claims',
+      lock: {},
+      project: 'app',
+      text: [
+        'Ledger writer lock: held by "Alpha" for 12 s, running `decision decide app`',
+        '',
+        '"Alpha" (app) — idle',
+        '  claim c9 src/** — refactor, 2 min left',
+        '  holds the ledger writer lock for 12 s, running `decision decide app`',
+      ],
+    },
+    {
+      name: 'a holder outside the app',
+      lock: { holderRowId: null, holder: 'a session outside the app' },
+      project: 'app',
+      text: [
+        'Ledger writer lock: held by a session outside the app (session host-a) for 12 s, running `decision decide app`',
+        '',
+        '"Alpha" (app) — idle',
+        '  claim c9 src/** — refactor, 2 min left',
+      ],
+    },
+    {
+      name: 'a holder in another project',
+      lock: {},
+      project: 'tool',
+      text: [
+        'Ledger writer lock: held by "Alpha" for 12 s, running `decision decide app`',
+        '',
+        '"Beta" (tool) — idle',
+      ],
+    },
+    {
+      name: 'a project with no session',
+      lock: {},
+      project: 'nowhere',
+      text: [
+        'Ledger writer lock: held by "Alpha" for 12 s, running `decision decide app`',
+        '',
+        'No live sessions in nowhere.',
+      ],
+    },
+    {
+      name: 'no since and no command',
+      lock: { since: null, command: null },
+      project: 'app',
+      text: [
+        'Ledger writer lock: held by "Alpha"',
+        '',
+        '"Alpha" (app) — idle',
+        '  claim c9 src/** — refactor, 2 min left',
+        '  holds the ledger writer lock',
+      ],
+    },
+    {
+      name: 'an ended holder with no session id',
+      lock: { holderRowId: null, holder: 'an ended session', owner: null },
+      project: 'tool',
+      text: [
+        'Ledger writer lock: held by an ended session for 12 s, running `decision decide app`',
+        '',
+        '"Beta" (tool) — idle',
+      ],
+    },
+  ])('readBoard_Lock: $name', async ({ lock, project, text }) => {
+    rows = [
+      boardRow({
+        rowId: 'rA',
+        title: 'Alpha',
+        project: 'app',
+        claims: [
+          {
+            id: 'c9',
+            project: 'app',
+            holder: { rowId: 'rA', agentId: null },
+            target: { path: 'src/**' },
+            reason: 'refactor',
+            expiresAt: START + 90_000,
+          },
+        ],
+      }),
+      boardRow({ rowId: 'rB', title: 'Beta', project: 'tool' }),
+    ];
+    locksAtNextRefresh = [boardLock(lock)];
+
+    const result = await call(READ_BOARD_TOOL, { project });
+
+    expect(textOf(result)).toBe(text.join('\n'));
+  });
+
+  it.each<{ heldMs: number; time: string }>([
+    { heldMs: -5_000, time: '0 s' },
+    { heldMs: MINUTE_MS - 1, time: '59 s' },
+    { heldMs: MINUTE_MS, time: '1 min' },
+    { heldMs: 60 * MINUTE_MS - 1, time: '59 min' },
+    { heldMs: 60 * MINUTE_MS, time: '1 h 0 min' },
+    { heldMs: 125 * MINUTE_MS + 30_000, time: '2 h 5 min' },
+  ])('readBoard_LockTime: $heldMs ms is $time', async ({ heldMs, time }) => {
+    locksAtNextRefresh = [boardLock({ since: START - heldMs, command: null })];
+
+    const result = await call(READ_BOARD_TOOL, {});
+
+    expect(textOf(result)).toBe(
+      `Ledger writer lock: held by "Alpha" for ${time}\n\nNo live sessions.`,
+    );
+  });
+
+  it('readBoard_LockReleased_ShowsNoLockLine', async () => {
+    rows = [boardRow({ rowId: 'rA', title: 'Alpha', project: 'app' })];
+    locksAtNextRefresh = [boardLock({})];
+    await call(READ_BOARD_TOOL, {});
+
+    locksAtNextRefresh = [];
+    const result = await call(READ_BOARD_TOOL, {});
+
+    expect(textOf(result)).toBe('"Alpha" (app) — idle');
   });
 
   it.each<{

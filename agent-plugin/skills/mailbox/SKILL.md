@@ -160,7 +160,8 @@ sender sent this session, recorded ones included, newest first: that is how a se
 - **Read the board first.** Before asking a peer whether it is done, whose edits a file holds, which branch or clone
   it works in, or who runs a plan, call `read_board` (`project` narrows it to one project). It lists every live
   session in attention order with its state, workflow step, folder, branch, pool clone, uncommitted files with the
-  session that wrote each, unpushed paths, claims and manager. A message is for what the board cannot show. The board
+  session that wrote each, unpushed paths, claims and manager. Its first line names
+  the session that holds the ledger writer lock (`decision`, `intake` and `research` writes) while one does. A message is for what the board cannot show. The board
   can lag, so check what an action relies on (a `git status`, the file itself) before acting on it.
 - **Claim** a path glob, `branch:<name>` or `resource:<name>` with `claim`, giving a `reason` and optional `minutes`
   (the `board.claimMinutes` setting, 30 by default), before work that would collide with a peer's. The reply lists

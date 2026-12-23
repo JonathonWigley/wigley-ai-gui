@@ -79,8 +79,8 @@ function startPart() {
   const gates = new Set<SendGate>();
   const readers = new Set<() => number | null>();
   const restartGates = new Set<RestartGate>();
+  const deadlines = new Set<() => number | null>();
   const compacts: [string, string][] = [];
-  const compactDeadlines: (number | null)[] = [];
   const answers = { compact: true };
   const harness = startMainPart(autoCompactMainPart, {
     settings: setting,
@@ -100,9 +100,12 @@ function startPart() {
             dispose: () => restartGates.delete(gate),
           });
         },
-        compact(sessionId: string, reason: string, deadlineMs: number | null) {
+        addCompactionDeadline(read: () => number | null) {
+          deadlines.add(read);
+          return consumer.track({ dispose: () => deadlines.delete(read) });
+        },
+        compact(sessionId: string, reason: string) {
           compacts.push([sessionId, reason]);
-          compactDeadlines.push(deadlineMs);
           return answers.compact;
         },
       })),
@@ -115,7 +118,7 @@ function startPart() {
     readers,
     restartGates,
     compacts,
-    compactDeadlines,
+    deadlines,
     answers,
     flows,
     harness,
@@ -141,16 +144,21 @@ describe('autoCompactMainPart', () => {
     expect(gate(ASK)).toEqual({
       action: 'compact',
       reason: 'auto · cache cold · 182k',
-      deadlineMs: 600_000,
     });
     expect(reader()).toBe(150000);
-
-    part.setting.deadlineMinutes = 0;
-    expect(gate(ASK)).toMatchObject({ deadlineMs: null });
 
     part.setting.minTokens = 0;
     expect(gate(ASK)).toBeNull();
     expect(reader()).toBeNull();
+  });
+
+  it('compactionDeadline_ReadsTheSettingPerAsk', () => {
+    const part = startPart();
+    const [read] = part.deadlines;
+
+    expect(read()).toBe(600_000);
+    part.setting.deadlineMinutes = 0;
+    expect(read()).toBeNull();
   });
 
   it('stop_LeavesNoLiveRegistration', async () => {
@@ -162,6 +170,7 @@ describe('autoCompactMainPart', () => {
     expect(part.harness.counts()).toEqual(noCounts);
     expect(part.gates.size).toBe(0);
     expect(part.readers.size).toBe(0);
+    expect(part.deadlines.size).toBe(0);
     expect(part.restartGates.size).toBe(0);
   });
 
@@ -187,6 +196,7 @@ describe('autoCompactMainPart', () => {
     expect(part.harness.counts()).toEqual(before);
     expect(part.gates.size).toBe(1);
     expect(part.readers.size).toBe(1);
+    expect(part.deadlines.size).toBe(1);
     expect(part.restartGates.size).toBe(1);
   });
 
@@ -198,17 +208,6 @@ describe('autoCompactMainPart', () => {
     part.harness.emit('chat.turnFinished', { sessionId: 's1', how: 'idle' });
 
     expect(part.compacts).toEqual([['s1', 'auto · agents running · 214k']]);
-    expect(part.compactDeadlines).toEqual([600_000]);
-  });
-
-  it('agentWait_DeadlineOff_CompactsWithNoDeadline', () => {
-    const part = startPart();
-    part.setting.deadlineMinutes = 0;
-    part.harness.emit('chat.agentEvent', usageOf(214_000));
-
-    part.flows.set('s1', WAITING_FLOW);
-
-    expect(part.compactDeadlines).toEqual([null]);
   });
 
   it('agentWait_RefusedThenIdle_CompactsAtTheIdle', () => {

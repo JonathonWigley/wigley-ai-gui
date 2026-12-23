@@ -75,10 +75,21 @@ export interface BoardRow {
   readonly manager: string | null;
 }
 
+export interface BoardLock {
+  readonly resource: string;
+  readonly holderRowId: string | null;
+  readonly holder: string;
+  readonly owner: string | null;
+  readonly since: number | null;
+  readonly pid: number | null;
+  readonly command: string | null;
+}
+
 export interface BoardMainExports {
   // The live sessions of `project`, every project's for null, in attention
   // order, from the board's last git and claim reads; it never waits.
   rows(project: string | null): readonly BoardRow[];
+  locks(): readonly BoardLock[];
 }
 
 export const boardMainKey: DependencyKey<BoardMainExports, 'main', 'board'> = {

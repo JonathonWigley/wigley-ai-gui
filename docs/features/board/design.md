@@ -5,6 +5,7 @@
 - **What it is** — the live state of every session, kept by the app, and advisory claims.
 - **Why** — the research that keeps a board and claims.
 - **The board** — what each row shows, its order, and where it comes from.
+- **Locks** — who holds the ledger writer lock, and where the board shows it.
 - **Claims** — advisory holds with a time limit.
 - **Touches** — which session wrote each uncommitted file.
 - **The edit warning** — the hook before an edit or a commit.
@@ -15,7 +16,7 @@
 ## What it is
 
 The `board` plugin keeps a live **board** of every session: its state, folder, branch, pool clone, uncommitted and
-unpushed files with the session that wrote each, its claims, and its manager. Agents read it with a tool before
+unpushed files with the session that wrote each, its claims, and its manager. It also shows who holds the ledger writer lock. Agents read it with a tool before
 asking a peer anything it already shows. Sessions **claim** paths, branches and named resources for a time, and an
 agent about to edit or commit a file another session claims or has changed is warned. The board is the state ledger;
 messages between sessions are the `mailbox` plugin's (`docs/features/mailbox/design.md`). The user sees sessions in
@@ -45,8 +46,29 @@ clone holding its folder.
 - its manager, when it has one
 
 Inputs are read, never written: chat's session state, sessions' activity, workflow flows, the unity pool snapshot,
-`managers.everyRow` and git through the app's git service. Git is read on change, at most once per two seconds per root.
-At most 200 paths are listed per row, with a count of the rest.
+`managers.everyRow`, git through the app's git service and the ledger writer lock through `decision lock-holder` (Locks).
+Git is read on change, at most once per two seconds per root. At most 200 paths are listed per row, with a count of the
+rest.
+
+## Locks
+
+The ledger tools (`decision`, `intake`, `research`) share one **writer lock**, and a worker that waits on it must name
+its holder. While a live process holds the lock, `read_board` shows it in two places:
+
+- a line at the top of the board, on a board narrowed to one project and on a board with no session too:
+  ``Ledger writer lock: held by "<title>" for <time>, running `<command>` ``
+- a line on the holder's own row: ``holds the ledger writer lock for <time>, running `<command>` ``
+
+The holder is the live session the record's app row names, else the live session whose agent session id is the record's
+owner. A record that names an app row with no live session reads `an ended session`; any other reads `a session outside
+the app`. Both carry the agent session id when the record holds one, and neither has a row line. A free lock and a
+record whose process is gone show nothing, and a long hold carries no flag.
+
+The board reads the lock by running `decision lock-holder`, which prints the holder's record as one JSON object, or
+nothing. The ledger tools own the record and the rule that a gone process holds nothing, so the app never reads the lock
+file. Each `refresh` runs it beside the git reads, and calls that overlap share one run. No program shows no lock; a
+failed run, a run past 5 seconds or an unreadable record shows none and is logged. `locks()` in the board's exports
+lists every lock held as of the last read, as `BoardLock`; the ledger writer lock is the only one.
 
 ## Claims
 
@@ -85,7 +107,8 @@ the mailbox only for this send; the mailbox never reads the board. The hook reac
 
 On the `auri` MCP server; a subagent calls them as itself.
 
-- **`read_board`** — the board, every project's rows, in attention order; `project` narrows it to one.
+- **`read_board`** — the ledger writer lock's holder, then the board, every project's rows, in attention order; `project`
+  narrows the rows to one.
 - **`claim`** — `target` (a path glob relative to the session's folder or absolute in any clone of its project,
   `branch:<name>` or `resource:<name>`), `reason`, optional `minutes`. A path in a clone of another project is
   refused. Returns the claim and any overlapping claims of others.
@@ -102,4 +125,5 @@ On the `auri` MCP server; a subagent calls them as itself.
 
 - **Blocking claims.** A hard lock strands work when its holder stops; advisory claims with a time limit are the
   shape the field uses (R15.19).
+- **Reading the lock file in the app.** The record's format and the gone-process rule would live in two repos.
 - **Agents posting their own status.** A post goes stale the moment it is forgotten; the app reads state itself.

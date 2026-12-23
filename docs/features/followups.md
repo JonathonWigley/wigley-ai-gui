@@ -1352,11 +1352,11 @@ because the earlier items rewrite many of these tests anyway.
   330. Stated as a limit in the forms README. To decide: carry the time left through the relay, or accept it, since
   `collect_last_round` recovers the round. Source session: Claude Code 4c0ab18e-9221-4838-ba7b-ecfa6e43c345 in
   wigley-ai-gui.
-- **An idle harness compaction cannot be interrupted** — *needs a feature plan*: it opens no turn, so `interrupt()` does
-  nothing while the chip shows compacting and `compact()` would queue a second (`src/plugins/claude-code/main/claude-code-harness.ts`).
+- **`compact()` can queue a second compaction over an idle harness one** — *needs a feature plan*: a harness compaction
+  opens no turn, so the adapter reads idle while it runs (`src/plugins/claude-code/main/claude-code-harness.ts`).
   It cannot happen until an idle compaction is seen under the app's flags (`docs/features/agent-chat/claude-stream.md`
-  § Idle compaction); measure that shape, then treat an unended compaction as busy in both calls. Source session: Claude
-  Code c2cde885-2f45-42e7-ad71-cd59618615db in wigley-ai-gui.
+  § Idle compaction); measure that shape, then treat an unended compaction as busy in `compact()`. Source session:
+  Claude Code c2cde885-2f45-42e7-ad71-cd59618615db in wigley-ai-gui.
 - **The session clock counts a machine's sleep** — *needs a feature plan*: spans are wall-clock (`src/shared/active-time.ts`),
   so a lid closed during a turn or background work adds the whole sleep to the row's run time. Fixing it needs a power
   signal in chat main, or a cap on a span's gap.
@@ -1610,9 +1610,3 @@ because the earlier items rewrite many of these tests anyway.
   under a paused parent card still counts as stale, since no ledger field marks the pause; check X3 misreads peer
   manager titles; and M7 times a mail that was never delivered from its post time, as it has no delivery receipt to
   time from.
-- **A last good `auri.json` copy keeps its old install folder** — *later*: when the app refuses a plugin's section, the
-  contributions registry (`src/plugins/contributions/main/registry.ts`) serves the section it last accepted, with the
-  source it was read from. After the plugin updates into a new install folder with a section the app refuses, a
-  strategy that resolves files against `source.root` (the live-view probe) points at the old folder, which may be gone.
-  `docs/features/feature-contributions/design.md` § Validation names it. Fix by serving the held section with the
-  current scan's source when the plugin is still scanned.

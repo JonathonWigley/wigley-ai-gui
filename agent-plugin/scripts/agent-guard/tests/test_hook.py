@@ -194,6 +194,33 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(self.run_main(hook_input, worker_env), (0, ""))
         self.assertTrue(app.received.empty())
 
+    def test_flagged_session_listed_as_manager_asks_the_app(self):
+        app = self.start_app("app", {"ok": True, "reply": {"refuse": "no"}})
+        (self.dir / "manager-rows.json").write_text(json.dumps({"rows": ["row-2", "row-7"]}), encoding="utf-8")
+        flagged_env = {**self.env, "WIGLEY_SESSION_WORKER": "1"}
+        self.assertEqual(self.run_main(EDIT_INPUT, flagged_env), (0, denied("no")))
+        hello, request = app.next_received()
+        self.assertEqual((hello["row_id"], request), ("row-7", EDIT_REQUEST))
+
+    def test_flagged_session_not_listed_asks_nothing(self):
+        app = self.start_app("app", {"ok": True, "reply": {"refuse": "no"}})
+        flagged_env = {**self.env, "WIGLEY_SESSION_WORKER": "1"}
+        rows_file = self.dir / "manager-rows.json"
+        rows = [
+            ("others listed", '{"rows": ["row-2", "row-70"]}'),
+            ("file missing", None),
+            ("not JSON", "not json"),
+            ("not an object", "[]"),
+            ("rows not a list", '{"rows": 3}'),
+        ]
+        for name, text in rows:
+            with self.subTest(name):
+                rows_file.unlink(missing_ok=True)
+                if text is not None:
+                    rows_file.write_text(text, encoding="utf-8")
+                self.assertEqual(self.run_main(EDIT_INPUT, flagged_env), (0, ""))
+        self.assertTrue(app.received.empty())
+
     # Breaks if a subagent's lookup costs a round trip, though only a manager's main agent is counted.
     def test_subagent_lookup_asks_nothing(self):
         app = self.start_app("app", {"ok": True, "reply": {"nudge": "N"}})
