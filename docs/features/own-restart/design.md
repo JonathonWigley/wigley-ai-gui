@@ -146,7 +146,7 @@ held forms and held answers, the probes, the resent check, and the primer and au
 A row owns a form when both hold:
 
 1. the form's conversation id is the row's current id or one of its past ids
-2. no other open row that made the form holds that id among its past ids
+2. no other open row that made the form holds that id as its current id or among its past ids
 
 - `/clear` empties the past ids, so a real clear lets go of its forms.
 - Rule 2 covers an old conversation opened in a second row: the forms stay with the row that restarted, and the second row
@@ -215,8 +215,9 @@ a conversation is found by following its items back. No script reads it: the ses
 - After it, one dim line: `Restarted 202k → 29k · auto · 9s`. A click opens the carried text, which the page asks main for
   by entry id; main reads the path saved with the entry. The look is `look/mock-closed.png` and `look/mock-open.png`,
   option 1, in the type and colour of `look/reference-compaction-line.png`.
-- The carried text is cut from a drawn message, a title and copied text by one rule in `src/shared/`: when the first line
-  starts `[carry-over v1 row `, cut through the line `[end of the carried text]`.
+- Main cuts the carried text when it builds the drawn entry and the title, by one rule in `src/shared/`: when the first line
+  starts `[carry-over v1 row `, cut through the line `[end of the carried text]`. The page only draws, so another front
+  end repeats no rule, and copied text is cut because the entry is.
 - After an app start, and when a closed session is opened again, the history is every conversation of the chain, oldest
   first, with each line between two of them.
 
