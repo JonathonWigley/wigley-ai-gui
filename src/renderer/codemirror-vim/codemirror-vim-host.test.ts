@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FuzzyMatcher } from '../../contracts/fuzzy';
 import { CHIP_DRAWING, CHIP_PATHS } from './chip-paths.test-support';
 import { fileChipExtension } from './chip-decorations';
-import { createCodeMirrorVimHost, insertionOf } from './codemirror-vim-host';
+import {
+  createCodeMirrorVimHost,
+  editsTextOutsideInsert,
+  insertionOf,
+} from './codemirror-vim-host';
 
 // The view every hosted editor gets: node has no DOM to build a real one on.
 const hostedView = vi.hoisted(() => ({ current: {} as object }));
@@ -297,4 +301,42 @@ describe('insertionOf', () => {
     });
     expect(insertionOf(state, mode, text, CHIP_PATHS)).toEqual(insertion);
   });
+});
+
+describe('editsTextOutsideInsert', () => {
+  const unheld = {
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+  };
+
+  it.each([
+    { event: { key: ' ' }, edits: true },
+    { event: { key: 'x' }, edits: true },
+    { event: { key: 'X', shiftKey: true }, edits: true },
+    { event: { key: ' ', shiftKey: true }, edits: true },
+    { event: { key: 'Enter' }, edits: true },
+    { event: { key: 'Backspace' }, edits: true },
+    { event: { key: 'Delete' }, edits: true },
+    { event: { key: 'Enter', shiftKey: true }, edits: false },
+    { event: { key: 'Backspace', shiftKey: true }, edits: false },
+    { event: { key: 'Delete', shiftKey: true }, edits: false },
+    { event: { key: 'v', ctrlKey: true }, edits: false },
+    { event: { key: 'v', metaKey: true }, edits: false },
+    { event: { key: ' ', altKey: true }, edits: false },
+    { event: { key: 'Enter', metaKey: true }, edits: false },
+    { event: { key: 'ArrowLeft' }, edits: false },
+    { event: { key: 'Tab' }, edits: false },
+    { event: { key: 'Escape' }, edits: false },
+  ])('outside insert, $event gives $edits', ({ event, edits }) => {
+    expect(editsTextOutsideInsert({ ...unheld, ...event }, false)).toBe(edits);
+  });
+
+  it.each(['x', ' ', 'Enter', 'Backspace', 'Delete'])(
+    'leaves %j to insert mode',
+    (key) => {
+      expect(editsTextOutsideInsert({ ...unheld, key }, true)).toBe(false);
+    },
+  );
 });

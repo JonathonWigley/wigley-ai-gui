@@ -764,6 +764,40 @@ function escapeCancelsUnfinishedInput() {
   );
 }
 
+export function editsTextOutsideInsert(
+  event: Pick<
+    KeyboardEvent,
+    'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'
+  >,
+  isInsertMode: boolean,
+): boolean {
+  const { key } = event;
+  const holdsChordModifier = event.ctrlKey || event.metaKey || event.altKey;
+  if (isInsertMode || holdsChordModifier) {
+    return false;
+  }
+  const isCharacter = key.length === 1;
+  const isEditingKey =
+    key === 'Enter' || key === 'Backspace' || key === 'Delete';
+  return isCharacter || (isEditingKey && !event.shiftKey);
+}
+
+// A key vim does not match and names in `<…>` form is reported unhandled, so
+// the browser or CodeMirror's keymap would edit the text with it. This runs
+// after vim's keydown handler.
+function swallowsTextKeysOutsideInsert() {
+  return EditorView.domEventHandlers({
+    keydown: (event, view) => {
+      const { insertMode } = vimEditorOf(view).state.vim;
+      if (!editsTextOutsideInsert(event, Boolean(insertMode))) {
+        return false;
+      }
+      event.preventDefault();
+      return true;
+    },
+  });
+}
+
 // Which editor holds the reported pending keys, and the listeners that hear
 // them; a report from any editor replaces the last. Keys never outlive their
 // editor's focus, so the holder is always the editor that last reported.
@@ -870,6 +904,7 @@ function boxExtensions(
   return [
     escapeCancelsUnfinishedInput(),
     vim({ status: options?.hidesModeLine !== true }),
+    swallowsTextKeysOutsideInsert(),
     completion,
     minimalSetup,
     EditorView.lineWrapping,
@@ -901,6 +936,7 @@ function documentExtensions(
   return [
     escapeCancelsUnfinishedInput(),
     vim({ status: true }),
+    swallowsTextKeysOutsideInsert(),
     minimalSetup,
     lineNumbers(),
     highlightActiveLine(),
