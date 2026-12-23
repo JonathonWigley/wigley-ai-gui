@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.121.3 — 2026-12-23
+
 ### Fixed
 
 - Clicking a picture in a reply, form or doc no longer opens a website when a link wraps the picture: the link shows beside it, by its text or its address. A linked web image, which shows as its alt text, takes the link colour.
