@@ -3093,7 +3093,7 @@ describe('workflowMainPart › the sample Large', () => {
       await settled();
       expect(workflow.chatCalls).toEqual([
         ['clear', 's1'],
-        ['send', 's1', `/wigley:make ${PLAN_DIR}`],
+        ['send', 's1', `/wigley:make ${PLAN_DIR}\n\n[written by app:workflow]`],
       ]);
       expect(workflow.logged).toContainEqual(
         `ran wigley-large-clearAndMake in ${ranIn}`,
@@ -3489,7 +3489,7 @@ const SAVED_PLAN = samplePlan(
 const CLEAR_AND_MAKE = 'wigley-large-clearAndMake';
 const MADE = [
   ['clear', 's1'],
-  ['send', 's1', `/wigley:make ${PLAN_DIR}`],
+  ['send', 's1', `/wigley:make ${PLAN_DIR}\n\n[written by app:workflow]`],
 ];
 
 // Each mail the part sent, as its kind and recipients.

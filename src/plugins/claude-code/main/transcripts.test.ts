@@ -127,6 +127,59 @@ describe('readTranscriptHead', () => {
     expect(readTranscriptHead(head).firstMessage).toBe('the real ask');
   });
 
+  it.each([
+    {
+      case: 'an app note alone is passed over',
+      contents: ['[note from app:x]\nheads up\n[end of note]', 'the real ask'],
+      expected: 'the real ask',
+    },
+    {
+      case: 'an image alone is passed over',
+      contents: [
+        [{ type: 'image', source: { type: 'base64', data: 'AAA' } }],
+        'the real ask',
+      ],
+      expected: 'the real ask',
+    },
+    {
+      case: 'a marked brief',
+      contents: ['[written by app:x]\n\nfix the bug'],
+      expected: 'fix the bug',
+    },
+    {
+      case: 'a marked slash command with arguments',
+      contents: [
+        '<command-name>/wigley:feature</command-name>\n<command-args>add hello\n\n[written by app:x]</command-args>',
+      ],
+      expected: '/wigley:feature add hello',
+    },
+    {
+      case: 'a marked bare slash command',
+      contents: [
+        '<command-name>/wigley:feature</command-name>\n<command-args>[written by app:x]</command-args>',
+      ],
+      expected: '/wigley:feature',
+    },
+  ])('readTranscriptHead_Titles ($case)', ({ contents, expected }) => {
+    const head = jsonl(
+      contents.map((content, index) => userLine(`u${index}`, content)),
+    );
+
+    expect(readTranscriptHead(head).firstMessage).toBe(expected);
+  });
+
+  it('readTranscriptHead_AppCommandLine_NoEntryAndNoTitle', () => {
+    const head = jsonl([
+      userLine(
+        '00000000-0000-4000-8000-000000000001',
+        '<command-name>/compact</command-name>',
+      ),
+    ]);
+
+    expect(readTranscriptHead(head).firstMessage).toBeNull();
+    expect(transcriptEntries(head)).toEqual([]);
+  });
+
   it('readTranscriptHead_NoUserLine_NullMessage', () => {
     const head = jsonl([
       { type: 'mode' },

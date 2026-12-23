@@ -17,7 +17,9 @@ import type { PipeLine } from '../../../contracts/session-host';
 import type { EntryDraft } from '../../../shared/entry-stamp';
 import { isSameJson } from '../../../shared/json';
 import { type TypedSkill, typedSkill } from '../../../shared/typed-skill';
+import { readWrittenBy } from '../../../shared/written-by';
 import type { AgentDefinitions } from './agent-definitions';
+import { APP_COMMAND_UUID_PREFIX } from './app-command-uuid';
 import {
   commandRecordsOf,
   mergeInitNames,
@@ -98,20 +100,12 @@ import {
 // idle.
 export const INTERRUPT_GRACE_MS = 5000;
 
-// The first group of the uuid on a command message the app wrote itself.
-export const APP_COMMAND_UUID_PREFIX = '00000000-';
-
 const REQUEST_ID = /^wigley-(\d+)$/;
 
 // What `AgentProcess.compact` writes, under an app command uuid.
 export const APP_COMPACT_TEXT = '/compact';
 const COMPACT_COMMAND = /^\/compact(\s|$)/;
 const COMPACT_CONTROL_COMMAND: ControlCommand = { id: 'compact', value: '' };
-
-// `uuid` with its first group replaced by `APP_COMMAND_UUID_PREFIX`.
-export function appCommandUuid(uuid: string): string {
-  return `${APP_COMMAND_UUID_PREFIX}${uuid.slice(uuid.indexOf('-') + 1)}`;
-}
 
 // A sent message's user entry and the skill it starts (null for none), held
 // until the CLI takes the message in. `draft.delivery` is null while held.
@@ -467,7 +461,7 @@ function sentMessage(content: unknown): UserMessage {
 }
 
 function controlCommandOf(text: string): ControlCommand | null {
-  const typed = CONTROL_COMMAND.exec(text);
+  const typed = CONTROL_COMMAND.exec(readWrittenBy(text).text);
   return typed === null
     ? null
     : { id: typed[1] as ControlCommand['id'], value: typed[2] };

@@ -38,12 +38,14 @@ export type UserDelivery = 'sent' | 'received' | 'notReceived';
 // `delivery` is null when nothing tracks the message. `isLatestDelivery` holds on the session's last user message whose
 // `delivery` is not null, and the app sends the input again when it changes; the default layout draws `Received` only
 // on that message, and `Sent` and `Not received` on every message. `mail` holds one row per message the mailbox
-// delivered in it, in order, and `text` is then the rest of the message, '' when it holds only mail; the default
-// layout draws the rows above the text.
+// delivered in it, in order, and `injected` one row per app note in it and one for a message the app or an agent
+// wrote; `text` is then the rest of the message, what the user typed, '' when it holds only rows; the default layout
+// draws the rows above the text: the notes, the mail, then the brief.
 export interface UserInput {
   kind: 'user';
   id: string;
   mail: readonly MailRowInput[];
+  injected: readonly InjectedRowInput[];
   text: string;
   images: { mediaType: string; data: string }[];
   delivery: UserDelivery | null;
@@ -240,14 +242,26 @@ export interface MailRowInput {
   event: boolean;
 }
 
+// Text in a message that the user did not type, read from its mark: an app note (`kind` `note`) or a whole message the
+// app or an agent wrote (`brief`). `from` is `app:<plugin>` for the app (`event` true), else the writing session's
+// title; `subject` is the body's first line that is not blank.
+export interface InjectedRowInput {
+  from: string;
+  kind: 'note' | 'brief';
+  subject: string;
+  body: string;
+  event: boolean;
+}
+
 // One pending message: its text as typed, how many images it carries, and whether the user sent it into the running
 // turn, so it waits only for the agent to take it in. `holdReason` is the send gate's reason while the message waits
 // on a compaction it asked for, else null. `skipKey` is the keys that skip that compaction, formatted for the
-// platform; empty when the interrupt command is unbound. `mail` and `text` are as `UserInput` gives them. `pullsBack`
-// is false for a message carrying mail, which main keeps queued: a click or Enter on its row pulls nothing back, and a
-// layout draws no pull-back affordance for it.
+// platform; empty when the interrupt command is unbound. `mail`, `injected` and `text` are as `UserInput` gives
+// them. `pullsBack` is false for a message carrying mail, which main keeps queued: a click or Enter on its row pulls
+// nothing back, and a layout draws no pull-back affordance for it.
 export interface QueuedMessageInput {
   mail: readonly MailRowInput[];
+  injected: readonly InjectedRowInput[];
   text: string;
   imageCount: number;
   sent: boolean;

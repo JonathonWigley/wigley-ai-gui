@@ -39,6 +39,7 @@ import type {
   EntryInput,
   EntryKind,
   EntryView,
+  InjectedRowInput,
   MailRowInput,
   UserDelivery,
 } from '../layouts/layout';
@@ -55,6 +56,7 @@ import {
 } from './entry-list';
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
 import { appNoteBlock } from '../../../shared/app-note';
+import { writtenBy } from '../../../shared/written-by';
 import { noLayoutState } from '../../../shared/page/layout-host/fake-layout-state.test-support';
 
 type AnyBuilder = (
@@ -2259,14 +2261,42 @@ describe('slots and focus', () => {
     from: 'app:managers',
   });
 
-  // Breaks if a header field reaches the wrong row field, the subject takes
-  // more than the body's first line, or the text under the rows keeps an
-  // envelope or loses the typed text.
+  const NOTE = appNoteBlock('managers', 'held\nuntil five');
+  const NOTE_ROW: InjectedRowInput = {
+    from: 'app:managers',
+    kind: 'note',
+    subject: 'held',
+    body: 'held\nuntil five',
+    event: true,
+  };
+  const APP_BRIEF = writtenBy(
+    { app: 'auto-retro' },
+    'Do the retro.\nAll of it.',
+  );
+  const APP_BRIEF_ROW: InjectedRowInput = {
+    from: 'app:auto-retro',
+    kind: 'brief',
+    subject: 'Do the retro.',
+    body: 'Do the retro.\nAll of it.',
+    event: true,
+  };
+  const briefRow = (from: string, body: string): InjectedRowInput => ({
+    from,
+    kind: 'brief',
+    subject: body,
+    body,
+    event: from.startsWith('app:'),
+  });
+
+  // Breaks if a header field, note or mark reaches the wrong row field, the
+  // subject takes more than the body's first line, or the text under the rows
+  // keeps an envelope, note or mark or loses the typed text.
   it.each<{
     case: string;
     entry?: ChatEntry;
     queued?: QueuedMessage;
     mail: MailRowInput[];
+    injected?: InjectedRowInput[];
     text: string;
   }>([
     {
@@ -2320,19 +2350,68 @@ describe('slots and focus', () => {
       mail: [],
       text: 'go',
     },
+    {
+      case: 'an app note ahead of typed text',
+      entry: userText('u1', `${NOTE}\n\ngo`),
+      mail: [],
+      injected: [NOTE_ROW],
+      text: 'go',
+    },
+    {
+      case: 'a brief from the app',
+      entry: userText('u1', APP_BRIEF),
+      mail: [],
+      injected: [APP_BRIEF_ROW],
+      text: '',
+    },
+    {
+      case: 'a queued brief from a session',
+      queued: {
+        ...queued('q1'),
+        text: writtenBy({ session: 'Docs audit' }, 'Look.'),
+      },
+      mail: [],
+      injected: [briefRow('Docs audit', 'Look.')],
+      text: '',
+    },
+    {
+      case: 'slash text with a trailing mark',
+      entry: userText('u1', writtenBy({ app: 'auto-retro' }, '/retro 12')),
+      mail: [],
+      injected: [briefRow('app:auto-retro', '/retro 12')],
+      text: '',
+    },
+    {
+      case: 'a bare marked command',
+      entry: userText('u1', writtenBy({ app: 'auto-retro' }, '/retro')),
+      mail: [],
+      injected: [briefRow('app:auto-retro', '/retro')],
+      text: '',
+    },
+    {
+      case: 'an app note, mail and a brief',
+      entry: userText('u1', `${NOTE}\n\n${MIXED.replace(/go$/, APP_BRIEF)}`),
+      mail: [RESULT_ROW],
+      injected: [NOTE_ROW, APP_BRIEF_ROW],
+      text: '',
+    },
   ])("a message's input carries its mail rows and the rest ($case)", (row) => {
-    const seen: [readonly MailRowInput[], string][] = [];
+    const seen: [
+      readonly MailRowInput[],
+      readonly InjectedRowInput[],
+      string,
+    ][] = [];
     const shown = withUser<ChatLayout>(
       defaultLayout,
       {
         entries: {
           user(parent, input, kit) {
-            seen.push([input.mail, input.text]);
+            seen.push([input.mail, input.injected, input.text]);
             return { element: kit.el(parent, 'div', 'recorded') };
           },
         },
         queuedMessage(parent, input, kit) {
-          seen.push([input.mail, input.text]);
+          seen.push([input.mail, input.injected, input.text]);
           return { element: kit.el(parent, 'div', 'recorded') };
         },
       },
@@ -2346,7 +2425,7 @@ describe('slots and focus', () => {
       list.setQueued([row.queued]);
     }
 
-    expect(seen).toEqual([[row.mail, row.text]]);
+    expect(seen).toEqual([[row.mail, row.injected ?? [], row.text]]);
   });
 
   it.each([
@@ -3727,6 +3806,10 @@ describe('mail', () => {
   ) => userWith(id, mailText(body), fields);
   const MAIL_THEN_TEXT = `${mailText('tests pass')}\n\n${MAIL_END_LINE}\n\nship it`;
   const IMAGE = { mediaType: 'image/png', data: 'iVBORw0K' };
+  const NOTE_THEN_MAIL = [
+    appNoteBlock('managers', 'held'),
+    mailText('tests pass'),
+  ].join('\n\n');
 
   // A user layout recording each user entry it draws as `[mail ids, text]`,
   // by id.
@@ -3824,6 +3907,48 @@ describe('mail', () => {
       expected: null,
     },
     {
+      given: 'full row, a brief from the app',
+      entry: userWith('u1', writtenBy({ app: 'auto-retro' }, 'Do the retro.')),
+      chatOnly: false,
+      expected: userWith(
+        'u1',
+        writtenBy({ app: 'auto-retro' }, 'Do the retro.'),
+      ),
+    },
+    {
+      given: 'full row, a brief from a session',
+      entry: userWith('u1', writtenBy({ session: 'Docs audit' }, 'Look.')),
+      chatOnly: false,
+      expected: userWith('u1', writtenBy({ session: 'Docs audit' }, 'Look.')),
+    },
+    {
+      given: 'chat-only row, a brief from the app',
+      entry: userWith('u1', writtenBy({ app: 'auto-retro' }, 'Do the retro.')),
+      chatOnly: true,
+      expected: userWith(
+        'u1',
+        writtenBy({ app: 'auto-retro' }, 'Do the retro.'),
+      ),
+    },
+    {
+      given: 'chat-only row, a brief from a session',
+      entry: userWith('u1', writtenBy({ session: 'Docs audit' }, 'Look.')),
+      chatOnly: true,
+      expected: userWith('u1', writtenBy({ session: 'Docs audit' }, 'Look.')),
+    },
+    {
+      given: 'full row, an app note ahead of mail',
+      entry: userWith('u1', NOTE_THEN_MAIL),
+      chatOnly: false,
+      expected: userWith('u1', NOTE_THEN_MAIL),
+    },
+    {
+      given: 'chat-only row, an app note ahead of mail',
+      entry: userWith('u1', NOTE_THEN_MAIL),
+      chatOnly: true,
+      expected: null,
+    },
+    {
       given: 'chat-only row, an assistant entry',
       entry: assistant('done'),
       chatOnly: true,
@@ -3883,6 +4008,42 @@ describe('mail', () => {
     },
   ])('shownEntry_ByRowAndEntry: $given', ({ entry, chatOnly, expected }) => {
     expect(shownEntry(entry, chatOnly, isTellUser)).toEqual(expected);
+  });
+
+  // Breaks if a chat-only row's pending rows draw an app note, or drop the text or image beside one.
+  it.each([
+    { given: 'a note alone', after: '', images: [], texts: [] },
+    {
+      given: 'a note ahead of text',
+      after: '\n\ngo',
+      images: [],
+      texts: ['go'],
+    },
+    { given: 'a note with an image', after: '', images: [IMAGE], texts: [''] },
+  ])('pending_AppNoteOnAChatOnlyList: $given', ({ after, images, texts }) => {
+    const seen: [readonly InjectedRowInput[], string][] = [];
+    const shown = withUser<ChatLayout>(
+      defaultLayout,
+      {
+        queuedMessage(parent, input, kit) {
+          seen.push([input.injected, input.text]);
+          return { element: kit.el(parent, 'div', 'recorded') };
+        },
+      },
+      'recording',
+    );
+    const { list } = setUpList(shown);
+    list.setChatOnly(true);
+
+    list.setQueued([
+      {
+        ...queued('q1'),
+        text: `${appNoteBlock('managers', 'held')}${after}`,
+        images,
+      },
+    ]);
+
+    expect(seen).toEqual(texts.map((text) => [[], text]));
   });
 
   // Breaks if a turn mail alone started draws its steps, reply or end on a chat-only row.

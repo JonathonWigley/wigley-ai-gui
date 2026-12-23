@@ -34,12 +34,14 @@ import {
   startActiveTime,
   stopActiveTime,
 } from '../../../shared/active-time';
+import { appNoteBlock } from '../../../shared/app-note';
 import { bashCommandOf } from '../../../shared/bash-command';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
-import { MAIL_END_LINE, readEnvelopes } from '../../../shared/mail-envelope';
+import { MAIL_END_LINE } from '../../../shared/mail-envelope';
+import { titleText } from '../../../shared/title-text';
 import { refusalOf } from '../image-rules';
 import {
   mailIdsIn,
@@ -1461,17 +1463,15 @@ function savedSessionOf(
   };
 }
 
-// The first-message title held for a message: a pasted wall of text stays out
-// of every state, and the row cuts it further. Leading whitespace goes before
-// the cap, so a message opening on a wall of blanks still keeps its text. A
-// message that opens on mail is titled from its first message's body.
+// The first-message title held for a message, as `titleText` reads it: a pasted
+// wall of text stays out of every state, and the row cuts it further. Trimming
+// goes before the cap, so a message opening on a wall of blanks still keeps its
+// text. Null when the message holds no title text.
 const FIRST_MESSAGE_TITLE_CAP = 200;
 
-function firstMessageTitleOf(text: string): string {
-  const { before, mail } = readEnvelopes(text);
-  const opensOnMail = mail.length > 0 && before.trim() === '';
-  const titled = opensOnMail ? mail[0].body : text;
-  return [...titled.trimStart()].slice(0, FIRST_MESSAGE_TITLE_CAP).join('');
+function firstMessageTitleOf(text: string): string | null {
+  const title = [...titleText(text)].slice(0, FIRST_MESSAGE_TITLE_CAP).join('');
+  return title === '' ? null : title;
 }
 
 // Slash text runs a command, which may start a compaction.
@@ -5400,8 +5400,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The first-message title `text` gives the row, or null when it gives none:
   // a row whose first-message title is already set, such as a cleared one,
-  // keeps it; a message with no text but whitespace, such as an images-only
-  // one, or a row sessions no longer holds, sets none.
+  // keeps it; a message with no title text, such as an images-only one or an
+  // app note alone, or a row sessions no longer holds, sets none.
   function firstMessageTitleToSet(
     session: HeldSession,
     text: string,
@@ -5410,12 +5410,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const isRowGone = titles === null;
     const hasFirstMessageTitle =
       titles !== null && titles.firstMessage !== null;
-    const title = firstMessageTitleOf(text);
-    const isTextless = title === '';
-    if (isRowGone || hasFirstMessageTitle || isTextless) {
+    if (isRowGone || hasFirstMessageTitle) {
       return null;
     }
-    return title;
+    return firstMessageTitleOf(text);
   }
 
   async function launch(request: LaunchRequest): Promise<string> {
@@ -5521,10 +5519,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         instructions,
         owner: request.owner ?? null,
         controls,
-        titles: {
-          ...NO_TITLES,
-          firstMessage: firstMessage === '' ? null : firstMessage,
-        },
+        titles: { ...NO_TITLES, firstMessage },
         role: roleName,
       },
     };
@@ -6729,7 +6724,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return null;
     }
     return {
-      text: note.text,
+      text: appNoteBlock('chat', note.text),
       delivered: () => {
         session.pins = pinsTaken(session.pins, note.current);
         log(`session ${rowId} took in its changed pins`);

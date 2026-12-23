@@ -75,6 +75,7 @@ const QUEUE_PATH = `/data/auto-retro/${QUEUE_FILE}`;
 const REQUESTS_PATH = '/data/auto-retro/requests';
 const RUNS_PATH = `/data/auto-retro/${RUNS_FILE}`;
 const SETTLE_MS = DEFAULT_SETTLE_SECONDS * 1000;
+const RETRO_MARK = '\n\n[written by app:auto-retro]';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
@@ -507,7 +508,8 @@ function startPart(
     },
     state: () => harness.state.read(autoRetroStateSlot, 'test').get(),
     messages: () => harness.logs.map((line) => line.message),
-    texts: () => launches.map((request) => request.message.text),
+    texts: () =>
+      launches.map((request) => request.message.text.replace(RETRO_MARK, '')),
     async queueFile(): Promise<RetroQueue | null> {
       const text = await readIfPresent(harness.files, QUEUE_PATH);
       return text === null ? null : (JSON.parse(text) as RetroQueue);
@@ -649,7 +651,10 @@ describe('autoRetroMainPart', () => {
       {
         projectDir: '/home/me/wigley-agents',
         profile: 'work',
-        message: { text: '/wigley:retro auto h1', images: [] },
+        message: {
+          text: '/wigley:retro auto h1\n\n[written by app:auto-retro]',
+          images: [],
+        },
         unattended: true,
       },
     ]);
@@ -1436,7 +1441,10 @@ describe('autoRetroMainPart', () => {
       {
         projectDir: '/home/me/retros',
         profile: 'work',
-        message: { text: '/acme:retro h1', images: [] },
+        message: {
+          text: '/acme:retro h1\n\n[written by app:auto-retro]',
+          images: [],
+        },
         unattended: true,
       },
     ]);
@@ -1533,7 +1541,7 @@ describe('autoRetroMainPart', () => {
     const autoRow = part.answerLaunch;
     let rejectFirst = (_error: Error) => undefined as void;
     part.answerLaunch = (request) =>
-      request.message.text.endsWith(' h1')
+      request.message.text.replace(RETRO_MARK, '').endsWith(' h1')
         ? new Promise((_resolve, reject) => {
             rejectFirst = reject;
           })
@@ -2299,7 +2307,10 @@ describe('autoRetroMainPart', () => {
     await settled();
     await part.close('h3');
     const runs = () =>
-      part.launches.map(({ profile, message }) => [profile, message.text]);
+      part.launches.map(({ profile, message }) => [
+        profile,
+        message.text.replace(RETRO_MARK, ''),
+      ]);
 
     part.setTasks([retroTask(DUE_TIME)]);
     await settled();

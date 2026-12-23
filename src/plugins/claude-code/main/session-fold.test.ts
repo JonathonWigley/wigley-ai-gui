@@ -643,6 +643,13 @@ describe('session-fold', () => {
       values: { effort: 'high', model: 'sonnet' },
     },
     {
+      case: 'a pick carrying a written-by mark',
+      text: '/model sonnet\n\n[written by app:x]',
+      held: {},
+      reportsControls: true,
+      values: { model: 'sonnet' },
+    },
+    {
       case: "effort's clearing value clears no model",
       text: '/model auto',
       held: { effort: 'high', model: 'sonnet' },

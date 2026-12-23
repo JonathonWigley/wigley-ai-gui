@@ -6,6 +6,16 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Text the app or another agent writes into a session no longer shows as your message: app notes, such as the changed pinned instructions, and launch briefs draw as collapsed rows reading "from the app" or "from" the session that wrote them, and open to the full text. Row titles leave that text's marks out.
+
+### Fixed
+
+- The app's own `/compact`, `/model` and `/effort` no longer show as your messages after a session reloads.
+- A form a manager cancelled still says who cancelled it and why after the app restarts.
+- Playing the demo no longer changes what real managers and workers are told: their pinned rules, and where a worker's forms go, stay their own while it runs.
+
 ## 1.121.2 — 2026-12-22
 
 ### Fixed

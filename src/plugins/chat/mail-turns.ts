@@ -3,6 +3,7 @@
 // chat-only row.
 
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
+import { withoutAppNotes } from '../../shared/app-note';
 import { type EnvelopeHeader, readEnvelopes } from '../../shared/mail-envelope';
 
 // The messages a text holds; `stillOwed`, the ids of those it names that the
@@ -27,12 +28,12 @@ export function mailIdsIn(text: string): readonly number[] {
   return [...stillOwed, ...mail.map(({ header }) => header.id)];
 }
 
-// A message holding or naming mail, a blank `rest` and no image.
+// A message holding or naming mail, nothing but app notes besides, and no image.
 function isMailOnlyMessage(entry: ChatEntry): boolean {
   if (entry.kind !== 'user') {
     return false;
   }
-  const { rest } = readMail(entry.text);
+  const { rest } = readMail(withoutAppNotes(entry.text));
   const holdsMail = mailIdsIn(entry.text).length > 0;
   return holdsMail && rest === '' && entry.images.length === 0;
 }

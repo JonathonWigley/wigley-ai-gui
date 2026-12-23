@@ -1226,7 +1226,7 @@ describe('backlog main part', () => {
       projectDir: CLONE,
       profile: 'work',
       message: {
-        text: `Work these.\n\n## Alpha\n\nfirst thing\n\nAlpha body.\n\nFrom ${FOLLOWUPS}:7`,
+        text: `[written by app:backlog]\n\nWork these.\n\n## Alpha\n\nfirst thing\n\nAlpha body.\n\nFrom ${FOLLOWUPS}:7`,
         images: [],
       },
       headless: false,

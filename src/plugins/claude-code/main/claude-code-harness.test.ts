@@ -55,11 +55,8 @@ import {
   NO_PROCESS_TEXT,
   type PermissionRoute,
 } from './permission-route';
-import {
-  appCommandUuid,
-  createSessionFoldState,
-  replayPipeLog,
-} from './session-fold';
+import { appCommandUuid } from './app-command-uuid';
+import { createSessionFoldState, replayPipeLog } from './session-fold';
 
 const request: AgentStart = {
   processId: 'p-1',

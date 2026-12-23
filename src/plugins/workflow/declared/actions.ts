@@ -4,6 +4,7 @@
 import type { UserMessage } from '../../../contracts/agent';
 import type { ActionDecl } from '../../../contracts/contributions';
 import type { PluginLog } from '../../../contracts/log';
+import { writtenBy } from '../../../shared/written-by';
 import type { ChatMainExports } from '../../chat/contract';
 import {
   actionCommandShortId,
@@ -11,10 +12,13 @@ import {
   type SessionFlow,
   type WorkflowSignal,
 } from '../contract';
+import { workflowManifest } from '../manifest';
 import { renderTemplate, templateVariables } from './templates';
 import { allHold } from './triggers';
 
 export const CANCEL_COUNTDOWN_ACTION = 'cancelCountdown';
+
+const AGENT_CONTROL = /^\/(compact|clear|model|effort)(?:[ \t].*)?$/;
 
 export interface DeclaredActionsDeps {
   chat: Pick<
@@ -65,7 +69,7 @@ export function createDeclaredActions(
     flow: SessionFlow,
     action: ActionDecl,
   ): Promise<void> => {
-    const text = renderTemplate(action.text ?? '', flow);
+    const text = markedText(renderTemplate(action.text ?? '', flow));
     switch (action.kind) {
       case 'send':
         await chat.send(sessionId, userMessage(text));
@@ -166,12 +170,17 @@ function findAction(
   return null;
 }
 
+function markedText(text: string): string {
+  const isUnmarked = text === '' || AGENT_CONTROL.test(text.trim());
+  return isUnmarked ? text : writtenBy({ app: workflowManifest.id }, text);
+}
+
 function message(text: string): UserMessage {
   return { text, images: [] };
 }
 
-// A stage action's text sent into the row the user ran it on: the user's own
-// words, which a held row takes at once.
+// A stage action's text sent into the row the user ran it on: a send of the
+// user's, which a held row takes at once.
 function userMessage(text: string): UserMessage {
   return { ...message(text), byUser: true };
 }

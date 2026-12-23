@@ -3,6 +3,7 @@ import type { ActiveTime } from '../../../contracts/active-time';
 import type { SlotChange } from '../../../contracts/state';
 import { NO_ACTIVE_TIME } from '../../../shared/active-time';
 import { harnessRegistryOf } from '../../../shared/agent-harness-registry.test-support';
+import { appNoteBlock } from '../../../shared/app-note';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import {
   type AgentCommand,
@@ -6996,7 +6997,7 @@ function sentTexts(process: { calls: readonly FakeAgentCall[] }): string[] {
 // The changed-pins note of a conversation holding `gone` where `added` is in
 // force now.
 function pinsNote(added: string, gone: string): string {
-  return pinsChangedNote([gone], [added]) ?? '';
+  return appNoteBlock('chat', pinsChangedNote([gone], [added]) ?? '');
 }
 
 // A running row whose first message's turn has ended.
@@ -8009,7 +8010,7 @@ describe('createChatSessions restart', () => {
     await flushRestart();
 
     expect(sentTexts(test.harness.processes[0])).toEqual([
-      `${pinsChangedNote(null, ['rules', 'standing'])}\n\n${LATER.text}`,
+      `${appNoteBlock('chat', pinsChangedNote(null, ['rules', 'standing']) ?? '')}\n\n${LATER.text}`,
     ]);
   });
 
@@ -8611,6 +8612,17 @@ describe('createChatSessions titles', () => {
       act: (chat: ChatSessions) =>
         chat.send(ROW_ID, { text: MAIL_FROM_PLANNER, images: [] }),
       expected: [[ROW_ID, 'firstMessage', 'run the tests']],
+    },
+    {
+      given: 'a note-only first message then a typed one',
+      act: async (chat: ChatSessions) => {
+        await chat.send(ROW_ID, {
+          text: appNoteBlock('chat', 'pinned rules'),
+          images: [],
+        });
+        await chat.send(ROW_ID, { text: 'fix it', images: [] });
+      },
+      expected: [[ROW_ID, 'firstMessage', 'fix it']],
     },
     {
       given: 'a whitespace-only first message',

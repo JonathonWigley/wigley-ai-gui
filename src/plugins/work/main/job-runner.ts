@@ -5,6 +5,7 @@ import type { PluginLog } from '../../../contracts/log';
 import type { PluginEvents, QualifiedEvents } from '../../../contracts/plugin';
 import type { KeyedSlotReader } from '../../../contracts/state';
 import { errorText } from '../../../shared/error-text';
+import { writtenBy } from '../../../shared/written-by';
 import type {
   ChatMainEvents,
   ChatMainExports,
@@ -575,7 +576,10 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
       .launch({
         projectDir: deps.homeDir,
         profile,
-        message: { text, images: [] },
+        message: {
+          text: writtenBy({ app: workManifest.id }, text),
+          images: [],
+        },
         instructions: deps.instructions(),
         unattended: true,
         permissions: 'auto',

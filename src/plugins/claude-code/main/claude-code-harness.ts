@@ -56,6 +56,7 @@ import {
   exitText,
   withStderr,
 } from './claude-launch';
+import { appCommandUuid } from './app-command-uuid';
 import {
   CLAUDE_OPENING_REQUESTS,
   capClaudeControls,
@@ -94,7 +95,6 @@ import { readPlanUsage } from './plan-usage';
 import {
   advanceFold,
   APP_COMPACT_TEXT,
-  appCommandUuid,
   createSessionFoldState,
   type FoldEffect,
   type FoldStep,

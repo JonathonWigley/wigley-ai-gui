@@ -10,6 +10,7 @@ import type {
   EntryInput,
   EntryKind,
   EntryView,
+  InjectedRowInput,
   MailRowInput,
   PartView,
   PickerRowKit,
@@ -291,6 +292,27 @@ const EVENT_MAIL: MailRowInput = {
   copy: false,
   event: true,
 };
+const APP_NOTE: InjectedRowInput = {
+  from: 'app:chat',
+  kind: 'note',
+  subject: 'Pins changed',
+  body: 'Pins changed\nscope',
+  event: true,
+};
+const APP_BRIEF: InjectedRowInput = {
+  from: 'app:backlog',
+  kind: 'brief',
+  subject: 'Start the chunk',
+  body: 'Start the chunk\nof two items',
+  event: true,
+};
+const SESSION_BRIEF: InjectedRowInput = {
+  from: 'Planner',
+  kind: 'brief',
+  subject: 'Fix the parser',
+  body: 'Fix the parser\nand its tests',
+  event: false,
+};
 
 describe('default chat layout', () => {
   it('user_cardHoldsMarkdown_updateReplacesIt', () => {
@@ -299,6 +321,7 @@ describe('default chat layout', () => {
       kind: 'user' as const,
       id: 'u1',
       mail: [],
+      injected: [],
       text: 'hello',
       images: [] as { mediaType: string; data: string }[],
       delivery: null,
@@ -328,6 +351,7 @@ describe('default chat layout', () => {
         kind: 'user' as const,
         id: 'u3',
         mail: [AGENT_MAIL, COPY_MAIL, EVENT_MAIL],
+        injected: [],
         text: 'go',
         images: [],
         delivery: null,
@@ -376,14 +400,15 @@ describe('default chat layout', () => {
     ]);
   });
 
-  it('user_MailOnly_DrawsNoText', () => {
+  it('user_InjectedRows_NotesThenMailThenTheBrief', () => {
     const { kit } = fakeKit();
     const view = draw(
       {
         kind: 'user' as const,
-        id: 'u5',
+        id: 'u6',
         mail: [AGENT_MAIL],
-        text: '',
+        injected: [SESSION_BRIEF, APP_NOTE],
+        text: 'go',
         images: [],
         delivery: null,
         isLatestDelivery: false,
@@ -393,16 +418,123 @@ describe('default chat layout', () => {
     );
 
     expect(describeChildren(asFake(view.element).children[0])).toEqual([
+      'collapsibleRow:note · Pins changed',
       'collapsibleRow:result · tests pass',
+      'collapsibleRow:brief · Fix the parser',
+      'markdown:go (fences off)',
     ]);
   });
 
-  it('a changed mail redraws the turn', () => {
+  it.each([
+    {
+      row: APP_NOTE,
+      summary: 'note · Pins changed',
+      tag: 'tag:from the app:neutral',
+      title: 'sent by the app (chat), not typed by the user',
+      dimmed: true,
+    },
+    {
+      row: APP_BRIEF,
+      summary: 'brief · Start the chunk',
+      tag: 'tag:from the app:neutral',
+      title: 'sent by the app (backlog), not typed by the user',
+      dimmed: true,
+    },
+    {
+      row: SESSION_BRIEF,
+      summary: 'brief · Fix the parser',
+      tag: 'tag:from Planner:neutral',
+      title: 'sent by the agent in session "Planner", not typed by the user',
+      dimmed: false,
+    },
+  ])(
+    'user_InjectedRow_NamesItsWriter ($row.kind from $row.from)',
+    ({ row, summary, tag, title, dimmed }) => {
+      const { kit, calls } = fakeKit();
+      const view = draw(
+        {
+          kind: 'user' as const,
+          id: 'u7',
+          mail: [],
+          injected: [row],
+          text: '',
+          images: [],
+          delivery: null,
+          isLatestDelivery: false,
+          raw: [],
+        },
+        kit,
+      );
+      const drawn = asFake(view.element).children[0].children[0];
+      const [{ leading }] = calls.collapsibleRows;
+
+      expect({
+        tags: leading ? describeChildren(asFake(leading)) : [],
+        summary: calls.collapsibleRows[0].summary,
+        title: drawn.title,
+        dimmed: drawn.classList.contains('chat-mail-row--event'),
+        body: describeChildren(asFake(calls.collapsibleRows[0].body())),
+      }).toEqual({
+        tags: [tag],
+        summary,
+        title,
+        dimmed,
+        body: [`markdown:${row.body} (fences off)`],
+      });
+    },
+  );
+
+  it.each([
+    {
+      case: 'mail',
+      mail: [AGENT_MAIL],
+      injected: [],
+      row: 'collapsibleRow:result · tests pass',
+    },
+    {
+      case: 'a brief',
+      mail: [],
+      injected: [SESSION_BRIEF],
+      row: 'collapsibleRow:brief · Fix the parser',
+    },
+  ])('user_RowsOnly_DrawsNoText ($case)', ({ mail, injected, row }) => {
+    const { kit } = fakeKit();
+    const view = draw(
+      {
+        kind: 'user' as const,
+        id: 'u5',
+        mail,
+        injected,
+        text: '',
+        images: [],
+        delivery: null,
+        isLatestDelivery: false,
+        raw: [],
+      },
+      kit,
+    );
+
+    expect(describeChildren(asFake(view.element).children[0])).toEqual([row]);
+  });
+
+  it.each([
+    {
+      changed: 'mail',
+      next: { mail: [{ ...AGENT_MAIL }] },
+      row: 'collapsibleRow:result · tests pass',
+    },
+    {
+      changed: 'injected rows',
+      next: { injected: [{ ...APP_NOTE }] },
+      row: 'collapsibleRow:note · Pins changed',
+    },
+  ])('user_UpdateWithOtherRows_RedrawsTheTurn ($changed)', ({ next, row }) => {
     const { kit } = fakeKit();
     const entry = {
       kind: 'user' as const,
       id: 'u4',
       mail: [] as MailRowInput[],
+      injected: [] as InjectedRowInput[],
       text: 'go',
       images: [] as { mediaType: string; data: string }[],
       delivery: null,
@@ -412,18 +544,16 @@ describe('default chat layout', () => {
     const view = draw(entry, kit);
     const turn = asFake(view.element).children[0];
 
-    view.update?.({ ...entry, mail: [{ ...AGENT_MAIL }] });
+    view.update?.({ ...entry, ...next });
 
-    expect(describeChildren(turn)).toEqual([
-      'collapsibleRow:result · tests pass',
-      'markdown:go (fences off)',
-    ]);
+    expect(describeChildren(turn)).toEqual([row, 'markdown:go (fences off)']);
   });
 
   const userWithImage = {
     kind: 'user' as const,
     id: 'u2',
     mail: [],
+    injected: [],
     text: 'look',
     images: [{ mediaType: 'image/png', data: 'cG5n' }],
     delivery: null,
@@ -1486,6 +1616,7 @@ describe('default chat layout queuedMessage', () => {
     ({ imageCount, sent, holdReason, skipKey, label }) => {
       const view = drawQueued({
         mail: [],
+        injected: [],
         text: 'fix the tests',
         imageCount,
         sent,
@@ -1500,11 +1631,12 @@ describe('default chat layout queuedMessage', () => {
     },
   );
 
-  // Breaks if a queued message drops a head, draws one with no mail, or a
+  // Breaks if a queued message drops a head, draws one with no row, or a
   // head leaves the label and text out of order.
   it.each([
     {
       mail: [AGENT_MAIL, EVENT_MAIL],
+      injected: [],
       children: [
         'div.chat-queued-label:pending',
         'div.chat-queued-mail:',
@@ -1522,15 +1654,40 @@ describe('default chat layout queuedMessage', () => {
       ],
     },
     {
+      mail: [AGENT_MAIL],
+      injected: [SESSION_BRIEF, APP_NOTE],
+      children: [
+        'div.chat-queued-label:pending',
+        'div.chat-queued-mail:',
+        'div.chat-queued-text:go',
+      ],
+      heads: [
+        [
+          'tag:from the app:neutral',
+          'span.chat-mail-summary:note · Pins changed',
+        ],
+        [
+          'tag:from Worker b:neutral',
+          'span.chat-mail-summary:result · tests pass',
+        ],
+        [
+          'tag:from Planner:neutral',
+          'span.chat-mail-summary:brief · Fix the parser',
+        ],
+      ],
+    },
+    {
       mail: [],
+      injected: [],
       children: ['div.chat-queued-label:pending', 'div.chat-queued-text:go'],
       heads: [],
     },
   ])(
-    'queuedMessage_Mail_AHeadPerMessage ($mail.length)',
-    ({ mail, children, heads }) => {
+    'queuedMessage_Rows_AHeadPerRow ($mail.length mail, $injected.length injected)',
+    ({ mail, injected, children, heads }) => {
       const view = drawQueued({
         mail,
+        injected,
         text: 'go',
         imageCount: 0,
         sent: false,
@@ -1541,7 +1698,9 @@ describe('default chat layout queuedMessage', () => {
       const row = asFake(view.element);
       expect(describeChildren(row)).toEqual(children);
       const drawnHeads =
-        mail.length === 0 ? [] : row.children[1].children.map(describeChildren);
+        heads.length === 0
+          ? []
+          : row.children[1].children.map(describeChildren);
       expect(drawnHeads).toEqual(heads);
     },
   );
@@ -1549,6 +1708,7 @@ describe('default chat layout queuedMessage', () => {
   it('queuedMessage_Default_UpdateRedrawsInPlace', () => {
     const view = drawQueued({
       mail: [],
+      injected: [],
       text: 'fix the tests',
       imageCount: 0,
       sent: false,
@@ -1559,6 +1719,7 @@ describe('default chat layout queuedMessage', () => {
 
     view.update?.({
       mail: [],
+      injected: [],
       text: 'and the lint',
       imageCount: 2,
       sent: false,
@@ -1576,6 +1737,7 @@ describe('default chat layout queuedMessage', () => {
     for (const withMail of [true, false, true]) {
       view.update?.({
         mail: withMail ? [AGENT_MAIL] : [],
+        injected: [],
         text: 'go',
         imageCount: 0,
         sent: false,

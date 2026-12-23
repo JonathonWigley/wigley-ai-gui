@@ -29,6 +29,16 @@ describe('typedSkill', () => {
       text: '/wigley:retro\nthe run went well',
       expected: { skill: 'wigley:retro', args: 'the run went well' },
     },
+    {
+      case: 'trailing mark left out of args',
+      text: '/wigley:make /p/plan-x\n\n[written by app:x]',
+      expected: { skill: 'wigley:make', args: '/p/plan-x' },
+    },
+    {
+      case: 'bare command with a mark',
+      text: '/wigley:feature [written by app:x]',
+      expected: { skill: 'wigley:feature', args: '' },
+    },
     { case: 'plain text', text: 'make the plan', expected: null },
     {
       case: 'slash later in the text',

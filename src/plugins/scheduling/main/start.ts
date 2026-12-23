@@ -15,6 +15,7 @@ import {
   listedHarnesses,
   registeredProfiles,
 } from '../../../shared/harness-profiles';
+import { writtenBy } from '../../../shared/written-by';
 import {
   type ChatMainEvents,
   chatControlsSlot,
@@ -343,7 +344,10 @@ export const schedulingMainPart: MainPart<typeof schedulingManifest> = {
       return {
         ...target,
         profile: task.profile,
-        message: { text: task.prompt, images: [] },
+        message: {
+          text: writtenBy({ app: schedulingManifest.id }, task.prompt),
+          images: [],
+        },
         headless: !task.attended,
         controls: task.controls,
       };

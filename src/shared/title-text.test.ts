@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { appNoteBlock } from './app-note';
+import { envelopeLine } from './mail-envelope';
+import { titleText } from './title-text';
+import { writtenBy } from './written-by';
+
+const NOTE = appNoteBlock('chat', 'pinned rules');
+const MAIL = `${envelopeLine({
+  id: 3,
+  kind: 'note',
+  copy: false,
+  app: false,
+  from: 'Planner',
+  to: [],
+  time: '14:02',
+  forwarding: false,
+})}\nrun the tests`;
+const WRITER = { session: 'Planner' };
+
+describe('titleText', () => {
+  it.each([
+    { given: 'plain text', text: '  fix the bug ', expected: 'fix the bug' },
+    {
+      given: 'a note ahead of text',
+      text: `${NOTE}\n\nfix the bug`,
+      expected: 'fix the bug',
+    },
+    { given: 'a note alone', text: NOTE, expected: '' },
+    { given: 'mail first', text: MAIL, expected: 'run the tests' },
+    {
+      given: 'a leading mark',
+      text: writtenBy(WRITER, 'fix the bug'),
+      expected: 'fix the bug',
+    },
+    {
+      given: 'a trailing mark on slash text',
+      text: writtenBy(WRITER, '/review the diff'),
+      expected: '/review the diff',
+    },
+    {
+      given: 'a bare slash command with a mark',
+      text: writtenBy(WRITER, '/compact'),
+      expected: '/compact',
+    },
+    {
+      given: 'a note, a mark and text',
+      text: `${NOTE}\n\n${writtenBy(WRITER, 'fix the bug')}`,
+      expected: 'fix the bug',
+    },
+  ])('reads $given', ({ text, expected }) => {
+    expect(titleText(text)).toBe(expected);
+  });
+});

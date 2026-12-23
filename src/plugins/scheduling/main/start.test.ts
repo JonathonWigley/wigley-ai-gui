@@ -588,7 +588,10 @@ describe('schedulingMainPart', () => {
         request: {
           projectDir: '/home/me/dev/a',
           profile: 'work',
-          message: { text: 'Triage the follow-ups.', images: [] },
+          message: {
+            text: '[written by app:scheduling]\n\nTriage the follow-ups.',
+            images: [],
+          },
           headless: true,
           controls: { mode: 'plan' },
         },
@@ -1007,7 +1010,9 @@ describe('schedulingMainPart', () => {
     expect(
       part.calls.filter((call) => readAndPlanCalls.includes(call)),
     ).toEqual(['holdConnects', 'listRuns', 'setPending', 'setPending']);
-    expect(part.prepares.at(-1)?.request.message.text).toBe('Triage C.');
+    expect(part.prepares.at(-1)?.request.message.text).toBe(
+      '[written by app:scheduling]\n\nTriage C.',
+    );
   });
 
   it('plan_TaskEditJoinsAQueuedRead_ListRunsOnceMore', async () => {
@@ -1038,7 +1043,9 @@ describe('schedulingMainPart', () => {
     expect(
       part.calls.filter((call) => readAndPlanCalls.includes(call)),
     ).toEqual([...readAndPlanCalls, ...readAndPlanCalls]);
-    expect(part.prepares.at(-1)?.request.message.text).toBe('Triage B.');
+    expect(part.prepares.at(-1)?.request.message.text).toBe(
+      '[written by app:scheduling]\n\nTriage B.',
+    );
   });
 
   it('tools_ViewsReadTheStoresAtCallTime', async () => {

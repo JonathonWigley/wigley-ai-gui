@@ -204,7 +204,7 @@ function expectedSends(project: string): string[] {
   return [
     'hello',
     FEATURE_SEND,
-    `${MAKE_SEND} ${planFolder}`,
+    `${MAKE_SEND} ${planFolder}\n\n[written by app:workflow]`,
     FAKE_WORKFLOW_STEP_TEXT,
     FAKE_WORKFLOW_STEP_TEXT,
     REPORT_FIX_SEND,

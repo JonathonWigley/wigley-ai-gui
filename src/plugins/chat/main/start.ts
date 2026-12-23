@@ -683,6 +683,14 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         profile === null ? null : harnessOfProfile(harnesses, profile);
       return harness === null ? [] : harness.extraFolders(root);
     };
+    const sessionName = (sessionId: string) => {
+      const titles = sessions.titles(sessionId);
+      return senderDisplayName(
+        titles === null ? null : editableTitle(titles),
+        sessions.label(sessionId),
+        sessionId,
+      );
+    };
     sessions.contributeTools(
       [START_SESSION_TOOL],
       startSessionToolSession({
@@ -692,6 +700,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           return roles.list();
         },
         isHeadless: (sessionId) => chat.isHeadless(sessionId),
+        callerTitle: sessionName,
         startControls: (profile) =>
           harnessOfProfile(harnesses, profile)?.startControls() ?? [],
         defaultProfile,
@@ -798,16 +807,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         throw new Error(`chat is stopped; ${call} refused`);
       }
     };
-    const senderName = (sessionId: string) => {
-      const titles = sessions.titles(sessionId);
-      return escapedSenderName(
-        senderDisplayName(
-          titles === null ? null : editableTitle(titles),
-          sessions.label(sessionId),
-          sessionId,
-        ),
-      );
-    };
+    const senderName = (sessionId: string) =>
+      escapedSenderName(sessionName(sessionId));
     const exports = (consumer: Registrations): ChatMainExports => ({
       launch: (request) => chat.launch(request),
       prepareLaunch: (request, env) => chat.prepareLaunch(request, env),

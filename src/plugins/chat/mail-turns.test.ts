@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
+import { appNoteBlock } from '../../shared/app-note';
 import {
   MAIL_END_LINE,
   envelopeLine,
   stillOwedLine,
 } from '../../shared/mail-envelope';
+import { writtenBy } from '../../shared/written-by';
 import {
   mailIdsIn,
   mailTurnEntryIds,
@@ -33,6 +35,8 @@ const EVENT = `${envelopeLine({
   time: '14:03',
   forwarding: false,
 })}\nbuild 12 passed`;
+
+const NOTE = appNoteBlock('managers', 'held');
 
 function user(id: string, text: string, images = 0): ChatEntry {
   return {
@@ -139,6 +143,48 @@ describe('mail turns', () => {
     {
       given: 'a plain text leading mail in one message',
       entries: [user('u1', `Role note.\n\n${MAIL}`), reply('a1'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: 'an app note alone',
+      entries: [user('u1', NOTE), reply('a1'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: 'an app note ahead of mail',
+      entries: [user('u1', `${NOTE}\n\n${MAIL}`), reply('a1'), result('r1')],
+      hidden: ['u1', 'a1', 'r1'],
+    },
+    {
+      given: 'an app note ahead of typed text',
+      entries: [user('u1', `${NOTE}\n\nship it`), reply('a1'), result('r1')],
+      hidden: [],
+    },
+    {
+      given: 'an app note, mail and typed text',
+      entries: [
+        user('u1', `${NOTE}\n\n${MAIL}\n\n${MAIL_END_LINE}\n\nship it`),
+        reply('a1'),
+        result('r1'),
+      ],
+      hidden: [],
+    },
+    {
+      given: 'a brief from the app',
+      entries: [
+        user('u1', writtenBy({ app: 'auto-retro' }, 'Do the retro.')),
+        reply('a1'),
+        result('r1'),
+      ],
+      hidden: [],
+    },
+    {
+      given: 'a brief from a session',
+      entries: [
+        user('u1', writtenBy({ session: 'Docs audit' }, 'Look.')),
+        reply('a1'),
+        result('r1'),
+      ],
       hidden: [],
     },
     {

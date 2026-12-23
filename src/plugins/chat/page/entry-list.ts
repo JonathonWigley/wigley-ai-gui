@@ -10,7 +10,8 @@ import type { ToastTone } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { mailSubject, stillOwedLine } from '../../../shared/mail-envelope';
-import { withoutAppNotes } from '../../../shared/app-note';
+import { readAppNotes, withoutAppNotes } from '../../../shared/app-note';
+import { readWrittenBy, type TextWriter } from '../../../shared/written-by';
 import { isSameJson } from '../../../shared/json';
 import { element } from '../../../shared/page/dom';
 import {
@@ -36,6 +37,7 @@ import type {
   EntryBuilder,
   EntryInput,
   EntryView,
+  InjectedRowInput,
   MailRowInput,
   PartView,
   QueuedMessageInput,
@@ -710,8 +712,8 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     scrollToFocus();
   };
 
-  // Draws `messages` as the pending rows, in order, after the entries, but for
-  // a message carrying mail on a chat-only row.
+  // Draws `messages` as the pending rows, in order, after the entries, each as
+  // `chatOnlyQueued` gives it on a chat-only row.
   const putQueued = (messages: readonly QueuedMessage[]) => {
     queuedMessages = messages;
     const next = new Map<string, QueuedSlot>();
@@ -719,7 +721,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
       deps.kit.keys.keysFor(chatCommand('interruptShown'), chatScope('chat')) ??
       '';
     const drawn = chatOnly
-      ? messages.filter((message) => !carriesMail(message))
+      ? messages.flatMap((message) => chatOnlyQueued(message) ?? [])
       : messages;
     for (const message of drawn) {
       const id = queuedStopId(message.id);
@@ -1092,7 +1094,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
         if (block === undefined) {
           parts.push(text);
         } else if (
-          !holdsMail(text) &&
+          !isDrawnInRows(text) &&
           !isAnyBlockPastText(slots.get(entryId)!.blocks, text)
         ) {
           const [start, end] = linesOfBlock(block);
@@ -1292,7 +1294,7 @@ export function shownEntry(
   }
   const shownText = withoutAppNotes(entry.text);
   const { rest } = readMail(shownText);
-  if (!holdsMail(shownText) && shownText === entry.text) {
+  if (mailIdsIn(shownText).length === 0 && shownText === entry.text) {
     return entry;
   }
   const isLeftEmpty = rest === '' && entry.images.length === 0;
@@ -1315,16 +1317,41 @@ function leftOutTurnIdsOf(
     : new Set();
 }
 
-// One row per message `text` holds, in order, and the text a layout draws
-// under them: `text` itself when it holds no mail, led by the line naming mail
-// still to act on when there is one.
-function mailRowsOf(text: string): {
+function injectedRow(
+  writer: TextWriter,
+  kind: InjectedRowInput['kind'],
+  body: string,
+): InjectedRowInput {
+  const isApp = 'app' in writer;
+  return {
+    from: isApp ? `app:${writer.app}` : writer.session,
+    kind,
+    subject: mailSubject(body),
+    body,
+    event: isApp,
+  };
+}
+
+// The rows of `text` (one per app note, one per message of mail, and one for
+// text a written-by mark names, each kind in order) and the text a layout draws
+// under them: `text` itself when it holds none of those, led by the line naming
+// mail still to act on when there is one.
+function messageRowsOf(text: string): {
   mail: MailRowInput[];
+  injected: InjectedRowInput[];
   text: string;
 } {
-  const { stillOwed, mail, rest } = readMail(text);
-  if (mail.length === 0 && stillOwed.length === 0) {
-    return { mail: [], text };
+  const { notes, rest: noteless } = readAppNotes(text);
+  const unnoted = notes.length === 0 ? text : noteless;
+  const { stillOwed, mail, rest } = readMail(unnoted);
+  const holdsNoMail = mail.length === 0 && stillOwed.length === 0;
+  const unmailed = holdsNoMail ? unnoted : rest;
+  const written = readWrittenBy(unmailed);
+  const injected = notes.map((note) =>
+    injectedRow({ app: note.plugin }, 'note', note.text),
+  );
+  if (written.writer !== null) {
+    injected.push(injectedRow(written.writer, 'brief', written.text));
   }
   const rows = mail.map(({ header, body }) => ({
     id: header.id,
@@ -1337,8 +1364,23 @@ function mailRowsOf(text: string): {
     event: header.app,
   }));
   const owedLine = stillOwed.length > 0 ? stillOwedLine(stillOwed) : '';
-  const shownText = [owedLine, rest].filter((part) => part !== '');
-  return { mail: rows, text: shownText.join('\n\n') };
+  const typed = written.writer === null ? unmailed : '';
+  const shownText = [owedLine, typed].filter((part) => part !== '');
+  return { mail: rows, injected, text: shownText.join('\n\n') };
+}
+
+// `message` as a chat-only row's pending rows draw it, without its app notes;
+// null when it carries mail, or notes with no text or image besides.
+function chatOnlyQueued(message: QueuedMessage): QueuedMessage | null {
+  if (carriesMail(message)) {
+    return null;
+  }
+  const { notes, rest } = readAppNotes(message.text);
+  if (notes.length === 0) {
+    return message;
+  }
+  const isLeftEmpty = rest === '' && message.images.length === 0;
+  return isLeftEmpty ? null : { ...message, text: rest };
 }
 
 // `entries` as `shownEntry` draws them, those it draws as null and those of
@@ -1362,7 +1404,7 @@ function shownEntries(
 // result with its turn's step count from the session's `entries`, steps out of
 // the transcript included; a tool or thinking step with its duration, `index`
 // being its place in `entries`; a user entry with whether it is the latest
-// delivery entry, and with the mail rows it holds (`mailRowsOf`).
+// delivery entry, and with the rows it holds (`messageRowsOf`).
 function entryInput(
   entry: ChatEntry,
   entries: readonly ChatEntry[],
@@ -1377,7 +1419,7 @@ function entryInput(
   if (entry.kind === 'user') {
     return {
       ...entry,
-      ...mailRowsOf(entry.text),
+      ...messageRowsOf(entry.text),
       isLatestDelivery: isLatestDeliveryEntry(entry, entries),
     };
   }
@@ -1541,10 +1583,14 @@ function linesOfBlock(block: HTMLElement): [start: number, end: number] {
   return [start, end];
 }
 
-// Whether `text` holds or names mail, whose drawn blocks do not map onto its
-// lines.
-function holdsMail(text: string): boolean {
-  return mailIdsIn(text).length > 0;
+// Whether `text` holds or names mail, an app note or a written-by mark, whose
+// drawn blocks do not map onto its lines.
+function isDrawnInRows(text: string): boolean {
+  return (
+    mailIdsIn(text).length > 0 ||
+    readAppNotes(text).notes.length > 0 ||
+    readWrittenBy(text).writer !== null
+  );
 }
 
 // Whether a block's lines end past `text`, as when a layout drew a longer text.
@@ -1626,7 +1672,7 @@ function queuedInput(
   skipKey: string,
 ): QueuedMessageInput {
   return {
-    ...mailRowsOf(message.text),
+    ...messageRowsOf(message.text),
     imageCount: message.images.length,
     sent: message.sentEntryId !== null,
     holdReason: message.holdReason,
@@ -1641,6 +1687,7 @@ function isQueuedChanged(
 ): boolean {
   return (
     !isSameJson(last.mail, next.mail) ||
+    !isSameJson(last.injected, next.injected) ||
     last.text !== next.text ||
     last.imageCount !== next.imageCount ||
     last.sent !== next.sent ||

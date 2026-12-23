@@ -96,7 +96,7 @@ describe('startFromWork', () => {
         project: 'gamma',
         profile: 'work',
         message: {
-          text: 'Work on ABC-12: Fix login\nhttps://jira.example/browse/ABC-12',
+          text: '[written by app:work]\n\nWork on ABC-12: Fix login\nhttps://jira.example/browse/ABC-12',
           images: [],
         },
       },

@@ -1,5 +1,7 @@
 import type { Files } from '../../../contracts/files';
+import { writtenBy } from '../../../shared/written-by';
 import type { ChatMainExports } from '../../chat/contract';
+import { practiceManifest } from '../manifest';
 import { IMPORT_INSTRUCTIONS } from './instructions';
 import type { ProblemStore } from './problem-store';
 
@@ -33,7 +35,10 @@ export function createPracticeSessions(
       return chat.launch({
         projectDir: store.folder(),
         profile,
-        message: { text: request, images: [] },
+        message: {
+          text: writtenBy({ app: practiceManifest.id }, request),
+          images: [],
+        },
         instructions: [IMPORT_INSTRUCTIONS],
       });
     },

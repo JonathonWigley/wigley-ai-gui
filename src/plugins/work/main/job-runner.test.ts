@@ -355,7 +355,10 @@ async function runnerOver(
       const text = queueWrites.at(-1);
       return text === undefined ? null : (JSON.parse(text) as JobQueue);
     },
-    texts: () => launches.map((request) => request.message.text),
+    texts: () =>
+      launches.map((request) =>
+        request.message.text.replace('[written by app:work]\n\n', ''),
+      ),
     // Starts the row's first turn, reads it idle, and waits out the settle.
     async finish(rowId: string) {
       bus.emit('chat.turnStarted', { sessionId: rowId });
@@ -458,7 +461,10 @@ describe('createJobRunner', () => {
       {
         projectDir: '/home/me',
         profile: 'p1',
-        message: { text: 'move K-1', images: [] },
+        message: {
+          text: '[written by app:work]\n\nmove K-1',
+          images: [],
+        },
         instructions: ['work text'],
         unattended: true,
         permissions: 'auto',
@@ -521,7 +527,7 @@ describe('createJobRunner', () => {
       arrange: (part) => {
         const answer = part.answerLaunch;
         part.answerLaunch = (request) =>
-          request.message.text === 'send A'
+          request.message.text === '[written by app:work]\n\nsend A'
             ? Promise.reject(new Error('unknown profile'))
             : answer(request);
       },
@@ -544,7 +550,7 @@ describe('createJobRunner', () => {
       arrange: (part) => {
         const answer = part.answerLaunch;
         part.answerLaunch = (request) =>
-          request.message.text === 'send A'
+          request.message.text === '[written by app:work]\n\nsend A'
             ? Promise.resolve('row-gone')
             : answer(request);
       },

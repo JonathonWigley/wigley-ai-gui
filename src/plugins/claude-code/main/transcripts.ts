@@ -4,6 +4,8 @@ import {
   MAIN_AGENT_ID,
 } from '../../../contracts/agent';
 import { isJsonObject } from '../../../shared/json';
+import { titleText } from '../../../shared/title-text';
+import { APP_COMMAND_UUID_PREFIX } from './app-command-uuid';
 import {
   asArray,
   asJson,
@@ -73,7 +75,8 @@ type StampedToolEntry = Extract<ChatEntry, { kind: 'tool' }>;
 type CompactionEntry = Extract<ChatEntry, { kind: 'compaction' }>;
 
 // What a transcript's opening bytes hold: its folder, its first typed user
-// message, and whether any `user` line in them parsed whole.
+// message with title text, as `titleText` leaves it, and whether any `user`
+// line in them parsed whole.
 export interface TranscriptHead {
   cwd: string | null;
   firstMessage: string | null;
@@ -86,9 +89,9 @@ export function projectFolderName(projectDir: string): string {
   return projectDir.replace(/[^A-Za-z0-9]/g, '-');
 }
 
-// The folder, first typed user message, and whether a `user` line parsed, in
-// a transcript's opening bytes. A line that does not parse, such as the one
-// the cut ends inside, is skipped.
+// The folder, first typed user message with title text, and whether a `user`
+// line parsed, in a transcript's opening bytes. A line that does not parse,
+// such as the one the cut ends inside, is skipped.
 export function readTranscriptHead(head: string): TranscriptHead {
   let cwd: string | null = null;
   let firstMessage: string | null = null;
@@ -104,7 +107,7 @@ export function readTranscriptHead(head: string): TranscriptHead {
     }
     if (line.type === 'user') {
       sawUserLine = true;
-      firstMessage ??= userText(line);
+      firstMessage ??= titleText(userText(line) ?? '') || null;
     }
   }
   return { cwd, firstMessage, sawUserLine };
@@ -457,16 +460,18 @@ function isCliWrittenUserLine(line: Json): boolean {
   );
 }
 
-// What the user typed on a `user` line, or null for a line the user did not
-// type: a meta or sidechain line (the `[Image: source: …]` line that follows
-// an image is meta), a line the CLI wrote, a local command's caveat or output,
-// or a tool-result line. A slash command reads as its name and its arguments;
-// a `!` shell command reads as `!` and the command. A line of text and image
+// The message on a `user` line, any written-by mark and app note kept, or null
+// for a line that is no message: a meta or sidechain line (the
+// `[Image: source: …]` line that follows an image is meta), a line the CLI
+// wrote, a command the app sent itself, a local command's caveat or output, or
+// a tool-result line. A slash command reads as its name and its arguments; a
+// `!` shell command reads as `!` and the command. A line of text and image
 // blocks reads as its text blocks alone, `''` when it holds only images.
 function userText(line: Json): string | null {
   const isNotTyped =
     line.isMeta === true ||
     line.isSidechain === true ||
+    asString(line.uuid).startsWith(APP_COMMAND_UUID_PREFIX) ||
     isCliWrittenUserLine(line);
   if (isNotTyped) {
     return null;

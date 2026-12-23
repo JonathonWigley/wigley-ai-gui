@@ -1,5 +1,6 @@
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
+import { writtenBy } from '../../../shared/written-by';
 import type { ChatMainExports } from '../../chat/contract';
 import type {
   WorkCard,
@@ -10,6 +11,7 @@ import type {
   WorkProjectSetting,
   WorkStartArg,
 } from '../contract';
+import { workManifest } from '../manifest';
 import type { Refusal } from './actions';
 import type { WorkFile } from './store';
 
@@ -253,7 +255,10 @@ export async function startFromWork(
     rowId = await deps.chat.launch({
       project: project.name,
       profile,
-      message: { text: message, images: [] },
+      message: {
+        text: writtenBy({ app: workManifest.id }, message),
+        images: [],
+      },
     });
   } catch (error) {
     deps.log(`session not started: ${errorText(error)}`);

@@ -768,7 +768,7 @@ describe('factoryMainPart apply', () => {
         projectDir: '/home/Documents/ai',
         profile: 'work',
         message: {
-          text: `/wigley:factory apply ${DATA_FOLDER}/${DECISIONS_PATH}`,
+          text: `/wigley:factory apply ${DATA_FOLDER}/${DECISIONS_PATH}\n\n[written by app:factory]`,
           images: [],
         },
         unattended: true,

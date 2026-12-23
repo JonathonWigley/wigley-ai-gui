@@ -12,6 +12,7 @@ import type {
 } from '../../../contracts/plugin';
 import { errorText } from '../../../shared/error-text';
 import { registeredProfiles } from '../../../shared/harness-profiles';
+import { writtenBy } from '../../../shared/written-by';
 import {
   type ChatMainEvents,
   type ChatSessionInfo,
@@ -659,10 +660,13 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
           ),
           profile: items[0].profile,
           message: {
-            text: retroCommandText(
-              command,
-              items.flatMap((item) => item.hostIds),
-              requestPath,
+            text: writtenBy(
+              { app: autoRetroManifest.id },
+              retroCommandText(
+                command,
+                items.flatMap((item) => item.hostIds),
+                requestPath,
+              ),
             ),
             images: [],
           },

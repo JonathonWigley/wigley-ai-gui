@@ -1,6 +1,7 @@
 import type { Clock } from '../../../contracts/ambient';
 import type { Git, GitRemoteHead } from '../../../contracts/git';
 import { errorText } from '../../../shared/error-text';
+import { writtenBy } from '../../../shared/written-by';
 import type { ChatMainExports } from '../../chat/contract';
 import type { SessionLink, SetRun } from '../builds-model';
 import type {
@@ -10,6 +11,7 @@ import type {
   BuildSetEntry,
   GameEntry,
 } from '../contract';
+import { buildsManifest } from '../manifest';
 import type { LinkStore } from './link-store';
 
 // A backend entry as queueing finds it: `entry` is null when the entry failed its parse, and `instance` null while it
@@ -341,7 +343,10 @@ export function createQueueing(deps: QueueingDeps): Queueing {
     const sessionId = await deps.chat.launch({
       projectDir: clone,
       profile,
-      message: { text: set.agentPrompt, images: [] },
+      message: {
+        text: writtenBy({ app: buildsManifest.id }, set.agentPrompt),
+        images: [],
+      },
     });
     deps.log(`launched set agent ${set.id} of ${game.id}: ${sessionId}`);
     return { ok: true };

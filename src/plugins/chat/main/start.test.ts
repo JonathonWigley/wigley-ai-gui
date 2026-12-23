@@ -1178,7 +1178,7 @@ describe('chat main part', () => {
       expect(chat.exports.profileOf(launchedId)).toBe(expected);
       expect(chat.starts.count).toBe(startsAfter);
       expect(chat.processSends).toHaveBeenCalledExactlyOnceWith({
-        text: 'hi',
+        text: `[written by "${callerId}"]\n\nhi`,
         images: [],
       });
     },

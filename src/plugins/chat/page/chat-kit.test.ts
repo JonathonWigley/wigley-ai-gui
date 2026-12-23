@@ -408,6 +408,7 @@ describe('createEntryKit', () => {
       id: 'u1',
       at: 1000,
       mail: [],
+      injected: [],
       text: 'look',
       images: [png, jpeg, gif],
       delivery: null,

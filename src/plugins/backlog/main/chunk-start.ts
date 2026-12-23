@@ -1,7 +1,9 @@
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
+import { writtenBy } from '../../../shared/written-by';
 import type { ChatMainExports } from '../../chat/contract';
 import type { BacklogChunk, ChunkStart } from '../contract';
+import { backlogManifest } from '../manifest';
 import { rowKey } from '../row-key';
 import { chunkMessage } from './chunk-message';
 import type { ChunkStore } from './chunk-store';
@@ -93,7 +95,10 @@ export function createChunkStarter(deps: ChunkStarterDeps): ChunkStarter {
         projectDir: repoFolder,
         profile,
         message: {
-          text: chunkMessage(deps.launchBrief(), items),
+          text: writtenBy(
+            { app: backlogManifest.id },
+            chunkMessage(deps.launchBrief(), items),
+          ),
           images: [],
         },
         headless: chunk.headless,

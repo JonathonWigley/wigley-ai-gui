@@ -138,7 +138,8 @@ interview on 2026-10-23; this file is the record of both.
   its control, and `/effort auto` clears effort until the reply. Claude answers a value it refused with a `success`
   result too, so any other value leaves the control alone, and the reply shows what Claude applied. The model also
   comes from the init event, and a full model name shows as its alias. A failed `get_settings` is logged and changes
-  nothing.
+  nothing. The adapter marks the uuid of each `/model`, `/effort` and `/compact` message it writes itself
+  (`app-command-uuid.ts`), so a history read gives no user message for it.
 - **Interrupt**: Ctrl+C ends the running turn by an `interrupt` control request, and stops every running subagent and
   background task by that request and a `stop_task` for each, with a turn running or none (claude-stream.md § Subagents,
   Probe 7); the process stays open for the next
@@ -395,13 +396,30 @@ interview on 2026-10-23; this file is the record of both.
     Chat keeps the message as sent without the prefix: the first-message title comes from it (a write into a running turn, `sendIntoTurn` or a prefix-only write into a turn the agent began, registers none), and a return to the box
     (an interrupt, a process end, a clear, a drop) puts it back without the prefix and calls each text's `returned`. A
     drop that a re-attach's replay finds has no record of its prefix and returns as written. A reader that throws
-    counts as null; it, and a `delivered` or `returned` that throws, is logged. The transcript draws the prefix as part
-    of the user's message, except, on a chat-only row, a text that carries mail (Mail, below) and an app note: a
-    block from `[note from app:<plugin>]` to `[end of note]` (`src/shared/app-note.ts`), written for the agent alone.
+    counts as null; it, and a `delivered` or `returned` that throws, is logged.
     A turn that starts with no write — Claude's own turn after a background task ends, with no write since the row
     last went idle — asks the readers at its `turnStarted` and writes their texts into that turn alone, never by
     `send`: `delivered` runs once the agent takes the write in, and a write it only queued in a turn that is then
     refused hears `returned`. While that write is unsettled chat asks no reader for the row. A `turnStarted` raised while a compaction runs asks no reader.
+  - **Marked text**: only text the user typed or submitted draws as the user's message. Everything else the app or an
+    agent writes into a session as a message carries a mark in the text itself, so a history read still knows it.
+    Mail has its envelope line (Mail, below); the two other marks are:
+    - **App note**: lines the app adds for the agent, in a block from `[note from app:<plugin>]` to `[end of note]`
+      (`src/shared/app-note.ts`).
+    - **Written-by mark**: a whole message the app or an agent wrote, such as a `start_session` prompt or a feature's
+      launch brief, carries the line `[written by app:<plugin>]` or `[written by "<session title>"]`
+      (`src/shared/written-by.ts`). It leads ordinary text. Slash text takes it as its last line, and a bare `/name`
+      on the same line, so the command still expands.
+
+    `Approved in form:` lines, the managers' forwarded approvals and the scoped-agents ask carry the user's own words
+    and stay unmarked.
+    - **Drawing**: a user message's input holds `injected` rows beside `mail`, one per app note (`note`) and one for
+      a written-by mark (`brief`), and `text` is what the user typed. The default layout draws collapsed rows above
+      that text: the notes, the mail, then the brief. An app's row reads `from the app` and draws dim; a session's
+      reads `from <title>`. A chat-only row leaves app notes out of its entries and draws briefs.
+    - **Titles**: a row's first-message title and a saved session's title read the message through `titleText`
+      (`src/shared/title-text.ts`): without app notes or the written-by mark, or the first mail's body when the
+      message opens on mail.
   - **Mail**: the mailbox (`docs/features/mailbox/design.md`) is chat's only sender of app and agent mail, through
     its chat transport (§ Delivery, The transport seam). Every message an agent or the app sends a session reaches
     chat that way; chat has no send of its own between sessions. A message that carries mail lists each mail message
@@ -417,8 +435,8 @@ interview on 2026-10-23; this file is the record of both.
       sender tag, kind and subject, opened to its body on click; an app event (`event`) draws dim. A chat-only row
       draws each user entry with its mail taken out, with its images; an entry left with no text and no images draws
       nothing, and neither does a pending row whose message carries mail. A harness turn that mail alone started (its
-      first message came before any work of the agent's, and each message it took in holds mail and no other text
-      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice and a message tool call excepted. A message of the user's that joins such a turn draws the whole
+      first message came before any work of the agent's, and each message it took in holds mail and, app notes
+      aside, no other text or image) draws nothing there from that message on: no steps, no reply, no result, an error notice and a message tool call excepted. A message of the user's that joins such a turn draws the whole
       turn, and the list rebuilds when one does. Every other turn mail started draws as before. A message tool call
       is the main agent's call of a tool another plugin adds through `addMessageTool`, whose input's `text` is a
       non-blank string and whose call did not fail: every row draws it as a plain assistant message holding that
@@ -616,8 +634,9 @@ interview on 2026-10-23; this file is the record of both.
   start on a new conversation holds what it passed; a resumed start keeps what the conversation held and marks the
   row due; a finished compaction holds what the running process started with and marks it due. While due, chat's own
   send prefix, read before every `addSendPrefix` reader, compares the held blocks with the current ones (one
-  block per global text, role rules, row-reader text or list item, and own text) and leads the next turn with the
-  note `Pinned instructions changed since your system prompt was written`, carrying each current block the
+  block per global text, role rules, row-reader text or list item, and own text) and leads the next turn with an
+  app note from `chat` (§ Chat plugin, Marked text) headed
+  `Pinned instructions changed since your system prompt was written`, carrying each current block the
   conversation lacks and a `No longer in force` line naming the first line of each held block gone with no current
   block opening on that line. The readers are asked with `start` false, so they record nothing as given; a reader
   whose blocks have not ended a first read yet returns undefined, and the row stays due with no note until they have. Once a turn
