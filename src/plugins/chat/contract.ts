@@ -433,7 +433,8 @@ export interface ChatSessionInfo {
   userStopped: boolean;
   // An agent turn ended in the session's current process, one replayed on
   // attach included: false from each process start, and before a row's first.
-  // An app compaction is no turn. Not saved.
+  // A live app compaction is no turn; a replayed one cannot be told apart and
+  // counts. Not saved.
   endedTurn: boolean;
   // What the provider refused the row's last turn for, when the same request
   // would be refused again; null when nothing blocks the row. The user's own

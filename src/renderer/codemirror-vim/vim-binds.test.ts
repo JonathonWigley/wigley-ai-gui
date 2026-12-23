@@ -107,6 +107,7 @@ describe('appliedMappings', () => {
       remaps: [
         { mode: 'normal', keys: 'Y', to: 'y$' },
         { mode: 'normal', keys: ':W', to: ':w' },
+        { mode: 'normal', keys: ':', to: ';' },
       ],
       binds: [
         bind('<Leader>a', 'a.one'),
@@ -116,6 +117,7 @@ describe('appliedMappings', () => {
 
     expect(appliedMappings(map, bindGroups(map))).toEqual([
       { keys: 'Y', mode: 'normal' },
+      { keys: ':', mode: 'normal' },
       { keys: '<Space>a', mode: 'normal' },
       { keys: '<CR>', mode: 'insert' },
     ]);

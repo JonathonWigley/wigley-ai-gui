@@ -165,6 +165,27 @@ describe('setKeymap', () => {
     expect(leaders).toEqual([',', 'Q']);
   });
 
+  it('logs a remap whose keys name an ex command', () => {
+    const log = vi.fn();
+
+    createCodeMirrorVimHost(
+      {
+        leader: '<Space>',
+        remaps: [{ mode: 'normal', keys: ':W', to: ':w' }],
+        binds: [],
+      },
+      () => false,
+      log,
+      CHIP_DRAWING,
+      {} as FuzzyMatcher,
+    );
+
+    expect(log).toHaveBeenCalledWith(
+      'editor',
+      'vim cannot map :W, which names an ex command',
+    );
+  });
+
   it('keeps the visual selection and the last ex command of an open editor', () => {
     vi.stubGlobal('document', { body: {} });
     vi.stubGlobal(

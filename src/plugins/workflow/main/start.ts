@@ -151,8 +151,7 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // `/clear` (chat's `sessionCleared`) as `conversationCleared`, ends the running
 // subagents and turn of a flow whose turn chat lost (`turnLost`), leaving it
 // cut unless that turn finished unseen or the flow is under review revision,
-// answers the
-// `workflow.checklist` hook and the `workflow.approvalStop` hook (a
+// answers the `workflow.checklist` hook and the `workflow.approvalStop` hook (a
 // classifier-denied turn that ends with no form open, sent back once) and the
 // `workflow.staleListGate` hook, runs declared actions for the page and the
 // auto-start countdown, and logs the `autoStart` setting on each settings

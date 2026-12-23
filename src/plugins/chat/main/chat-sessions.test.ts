@@ -4736,6 +4736,22 @@ describe('createChatSessions saved sessions', () => {
         },
       ],
     },
+    {
+      given: 'a turn running at quit under a harness not registered',
+      saved: record('host-a', { harness: 'gone', busy: true }),
+      entries: [
+        {
+          kind: 'notice',
+          tone: 'info',
+          text: 'The app quit during this turn. Your next message resumes this session.',
+        },
+        {
+          kind: 'notice',
+          tone: 'info',
+          text: 'gone is not loaded. This session waits for it to load again.',
+        },
+      ],
+    },
     { given: 'neither', saved: record('host-a'), entries: [] },
   ])(
     'restore_RecordFlags_AddNotices given $given',
@@ -10357,6 +10373,54 @@ describe('createChatSessions turns lost while their process is unheld', () => {
     await flush();
 
     expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  it('unheldCheck_HostConnects_ChecksAtOnce', async () => {
+    const test = setUp();
+    restoreOne(test, busyRecord(), null);
+    test.sessionHost.setList([]);
+
+    test.sessionHost.connectAgain();
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  it('unheldCheck_ListRejects_ChecksAgain', async () => {
+    const host = {
+      list: () => Promise.reject<HostedProcessInfo[]>(new Error('no host')),
+    };
+    const test = setUp({ sessionHost: { list: () => host.list() } });
+    restoreOne(test, busyRecord(), null);
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+    host.list = () => Promise.resolve<HostedProcessInfo[]>([]);
+
+    test.retryTimers.runAfter(UNHELD_CHECK_MS);
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(true)]);
+  });
+
+  it('unheldCheck_EndedAfterAHistoryRead_JudgesAFreshRead', async () => {
+    const test = setUp();
+    rejectNextAttach(test);
+    restoreOne(test, busyRecord(), [hostedP1()]);
+    await flush();
+    test.sessionHost.setList([hostedP1()]);
+    rejectNextAttach(test);
+    await test.chat.loadHistory(ROW_ID);
+    setHistory(test, [TOOL_CALL]);
+    test.sessionHost.setList([]);
+
+    test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    await flush();
+
+    expect(emittedOf(test, 'turnLost')).toEqual([lostTurn(false)]);
+    expect(test.chat.sessions()[0].entries.map((entry) => entry.kind)).toEqual([
+      'tool',
+      'notice',
+    ]);
   });
 
   it('unheldCheck_SeveralRows_ListsTheHostOnce', async () => {

@@ -279,11 +279,12 @@ lines past the last `seq` it read.
   re-attaches a process running in the current host, waits on one in another app version, and tells the turn lost when
   the process ended (`agent-chat/design.md`, **Lost turn**). After 5 attaches rejected in a row (`UNHELD_ATTACH_LIMIT`)
   the checks stop re-attaching that row and only watch for its process to end; a send or a history read still tries. A
-  row waiting on its harness is settled when the harness returns, and no timer runs while no row needs a check. `resume` lists the host first too: a process of the session
-  running in the current host (the process id chat last knew for that session, or an id starting with its host session
-  id) has the row open and attach to it, and one in another app version or a list that rejects
-  refuses the resume. So a session never runs two processes, past those § The host names: a process left alone, a
-  live host's child beside a new host, and a relaunch inside a new host's hold, when `list` answers empty.
+  row waiting on its harness is settled when the harness returns, and no timer runs while no row needs a check. `resume`
+  lists the host first too: a process of the session running in the current host (the process id chat last knew for that
+  session, or an id starting with its host session id) has the row open and attach to it, and one in another app version
+  or a list that rejects refuses the resume. So a session never runs two processes, past those § The host names: a
+  process left alone, a live host's child beside a new host, and a relaunch inside a new host's hold, when `list`
+  answers empty.
 - Events a replay emits are flagged `replayed`, so the agents log appends nothing twice and no turn-finished mark fires for a
   turn that ended while the app was closed. What a process that exits during the attach fires for that exit, its
   `sessionEnded` included, is not: that exit is real, so the agents log closes. The row still shows the session's current state.

@@ -323,6 +323,12 @@ describe('sample Large › stage rules', () => {
       stage: 'planReady',
     },
     {
+      name: 'handedOff on a flow whose turn was cut',
+      flow: { stage: 'make', turnCut: true },
+      signals: [event('handedOff')],
+      stage: 'idle',
+    },
+    {
       name: 'turnEnded with no plan folder',
       flow: { plan: null },
       signals: [TURN_ENDED],

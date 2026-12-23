@@ -530,16 +530,16 @@ turn that ended while the app was closed, folds as usual. A flow saved without t
 
 **Cut turns.** A cut turn holds stage moves, never the user's or the manager's actions. A flow loads with no turn and no
 subagent running, so `turnCut` records that it was saved with either one, or that chat lost its turn as cut, and that
-what the turn left, such as a plan half written, is unfinished. It is saved with the flow, and a turn start, a turn end or a clear ends it. While it is
-set, no stage trigger whose `when` lists `idle` matches: the flow keeps its stage, so it starts no countdown and no
-review hold. The actions gated on `idle` (Resume make, Clear & make, Retro, a manager's approve) read the running turn
-and subagents alone, so a cut flow offers them as an idle one does.
+what the turn left, such as a plan half written, is unfinished. It is saved with the flow, and a turn start, a turn end
+or a clear ends it. While it is set, no stage trigger whose `when` lists `idle` matches: the flow keeps its stage, so it
+starts no countdown and no review hold. The actions gated on `idle` (Resume make, Clear & make, Retro, a manager's
+approve) read the running turn and subagents alone, so a cut flow offers them as an idle one does.
 
 Chat's `turnLost` names a turn that ended with its process while chat did not hold that process. When its `finished` is
 true, the turn came to its own end unseen: the flow's running subagents and turn end as replayed events, so a finished
-plan reaches plan ready and is held for its reviewer. A cut turn ends them too
-but leaves the flow cut until a later turn, except under a `revising` review record (§ Review hold). A flow saved with
-only background subagents running gets no `turnLost` when its process dies, so it stays cut until its next turn.
+plan reaches plan ready and is held for its reviewer. A cut turn ends them too but leaves the flow cut until a later
+turn, except under a `revising` review record (§ Review hold). A flow saved with only background subagents running gets
+no `turnLost` when its process dies, so it stays cut until its next turn.
 
 A flow opens when chat opens its row (`chat.sessionOpened`, paired with the host id `sessions.connected` gave). The
 engine restarting on its own while chat and sessions run hears neither for the rows already open, so its `ready()`
