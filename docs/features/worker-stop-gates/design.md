@@ -220,13 +220,12 @@ timed out` or `stop report: facts of <title> not read: <error>`.
 
 ## The manager's send-back
 
-`agent-plugin/rules/manager-reference/worker-events.md` § A stop's facts and flags holds the rule: a flagged event goes
-back to the worker as a `handoff` naming each flag, unless the worker's own message
-accounts for that flag in so many words (a test the plan deletes, a check the user waived).
-From `Flagged stops in a row: 3` the manager asks the user in its own form about
-each flag, with what the worker said, unless the worker's own message accounts for that flag the same way: a flag
-the worker accounted for goes neither back to the worker nor to the user, so a test deleted on purpose, which flags
-every event while it stays deleted, never reaches the user.
+`agent-plugin/rules/manager-reference/worker-events.md` § A stop's facts and flags holds the rule: a flagged event
+goes back to the worker as a `handoff` naming each flag, unless the worker's own message accounts for that flag in so
+many words (a test the plan deletes, a check the user waived). From `Flagged stops in a row: 3` the manager asks the
+user in its own form about each flag, with what the worker said, unless the worker's own message accounts for that
+flag the same way: a flag the worker accounted for goes neither back to the worker nor to the user, so a test deleted
+on purpose, which flags every event while it stays deleted, never reaches the user.
 
 ## The result hold
 

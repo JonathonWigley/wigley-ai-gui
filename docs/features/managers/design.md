@@ -1189,12 +1189,13 @@ The user starts a handoff in plain words, with no key or button, by one of three
   skill finds a closed old row by its ended record's `title`.
 - **To the old manager, for one domain** ("move the `<domain>` domain to a new manager"): a manager may own several
   domains, and one of them can pass to a manager of its own, as a recommendation the manager makes when work keeps
-  moving into that domain (the manager rules, `manager-reference/routing.md` § Another manager's domain) or on the user's ask.
-  The old manager flushes that domain's stores and starts a successor with `Take over the domain "<domain>" as manager from "<title>" (row <rowId>, session
-  <hostSessionId>, profile <profile>). Run the auri:manager-handoff skill, § Handing over one domain.` The successor
-  runs the takeover steps for that domain alone, rebinds the domain to its own title and links only that domain's
-  workers with `managers.attach`. It never runs `managers.takeOver`, which moves every worker and closes the old row,
-  so the old manager keeps its row, its other domains and their workers.
+  moving into that domain (the manager rules, `manager-reference/routing.md` § Another manager's domain) or on the
+  user's ask. The old manager flushes that domain's stores and starts a successor with `Take over the domain
+  "<domain>" as manager from "<title>" (row <rowId>, session <hostSessionId>, profile <profile>). Run the
+  auri:manager-handoff skill, § Handing over one domain.` The successor runs the takeover steps for that domain alone,
+  rebinds the domain to its own title and links only that domain's workers with `managers.attach`. It never runs
+  `managers.takeOver`, which moves every worker and closes the old row, so the old manager keeps its row, its other
+  domains and their workers.
 
 The app does three things:
 
