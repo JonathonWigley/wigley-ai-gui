@@ -35,7 +35,8 @@ export type ReviewOutcome =
 // `afterFold` is the review step of every full fold, run before the fold is
 // saved; `folded` runs after the observers heard it. `opened` and
 // `reviewersChanged` re-check records against `reviewerOf` and send a held
-// record with no hand-off its `stage-held` (none while the demo runs). `acted`
+// record with no hand-off its `stage-held` (none while the demo runs); `opened`
+// first holds an idle revising record again. `acted`
 // ends the record before a main-run action runs; the returned settle takes
 // whether the action ran. The three decisions refuse unless the flow is held
 // for `callerId`. Every record written back outside a fold is re-checked at
@@ -281,6 +282,28 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     sendHandOff(flow.sessionId);
   };
 
+  const holdRevised = (flow: SessionFlow) => {
+    const { sessionId, review: record } = flow;
+    const reviewer = deps.reviewerOf(sessionId);
+    const spec = deps.specOf(flow);
+    const holds =
+      record?.state === 'revising' &&
+      !isBusy(flow) &&
+      reviewer !== null &&
+      spec !== null &&
+      deps.declOf(flow) !== null;
+    if (holds) {
+      writeRecord(sessionId, {
+        ...record,
+        state: 'held',
+        reviewer,
+        subject: spec.subject(flow),
+        heldAt: deps.clock.now(),
+        handOff: null,
+      });
+    }
+  };
+
   // Re-checks the session's flow as it is now, unless the demo runs.
   const recheckNow = (sessionId: string) => {
     const flow = deps.flowOf(sessionId);
@@ -416,7 +439,8 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       if (deps.isDemoRunning()) {
         return;
       }
-      recheck(flow);
+      holdRevised(flow);
+      recheckNow(flow.sessionId);
     },
 
     reviewersChanged() {

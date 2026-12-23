@@ -160,8 +160,8 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // session's later agent events and clears fold after it, in arrival order.
 // Holds a flow on a stage that declares `review` for the reviewer its presenter
 // route names (`stage-reviews.ts`): every full fold runs the review step before
-// it is saved, each open, presenter change and the demo's end re-checks
-// reviewers, every main-run action ends the record first, and the
+// it is saved, each open, presenter change, declared-workflow sync and the
+// demo's end re-checks reviewers, every main-run action ends the record first, and the
 // `approveReview`, `sendBackReview` and `handReviewToUser` commands carry the
 // reviewer's decision.
 export const workflowMainPart: MainPart<typeof workflowManifest> = {
@@ -202,7 +202,8 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     );
     // The enabled set again: the contributed declarations `workflow.off`
     // leaves on, then each `addDeclared` one. Publishes it, hands it to
-    // `enabled`, and registers each changed entry.
+    // `enabled`, registers each changed entry, and re-checks reviewers once the
+    // flows load.
     const syncDeclared = () => {
       if (isStopped) {
         return;
@@ -218,6 +219,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       publishDeclared(declaredSlot, list);
       enabled.set(list);
       declaredRegistry.syncList(list);
+      void whenReady(() => reviews.reviewersChanged(), undefined);
     };
     const flowsLoaded = store.load().catch((error: unknown) => {
       log(`flows.json not read: ${errorText(error)}; starting with no flows`);

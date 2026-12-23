@@ -2840,6 +2840,26 @@ describe('workflowMainPart › declared workflows', () => {
     expect(stepsOffered(workflow)).not.toContain('answered');
   });
 
+  it('addDeclared_AWorkerIdleAtItsReviewedStage_IsHeld', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      stage: 'planReady',
+    });
+    const workflow = startWorkflowPart({ data, selfTest: true });
+    workflow.presenters.set('s1', 'm1');
+    await workflow.openS1();
+    const before = workflow.lastFlow()?.review;
+
+    addDeclared(workflow, sampleDeclared('large'));
+    await settled();
+
+    expect(before).toBeNull();
+    expect(workflow.lastFlow()?.review).toMatchObject({
+      state: 'held',
+      reviewer: 'm1',
+    });
+  });
+
   it('addDeclared_AnIdAlreadyEnabled_LeavesTheContributedEntry', async () => {
     const contributions = fakeContributions();
     contributions.set('workflows', [

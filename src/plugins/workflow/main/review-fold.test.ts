@@ -182,23 +182,14 @@ describe('reviewAfterFold', () => {
       },
     },
     {
-      name: 'revising, then an idle turn end with no reviewer, releases',
+      name: 'revising, then an idle turn end with no reviewer, keeps the record',
       before: { ...REVISING_AT_READY, turnRunning: true },
       after: REVISING_AT_READY,
       signal: TURN_ENDED,
       spec: spec('/r/plan-9.md'),
       reviewer: null,
       now: 109,
-      expected: {
-        ...REVISING_AT_READY,
-        countdownEndsAt: null,
-        review: {
-          ...REVISING,
-          state: 'released',
-          reviewer: null,
-          handOff: null,
-        },
-      },
+      expected: SAME,
     },
     {
       name: 'revising, then a turn end while a subagent runs',

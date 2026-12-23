@@ -1564,13 +1564,6 @@ because the earlier items rewrite many of these tests anyway.
 - **A `read` receipt with no known latest turn leaves a hold named by nothing** — *needs a decision*: a
   `stage-held` whose receipt is `read` while chat knows no latest turn of the reviewer writes no `takenInTurn`, so
   neither the review reminder nor a resend names the hold. Unlikely in use. Source: the plan-ready-hold review.
-- **A `revising` record can still be released at quit** — *agent-ready*: if a worker's turn ends between the managers
-  plugin stopping and workflow stopping, `review-fold.ts` folds the turn end with no reviewer and releases the
-  record. The window is narrow. Treat a reviewer missing because its route was removed like the removal itself: leave
-  the record for the next open to re-check. Source: the plan-ready-hold restart fix.
-- **A late `addSample` triggers no review re-check** — *agent-ready*: a sample workflow added after a worker already
-  sits at its reviewed stage writes no hold until the next route change or open. Re-check the open sessions when a
-  sample is added. Source: the plan-ready-hold restart debugging.
 - **The agent guard misses Bash file writes and some git routes** — *needs a feature plan*: `agent-guard.ts`
   refuses a manager's Edit/Write outside its domain folders and 11 git subcommands, but not a shell redirect or `tee`
   into a repo file, ref-writing subcommands such as `git update-ref`, `tag` or `branch -f`, nor a segment that moves
