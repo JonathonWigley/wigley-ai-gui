@@ -1,13 +1,13 @@
 # Workflow
 
-Workflows are declared in an agent plugin's `auri.json`, which the `workflow` plugin reads (`docs/features/feature-contributions/design.md`). Before shareable-app each level was a plugin of its own (`workflow-small`, `workflow-medium`, `workflow-large`, `workflow-spike`); those are gone, and this doc describes the declared engine.
+Workflows are declared in an agent plugin's `auri.json`, which the `workflow` plugin reads (`docs/features/feature-contributions/design.md`). This doc describes that declared engine.
 
 **Contents**
 
 - **Status** — what is built now and where each workflow is declared.
 - **Vocabulary** — workflow, level, flow, stage, status, signal, checklist, run log, main action.
-- **Large's stages** — each Large stage: when a session enters it, what it shows, and its actions.
-- **Small's stages**, **Medium's stages** and **Spike's stages** — the same columns for the other three workflows.
+- **Build's stages** — each Build stage: when a session enters it, what it shows, and its actions.
+- **Spike's stages** — the same columns for Spike.
 - **Base flows** — a flow another plugin sets on a session over its claimed run, and the built-in Manager flow.
 - **Declared workflows** — how an `auri.json` entry becomes a workflow, and how to change or add one.
 - **Signals** — the agent events, session events and reported steps the flow folds, the two tools, the claim rule,
@@ -20,9 +20,8 @@ Workflows are declared in an agent plugin's `auri.json`, which the `workflow` pl
 - **Out of scope** — what waits for a later workflow or adapter.
 
 The `workflow` plugin is the engine for the user's wigley workflows. It shows each Chat-tab session's place in the
-workflow that session runs, with the next step one press away. The wigley plugin's `auri.json` declares four workflows:
-Small (Explore › Make › Review › Close), Medium (Interview › Make › Review › Fix › Close), Large
-(Primer or Explore › Interview › Plan › Cold read › Make › Review › Fix › Close) and Spike (Interview › Make ›
+workflow that session runs, with the next step one press away. The wigley plugin's `auri.json` declares two workflows:
+Build (Primer or Explore › Interview › Plan › Cold read › Make › Review › Fix › Close) and Spike (Interview › Make ›
 Review › Close, looping per ask). The level skill a session starts picks
 its workflow. The app moves the stage on the facts it sees — skill starts, the main agent's file writes and forms, and
 plan folders — and a step the agent reports wins over an inferred one for the rest of that turn. A good
@@ -36,14 +35,14 @@ Built. The engine is `src/plugins/workflow/`: `declared/` turns each `auri.json`
 `plan/` is the plan capability, the built-in Checklist flow is the fallback, and the built-in Manager flow is the one base
 flow (§ Base flows). It builds on the clear, the agent events
 and the row parts that earlier plans landed (`chat.agentEvent`, `sessions.hostSessionChanged`, `addRowPart`). The fake
-agent harness runs the sample workflows from `main/sample-large-selftest-script.ts` and `main/sample-selftest-scripts.ts`,
+agent harness runs the sample workflows from `main/sample-build-selftest-script.ts` and `main/sample-selftest-scripts.ts`,
 and the level-skill checks from `main/level-selftest-script.ts`.
 
 ## Vocabulary
 
-- **Workflow** — a named set of stages a session runs, declared in an agent plugin's `auri.json`. Spike, Small, Medium and
-  Large are the wigley plugin's four; the built-in Checklist flow (§ Declared workflows) is the one every session starts on.
-- **Level** — the user's word for a workflow: Small, Medium and Large in their size order, and Spike outside it. The app's **Effort** control is Claude's reasoning
+- **Workflow** — a named set of stages a session runs, declared in an agent plugin's `auri.json`. Build and Spike
+  are the wigley plugin's two; the built-in Checklist flow (§ Declared workflows) is the one every session starts on.
+- **Level** — the user's word for a workflow: Build or Spike. A level skill is one a workflow claims. The app's **Effort** control is Claude's reasoning
   effort, a different thing, so nothing here is called effort.
 - **Flow** — one session's place in its workflow: the workflow, its stage, its checklist and the fields a declared
   workflow keeps (`flow.plan`: the plan folder and its progress; `flow.counters`; `flow.countdownEndsAt`). Main holds one flow per
@@ -56,8 +55,8 @@ and the level-skill checks from `main/level-selftest-script.ts`.
 - **Status** — what a stage is doing now: running, paused, ready or done. A step not reached is pending.
 - **Signal** — one input the flow folds: an agent event, a clear, a reported step or checklist, or a workflow's own event
   (§ Signals).
-- **Trail** — the stepper's row of step words, each workflow's own steps: Explore to Close for Small, Interview to Close for
-  Medium and Spike, Primer or Explore to Close for Large.
+- **Trail** — the stepper's row of step words, each workflow's own steps: Primer or Explore to Close for Build, Interview to
+  Close for Spike.
 - **Checklist** — the work items the side pane shows. Once a plan is read, the plan's tasks are the list in any
   workflow; otherwise it is the current run's tasks in the session's task ledger, which the agent writes with
   `intake task` and the app reads (§ Signals, `tasksChanged` and The run switch).
@@ -65,55 +64,61 @@ and the level-skill checks from `main/level-selftest-script.ts`.
 - **Main action** — the one action of a stage that `ww` runs, the strip's one button and the first of the side pane's buttons. A stage with no button has none.
 - **Key-only action** — an action that runs from its own `Space w` key and draws no button (`keyOnly`).
 
-## Large's stages
+## Build's stages
+
+The status line is the label, the status and the progress. The **planning** stages are explore, interview, plan, cold
+read and plan ready (the declaration's `planning` group). A reported step moves the flow only from the stages its row
+names.
 
 | Stage | A session enters it when | Label and status | Status line | Button actions (main action first) | Key-only actions |
 |---|---|---|---|---|---|
-| idle | a plan is handed away (Make in new session), or Dismiss on closed | none: nothing draws | none | none: a feature starts from its skill call | none |
-| primer | `wigley:feature-primer` starts | Primer, running or paused | `Primer · running` | none | none |
-| explore | `wigley:feature` starts in primer, idle or closed (or claims the flow from another workflow), which forgets any earlier plan; the agent reports `explore` in a feature run | Explore, running or paused | `Explore · paused` | none | Open plan, once a plan is written |
-| interview | the agent reports `interview` in a feature run, or the main agent opens a form (`ask_round`) in explore | Interview, running or paused | `Interview · running` | none | Open plan, once a plan is written |
-| plan | the agent reports `plan` in a feature run | Plan, running or paused | `Plan · running` | none | Open plan, once a plan is written |
-| cold read | the agent reports `cold_read` in a feature run | Cold read, running or paused | `Cold read · running` | none | Open plan, once a plan is written |
-| plan ready | in explore, interview, plan or cold read, a turn ends or the plan changes while the session's `plan-*/plan.md` holds a box under Tasks and no turn or subagent runs | Make, ready; held for the manager's review while a manager presents the worker (§ Review hold) | `Make · ready`, `Make · plan approval` or `Make · revising` | Clear & make (Cancel during the countdown), Make in new session | Open plan |
-| make | `wigley:make` starts in primer, idle, a feature run, make or closed (or claims the flow from another workflow); the agent reports `make` in review or fix | Make, running or paused | `Make · running 3/8`, counting every box but the final verification task, which make runs after its review | none | Resume make, Open plan |
-| review | `wigley:review` starts in make or fix; the agent reports `review` in make or fix; or, in make, the plan's Run log gains a review round logged after make started (Resume make from review, fix or land keeps the stage until make reports its step) | Review, running or paused | `Review · running · round 2` | none | Resume make, Open plan |
-| fix | the agent reports `fix` in make or review | Fix, running or paused | `Fix · running · cycle 2` | none | Resume make, Open plan |
+| idle | a plan is handed away (Build in new session), or Dismiss on closed, each of which forgets the plan | none: nothing draws | none | none: a run starts from its skill call | none |
+| primer | `wigley:feature-primer` starts, which forgets any earlier plan | Primer, running or paused | `Primer · running` | none | none |
+| explore | `wigley:build` starts in idle, primer, closed, done or answered (or claims the flow from another workflow), and a plan folder in its argument becomes the plan; the agent reports `explore` in a planning stage | Explore, running or paused | `Explore · paused` | none | Open plan, once a plan is written |
+| interview | the agent reports `interview` in a planning stage or make, or the main agent opens a form (`ask_round`) in explore | Interview, running or paused | `Interview · running` | none | Open plan, once a plan is written |
+| plan | the agent reports `plan` in a planning stage or make | Plan, running or paused | `Plan · running` | none | Open plan, once a plan is written |
+| cold read | the agent reports `cold_read` in a planning stage | Cold read, running or paused | `Cold read · running` | none | Open plan, once a plan is written |
+| plan ready | in plan, cold read or plan ready, a turn ends or the plan changes while the session's `plan-*/plan.md` holds a box under Tasks, none of them ticked, and no turn or subagent runs | Make, ready; held for the manager's review while a manager presents the worker (§ Review hold) | `Make · ready`, `Make · plan approval` or `Make · revising` | Clear & build (Cancel during the countdown), Build in new session | Open plan |
+| make | the agent reports `make` in idle, primer, a planning stage, review or fix; or, in a planning stage, a turn ends or the plan changes while the plan has a ticked box | Make, running or paused | `Make · running 3/8`, counting every box but the final verification task, which make runs after its review; with no plan read, `Make · running` | none | Resume build, Open plan |
+| review | `wigley:review` starts in make or fix; the agent reports `review` in make or fix; or, in make, the plan's Run log gains a review round logged after make started | Review, running or paused | `Review · running · round 2` | none | Resume build, Open plan |
+| fix | the agent reports `fix` in make or review | Fix, running or paused | `Fix · running · cycle 2` | none | Resume build, Open plan |
 | land | `wigley:wrap-up` starts, or the agent reports `close`, in make, review or fix: the run's test gate, live checks and wrap-up before the plan folder goes | Close, running or paused | `Close · running` | none | Open plan |
-| closed | in make, review, fix or land, a plan folder that was read goes missing (`wigley:make` naming a folder not written yet waits in make for its `plan.md`) | Close, running while a turn or subagent runs, then done | `Close · done · 9/9` | Retro | Dismiss |
+| closed | in make, review, fix or land, a plan folder that was read goes missing (a folder named but not written yet has not been read, so it closes nothing) | Close, running while a turn or subagent runs, then done | `Close · done · 9/9` | Retro | Dismiss |
+| done | the agent reports `done` in idle, primer, explore, interview, make, review, fix or land, which writes the run log line | Close, running while a turn or subagent runs, then done | `Close · done` | none | none |
+| answered | the agent reports `answered` in idle or explore, for a session that only answered and built nothing, which writes the run log line | Answered, no status: a neutral tag with no check, off the trail, so every step reads pending; a turn ending here while another session is viewed reads `answered` on the row until the user views it (Row label, below) | `Answered` | none | none |
 
-A **feature run** is the stages explore, interview, plan, cold read and plan ready. A report moves the flow only from
-one of them. A session in no workflow starts at no stage: Large's flow enters idle only through a handed-off plan or
-Dismiss. `wigley:make` starting claims the flow for Large when another workflow or none holds it, and moves a Large flow
-to make from primer, idle, a feature run, make or closed; a reload in review, fix or land keeps the stage, so Resume
-make from review, fix or land keeps the stage until make reports its step. `land` shares
-its trail slot with closed, so the trail ends at one Close. A standalone `wigley:explore` or `wigley:review` shows its level and trail through the level
-skill that started the run.
+A session in no workflow starts at no stage: Build's flow enters idle only through a handed-off plan or Dismiss.
+`wigley:build` starting claims the flow for Build when another workflow or none holds it. A reload in a planning stage,
+make, review, fix or land keeps the stage, so Clear & build and Resume build keep it until a reported step or a ticked box moves it. `land` and `done`
+share their trail slot with closed, so the trail ends at one Close. A standalone `wigley:explore` or `wigley:review`
+shows its level and trail through the level skill that started the run.
 
 Running means the flow is busy: a turn or a subagent at any depth runs. A permission prompt or an open round waits inside a running turn, so it reads as running, and chat or forms puts Needs you on the row. Paused means nothing runs. A paused run sets no Needs you: a turn that waits on the user ends on a round, which sets it, so a paused run is an agent that replied, and the row keeps chat's Done or Error (Row label, below).
 
-- **Clear & make** clears the session (the row and its tabs stay, a new conversation starts) and sends
-  `/wigley:make <plan folder>`. It is disabled while the session is busy: a turn or a subagent runs.
-- **Make in new session** starts a background session in the same folder with `/wigley:make <plan folder>` through
+- **Clear & build** clears the session (the row and its tabs stay, a new conversation starts) and sends
+  `/wigley:build <plan folder>`. It is disabled while the session is busy: a turn or a subagent runs.
+- **Build in new session** starts a background session in the same folder with `/wigley:build <plan folder>` through
   chat's `launch`, hands the plan to it, and returns this session to idle. One plan shows in one session. A plugin
   that ties a session to others adds a reader with `addLaunchLink`: the launch carries the starter and cards the reader
   gives for the plan session, and the reader hears the new row's id as soon as the row exists.
-- **Resume make** shows when the plan has open boxes, and is enabled only when the session is not busy, as after a
-  relaunch or a crash. It clears and sends make again; make reads its own Run log back.
+- **Resume build** is available when the plan has open boxes, and is enabled only when the session is not busy, as after
+  a relaunch or a crash. It clears and sends `wigley:build` again; the run reads its own Run log back.
 - **Open plan** opens `plan.md` in Docs mode (`openDoc`).
 - **Retro** sends `/wigley:retro` in the same session, which holds the run's context.
-- **Dismiss** returns a closed session to idle. A closed session also leaves on its next flow skill, and goes back to
+- **Dismiss** returns a closed session to idle. A closed session also leaves on its next claimed skill, and goes back to
   the stage it closed from (make, review or fix) when its plan folder is read again while its turn or a subagent
   runs: the folder left with a branch switch or checkout and came back, so the run never ended. A closed session reads
   its plan folder again at each turn or subagent start or end and each file write.
 
-The last `plan.md` written in a session is its plan. `wigley:make`'s argument names the plan when it is a plan
-folder. Only the main agent moves the stage, with one exception: a subagent's write of a `plan-*/plan.md` names the
-plan, since `wigley:feature` drafts the plan in a subagent. Any other skill or write by a subagent is not a signal, and
-a subagent's `set_workflow_step` call succeeds and changes nothing (§ Signals).
+The last `plan.md` written in a session is its plan. `wigley:build`'s argument names the plan when it is a plan
+folder. Its trigger carries both `clearsPlan` and `planFromArgs`, so a start that enters explore drops the plan the flow
+holds unless the argument names one; a reload in a planning stage, make, review or fix keeps it. Only the main agent moves the
+stage, with one exception: a subagent's write of a `plan-*/plan.md` names the plan, since `wigley:build` drafts the plan
+in a subagent. Any other skill or write by a subagent is not a signal, and a subagent's `set_workflow_step` call
+succeeds and changes nothing (§ Signals).
 
 A plan folder has a copy in each checkout of its repo: the same repo-relative folder in the main clone and in each git
-worktree of that clone. A `wigley:make` run in a worktree ticks the worktree's copy, often through a shell, so the app
+worktree of that clone. A `wigley:build` run in a worktree ticks the worktree's copy, often through a shell, so the app
 must learn which copy the run writes. The run reports it two ways, and the latest report wins:
 
 - **`plan.py`** — every progress write (`base`, `start`, `land`, `strike`, `log`) in a session the app started writes
@@ -122,7 +127,7 @@ must learn which copy the run writes. The run reports it two ways, and the lates
   rename, since the macOS watcher can miss a rename's target name. A failed write warns and never fails the command, and
   `close` writes nothing.
 - **`set_workflow_plan`** — the agent's tool, which the plan capability (`src/plugins/workflow/plan/`) contributes while an enabled workflow keeps a plan. It takes `folder`, refuses one with no
-  `plan.md`, and a subagent's call changes nothing. `wigley:make` calls it once it knows the folder it works in.
+  `plan.md`, and a subagent's call changes nothing. `wigley:build` calls it once it knows the folder it works in.
 
 A reported folder is read alone. With no report, or once the reported folder holds no `plan.md`, the plan capability reads the
 **moved copy**: a copy whose progress differs from the main tree's copy and is not behind it (no fewer ticked boxes, and no task's `Status` ranked before main's for the same task document; the order is not started, in progress, done, and a status outside that order is never behind), the most recently
@@ -132,42 +137,12 @@ are. A report that moves the flow off an unreported folder with the same plan fo
 applies when its file changes; a row's file stays after the row ends, since the live `Files.trash` would fill the
 user's Trash, and a new row never reuses an old row's id.
 
-## Small's stages
-
-The first claim of `wigley:small` puts the flow in scope. A report moves the flow from any Small stage, since the agent
-reports each step as it reaches it, and the facts below move it when the agent reports nothing (Inferred steps, § Signals).
-A reload of `wigley:small` mid-run keeps the stage. The status line is the label, the status and the progress, as for
-Large's rows.
-
-| Stage | A session enters it when | Label and status | Status line | Button actions | Key-only actions |
-|---|---|---|---|---|---|
-| scope | `wigley:small` claims the flow, or starts again in scope, done or answered | Explore, running or paused | `Explore · running` | none | none |
-| build | the agent reports `make`, or the main agent writes a file in scope | Make, running or paused | `Make · running 2/5`, the checklist's `<checked>/<total>` once a checklist holds items | none | none |
-| check | the agent reports `review`, or `wigley:review` starts in scope or build | Review, running or paused | `Review · running` | none | none |
-| land | the agent reports `close`, or `wigley:wrap-up` starts in scope, build or check | Close, running or paused | `Close · running` | none | none |
-| done | the agent reports `done`, which writes the run log line | Close, running while a turn or subagent runs, then done | `Close · done` | none | none |
-| answered | the agent reports `answered` for a session that only answered and built nothing, which writes the run log line | Answered, no status: a neutral tag with no check, off the trail, so every step reads pending; a turn ending here while another session is viewed reads `answered` on the row until the user views it (Row label, below) | `Answered` | none | none |
-
-## Medium's stages
-
-The first claim of `wigley:medium` puts the flow in interview, and a second ask after done returns it there and resets
-the fix count. A reload mid-run keeps the stage.
-
-| Stage | A session enters it when | Label and status | Status line | Button actions | Key-only actions |
-|---|---|---|---|---|---|
-| interview | `wigley:medium` claims the flow, or starts again in interview or done; the agent reports `interview` | Interview, running or paused | `Interview · running` | none | none |
-| build | the agent reports `make`, or the main agent writes a file in interview | Make, running or paused | `Make · running 2/5`, the checklist's `<checked>/<total>` once a checklist holds items | none | none |
-| review | the agent reports `review`, or `wigley:review` starts in interview, build or fix | Review, running or paused | `Review · running` | none | none |
-| fix | the agent reports `fix`; entering fix from another stage counts one fix cycle | Fix, running or paused | `Fix · running · cycle 2` after the first cycle | none | none |
-| land | the agent reports `close`, or `wigley:wrap-up` starts in interview, build, review or fix | Close, running or paused | `Close · running` | none | none |
-| done | the agent reports `done`, which writes the run log line | Close, running while a turn or subagent runs, then done | `Close · done` | none | none |
-
 ## Spike's stages
 
 The first claim of `wigley:spike` puts the flow in interview. Each stage answers its own reported step from any stage,
 so the flow loops: make and review repeat for each ask, and a round in the middle of the loop goes back to interview,
 as does a form the main agent opens in make or review. A claim after done returns the flow to interview; a reload
-mid-run keeps the stage.
+mid-run keeps the stage. The status line is the label, the status and the progress.
 
 | Stage | A session enters it when | Label and status | Status line | Button actions | Key-only actions |
 |---|---|---|---|---|---|
@@ -177,11 +152,11 @@ mid-run keeps the stage.
 | land | the agent reports `close`, or `wigley:wrap-up` starts in interview, build or check | Close, running or paused | `Close · running` | none | none |
 | done | the agent reports `done`, which writes the run log line | Close, running while a turn or subagent runs, then done | `Close · done` | none | none |
 
-Small's, Medium's and Spike's entries declare no actions, so `Space w w` logs `nothing to run` there. `done` shares its trail slot with `land`, so the trail still ends at Close.
+Spike's entry declares no actions, so `Space w w` logs `nothing to run` there. `done` shares its trail slot with `land`, so the trail still ends at Close.
 
 A session on the Checklist flow draws nothing but the `No workflow` tag, after a live turn with agent work ends while
 no level skill has started (`flow.unclaimedWork`). A finished run whose session does new work with no level skill
-returns to the Checklist flow, so it tags the same way (The run switch, § Signals). The tag is the wigley plugin's choice: each of its four declarations
+returns to the Checklist flow, so it tags the same way (The run switch, § Signals). The tag is the wigley plugin's choice: each of its declarations
 sets `flagsUnclaimedWork`, and a plugin that leaves it out never tags a session.
 
 ## Base flows
@@ -227,7 +202,7 @@ claims this one.
 A workflow is one entry of the `workflows` array in an agent plugin's `auri.json`: its claims, stages, triggers,
 actions and templates. The schema, and every field a stage takes, are in `docs/features/feature-contributions/design.md`
 § Section: workflows. The stage tables above are the wigley plugin's own entries, in
-`wigley-ai-marketplace/plugins/wigley/auri.json`, the truth for the four. The app holds a fixture copy of them, for the
+`wigley-ai-marketplace/plugins/wigley/auri.json`, the truth for both. The app holds a fixture copy of them, for the
 self-test and demo, in `src/plugins/workflow/declared/fixtures/sample-auri.json`; a change to the plugin's file is made to
 the copy in the same commit.
 
@@ -245,12 +220,12 @@ stage order, the first match winning; the flow keeps its stage when none matches
 id or one `step`. A stage's `step` is the value `set_workflow_step` takes for it (§ Signals); its triggers still decide
 whether a report moves the flow. A stage with `finishes` writes the run log line when a flow enters it.
 
-Each declared action becomes an app command, `workflow.<plugin>-<workflow id>-<action id>` (`workflow.wigley-large-clearAndMake`),
+Each declared action becomes an app command, `workflow.<plugin>-<workflow id>-<action id>` (`workflow.wigley-build-clearAndMake`),
 and its `key` binds it. A button, a fold and a key all run the engine's `workflow.stageAction` with the session and the
 action (`{ sessionId, action }`: the action's short id, `mainAction`, `toggleFinishedWaves` or `toggleHeadless`), so one
 intercept on it sees every stage action of every workflow. The engine's gate (`runFor`) checks the action, and the
 declared action runs by its `kind` (`send`, `clearAndSend`, `launch`, `openPlan`, `event`) in `declared/actions.ts`.
-Small, Medium and Spike declare none.
+Spike declares none.
 
 To change a workflow, edit its entry in `auri.json`; the app reloads it within a second:
 
@@ -262,7 +237,7 @@ To change a workflow, edit its entry in `auri.json`; the app reloads it within a
 
 To add a workflow, add an entry to the `workflows` array of a plugin's `auri.json`: no app edit. Its claims join the
 level skills `~/wigley-agents/tools/workflow-gate/workflow-gate` reads from the installed `auri.json` files, so the gate
-needs no edit, and `~/wigley-agents/workflows.md` gets a row so sessions pick the level.
+needs no edit, and `~/wigley-agents/workflows.md` gets its rule so sessions pick the level.
 
 ## Signals
 
@@ -270,7 +245,7 @@ Main folds these, for owned sessions only:
 
 | Signal | From | Carries |
 |---|---|---|
-| skill started | `chat.agentEvent` `skillStarted` (a Skill call, or a slash command the user typed) | skill (`wigley:make`), args |
+| skill started | `chat.agentEvent` `skillStarted` (a Skill call, or a slash command the user typed) | skill (`wigley:build`), args |
 | file written | `chat.agentEvent` `fileWritten` (a Write or Edit) | the full path and the writing agent's id |
 | app tool called | `chat.agentEvent` `toolStarted` of the main agent, for one of the app's own tools (`appTool` set) | `appToolCalled` with the tool's bare name (`ask_round`) |
 | work resumed | main, at the first work of a live turn that started on a stage that `finishes` (The run switch) | `workResumed` with the turn's start time `at` |
@@ -279,22 +254,22 @@ Main folds these, for owned sessions only:
 | subagent started, finished | `chat.agentEvent` `agentSpawned` of any agent, a subagent's own included, and `agentFinished` | the agent id |
 | cleared | `sessions.hostSessionChanged` | — (the flow is rekeyed to the new host session id; a process restart with no conversation clear starts no run) |
 | carried | `sessions.hostSessionChanged` with `carried: true` | — (the flow is rekeyed and keeps its run and stage, and starts no run; each claimed skill may load once more as a reload, none after an undo) |
-| conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & make's clear) | — (`conversationCleared`: a run switch labelled `clear` unless the flow has a base (The run switch, below), and `checklistReported` unsets: the new conversation never saw the old list) |
+| conversation cleared | `chat.sessionCleared` (a `/clear`, and Clear & build's clear) | — (`conversationCleared`: a run switch labelled `clear` unless the flow has a base (The run switch, below), and `checklistReported` unsets: the new conversation never saw the old list) |
 | run written | main, once its `intake task run` write for `flow.runStart` succeeds | `runWritten` with the run's `seq`, which marks `runStart.written` (The run switch) |
 | step reported | the `set_workflow_step` tool | the stage the step names |
 | tasks changed | the task ledger watch (`main/task-ledger-watch.ts`) | `tasksChanged`: the ledger's items as `ChecklistItem`s (`id`, `text`, `done`, `running`, `note`), dropped items left out, and `live`, false for the read a watch makes when it opens |
 | plan | the plan capability | `planChanged` with the plan's progress, `planGone`, and `planReported` with a reported folder |
-| event | a declared `event` action, or a `launch` action's `then` | the event name, which a stage's `event` trigger reads (Large's `handedOff` and `dismissed`) |
+| event | a declared `event` action, or a `launch` action's `then` | the event name, which a stage's `event` trigger reads (Build's `handedOff` and `dismissed`) |
 | base set | `setBase` | the session's `FlowBase`, or null (§ Base flows) |
 
 `skillStarted`, `fileWritten`, `turnStarted` and `turnEnded` are members of `AgentEvent` (`src/contracts/agent.ts`) that
 the Claude adapter and the fake harness emit, so the fold never reads a harness's JSON. A subagent's `skillStarted` is
-no signal. Every agent's `fileWritten` is a signal: the plan capability reads only a path its `planFormat` names (Large's `plan-*/plan.md`) from it, and the stage rules read only the main agent's. A `sessionEnded` of the flow's current host session (a process that exits
+no signal. Every agent's `fileWritten` is a signal: the plan capability reads only a path its `planFormat` names (Build's `plan-*/plan.md`) from it, and the stage rules read only the main agent's. A `sessionEnded` of the flow's current host session (a process that exits
 mid-turn) gives a subagent-finished signal for each running subagent, then a turn-ended signal. A cleared session keeps
-its stage: Clear & make's own clear must not reset plan ready. `sessions.ended` (main's event for a closed row) drops
+its stage: Clear & build's own clear must not reset plan ready. `sessions.ended` (main's event for a closed row) drops
 the session's flow.
 
-Large's plan rows come from the plan capability's plan watch (`src/plugins/workflow/plan/plan-watch.ts`): it watches every copy of the flow's plan folder, reads the
+Build's plan rows come from the plan capability's plan watch (`src/plugins/workflow/plan/plan-watch.ts`): it watches every copy of the flow's plan folder, reads the
 reported copy or else the moved copy, and signals `planChanged` with the plan's progress (title, ticked, total, current wave, review rounds, the
 task lines, each with the `Status:` line of its task document) and `planGone` when no copy is left. It lists the repo's
 worktrees again at each plan check and when git's worktree list changes, so a worktree made during the run joins. A live turn end of a flow that follows a plan folds only after the
@@ -302,18 +277,18 @@ watch lists the copies again and reads the plan (one pass; the turn end runs no 
 the turn end folds into. The wait lasts at most `PLAN_READ_WAIT_MS` (5 s): then it logs and folds without the plan, and the late
 read folds when it lands. The same session's later agent events and clears fold after it, in arrival order. A
 replayed turn end folds at once. A report from `plan.py` or `set_workflow_plan` signals `planReported` with the folder, which sets the flow's plan
-folder and marks it reported. Make in new session and Dismiss signal `handedOff` and `dismissed` as declared events.
+folder and marks it reported. Build in new session and Dismiss signal `handedOff` and `dismissed` as declared events.
 
-**The claim.** A workflow claims the skills that start it: Small `wigley:small`, Medium `wigley:medium`, Large
-`wigley:feature`, `wigley:feature-primer` and `wigley:make`, Spike `wigley:spike`. `wigley:review` and every other skill claim nothing, so they
+**The claim.** A workflow claims the skills that start it: Build `wigley:build` and `wigley:feature-primer`, Spike
+`wigley:spike`. `wigley:review` and every other skill claim nothing, so they
 run inside the level. A claim by a workflow other than the flow's current one sets `movedUpFrom` to the current workflow
 (null for a session in none), sets the new workflow, its first stage, a null plan, empty counters and no countdown, and clears
 `unclaimedWork`, then folds the turn's facts into the new workflow (Inferred steps, below). Every claim, an own claim included, also clears `checklistReported`, so the edit gate asks for the new
-task's list and the reminder and re-show follow it. A claim may also start a new run (The run switch, below). The
-engine does not check that the move is upward: moving down is the user's word, by the same skill load. A claim by the current workflow (an own claim) changes nothing
+task's list and the reminder and re-show follow it. A claim may also start a new run (The run switch, below). A claim by
+the current workflow (an own claim) changes nothing
 else on the flow's identity (`movedUpFrom` stays), and its stage rules may restart it. A claim from a stage with
 `finishes` starts a new run, so `movedUpFrom` is null for it, whichever workflow claims. When two workflows claim one
-skill, the lowest `order` wins (Small 10, Medium 20, Large 30, Spike 40).
+skill, the lowest `order` wins (Build 20, Spike 40).
 
 A claimed skill's trigger takes no `when`, and a `from` only when it lists the workflow's first stage (the first stage
 holding a `skill` trigger, where a claim from another workflow lands) and each stage that `finishes`, so a claim always
@@ -326,14 +301,13 @@ Each is a trigger in `auri.json`, read by `declared/triggers.ts`:
 
 - `{ "event": "fileWritten" }` matches the main agent's file write inside one of the session's work folders (its project folder, its clone's
   linked worktrees, and every clone of the pool that holds the project folder), so a brief written to a scratchpad
-  outside them moves nothing. Small, Medium and Spike enter Make on the first write from their
-  first stage.
+  outside them moves nothing. Spike enters Make on the first write from its first stage; Build has no write trigger.
 - `{ "tool": "<app tool>" }` matches the main agent's call of one of the app's own tools, by its bare name. A form
-  (`ask_round`) enters Interview: Spike's from make or review, a new ask's interview, and Large's from explore.
+  (`ask_round`) enters Interview: Spike's from make or review, a new ask's interview, and Build's from explore.
 - `wigley:review` and `wigley:wrap-up` are `skill` triggers: review enters Review, and wrap-up enters Close (`land`),
-  in Small, Medium and Spike from every stage before them, and in Large from make, review or fix, so a Large run
+  in Spike from every stage before them, and in Build from make, review or fix (review from make or fix), so a Build run
   shows Close through its test gate, live checks and wrap-up until its plan folder goes.
-- Large's plan hold needs no new fact: plan ready is already entered from the plan folder (Large's stages).
+- Build's plan hold needs no new fact: plan ready is already entered from the plan folder (Build's stages).
 
 **The agent's report wins.** `flow.stepReportedInTurn` is set when a reported step moves or keeps the flow in the
 stage it names, and cleared at each turn start, clear, claim from another workflow and resumed work. While it is set, a
@@ -344,7 +318,7 @@ plan change is the agent's own move.
 **The turn's facts.** `flow.turnFacts` keeps the current turn's inferred facts in order: the main agent's first file
 write and each app tool it called, once each, emptied at each turn start and clear. A claim that moves the flow to
 another workflow folds them through the new workflow's stage rules after the claim's own, so work begun before the
-level skill loaded still shows (a Medium claimed after a file write shows Make). Neither field is saved: a loaded flow
+level skill loaded still shows (a Spike claimed after a file write shows Make). Neither field is saved: a loaded flow
 starts with `false` and `[]`.
 
 **The run switch.** A session runs several workflow runs one after another, and the side pane, the turn-end reminder
@@ -372,12 +346,12 @@ earlier run's unticked tasks in the task ledger.
 
 | Signal | Situation | Run switch | `carrySince` |
 |---|---|---|---|
-| claim | another workflow claims, a move-up included | yes, labelled with the new workflow's label | the claim's time |
+| claim | another workflow claims | yes, labelled with the new workflow's label | the claim's time |
 | claim | the same workflow claims after its run finished (its stage `finishes`) | yes | the claim's time |
-| claim | the session is on the Checklist flow (no run claimed yet), or its current run is a `clear` run: any claiming workflow, an own claim included | yes, labelled with the claiming workflow's label (Clear & make's run carries its workflow's label) | the current turn's start time |
+| claim | the session is on the Checklist flow (no run claimed yet), or its current run is a `clear` run: any claiming workflow, an own claim included | yes, labelled with the claiming workflow's label (Clear & build's run carries its workflow's label) | the current turn's start time |
 | claim | the same workflow claims mid-run: a skill reload | no | — |
 | work resumed | a live turn that started on a stage that `finishes` does its first work with no claim first: the flow returns to the Checklist flow | yes, labelled `new work` | the current turn's start time |
-| conversation cleared | a `/clear`, or Clear & make's clear, with no base | yes, labelled `clear` | the clear's time |
+| conversation cleared | a `/clear`, or Clear & build's clear, with no base | yes, labelled `clear` | the clear's time |
 | conversation cleared | the flow has a base (`flow.base` set: a manager row) | no | — |
 | cleared | `hostSessionChanged` alone: a process restart with no conversation clear | no | — |
 | carried | `hostSessionChanged` with `carried: true`: the same work in a fresh conversation | no | — |
@@ -398,7 +372,7 @@ Checklist flow, carrying from the turn's start, and its run follows the `new wor
 
 - Tasks added in the same turn as the first workflow start after the session starts or after a `/clear` carry into
   that run (`carrySince`), whatever run they were written in; older open
-  tasks close. A move-up closes the smaller run's tasks.
+  tasks close. A claim by another workflow closes the earlier run's tasks.
 - The app writes the close, never the agent: the checklist hook refuses a subagent's `intake task run`, and no skill
   tells the main agent to run it.
 - A task of an earlier run that the agent reopens (`intake task reopen`) joins the current run.
@@ -407,11 +381,10 @@ The engine contributes `set_workflow_step` through sessions' `contributeTools`, 
 session's agent can call it. A wigley skill calls the step tool at each step boundary; a step it leaves unreported
 moves only on the facts above (Inferred steps).
 
-- `set_workflow_step`'s one required string `step` takes a `reportedAs` value of any registered workflow: Large's are
-  `explore`, `interview`, `plan`, `cold_read`, `make`, `review`, `fix` and `close`, Small's `make`, `review`, `close`,
-  `done` and `answered`, Medium's `interview`, `make`, `review`, `fix`, `close` and `done`, Spike's `interview`, `make`,
-  `review`, `close` and `done`. Small, Medium and Spike all report `review`; each session's own workflow resolves it. The flow's current
-  workflow's stage rules answer the report, so a value outside that workflow's stages is ignored.
+- `set_workflow_step`'s one required string `step` takes a `reportedAs` value of any registered workflow: Build's are
+  `explore`, `interview`, `plan`, `cold_read`, `make`, `review`, `fix`, `close`, `done` and `answered`, Spike's
+  `interview`, `make`, `review`, `close` and `done`. Both report `review`; each session's own workflow resolves it. The
+  flow's current workflow's stage rules answer the report, so a value outside that workflow's stages is ignored.
 - **The task ledger** is the session's list. The agent writes it with `intake task` in the shell
   (`wigley-agents/tools/intake/README.md` § Session ledgers), under `WIGLEY_SESSION_ROW`, and no tool call reports it.
   A subagent writes no session items: only the main agent runs `intake task`. A subagent's shell inherits the main
@@ -510,8 +483,8 @@ moves only on the facts above (Inferred steps).
 - An unknown step answers with a tool error naming the accepted values.
 - A report the stage rules ignore, or one for a session with no flow, succeeds and says it was ignored, so a skill run
   outside the app's workflow carries on.
-- A plan survives a report: only `wigley:feature` or `wigley:feature-primer` starting (`clearsPlan`) and a return to idle
-  forget one, so a report back to explore keeps the plan the run wrote.
+- A plan survives a report, so a report back to explore keeps the plan the run wrote. `wigley:feature-primer` starting,
+  a `wigley:build` start that names no plan and a return to idle forget it (`clearsPlan`), as do a claim by another workflow and resumed work.
 
 **The run log.** When a fold enters a stage with `finishes`, main appends one JSON line to `runs.jsonl` in the engine's
 plugin data. The keys are pinned: `at`, `sessionId`, `projectDir`, `workflow`, `movedUpFrom`, `activeMs`, `costUsd` and
@@ -520,12 +493,16 @@ spend since then (null when no spend arrived since the run began; a process figu
 and carries), and `fixCycles` is the workflow's own review fix count. Nothing draws the log.
 
 `costUsd` runs one turn behind. Spend updates at a turn's result and a finishing stage lands mid-turn, so a run's last turn
-is not in the figure, and a one-turn run logs null. The user accepted this at landing, after the real Small check logged null
-ahead of $0.36 of spend: the log compares levels. A level whose runs are often one turn, as Small's can be, needs the line
-written at the turn's end before its cost can be compared.
+is not in the figure, and a one-turn run logs null. The user accepted this at landing: the log compares levels. A level whose
+runs are often one turn needs the line written at the turn's end before its cost can be compared.
+
+**Retired workflows.** When the app starts, a saved flow whose plugin's accepted `workflows` section no longer declares
+its workflow id moves to the Checklist flow, keeping its checklist, its run switch and its running state. An id the
+section declares again is live, and its flows stay on it. A plugin with no accepted section, or an empty one, retires nothing, and neither
+does a workflow switched off in `workflow.off`.
 
 A re-attach replays its process's whole log, each event flagged `replayed`, over the saved flow. `flows.json` holds each
-flow's save time, stamped by a change from a live event or from Make in new session, Dismiss or a review send-back, not
+flow's save time, stamped by a change from a live event or from Build in new session, Dismiss or a review send-back, not
 by a plan read, a replay or a countdown's Cancel or firing. A replayed event
 at or before that time is already in the flow, so it updates only the running turn and subagents; a later one, from a
 turn that ended while the app was closed, folds as usual. A flow saved without the time counts as saved when it loaded.
@@ -534,7 +511,7 @@ turn that ended while the app was closed, folds as usual. A flow saved without t
 subagent running, so `turnCut` records that it was saved with either one, or that chat lost its turn as cut, and that
 what the turn left, such as a plan half written, is unfinished. It is saved with the flow, and a turn start, a turn end
 or a clear ends it. While it is set, no stage trigger whose `when` lists `idle` matches: the flow keeps its stage, so it
-starts no countdown and no review hold. The actions gated on `idle` (Resume make, Clear & make, Retro, a manager's
+starts no countdown and no review hold. The actions gated on `idle` (Resume build, Clear & build, Retro, a manager's
 approve) read the running turn and subagents alone, so a cut flow offers them as an idle one does.
 
 Chat's `turnLost` names a turn that ended with its process while chat did not hold that process. When its `finished` is
@@ -565,14 +542,14 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   take the label.
 - **Unseen word** — a stage that declares an `unseenActivity` sets it when a turn ends there while another session is
   the active one, as chat's `Done` does, and clears it when the user views the session or the flow is busy again:
-  Small's answered reads `answered` in `success`, untagged as `Done` is, at the stage rank, so it replaces `Done` and
+  Build's answered reads `answered` in `success`, untagged as `Done` is, at the stage rank, so it replaces `Done` and
   the chip keeps its neutral `Answered` tag. A page reload drops it, as it drops chat's `Done`. Unlike `Done`, it also
   marks a turn that ended with background tasks still running once the flow goes idle, since the flow sees only the
   turn and its subagents; those tasks' Working outranks it while they run.
 - **Review hold** — a stage that declares `review` replaces the row label and the strip's status word while a record exists (§ Review hold): `plan approval` and `Make · plan approval` while held, `revising` and `Make · revising` after a send-back, and a released record reads the stage as usual.
 - **Paused run** — sets nothing of its own. Needs you comes only from what blocks on the user: an open round or primer,
   and a permission prompt.
-- **Row chip** — a row part (sessions' `addRowPart`): the built-in layouts draw the workflow's badge (a short code, such as S, M, L or Mg,
+- **Row chip** — a row part (sessions' `addRowPart`): the built-in layouts draw the workflow's badge (a short code, such as B, X or Mg,
   in the workflow's `badgeColor`, default `accent`, with the full word in its tooltip), then the stage's label and
   the progress its stage gives the chip (`chipProgress`: make's build count, `Make 3/8`) as one tag toned by its status (`running`, pulsing, while running; `success` with a check when done; neutral while
   paused or ready), unless the row label says it, and the countdown. The row's own label shows no Working: this tag
@@ -585,14 +562,14 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   running tag reading the highest-ranked running activity's word (`Working`, `Building`), pulsing, unless its stage tag
   is already running: so a busy session with no stage, or at a done or ready stage, still says what it does.
   A session with a base draws the base's badge and stage tag first, then the claimed run's badge, in that run's own workflow's `badgeColor`, and stage tag as a
-  second, smaller tag while that run draws a stage (`Mg Managing · 2 need you  S Make 2/5`), then the running and
+  second, smaller tag while that run draws a stage (`Mg Managing · 2 need you  B Make 3/8`), then the running and
   Headless tags.
 - **Slim row chip** — on a row a section draws slim (a manager's worker), the chip part draws on the title line, after
-  the tags: the badge and the stage tag with its chip progress (`S Make 2/5`), and nothing else: no second tag,
+  the tags: the badge and the stage tag with its chip progress (`B Make 3/8`), and nothing else: no second tag,
   countdown, `No workflow`, running or Headless tag. A flow with no stage to draw draws nothing there. It is the chip
   part's `slimBuild` (sessions' `SessionPart`).
   A row a section draws brief (a manager's card) draws no chip: the card stays high level, and the Manager flow and a
-  size run show only in the session's hub and strip.
+  level run show only in the session's hub and strip.
 - **Composer strip** — a part above the Chat composer (chat's `addComposerPart`): the trail, the countdown, the main
   action and last the Headless chip, a toggle Tag reading `Headless` (accent while on, muted while off) that runs
   `workflow.toggleHeadless` (`Space w h`) on its session. While the session is headless its row's chip ends on an accent
@@ -601,12 +578,12 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   `Space w` keys. Idle draws nothing.
 - **Side pane** — one section of the session hub beside the Chat tab's transcript (chat's `addSidePart`,
   `docs/features/chat-bar/design.md` § The session hub) for each workflow, drawn only while a session's flow is of that
-  workflow. The section's title is the workflow's `sidePane.title`: `Plan` for Large and `Checklist` for Small, Medium, Spike and the Checklist flow.
-  - Large's pane shows once the session's ledger holds a list or a plan is read, until Dismiss, and a new plan swaps the ledger's list back in until that plan is read: the status line, the detail, a progress bar, the checklist and every button of the stage. Until a plan is read the
-    checklist is the session's task ledger, as Small's is. A read plan's checklist shows every wave in full: the finished waves
+  workflow. The section's title is the workflow's `sidePane.title`: `Plan` for Build and `Checklist` for Spike and the Checklist flow.
+  - Build's pane shows once the session's ledger holds a list or a plan is read, until Dismiss, and a new plan swaps the ledger's list back in until that plan is read: the status line, the detail, a progress bar, the checklist and every button of the stage. Until a plan is read the
+    checklist is the session's task ledger. A read plan's checklist shows every wave in full: the finished waves
     under a fold row that starts open, then the current wave, then each later wave.
     A task in any wave whose task document reads `Status: in progress` shows the flow's state — running while a turn or subagent runs, paused otherwise; every other open task shows pending.
-  - Small's, Medium's and Spike's pane shows once the session's ledger holds a list: the status line, a `<checked>/<total>` line, a
+  - Spike's pane shows once the session's ledger holds a list: the status line, a `<checked>/<total>` line, a
     progress bar and the list as one flat list.
   - A flow with a base draws no section, its claimed run's included, so a manager's hub holds no `Checklist` or
     `Plan`: the user reads a manager's work in its Initiatives.
@@ -620,16 +597,16 @@ plugin, or a user's override in `layouts/workflow/<name>/`, set by the plugin's 
   the mouse and keeps its scroll while the pane is out of view or hidden.
 
 Primer and explore share the first step: the one the session is in, otherwise Explore. Plan ready and make share the
-Make step, and Small's, Medium's and Spike's `done` and `land` share Close. Spike's trail can go back: a report of an earlier step makes it the current one, and every later step reads pending again. The trail is words alone: a step's weight and colour show its status (`DESIGN.md` § Workflow), and the
+Make step, and each workflow's `done` and `land` share Close, as does Build's closed. Spike's trail can go back: a report of an earlier step makes it the current one, and every later step reads pending again. The trail is words alone: a step's weight and colour show its status (`DESIGN.md` § Workflow), and the
 current step also carries what follows the status in its status line (`Make 3/7`, `Fix · cycle 1`). On a narrow pane the
 trail wraps.
 
 ## Auto-start
 
 A workflow's stage may name an `auto` action. With the workflow listed in the `workflow.autoStart` setting (a list of
-`{ "workflow": "wigley:large", "seconds": 10 }`, off by default), a live fold that enters that stage from another starts a
+`{ "workflow": "wigley:build", "seconds": 10 }`, off by default), a live fold that enters that stage from another starts a
 countdown of `seconds` on the strip and the row chip. During it the main action is Cancel. At zero, the stage's `auto`
-action runs: for Large's plan ready, Clear & make. A turn that starts, a clear, a Cancel or a replayed event stops it. A
+action runs: for Build's plan ready, Clear & build. A turn that starts, a clear, a Cancel or a replayed event stops it. A
 replayed event starts none, and neither does the plan read a replayed turn end causes, until a live turn starts or ends.
 None starts while the flow holds a review record (§ Review hold), so a held plan never counts down.
 
@@ -637,7 +614,7 @@ None starts while the flow holds a review record (§ Review hold), so a held pla
 
 A stage may declare a `review` (`docs/features/feature-contributions/design.md` § Stage fields). A worker that enters such a
 stage while its manager can review it is held there until the manager decides: the app tracks the review as state, as it
-holds a worker's forms. The engine names no stage and no plan; Large's plan ready declares it, and the wigley plugin's
+holds a worker's forms. The engine names no stage and no plan; Build's plan ready declares it, and the wigley plugin's
 `auri.json` is the truth.
 
 - **What is held.** A flow whose stage declares `review`, and only while the worker has a reviewing presenter route:
@@ -650,7 +627,7 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   - `revising` — the manager sent it back, and the worker revises
   - `released` — the user holds it again; the manager tells the user why in its own form or chat
 
-  `subject` is the stage's `review.subject` rendered when the hold starts (Large: the plan file, `{plan.file}`), `''` for
+  `subject` is the stage's `review.subject` rendered when the hold starts (Build: the plan file, `{plan.file}`), `''` for
   none. While `held`, `handOff` is the `stage-held` mail's id and the reviewer's turn that took it. While `revising`, it
   names the `stage-sent-back` note the worker has not taken in, and is null once the worker takes it in, once it drops,
   or when none is on its way. `reviewSendBacks` counts per subject, capped by the declared `sendBacks`: a claim never resets it, and a new plan folder is a new subject.
@@ -695,7 +672,7 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
 - **Commands.** Three main commands, `workflow.approveReview`, `workflow.sendBackReview` and `workflow.handReviewToUser`,
   each risky with `targets: true`, so the manager exemption runs them with no Allow. The target is the worker's row id and
   the caller is the manager's session. `approveReview` takes the action id as `arg` (`""` for the first declared
-  `approve`, Large: Clear & make), `sendBackReview` takes the note, and `handReviewToUser` takes no arg. Every refusal names its reason:
+  `approve`, Build: Clear & build), `sendBackReview` takes the note, and `handReviewToUser` takes no arg. Every refusal names its reason:
 
   | Case | Refusal |
   |---|---|
@@ -735,8 +712,8 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   | State | Row tag | Strip |
   |---|---|---|
   | none, idle | `Ready to make` | `Make · ready` (statusLine text) |
-  | `held` | the declared `heldActivity` (Large: `plan approval`, tone `idle`, no emphasis) | `Make · plan approval` |
-  | `revising` | the declared `revisingWord`, tone `idle` (Large: `revising`) | `Make · revising` |
+  | `held` | the declared `heldActivity` (Build: `plan approval`, tone `idle`, no emphasis) | `Make · plan approval` |
+  | `revising` | the declared `revisingWord`, tone `idle` (Build: `revising`) | `Make · revising` |
   | `released` | the stage's own `rowActivity` | `Make · ready` (statusLine text) |
 
   The Strip column is the strip's `statusLine` text. The stepper in the strip draws a stage as the step `Make` with the stage's word
@@ -750,20 +727,20 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
 ## Keys
 
 The `<Leader>w` group (which-key: workflow), each button action's key anchored on its button. `ww`, `ws`, `wf` and `wh` are
-engine commands (`workflow.*`, in `keymap.ts`), and `wn`, `wr`, `wo`, `wt` and `wd` are Large's declared actions, bound by the
-`key` of each in the wigley plugin's `auri.json` (`workflow.wigley-large-<action>`).
+engine commands (`workflow.*`, in `keymap.ts`), and `wn`, `wr`, `wo`, `wt` and `wd` are Build's declared actions, bound by the
+`key` of each in the wigley plugin's `auri.json` (`workflow.wigley-build-<action>`).
 
 | Keys | Command |
 |---|---|
 | `<Leader>ww` | the current stage's main action (Cancel during the countdown); with no button, log `nothing to run` |
-| `<Leader>wn` | Make in new session |
-| `<Leader>wr` | Resume make |
+| `<Leader>wn` | Build in new session |
+| `<Leader>wr` | Resume build |
 | `<Leader>wo` | Open plan |
 | `<Leader>wt` | Retro |
 | `<Leader>wd` | Dismiss |
 | `<Leader>ws` | Show or hide the side pane, in every session |
 | `<Leader>wh` | Turn headless on or off for the session |
-| `<Leader>wf` | Fold or open the selected session's finished waves, which start open; with no finished group, log `nothing to run`; on a Small, Medium or Spike flat list the key flips the fold and nothing shows |
+| `<Leader>wf` | Fold or open the selected session's finished waves, which start open; with no finished group, log `nothing to run`; on a flat list the key flips the fold and nothing shows |
 
 The layout preview opens on `<Leader>zlw`.
 
@@ -795,13 +772,13 @@ The layout preview opens on `<Leader>zlw`.
   flow unchanged; `toolStarted` carries the tool's name and the adapter's `readsOnly` mark, no input, so skills and
   writes get members of their own.
 - **Buttons only for the moves between runs.** Only plan ready to make and closed to retro earn a button. Open plan, Resume
-  make and Dismiss keep their keys, so a stage with nothing to move to draws no button and `ww` runs nothing there.
+  build and Dismiss keep their keys, so a stage with nothing to move to draws no button and `ww` runs nothing there.
 - **One checklist.** The side pane replaced a Flow tab that drew the same stepper, checklist and actions; a second copy
   added upkeep and showed nothing new. Open plan shows the whole plan.
 - **Review rounds stay a count.** The Run log gives the number of logged rounds, so the status line names the round and
   the checklist draws no row per round.
 - **One plan reader.** `src/plugins/workflow/plan/read-plan.ts` reads a plan's boxes, waves, Run log and task
-  statuses by the workflow's `planFormat`, and `plan-copies.ts` beside it finds a plan's copies and picks the moved one, so every Large run shows the
+  statuses by the workflow's `planFormat`, and `plan-copies.ts` beside it finds a plan's copies and picks the moved one, so every Build run shows the
   same copy. The docs index's counts take every checkbox in the file and carry no waves or Run log.
 - **A reported copy, not a guessed one.** A run in a worktree ticks that worktree's copy, often through a shell that
   sends no write event, so following the session's own path or its agents' write paths would miss it. Picking the
@@ -813,7 +790,7 @@ The layout preview opens on `<Leader>zlw`.
 - **Only scroll events move the side list's kept scroll.** A draw writes the kept value and never reads the list. A
   list with no box drops the write and reads 0, so a draw that read it back jumped the list to the top. A list that
   shrinks until it stops overflowing keeps its old value and returns there when it grows.
-- **A base over the run, not a sticky workflow.** A manager loads size skills for its own edits, and a claim empties
+- **A base over the run, not a sticky workflow.** A manager loads level skills for its own edits, and a claim empties
   the checklist and moves the flow; a declared manager workflow would need an engine rule that holds against claims.
   A base leaves the claim fold as it is: the run behaves as in any session, the run log and the plan capability read
   it unchanged, and the manager's list lives apart from it. The setter, not an `auri.json` claim, puts a row on it,

@@ -10,6 +10,49 @@ changes for the user.
 
 - A long Claude session can restart as a fresh conversation in the same row, and Chat shows one line for it that opens to what was carried over. The `own-restart.on` setting, off by default, turns it on, and it needs the `carry-over` program.
 
+## 1.138.2 — 2026-12-23
+
+### Fixed
+
+- An agent that reads a form's answers back from its saved file gets the answers its manager filled in when it released the form, still marked as the reviewer's, instead of blanks.
+- A card that waits on the user, such as an install, no longer shows under "Follow-ups not started" in a worker's result.
+- A worker's stop that its stop gate let through is flagged even when the app could not read its facts, and any other stop with unread facts and nothing flagged reads "Flagged: unknown" instead of "no".
+
+## 1.138.1 — 2026-12-23
+
+### Fixed
+
+- A stalled worker's message to its manager now names each subagent and background task it waits on, whether it still runs and when it was last active, and the manager is woken when nothing waited on still runs.
+- A worker whose process crashes while it waits on its own work now wakes its manager.
+- A worker whose wait ends with no turn of its own is now reported to its manager after a minute, not at the next stall mark.
+
+## 1.138.0 — 2026-12-23
+
+### Changed
+
+- The app follows the Build and Spike workflows. A session saved on Small, Medium or Large moves to the plain checklist once the plugin drops them.
+- The text a manager reads when it starts a worker or answers its escalation no longer names the old workflow sizes.
+
+### Added
+
+- A workflow's start can clear the old plan while keeping one its argument names.
+
+### Fixed
+
+- Features that read an installed plugin's settings have them from the start instead of a moment later.
+
+## 1.137.0 — 2026-12-23
+
+### Added
+
+- A manager now does an intent check every 50 turns: it looks back over the work for drift, contradictions and lost asks, and asks you about anything that needs changing or reconfirming. It also runs the free manager check scripts and cards each real miss.
+
+### Changed
+
+- A manager now carries feedback that changes direction to every task in progress it affects, other managers' tasks included, and asks you which holds when it contradicts an earlier choice of yours.
+- A manager now records a rule that binds only its own domains without a change card, and shows you one for any rule that reaches further.
+- A manager now pins only what workers need from their first message, and reviews those pins before each worker start.
+
 ## 1.136.0 — 2026-12-23
 
 ### Changed

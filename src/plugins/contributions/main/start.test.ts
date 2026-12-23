@@ -57,27 +57,9 @@ interface SetUpOptions {
 // the reads of `path` since the setup; `watchesOf(folder)` lists the watches
 // started on `folder` since the part started.
 async function setUp(options: SetUpOptions = {}) {
-  const agentHarness = createFakeAgentHarness(
-    { now: () => 0 },
-    createMemoryFiles(),
-    FAKE_MICROTASK_TIMERS,
-  );
-  agentHarness.setInstalledPlugins(CONFIG_DIR, [
-    {
-      key: 'wigley@market',
-      installDir: INSTALL_ROOT,
-      version: '1.0.0',
-      listedAt: null,
-    },
-  ]);
-  const harness = startMainPart(contributionsMainPart, {
-    services: { agentHarnesses: harnessRegistryOf([agentHarness]) },
-  });
+  const { harness, exports } = startPart();
   const { watchesOf } = spyWatches(harness, options.throwWatchOnce);
-  const exports = harness
-    .started()
-    .exports?.(createRegistrations()) as ContributionsMainExports;
-  exports.registerFeature('retro', acceptAll);
+  harness.ready();
   await exports.ready;
   if (options.hasInstallsFile ?? true) {
     await harness.files.write(INSTALLS_FILE, '{}');
@@ -95,6 +77,30 @@ async function setUp(options: SetUpOptions = {}) {
     read.mock.calls.filter(([each]) => each === path).length;
   const messages = () => harness.logs.map(({ message }) => message);
   return { harness, exports, infos, reads, messages, watchesOf };
+}
+
+function startPart() {
+  const agentHarness = createFakeAgentHarness(
+    { now: () => 0 },
+    createMemoryFiles(),
+    FAKE_MICROTASK_TIMERS,
+  );
+  agentHarness.setInstalledPlugins(CONFIG_DIR, [
+    {
+      key: 'wigley@market',
+      installDir: INSTALL_ROOT,
+      version: '1.0.0',
+      listedAt: null,
+    },
+  ]);
+  const harness = startMainPart(contributionsMainPart, {
+    services: { agentHarnesses: harnessRegistryOf([agentHarness]) },
+  });
+  const exports = harness
+    .started()
+    .exports?.(createRegistrations()) as ContributionsMainExports;
+  exports.registerFeature('retro', acceptAll);
+  return { harness, exports };
 }
 
 // A spy on `files.watch` that records each watch's folder and options, and
@@ -144,6 +150,28 @@ describe('contributionsMainPart', () => {
       'wigley',
     ]);
     await harness.stop();
+  });
+
+  it('serves a harness registered before ready(), so no first scan runs at start', async () => {
+    const { harness, exports } = startPart();
+    await harness.files.write(INSTALL_FILE, GOOD_TEXT);
+    harness.state
+      .publish(coreAgentHarnessesSlot)
+      .set(FAKE_HARNESS_ID, harnessInfo({ profiles: [PROFILE] }));
+
+    harness.ready();
+    await exports.ready;
+
+    expect(exports.strategies('retro').map(({ id }) => id)).toEqual(['wigley']);
+    await harness.stop();
+  });
+
+  it('resolves ready when the part stops before its first scan', async () => {
+    const { harness, exports } = startPart();
+
+    await harness.stop();
+
+    await expect(exports.ready).resolves.toBeUndefined();
   });
 
   // Catches a rescan per change, or one that runs before the delay.

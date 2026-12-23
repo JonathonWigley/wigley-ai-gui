@@ -11,26 +11,26 @@ import { CANCEL_COUNTDOWN_ACTION, createDeclaredActions } from './actions';
 import { SAMPLE_PLAN_DIR, samplePlan } from './sample-fixtures.test-support';
 import { sampleDeclared } from './sample-workflows';
 
-const LARGE = sampleDeclared('large');
+const BUILD = sampleDeclared('build');
 
 const PLANNED: SessionFlow = {
   ...newFlow('s1', '/r'),
-  workflow: LARGE.id,
+  workflow: BUILD.id,
   stage: 'planReady',
   plan: samplePlan({ tasks: [] }),
 };
 const NO_PLAN: SessionFlow = { ...PLANNED, plan: null };
 const MAKE = {
-  text: `/wigley:make ${SAMPLE_PLAN_DIR}\n\n[written by app:workflow]`,
+  text: `/wigley:build ${SAMPLE_PLAN_DIR}\n\n[written by app:workflow]`,
   images: [],
 };
 // MAKE sent into the row the user ran the action on, marked the user's.
 const SENT_MAKE = { ...MAKE, byUser: true };
 
-// The short command id of the Large example's action `actionId`.
-const large = (actionId: string) => actionCommandShortId(LARGE.id, actionId);
+// The short command id of the Build example's action `actionId`.
+const build = (actionId: string) => actionCommandShortId(BUILD.id, actionId);
 
-// Declared actions of the Large example over a chat fake that records each
+// Declared actions of the Build example over a chat fake that records each
 // call in order; `clearFails` makes `clear` reject, and `stopsDuringLaunch`
 // stops the part while `launch` runs. The flow `flowOf` returns is `flow`, and
 // `headless` names the sessions chat reads as headless. `timeline` holds the
@@ -43,7 +43,7 @@ function startActions(
     headless?: readonly string[];
     stopsDuringLaunch?: boolean;
     stopsDuringClear?: boolean;
-    // A `send` action `say` of the Large example holding this text.
+    // A `send` action `say` of the Build example holding this text.
     sayText?: string;
     launchLinkOf?: LaunchLinkReader;
   } = {},
@@ -80,8 +80,8 @@ function startActions(
     },
     log: (line) => logs.push(line),
     workflows: () => [
-      sampleDeclared('small'),
-      options.sayText === undefined ? LARGE : saying(options.sayText),
+      sampleDeclared('spike'),
+      options.sayText === undefined ? BUILD : saying(options.sayText),
     ],
     flowOf: () => flow,
     launchLinkOf: options.launchLinkOf ?? (() => null),
@@ -97,9 +97,9 @@ function startActions(
 }
 
 const saying = (text: string) => ({
-  ...LARGE,
+  ...BUILD,
   decl: {
-    ...LARGE.decl,
+    ...BUILD.decl,
     actions: { say: { kind: 'send' as const, label: 'Say', text } },
   },
 });
@@ -116,7 +116,7 @@ describe('createDeclaredActions', () => {
   ])('Send_MarksAllButEmptyAndControls: $text', async ({ text, sent }) => {
     const subject = startActions(PLANNED, { sayText: text });
 
-    await subject.actions.run('s1', large('say'), null);
+    await subject.actions.run('s1', build('say'), null);
 
     expect(subject.calls).toEqual([
       ['send', 's1', { text: sent, images: [], byUser: true }],
@@ -125,7 +125,7 @@ describe('createDeclaredActions', () => {
 
   it.each([
     {
-      action: large('clearAndMake'),
+      action: build('clearAndMake'),
       calls: [
         ['clear', 's1'],
         ['send', 's1', SENT_MAKE],
@@ -133,7 +133,7 @@ describe('createDeclaredActions', () => {
       signals: [],
     },
     {
-      action: large('resumeMake'),
+      action: build('resumeMake'),
       calls: [
         ['clear', 's1'],
         ['send', 's1', SENT_MAKE],
@@ -141,7 +141,7 @@ describe('createDeclaredActions', () => {
       signals: [],
     },
     {
-      action: large('makeInNewSession'),
+      action: build('makeInNewSession'),
       calls: [
         [
           'launch',
@@ -156,7 +156,7 @@ describe('createDeclaredActions', () => {
       signals: [{ type: 'event', event: 'handedOff' }],
     },
     {
-      action: large('retro'),
+      action: build('retro'),
       calls: [
         [
           'send',
@@ -171,7 +171,7 @@ describe('createDeclaredActions', () => {
       signals: [],
     },
     {
-      action: large('dismiss'),
+      action: build('dismiss'),
       calls: [],
       signals: [{ type: 'event', event: 'dismissed' }],
     },
@@ -200,14 +200,14 @@ describe('createDeclaredActions', () => {
     },
     {
       name: 'no flow',
-      action: large('retro'),
+      action: build('retro'),
       flow: null,
       profile: 'personal',
       message: 'No workflow flow for session s1',
     },
     {
       name: 'no profile',
-      action: large('makeInNewSession'),
+      action: build('makeInNewSession'),
       flow: PLANNED,
       profile: null,
       message: 'The session is not a chat session',
@@ -227,7 +227,7 @@ describe('createDeclaredActions', () => {
     async (actionId) => {
       const subject = startActions(NO_PLAN);
 
-      const ran = await subject.actions.run('s1', large(actionId), null);
+      const ran = await subject.actions.run('s1', build(actionId), null);
 
       expect(ran).toBe(false);
       expect(subject.calls).toEqual([]);
@@ -253,12 +253,12 @@ describe('createDeclaredActions', () => {
     async ({ actionId, flow }) => {
       const subject = startActions(flow);
 
-      const ran = await subject.actions.run('s1', large(actionId), null);
+      const ran = await subject.actions.run('s1', build(actionId), null);
 
       expect(ran).toBe(false);
       expect(subject.calls).toEqual([]);
       expect(subject.logs).toEqual([
-        `${large(actionId)} not run in session s1: not enabled`,
+        `${build(actionId)} not run in session s1: not enabled`,
       ]);
     },
   );
@@ -271,7 +271,7 @@ describe('createDeclaredActions', () => {
     async ({ headless, expected }) => {
       const subject = startActions(PLANNED, { headless });
 
-      await subject.actions.run('s1', large('makeInNewSession'), null);
+      await subject.actions.run('s1', build('makeInNewSession'), null);
 
       expect(subject.calls).toEqual([
         [
@@ -307,7 +307,7 @@ describe('createDeclaredActions', () => {
           : null,
     });
 
-    await subject.actions.run('s1', large('makeInNewSession'), null);
+    await subject.actions.run('s1', build('makeInNewSession'), null);
 
     expect(subject.calls).toEqual([
       [
@@ -329,7 +329,7 @@ describe('createDeclaredActions', () => {
     const subject = startActions(PLANNED, { clearFails: true });
 
     await expect(
-      subject.actions.run('s1', large('clearAndMake'), null),
+      subject.actions.run('s1', build('clearAndMake'), null),
     ).rejects.toThrow('fresh process did not start');
     expect(subject.calls).toEqual([['clear', 's1']]);
   });
@@ -338,7 +338,7 @@ describe('createDeclaredActions', () => {
     {
       name: 'clearAndMake for m1',
       flow: PLANNED,
-      action: large('clearAndMake'),
+      action: build('clearAndMake'),
       clearFails: false,
       run: 'resolves',
       timeline: [
@@ -351,7 +351,7 @@ describe('createDeclaredActions', () => {
     {
       name: 'clearAndMake for m1 whose clear rejects',
       flow: PLANNED,
-      action: large('clearAndMake'),
+      action: build('clearAndMake'),
       clearFails: true,
       run: 'rejects',
       timeline: [
@@ -371,7 +371,7 @@ describe('createDeclaredActions', () => {
     {
       name: 'a clearAndMake not enabled',
       flow: { ...PLANNED, turnRunning: true },
-      action: large('clearAndMake'),
+      action: build('clearAndMake'),
       clearFails: false,
       run: 'resolves',
       timeline: [],
@@ -394,13 +394,13 @@ describe('createDeclaredActions', () => {
   it.each([
     {
       name: 'while the new session launches',
-      action: large('makeInNewSession'),
+      action: build('makeInNewSession'),
       options: { stopsDuringLaunch: true },
       calls: 1,
     },
     {
       name: 'while the session clears',
-      action: large('clearAndMake'),
+      action: build('clearAndMake'),
       options: { stopsDuringClear: true },
       calls: 1,
     },

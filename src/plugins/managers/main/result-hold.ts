@@ -27,8 +27,8 @@ export type CardsRead =
   | { cards: readonly Initiative[] }
   | { unavailable: string };
 
-// Every follow-up card not started: on the `follow-up` route, new or routed, with no worker row and no `ask`; by rank,
-// unranked last, then by id number, then in `cards`' order, which is the ledgers' root-first order.
+// Every follow-up card not started: on the `follow-up` route, new or routed, with no worker row, no `ask` and no
+// `waits`; by rank, unranked last, then by id number, then in `cards`' order, which is the ledgers' root-first order.
 export function unstartedFollowUps(cards: readonly Initiative[]): Initiative[] {
   return cards
     .filter(
@@ -36,7 +36,8 @@ export function unstartedFollowUps(cards: readonly Initiative[]): Initiative[] {
         card.route === 'follow-up' &&
         (card.state === 'new' || card.state === 'routed') &&
         card.rows.length === 0 &&
-        card.ask === null,
+        card.ask === null &&
+        card.waits.length === 0,
     )
     .toSorted(
       (a, b) => rankOrder(a) - rankOrder(b) || idNumberOf(a) - idNumberOf(b),

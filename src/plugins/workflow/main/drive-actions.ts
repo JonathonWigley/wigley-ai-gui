@@ -7,12 +7,7 @@ import { isChecklistItem } from './flow-store';
 const BAD_ITEMS =
   'items must be an array of { text: string, done: boolean, running?: boolean, id?: string, note?: string }, with text not empty.';
 
-const SAMPLE_IDS: readonly SampleWorkflowId[] = [
-  'small',
-  'medium',
-  'large',
-  'spike',
-];
+const SAMPLE_IDS: readonly SampleWorkflowId[] = ['build', 'spike'];
 
 export interface WorkflowDriveDeps {
   // Resolves whether the flow took the step.
@@ -66,8 +61,8 @@ export function addDriveActions(
   });
   drive.add('addSample', {
     description:
-      "Enables the sample declared workflow `id` (small, medium, large or spike) for the rest of the run, as the self-test's `addSample` does. `shadowed` is true when a contributed declaration of the same qualified id wins, so the sample is not the one enabled.",
-    args: '{ "id": "small" | "medium" | "large" | "spike" }',
+      "Enables the sample declared workflow `id` (build or spike) for the rest of the run, as the self-test's `addSample` does. `shadowed` is true when a contributed declaration of the same qualified id wins, so the sample is not the one enabled.",
+    args: '{ "id": "build" | "spike" }',
     async run(rawArgs) {
       const { id } = argsObject(rawArgs);
       const sampleId = SAMPLE_IDS.find((each) => each === id);

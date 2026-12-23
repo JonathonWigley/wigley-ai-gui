@@ -11,7 +11,12 @@ import {
   workflowFlowsSlot,
 } from '../contract';
 import { newFlow } from '../flow';
-import { createFlowStore, FLOWS_FILE, type FlowStore } from './flow-store';
+import {
+  createFlowStore,
+  FLOWS_FILE,
+  type FlowStore,
+  isDroppedWorkflow,
+} from './flow-store';
 
 const SAVED_H1: SessionFlow = {
   ...newFlow('s-old', '/r'),
@@ -419,6 +424,42 @@ describe('createFlowStore', () => {
     );
   });
 
+  it('retire_MovesTheFlowWithItsChecklistAndSaveTime_LeavesTheOthers', async () => {
+    const dropped = { ...MID_RUN, workflow: 'x:gone' };
+    const kept = { ...MID_RUN, workflow: 'x:kept' };
+    const { store, saved } = await loadStore(
+      flowsFile([
+        { hostSessionId: 'h1', flow: dropped, savedAt: 700 },
+        { hostSessionId: 'h2', flow: kept, savedAt: 800 },
+      ]),
+    );
+    const atRest = {
+      turnRunning: false,
+      runningSubagents: [],
+      turnCut: true,
+    };
+
+    store.retire((id) => id === 'x:gone');
+
+    expect((await saved()).flows).toEqual([
+      {
+        hostSessionId: 'h1',
+        flow: onFile({
+          ...newFlow('s-old', '/r'),
+          checklist: dropped.checklist,
+          checklistReported: true,
+          ...atRest,
+        }),
+        savedAt: 700,
+      },
+      {
+        hostSessionId: 'h2',
+        flow: onFile({ ...kept, ...atRest }),
+        savedAt: 800,
+      },
+    ]);
+  });
+
   it('Load_SavedMissedLevel_LoadsWithoutIt', async () => {
     const { store } = await loadStore(
       flowsFile([
@@ -808,5 +849,21 @@ describe('createFlowStore', () => {
       stepReportedInTurn: loaded.stepReportedInTurn,
       turnFacts: loaded.turnFacts,
     }).toEqual({ written: [false], stepReportedInTurn: false, turnFacts: [] });
+  });
+});
+
+describe('isDroppedWorkflow', () => {
+  const declared = [
+    { id: 'x:build', pluginName: 'x' },
+    { id: 'y:small', pluginName: 'y' },
+  ];
+
+  it.each([
+    { name: 'an id its plugin no longer declares', id: 'x:small', is: true },
+    { name: 'an id its plugin declares', id: 'x:build', is: false },
+    { name: 'an id of a plugin declaring nothing', id: 'z:small', is: false },
+    { name: 'an id with no plugin', id: 'small', is: false },
+  ])('$name → $is', ({ id, is }) => {
+    expect(isDroppedWorkflow(id, declared)).toBe(is);
   });
 });

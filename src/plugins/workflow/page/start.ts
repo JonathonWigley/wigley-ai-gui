@@ -105,7 +105,7 @@ function managerPreviewFlows(sessionId: string): SessionFlow[] {
 // through every workflow's samples (`createPreview`). `showSample` draws a demo
 // step's sample flow on its session in place of the stored flow, and like the
 // preview runs no action; registers the `workflow.engine` demo step and the
-// four sample workflows' steps, each adding a `demo:<id>` page half. Holds the
+// two sample workflows' steps, each adding a `demo:<id>` page half. Holds the
 // built-in Checklist and Manager flows' page halves, and one page half per entry of
 // `workflow.declared`, built again when its entry changes and disposed when it
 // leaves: each declared action is a runtime command `workflow.<short id>`,

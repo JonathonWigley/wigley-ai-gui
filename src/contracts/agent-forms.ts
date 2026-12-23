@@ -454,15 +454,18 @@ export interface AgentFormType<Form, Body, Payload> {
   savedHeading(args: unknown): string | null;
   // Never throws: a missing or malformed field keeps the form's own value.
   readBody(form: Form, raw: unknown): Body;
-  // The three below are absent for a type that saves and shows a body as it
+  // The five below are absent for a type that saves and shows a body as it
   // is and reads a saved form as it is. `savedBody`: `body` as the saved file
   // holds it. `shownBody`: a saved body, in the asking agent's index space,
-  // read for `form`. `settledForm`: `form`, read from a saved file, with the
+  // read for `form` as the user sees it. `finishedBody`: a finished form's
+  // saved body, read for `form` as `payload` answers the agent with it.
+  // `settledForm`: `form`, read from a saved file, with the
   // settles in the saved review's `items` applied again. `returnedForm`:
   // `form`, read from a saved file and settled, as the reviewer last
   // returned it, from that `sent_back` entry's saved body and callouts.
   savedBody?(form: Form, body: Body): unknown;
   shownBody?(form: Form, saved: unknown): Body;
+  finishedBody?(form: Form, saved: unknown): Body;
   settledForm?(form: Form, items: readonly AgentFormReviewItem[]): Form;
   returnedForm?(form: Form, saved: unknown, callouts: unknown): Form;
   // A new form's draft from the newest saved body with its fingerprint;

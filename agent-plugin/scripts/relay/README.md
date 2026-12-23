@@ -415,8 +415,8 @@ never in the payload. Each entry in `memory_reviews` also carries `record` (the 
 An item a reviewing session settled with `pass_round`'s `settle` stays in its place in `answers` or `findings`,
 index-parallel with what the asking agent sent. It reads `answered`, with the reviewer's `choice` (and `action` on a
 finding), `choice_text`, `took_recommendation` (and `took_action_recommendation`) against the asking agent's own
-recommendation, `notes` holding the settle's cite line, and `settled_by` (`"reviewer"`), which no other answer
-carries.
+recommendation, `notes` holding the settle's cite line, and `settled_by` (`"reviewer"`), which otherwise
+only an item filled through `release_round` carries.
 
 The free-text keys — an answer's `notes` and `dont_ask_reason`, and the form's `note` — are omitted when empty, so an absent key means the
 box was left blank; every other key is always present, except `dont_ask`, which appears
@@ -503,7 +503,7 @@ form again. Only a call that waits gets one.
 
 A result carrying `answered_by` (`"reviewer"`) holds answers the reviewing session gave
 through `answer_round`, not the user's. An answer carrying `settled_by` (`"reviewer"`) is one item the reviewing
-session settled through `pass_round`; the rest of the form holds the user's answers.
+session settled through `pass_round`, or filled through `release_round` after the user left it blank; the rest of the form holds the user's answers.
 
 A call that fails, or a form whose reply was lost, is not an absent tool. The caller
 calls `collect_last_round` first and reads its outcome by this table: the lost reply may
@@ -563,7 +563,8 @@ note). An entry for an item the call needed no research on (a look item, the app
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
 existed. `answered_by` stays `user` on a form passed with settled items: `body` is in the index space of the form the asking agent
 sent and holds each settled item's answer as the asking call returned it, `settled_by` included, so a reader of the
-user's picks skips an answer carrying `settled_by`. `sent_back` lists each
+user's picks skips an answer carrying `settled_by`. An item `release_round` filled carries no `settled_by` in `body`:
+`body.reviewer_filled` lists it (`kind`, `index`), and that reader skips its pick too. `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:
 `at` (epoch seconds), `body` (the whole answer set the user had submitted, in the asking
 agent's index space like `body`) and `callouts` (as the reviewing session sent them, numbered

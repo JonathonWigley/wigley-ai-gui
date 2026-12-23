@@ -76,15 +76,15 @@ describe('workflow page demo steps', () => {
     await enterAndShow(step, ['Unclaimed work', 'Manager']);
 
     expect(log).toEqual([
-      'draw demo:small',
-      'add demo:small',
+      'draw demo:build',
+      'add demo:build',
       'showSample#1',
       'showSample#2',
       'dispose#1',
     ]);
   });
 
-  // Breaks: a sample flow or the demo Small half left on the demo row after
+  // Breaks: a sample flow or the demo Build half left on the demo row after
   // the step, or the half removed while its sample still shows.
   it('stage dispose disposes the last handle, then the demo half', async () => {
     const { step, log } = registerEngineStep();
@@ -95,20 +95,20 @@ describe('workflow page demo steps', () => {
 
     expect(log).toEqual([
       'dispose#1',
-      'remove demo:small',
-      'undraw demo:small',
+      'remove demo:build',
+      'undraw demo:build',
     ]);
   });
 
   // Breaks: the Manager beat shown with no base, a base of another workflow,
   // or a claimed run no page half draws.
-  it('the Manager beat shows a Manager base over a claimed demo Small run', async () => {
+  it('the Manager beat shows a Manager base over a claimed demo Build run', async () => {
     const { step, shown } = registerEngineStep();
 
     await enterAndShow(step, ['Manager']);
 
     expect({ workflow: shown[0].workflow, base: shown[0].base }).toEqual({
-      workflow: 'demo:small',
+      workflow: 'demo:build',
       base: { workflow: 'manager', stage: 'managing', needYou: 2 },
     });
   });

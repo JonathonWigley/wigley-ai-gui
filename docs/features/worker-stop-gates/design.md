@@ -247,13 +247,13 @@ that require it; `gate`, the outcome (`nudges`, `letThrough`, `missing`) of the 
 through, or null when the gate has blocked nothing since the last run-ending `worker-stopped` event; and `flagged`,
 how many of this worker's run-ending events, in a row, carried a flag, whether or not they needed the manager. `facts` is null when the read
 timed out or failed. An event is **flagged** when a check is not `passed`, a test is deleted or skipped, or the gate
-let the stop through. A deleted or skipped test flags every such event while it lasts, like a check that does not
+let the stop through, which flags it whether or not the facts were read. An event with no flag whose facts, or one
+root's, were not read is **unknown**, never clean. A deleted or skipped test flags every such event while it lasts, like a check that does not
 pass; nothing remembers which tests an earlier event reported. Unpushed commits flag nowhere, by decision: the event
 shows each commit's push state and the manager judges it. A run-ending event, whether or not it needs the manager (a worker that handed on through a terminal action
-included), carries the facts, advances the streak (a flagged event adds one, a clean one resets it) and moves the
+included), carries the facts, advances the streak (a flagged event adds one, a clean one resets it, an unknown one leaves it as it was) and moves the
 commit heads, so the next event's commits are the work done since. An event of a stop while the worker's own tasks
-still run carries the facts but leaves the streak and the commit heads as they were; an event whose facts read timed
-out or failed leaves the streak as it was. A held event carries the earlier streak without
+still run carries the facts but leaves the streak and the commit heads as they were. A held event carries the earlier streak without
 counting itself.
 
 The event's body adds, after the worker's last reply, one line per fact and root, prefixed with the clone's name when
@@ -296,7 +296,7 @@ the result and its stop in one message (`managers/main/result-hold.ts`; the mail
   or not. A held result is tied to its turn: the stop releases only the results sent in that turn or earlier, in send
   order. A stall mark releases nothing; only the stop or the cap does. The last result released carries `Stop of this
   turn:` and one of these lines:
-  - the fact lines with `Flagged: yes|no`
+  - the fact lines with `Flagged: yes|no|unknown`
   - `not reported (<reason>)`: the turn ended and no report was sent
   - `worker-ended`: the worker process ended
   - `worker closed`: the worker was unlinked
@@ -304,7 +304,7 @@ the result and its stop in one message (`managers/main/result-hold.ts`; the mail
   - `not landed after 60 s`: the cap
 
   Then comes `Follow-ups not started:`, a fresh read of the manager's cards on the `follow-up` route in state `new` or `routed` with no worker
-  row, by `rank`, unranked last, ties by id number. A gate-blocked turn is no stop, so it waits for the final one.
+  row and nothing waiting on the user (no `ask`, no `waits`), by `rank`, unranked last, ties by id number. A gate-blocked turn is no stop, so it waits for the final one.
 - **The cap**: 60 s from the first held result of a turn, per turn. A result still held then releases with `Stop of this turn: not landed
   after 60 s`.
 - **Every recipient waits, one gets the blocks**: each recipient of a held result waits for the same release, but only

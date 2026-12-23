@@ -372,8 +372,8 @@ describe('workflow page part', () => {
   // `build` holds the action `go` and the key-only `cancelCountdown`, with rows
   // `a` and `b`, `a` selected and `b`'s flow in `build`. `ran` holds each
   // `runAction` call with its caller.
-  // The command a declared Small's `go` action registers as, and its spec's command.
-  const DECLARED_GO = 'wigley-small-go';
+  // The command a declared Build's `go` action registers as, and its spec's command.
+  const DECLARED_GO = 'wigley-build-go';
 
   function startWithSmallAction() {
     const started = startWorkflow();
@@ -730,11 +730,11 @@ describe('workflow page part', () => {
     {
       case: "a declared action's command with a caller",
       act: ({ harness, commands }) => {
-        const small = sampleDeclared('small');
-        small.decl.actions = {
+        const build = sampleDeclared('build');
+        build.decl.actions = {
           go: { kind: 'send', label: 'Go', text: '/go' },
         };
-        harness.state.publish(workflowDeclaredSlot).set('wigley:small', small);
+        harness.state.publish(workflowDeclaredSlot).set('wigley:build', build);
         return commands().runFor(`workflow.${DECLARED_GO}`, undefined, {
           targetSessionId: 'b',
           callerSessionId: 'm',
@@ -778,7 +778,7 @@ describe('workflow page part', () => {
 describe('workflow page part › declared workflows', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const RETRO = 'workflow.wigley-large-retro';
+  const RETRO = 'workflow.wigley-build-retro';
 
   // The ids of the page's runtime commands and the commands its binds run.
   function runtimeOf(harness: ReturnType<typeof startWorkflow>['harness']) {
@@ -798,13 +798,13 @@ describe('workflow page part › declared workflows', () => {
       .map(({ message }) => message)
       .filter((message) => pattern.test(message));
 
-  // The Small example holding one more action, `go`, on the key `key`.
-  function smallWithKey(key: string): DeclaredWorkflow {
-    const small = sampleDeclared('small');
-    small.decl.actions = {
+  // The Spike example holding one action, `go`, on the key `key`.
+  function spikeWithKey(key: string): DeclaredWorkflow {
+    const spike = sampleDeclared('spike');
+    spike.decl.actions = {
       go: { kind: 'send', label: 'Go', text: '/go', key },
     };
-    return small;
+    return spike;
   }
 
   it('DeclaredAction_RegistersItsCommandAndKey_AndLeavingRemovesBoth', () => {
@@ -812,9 +812,9 @@ describe('workflow page part › declared workflows', () => {
     harness.ready();
     const declared = harness.state.publish(workflowDeclaredSlot);
 
-    declared.set('wigley:large', sampleDeclared('large'));
+    declared.set('wigley:build', sampleDeclared('build'));
     const whileDeclared = runtimeOf(harness);
-    declared.delete('wigley:large');
+    declared.delete('wigley:build');
 
     expect(whileDeclared.commands).toContain(RETRO);
     expect(whileDeclared.boundCommands).toContain(RETRO);
@@ -827,16 +827,16 @@ describe('workflow page part › declared workflows', () => {
     harness.ready();
     const declared = harness.state.publish(workflowDeclaredSlot);
 
-    declared.set('wigley:large', sampleDeclared('large'));
-    declared.set('wigley:small', smallWithKey('<Leader>wt'));
+    declared.set('wigley:build', sampleDeclared('build'));
+    declared.set('wigley:spike', spikeWithKey('<Leader>wt'));
 
     expect(workflowLines(harness, / not bound: /)).toEqual([
       expect.stringMatching(
-        /^workflow wigley:small: key <Leader>wt not bound: /,
+        /^workflow wigley:spike: key <Leader>wt not bound: /,
       ),
     ]);
     expect(runtimeOf(harness).commands).toEqual(
-      expect.arrayContaining([RETRO, 'workflow.wigley-small-go']),
+      expect.arrayContaining([RETRO, 'workflow.wigley-spike-go']),
     );
     expect(workflowLines(harness, / not drawn: /)).toEqual([]);
   });
@@ -860,15 +860,15 @@ describe('workflow page part › declared workflows', () => {
 
     harness.state
       .publish(workflowDeclaredSlot)
-      .set('wigley:large', sampleDeclared('large'));
+      .set('wigley:build', sampleDeclared('build'));
 
     expect(workflowLines(harness, / not registered: /)).toEqual([
       expect.stringMatching(
-        /^workflow wigley:large: command wigley-large-retro not registered: /,
+        /^workflow wigley:build: command wigley-build-retro not registered: /,
       ),
     ]);
     expect(runtimeOf(harness).commands).toContain(
-      'workflow.wigley-large-dismiss',
+      'workflow.wigley-build-dismiss',
     );
     expect(workflowLines(harness, / not drawn: /)).toEqual([]);
   });

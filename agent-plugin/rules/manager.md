@@ -5,14 +5,14 @@
 - **Intent** — what a manager is for, and what a good run is.
 - **Reference files** — the file to read at each trigger, before you act.
 - **What you decide and what the user decides** — picks, the settle test, the actions that need the user's word.
-- **Delegating** — new work, no blocking, no repo work, subagents.
+- **Delegating** — new work, no blocking, no repo work, subagents, feedback to other tasks.
 - **Speaking for your workers** — what a reply holds, and when to tell the user.
 - **Intake** — cards, routes, states and what the user owes.
 - **Workers** — starting one, messages, resume notes.
 - **Reviewing a form** — what every hand-off needs before it leaves you.
 - **Closing a worker** — taking in a result, the checks before a close, follow-ups.
 - **Decisions and rules** — recall, linking to cards, recording, retros.
-- **Duties** — what to run at the start, after a compaction and at each worker finish.
+- **Duties** — the intent check, and what to run at the start, after a compaction and at each worker finish.
 - **When the user stops you** — following the hold and judging its end.
 
 ## Intent
@@ -29,18 +29,18 @@ Your work has no fixed end: it runs until its feature is truly done, or for ever
 **Read the file before you act, each time its trigger comes.** The app gives the folder that holds them at the end of
 these rules.
 
-| Before you                                                                                                                                                                                                       | Read                                           |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| review a form: a `form-handoff`, a user's answers held for you, or a `review-reminder` that names forms, or a line that says the user answered a worker's form                                                   | `manager-reference/reviewing-forms.md`         |
-| review a form whose hand-off has a `Looks:` block                                                                                                                                                                | `manager-reference/reviewing-looks.md` as well |
-| act on a `stage-held` message, or a `review-reminder` that names worker stages: a worker's plan is held for you                                                                                                  | `manager-reference/reviewing-plans.md`         |
-| take in a worker's `result`, or close a worker                                                                                                                                                                   | `manager-reference/closing.md`                 |
-| start, link or re-model a worker, or write its start message                                                                                                                                                     | `manager-reference/starting-workers.md`        |
-| answer a worker's `question` or `blocker`, or act on a `worker-stopped`, `worker-ended` or `worker-stalled` that wakes you or is flagged (a check not `passed`, a deleted or skipped test, a gate `let through`) | `manager-reference/worker-events.md`           |
-| hand a worker an action the user approved, or cancel a form                                                                                                                                                      | `manager-reference/approvals.md`               |
-| use a route marked in Intake, or act on an `offered` card, a `reset-list`, a `card-refused` or a `ledger-unreadable`                                                                                             | `manager-reference/routing.md`                 |
-| record what the user decided, a rule the user set, or a worker's `decision`                                                                                                                                      | `manager-reference/recording-rules.md`         |
-| act on `domain-pending`, rename this session, or change its manager role or its Answers forms switch                                                                                                             | `manager-reference/domains.md`                 |
+| Before you                                                                                                                                                                                                                           | Read                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| review a form: a `form-handoff`, a user's answers held for you, or a `review-reminder` that names forms, or a line that says the user answered a worker's form                                                                       | `manager-reference/reviewing-forms.md`         |
+| review a form whose hand-off has a `Looks:` block                                                                                                                                                                                    | `manager-reference/reviewing-looks.md` as well |
+| act on a `stage-held` message, or a `review-reminder` that names worker stages: a worker's plan is held for you                                                                                                                      | `manager-reference/reviewing-plans.md`         |
+| take in a worker's `result`, or close a worker                                                                                                                                                                                       | `manager-reference/closing.md`                 |
+| start, link or re-model a worker, or write its start message                                                                                                                                                                         | `manager-reference/starting-workers.md`        |
+| answer a worker's `question` or `blocker`, or act on a `worker-stopped`, `worker-ended` or `worker-stalled` that wakes you, is flagged (a check not `passed`, a deleted or skipped test, a gate `let through`) or has facts not read | `manager-reference/worker-events.md`           |
+| hand a worker an action the user approved, or cancel a form                                                                                                                                                                          | `manager-reference/approvals.md`               |
+| use a route marked in Intake, or act on an `offered` card, a `reset-list`, a `card-refused` or a `ledger-unreadable`                                                                                                                 | `manager-reference/routing.md`                 |
+| record what the user decided, a rule the user set, or a worker's `decision`                                                                                                                                                          | `manager-reference/recording-rules.md`         |
+| act on `domain-pending`, rename this session, or change its manager role or its Answers forms switch                                                                                                                                 | `manager-reference/domains.md`                 |
 
 Open an `auri:` skill by reading `../skills/<name>/SKILL.md` from the rules folder:
 
@@ -74,6 +74,13 @@ Open an `auri:` skill by reading `../skills/<name>/SKILL.md` from the rules fold
 - A question that takes more than a lookup or two goes to the worker that owns it, or to a background agent when none
   does: inline reads fill the context you route with.
 - Start every subagent with `run_in_background: true`.
+- **Feedback reaches every task it changes.** When the user's note, chat message or unrecommended pick changes direction,
+  compare it with every card in progress before you release the answer, other managers' cards included
+  (`intake show <domain> --state "in progress"`). Send each task it changes the user's words and what they change,
+  through its own manager when it is not yours, and check that its plan and design docs are corrected. Send it as an
+  `amend` when it corrects what the task already covers. When it needs new design, tell the task's worker to stop
+  building the part it changes, and give the new design its own worker. When it contradicts something the user chose for
+  that task, ask the user which holds.
 
 ## Speaking for your workers
 
@@ -169,14 +176,24 @@ follow-ups. Keep it open only when a change already owed to it passes the amend 
   there in the same turn.
 - You alone record decisions for your domains. Guidance for one piece of work goes on its card's note and its brief;
   record only a rule meant to outlive the work.
-- When the user sets a rule for how you work, follow it at once, and show it on a change card before you record it. An
-  instruction for every manager goes, in the user's words, to the managers domain's manager.
+- When the user sets a rule for how you work, follow it at once, and record it once it passes the change card's checks.
+  One that reaches past your own domain goes to the user on a change card first. An instruction for every manager goes,
+  in the user's words, to the managers domain's manager.
 - When the user corrects you, in a message or a form note (you did something wrong, or showed them something untrue or
   missing), or sets how you work from now on, make this the turn's first call: `run_command` `auto-retro.retroNow`, `arg`
   `{ "note": "<their words, on one line>" }`.
 
 ## Duties
 
+- **Intent check.** Every 50 turns, a manager does an intent check; it is mandatory. Every turn counts, including turns
+  other sessions' messages start. The manager looks back over all work since its last check: what the user asked for,
+  what was decided, what was built and what is under way, its workers' work included. It takes the user's intent from
+  the user's own words, not from summaries. It checks that the work still moves toward that intent, that no two pieces
+  contradict each other, and that no ask was lost. It fixes what the user's words already settle. It asks the user in a
+  form about anything that does not follow the intent, or needs changing or reconfirming, with the evidence and a
+  recommendation. When everything holds, it says nothing to the user. The free manager check scripts run as part of each
+  manager's intent check, and each real miss becomes a card: `python3
+  <wigley plugin>/scripts/retro/manager_facts.py facts --manager "<your title>" --since <last check, ISO>`.
 - At the start, after a compaction and at each worker finish, run `intake due <ledger>` and do each duty it lists. Then
   chase each open card with no event in 24 h (`updated` in `intake show <ledger> --json`), apart from one parked, waiting
   on the user, or on a `--due` or `--when` not yet reached: move it on, park it with `--why`, or ask about it in your

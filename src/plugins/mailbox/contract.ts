@@ -85,7 +85,8 @@ export interface GateOutcome {
 // The worker a `worker-stopped`, `worker-ended` or `worker-stalled` event is
 // about. `facts` (null when not read), `gate` (null when the gate blocked no
 // stop since the last run-ending event) and `flagged` (the flagged run-ending
-// events in a row) are set on a `worker-stopped` only, else null, null and 0.
+// events in a row, unchanged by one whose unread facts leave its flag unknown)
+// are set on a `worker-stopped` only, else null, null and 0.
 export interface StoppedWorker {
   rowId: string;
   title: string;

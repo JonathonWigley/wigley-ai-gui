@@ -104,14 +104,14 @@ describe('createCountdown', () => {
   });
 });
 
-const LARGE = sampleDeclared('large');
-const CLEAR_AND_MAKE = 'wigley-large-clearAndMake';
+const BUILD = sampleDeclared('build');
+const CLEAR_AND_MAKE = 'wigley-build-clearAndMake';
 const TURN_ENDED: WorkflowSignal = { type: 'turnEnded' };
 
-// A Large flow in `plan`, with a plan of tasks.
+// A Build flow in `plan`, with a plan of tasks.
 const PLANNING: SessionFlow = {
   ...newFlow('s1', '/r'),
-  workflow: LARGE.id,
+  workflow: BUILD.id,
   stage: 'plan',
   plan: samplePlan({ tasks: [taskLine('t1', false)] }),
 };
@@ -136,7 +136,7 @@ function startAutoStart(
   const ran: [string, string][] = [];
   const logged: string[] = [];
   const stopped = { isStopped: false };
-  let autoStart = options.autoStart ?? [{ workflow: LARGE.id, seconds: 3 }];
+  let autoStart = options.autoStart ?? [{ workflow: BUILD.id, seconds: 3 }];
   let waits = false;
   const observer = createAutoStart({
     clock: { now: () => NOW },
@@ -144,7 +144,7 @@ function startAutoStart(
     log: (line) => logged.push(line),
     flowOf: (sessionId) => flows.get(sessionId) ?? null,
     flows: () => [...flows.values()],
-    workflowOf: (flow) => (flow.workflow === LARGE.id ? LARGE : null),
+    workflowOf: (flow) => (flow.workflow === BUILD.id ? BUILD : null),
     autoStart: () => autoStart,
     setCountdownEndsAt: (sessionId, countdownEndsAt) => {
       const flow = flows.get(sessionId);
@@ -251,7 +251,7 @@ describe('createAutoStart', () => {
     {
       name: 'a workflow autoStart does not list',
       start: (subject: ReturnType<typeof startAutoStart>) => {
-        subject.setAutoStart([{ workflow: 'wigley:small', seconds: 3 }]);
+        subject.setAutoStart([{ workflow: 'wigley:spike', seconds: 3 }]);
         subject.fold({ stage: 'planReady' });
       },
     },
@@ -284,8 +284,8 @@ describe('createAutoStart', () => {
       name: 'a claim that leaves the workflow',
       end: (subject: ReturnType<typeof startAutoStart>) =>
         subject.fold({
-          workflow: 'wigley:small',
-          stage: 'scope',
+          workflow: 'wigley:spike',
+          stage: 'interview',
           countdownEndsAt: null,
         }),
     },
@@ -400,14 +400,14 @@ describe('autoStartSettingsLine', () => {
   it.each([
     {
       autoStart: [
-        { workflow: 'wigley:large', seconds: 30 },
+        { workflow: 'wigley:build', seconds: 30 },
         { workflow: 'acme:big', seconds: 5 },
       ],
-      line: 'settings: autoStart wigley:large 30s, acme:big 5s',
+      line: 'settings: autoStart wigley:build 30s, acme:big 5s',
     },
     {
-      autoStart: [{ workflow: 'wigley:large', seconds: 0 }],
-      line: 'settings: autoStart wigley:large 1s',
+      autoStart: [{ workflow: 'wigley:build', seconds: 0 }],
+      line: 'settings: autoStart wigley:build 1s',
     },
     { autoStart: [], line: 'settings: autoStart none' },
   ])('$line', ({ autoStart, line }) => {

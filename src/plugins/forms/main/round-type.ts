@@ -42,6 +42,7 @@ import {
   approvedActionsOf,
   bodyEntries,
   fingerprint,
+  finishedBodyOf,
   handedBackResult,
   noRoundResult,
   notShownResult,
@@ -112,6 +113,7 @@ export function createRoundType(
     readBody: (round, raw) => readFormBody(kinds(), round, raw),
     savedBody: (round, body) => savedBodyOf(kinds(), round, body),
     shownBody: (round, saved) => shownBodyOf(kinds(), round, saved),
+    finishedBody: (round, saved) => finishedBodyOf(kinds(), round, saved),
     settledForm: (round, items) =>
       settledRound(kinds(), round, items, { requireReason: false }),
     returnedForm: (round, saved, callouts) =>

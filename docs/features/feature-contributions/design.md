@@ -7,7 +7,7 @@
 - **The file** — where `auri.json` sits, how the app finds it, hot reload, validation.
 - **The registry** — the `contributions` plugin: its main export, its slot, its problems.
 - **Picking a strategy** — single-strategy features, merged features, the workflows on/off list, the setting paths.
-- **Section: workflows** — the declarative workflow schema, its trigger rules, actions and templates, and the Large example.
+- **Section: workflows** — the declarative workflow schema, its trigger rules, actions and templates, and the Build and Spike examples.
 - **Section: planFormat** — the plan reader's knobs.
 - **Section: retro** — the auto-retro command, folder and triggers.
 - **Section: backlog** — follow-up homes, file name, the assistant.
@@ -126,7 +126,7 @@ interface ContributionsMainExports {
 - `registerFeature` throws on a key already registered. The registry runs the reader over every source's section for that key at once, and again on every scan.
 - A reader gets the raw section and the source. It returns the validated value or its reasons. A reader is pure: it reads no file. A reader that needs a file under the plugin (the live-view probe) resolves the path against `source.root` and leaves the read to the feature.
 - The value is JSON, because it travels in a slot. `JsonSlot<V>` makes the call compile only when `V` is JSON-safe; `V` is not bound to `JsonValue` itself, since an interface value such as `WorkflowDecl[]` does not extend that recursive type.
-- `ready` resolves after the first scan settles. A feature reads `strategies` after `ready`, or hears `onChanged`.
+- The first scan runs once every main part has started, so it sees each harness registered at launch. `ready` resolves after it settles, or when the registry stops before it runs. A feature reads `strategies` after `ready`, or hears `onChanged`.
 - Dispose of the registration removes the feature's strategies from the slot and its problems from the served config. The registry keeps the feature's last good sections (Validation).
 
 ### Slot
@@ -185,7 +185,7 @@ Every installed declared workflow is on unless the user switches it off. The `wo
 | `workflow.autoStart` | `[]` | `json` |
 | `workflow.layout` | `'default'` | `layout` |
 
-- `workflow.off` lists qualified workflow ids (`wigley:large`). The `contributions` page part registers the `strategy-list:workflows` control kind: one row per declared workflow, each with an on/off switch.
+- `workflow.off` lists qualified workflow ids (`wigley:build`). The `contributions` page part registers the `strategy-list:workflows` control kind: one row per declared workflow, each with an on/off switch.
 - `workflow.autoStart` lists `{ workflow: string; seconds: number }` records. A listed workflow runs its stages' `auto` action after the countdown; `seconds` is at least 1. An unlisted workflow starts no countdown. It replaces `workflow-large.autoClearAndMake` and `workflow-large.autoStartSeconds`.
 - `workflow.layout` is the one layout every declared workflow draws with, from `layouts/workflow/`.
 
@@ -198,13 +198,13 @@ Every installed declared workflow is on unless the user switches it off. The `wo
 | Field | Type | Meaning |
 |---|---|---|
 | `id` | string | Unique in the plugin. Qualified as `<plugin name>:<id>`. |
-| `label` | string | The workflow's word: `Small`. |
-| `badge` | string | The row's letter: `S`. |
+| `label` | string | The workflow's word: `Build`. |
+| `badge` | string | The row's letter: `B`. |
 | `badgeColor` | string | A CSS color or theme token for the badge. Default `var(--wg-accent)`. |
 | `order` | number | The lowest order's claim wins a skill two workflows claim. |
-| `claims` | string[] | The skill names that start this workflow (`wigley:small`). |
+| `claims` | string[] | The skill names that start this workflow (`wigley:build`). |
 | `flagsUnclaimedWork` | `true` | While this workflow is on, a live turn with agent work that ends on the Checklist flow shows the session's `No workflow` tag: the plugin expects every working session to claim one of its workflows. Left out: no tag. |
-| `groups` | object | Named stage lists for `from`: `{ "featureRun": ["explore", …] }`. |
+| `groups` | object | Named stage lists for `from`: `{ "planning": ["explore", …] }`. |
 | `counters` | object | Counters the engine keeps for the flow (Counters). |
 | `fixCycles` | object | The run log's fix cycles: `{ "counter": "fix" }` or `{ "planCounter": "reviewRounds" }`. Left out: 0. |
 | `sidePane` | object | `{ "kind": "checklist" \| "plan", "title": "Plan" }`. |
@@ -275,7 +275,7 @@ The reader refuses the section with one reason starting at `[i].stages[j].review
 A trigger is one of four kinds. Each kind takes the optional `from` and `when`:
 
 ```ts
-{ "skill": "wigley:make", "from"?: [...], "when"?: [...], "clearsPlan"?: true, "planFromArgs"?: true }
+{ "skill": "wigley:build", "from"?: [...], "when"?: [...], "clearsPlan"?: true, "planFromArgs"?: true }
 { "step": "fix",          "from"?: [...], "when"?: [...] }
 { "event": "planGone",    "from"?: [...], "when"?: [...], "clearsPlan"?: true }
 { "tool": "ask_round",    "from"?: [...], "when"?: [...] }
@@ -285,6 +285,7 @@ A trigger is one of four kinds. Each kind takes the optional `from` and `when`:
 - `when` lists predicates. All must hold.
 - `clearsPlan` drops the flow's plan folder and progress when the trigger matches.
 - `planFromArgs` takes the plan folder from the skill's argument, when it names a plan file or a plan folder as `planFormat` defines them.
+- A `skill` trigger that carries both `clearsPlan` and `planFromArgs` drops the old plan unless its argument names a plan.
 - A `tool` trigger matches the main agent's call of one of the app's own tools, by its bare name; it takes no `clearsPlan` and no `planFromArgs`. A `fileWritten` event and a `tool` trigger match only the main agent's own fact, never a subagent's, and never while a step the agent reported this turn holds; a `fileWritten` event also matches only a write inside one of the session's work folders (its project folder, its clone's linked worktrees, and every clone of the pool that holds the project folder), so a scratchpad write matches nothing.
 
 The engine folds a signal in today's order: the running state, the claim, the checklist, the counters and plan bookkeeping, then the stage triggers. Stages are tried in array order and each stage's triggers in order; the first match wins.
@@ -322,14 +323,14 @@ Every plan predicate is false until the plan is read; only `idle` and `busy` hol
 
 ### Counters
 
-`counters` maps a name to `{ "counts": "<stage id>", "resetOn": "claim" }`. The counter adds one each time the flow enters the stage from another stage, and goes to 0 when a claimed skill's `skill` trigger enters its stage; a claimed skill loaded again outside that trigger's `from` keeps the count. Medium's fix cycles are `{ "fix": { "counts": "fix", "resetOn": "claim" } }`.
+`counters` maps a name to `{ "counts": "<stage id>", "resetOn": "claim" }`. The counter adds one each time the flow enters the stage from another stage, and goes to 0 when a claimed skill's `skill` trigger enters its stage; a claimed skill loaded again outside that trigger's `from` keeps the count. A count of fix cycles is `{ "fix": { "counts": "fix", "resetOn": "claim" } }`.
 
 ### Actions
 
 ```ts
 { "kind": "send" | "clearAndSend" | "launch" | "openPlan" | "event",
-  "label": "Clear & make",
-  "text"?: "/wigley:make {plan}",   // send, clearAndSend, launch
+  "label": "Clear & build",
+  "text"?: "/wigley:build {plan}",   // send, clearAndSend, launch
   "event"?: "dismissed",            // event
   "then"?: "handedOff",             // launch: the event the flow takes once the launch resolves
   "keyOnly"?: true,
@@ -341,7 +342,7 @@ Every plan predicate is false until the plan is read; only `idle` and `busy` hol
 
 - `send` sends `text` to the session. `clearAndSend` clears it first. `launch` starts a new session in the flow's project and profile with `text`, headless as the source session is. `openPlan` opens the plan file in Docs mode. `event` folds the named event into the flow.
 - `available` decides whether the action shows; `enabled` decides whether a shown action runs. Left out: always. The countdown's Cancel action is built in and shows while a countdown runs.
-- The engine registers each action as a runtime command through `api.commands.register`, under the short id `actionCommandShortId(workflowId, actionId)`, for example `workflow.wigley-large-clearAndMake`. Its declaration takes the action's `label`, `group: 'workflow'`, `runsIn: 'page'`, `targets: true` and `risky`.
+- The engine registers each action as a runtime command through `api.commands.register`, under the short id `actionCommandShortId(workflowId, actionId)`, for example `workflow.wigley-build-clearAndMake`. Its declaration takes the action's `label`, `group: 'workflow'`, `runsIn: 'page'`, `targets: true` and `risky`.
 - `key` binds the command through `api.keys.bind` with scope `any`. The user's `keymap.json` overrides it as usual. `<Leader>ww` stays the engine's `workflow.mainAction`.
 
 ### Templates
@@ -365,89 +366,24 @@ Every `{plan.…}` variable is empty until the plan is read, `{checklist}` until
 
 ### Example: the user's workflows
 
-These four declarations are the user's workflows as today's level plugins run them, read from their stage files. The
-`wigley` plugin's `auri.json` holds them and is their truth; the app's sample,
-`src/plugins/workflow/declared/fixtures/sample-auri.json`, is a fixture copy of its `workflows` and `planFormat`, changed
-with it. Small, Medium and Spike follow one shape. Small:
+These two declarations are the user's workflows. The `wigley` plugin's `auri.json` holds them and is their truth; the
+app's sample, `src/plugins/workflow/declared/fixtures/sample-auri.json`, is a fixture copy of its `workflows` and
+`planFormat`, changed with it. Build follows a plan:
 
 ```json
 {
-  "id": "small", "label": "Small", "badge": "S", "badgeColor": "var(--wg-status-info)", "order": 10,
-  "claims": ["wigley:small"],
-  "sidePane": { "kind": "checklist", "title": "Checklist" },
-  "stages": [
-    { "id": "scope", "label": "Explore", "status": "busy", "enter": [{ "skill": "wigley:small" }] },
-    { "id": "build", "label": "Make", "step": "make", "status": "busy", "progress": " {checklist}",
-      "enter": [{ "step": "make" }] },
-    { "id": "check", "label": "Review", "step": "review", "status": "busy", "enter": [{ "step": "review" }] },
-    { "id": "land", "label": "Close", "step": "close", "slot": "land", "status": "busy", "enter": [{ "step": "close" }] },
-    { "id": "done", "label": "Close", "step": "done", "slot": "land", "status": "finishing", "finishes": true,
-      "enter": [{ "step": "done" }] },
-    { "id": "answered", "label": "Answered", "step": "answered", "inStepper": false, "status": "none",
-      "finishes": true, "unseenActivity": { "word": "answered", "tone": "success" },
-      "enter": [{ "step": "answered" }] }
-  ]
-}
-```
-
-Medium adds its counter, and its fix stage shows it:
-
-```json
-{
-  "id": "medium", "label": "Medium", "badge": "M", "badgeColor": "var(--wg-accent)", "order": 20,
-  "claims": ["wigley:medium"],
-  "counters": { "fix": { "counts": "fix", "resetOn": "claim" } },
-  "fixCycles": { "counter": "fix" },
-  "sidePane": { "kind": "checklist", "title": "Checklist" },
-  "stages": [
-    { "id": "interview", "label": "Interview", "status": "busy", "enter": [{ "skill": "wigley:medium" }] },
-    { "id": "build", "label": "Make", "step": "make", "status": "busy", "progress": " {checklist}",
-      "enter": [{ "step": "make" }] },
-    { "id": "review", "label": "Review", "step": "review", "status": "busy", "enter": [{ "step": "review" }] },
-    { "id": "fix", "label": "Fix", "step": "fix", "status": "busy", "progress": " · cycle {counter.fix}",
-      "enter": [{ "step": "fix" }] },
-    { "id": "land", "label": "Close", "step": "close", "slot": "land", "status": "busy", "enter": [{ "step": "close" }] },
-    { "id": "done", "label": "Close", "step": "done", "slot": "land", "status": "finishing", "finishes": true,
-      "enter": [{ "step": "done" }] }
-  ]
-}
-```
-
-Spike's interview takes both triggers, so a new ask returns the flow to it:
-
-```json
-{
-  "id": "spike", "label": "Spike", "badge": "X", "badgeColor": "var(--wg-fg-secondary)", "order": 40,
-  "claims": ["wigley:spike"],
-  "sidePane": { "kind": "checklist", "title": "Checklist" },
-  "stages": [
-    { "id": "interview", "label": "Interview", "step": "interview", "status": "busy",
-      "enter": [{ "skill": "wigley:spike" }, { "step": "interview" }] },
-    { "id": "build", "label": "Make", "step": "make", "status": "busy", "progress": " {checklist}",
-      "enter": [{ "step": "make" }] },
-    { "id": "check", "label": "Review", "step": "review", "status": "busy", "enter": [{ "step": "review" }] },
-    { "id": "land", "label": "Close", "step": "close", "slot": "land", "status": "busy", "enter": [{ "step": "close" }] },
-    { "id": "done", "label": "Close", "step": "done", "slot": "land", "status": "finishing", "finishes": true,
-      "enter": [{ "step": "done" }] }
-  ]
-}
-```
-
-Large uses every part of the schema:
-
-```json
-{
-  "id": "large", "label": "Large", "badge": "L", "badgeColor": "var(--wg-status-warning)", "order": 30,
-  "claims": ["wigley:feature", "wigley:feature-primer", "wigley:make"],
-  "groups": { "featureRun": ["explore", "interview", "plan", "coldRead", "planReady"] },
+  "id": "build", "label": "Build", "badge": "B", "badgeColor": "var(--wg-accent)", "order": 20,
+  "claims": ["wigley:build", "wigley:feature-primer"],
+  "groups": { "planning": ["explore", "interview", "plan", "coldRead", "planReady"] },
   "fixCycles": { "planCounter": "reviewRounds" },
+  "flagsUnclaimedWork": true,
   "sidePane": { "kind": "plan", "title": "Plan" },
   "actions": {
-    "clearAndMake": { "kind": "clearAndSend", "label": "Clear & make", "text": "/wigley:make {plan}",
+    "clearAndMake": { "kind": "clearAndSend", "label": "Clear & build", "text": "/wigley:build {plan}",
                       "risky": true, "enabled": ["idle"] },
-    "makeInNewSession": { "kind": "launch", "label": "Make in new session", "text": "/wigley:make {plan}",
+    "makeInNewSession": { "kind": "launch", "label": "Build in new session", "text": "/wigley:build {plan}",
                           "then": "handedOff", "key": "<Leader>wn" },
-    "resumeMake": { "kind": "clearAndSend", "label": "Resume make", "text": "/wigley:make {plan}",
+    "resumeMake": { "kind": "clearAndSend", "label": "Resume build", "text": "/wigley:build {plan}",
                     "risky": true, "keyOnly": true, "available": ["idle", "planOpen"], "enabled": ["idle"],
                     "key": "<Leader>wr" },
     "openPlan": { "kind": "openPlan", "label": "Open plan", "keyOnly": true, "key": "<Leader>wo" },
@@ -462,46 +398,88 @@ Large uses every part of the schema:
       "enter": [{ "skill": "wigley:feature-primer", "clearsPlan": true }] },
     { "id": "explore", "label": "Explore", "step": "explore", "slot": "start", "status": "busy",
       "detail": ["{plan.title}"], "actions": ["openPlan"],
-      "enter": [{ "skill": "wigley:feature", "clearsPlan": true }, { "step": "explore", "from": ["featureRun"] }] },
+      "enter": [{ "skill": "wigley:build", "planFromArgs": true, "clearsPlan": true,
+                  "from": ["idle", "primer", "closed", "done", "answered"] },
+                { "step": "explore", "from": ["planning"] }] },
     { "id": "interview", "label": "Interview", "step": "interview", "status": "busy",
       "detail": ["{plan.title}"], "actions": ["openPlan"],
-      "enter": [{ "step": "interview", "from": ["featureRun"] }] },
-    { "id": "plan", "label": "Plan", "step": "plan", "status": "busy",
+      "enter": [{ "step": "interview", "from": ["planning", "make"] }, { "tool": "ask_round", "from": ["explore"] }] },
+    { "id": "plan", "label": "Plan", "step": "plan", "slot": "plan", "status": "busy",
       "detail": ["{plan.title}"], "actions": ["openPlan"],
-      "enter": [{ "step": "plan", "from": ["featureRun"] }] },
-    { "id": "coldRead", "label": "Cold read", "step": "cold_read", "status": "busy",
+      "enter": [{ "step": "plan", "from": ["planning", "make"] }] },
+    { "id": "coldRead", "label": "Cold read", "step": "cold_read", "slot": "plan", "status": "busy",
       "detail": ["{plan.title}"], "actions": ["openPlan"],
-      "enter": [{ "step": "cold_read", "from": ["featureRun"] }] },
+      "enter": [{ "step": "cold_read", "from": ["planning"] }] },
     { "id": "planReady", "label": "Make", "slot": "make", "status": "ready",
       "detail": ["{plan.title}", "{plan.total} tasks"],
       "rowActivity": { "word": "ready to make", "tone": "attention", "emphasis": "raised" },
       "actions": ["clearAndMake", "makeInNewSession", "openPlan"], "auto": "clearAndMake",
-      "enter": [{ "event": "turnEnded", "from": ["featureRun"], "when": ["idle", "planHasTasks", { "not": "planStarted" }] },
-                { "event": "planChanged", "from": ["featureRun"], "when": ["idle", "planHasTasks", { "not": "planStarted" }] }] },
-    { "id": "make", "label": "Make", "slot": "make", "status": "busy",
+      "review": { "heldActivity": { "word": "plan approval", "tone": "idle" }, "revisingWord": "revising",
+                  "subject": "{plan.file}", "approve": ["clearAndMake", "makeInNewSession"], "sendBacks": 2 },
+      "enter": [{ "event": "turnEnded", "from": ["plan", "coldRead", "planReady"],
+                  "when": ["idle", "planHasTasks", { "not": "planStarted" }] },
+                { "event": "planChanged", "from": ["plan", "coldRead", "planReady"],
+                  "when": ["idle", "planHasTasks", { "not": "planStarted" }] }] },
+    { "id": "make", "label": "Make", "step": "make", "slot": "make", "status": "busy",
       "records": ["reviewRounds"], "progress": " {plan.build}",
       "detail": ["{plan.build}", "wave {plan.wave}", "{plan.title}"], "actions": ["resumeMake", "openPlan"],
-      "enter": [{ "skill": "wigley:make", "planFromArgs": true },
-                { "event": "turnEnded", "from": ["featureRun"], "when": ["planStarted"] },
-                { "event": "planChanged", "from": ["featureRun"], "when": ["planStarted"] }] },
-    { "id": "review", "label": "Review", "status": "busy", "progress": " · round {plan.counter.reviewRounds}",
+      "enter": [{ "step": "make", "from": ["idle", "primer", "planning", "review", "fix"] },
+                { "event": "turnEnded", "from": ["planning"], "when": ["planStarted"] },
+                { "event": "planChanged", "from": ["planning"], "when": ["planStarted"] }] },
+    { "id": "review", "label": "Review", "step": "review", "status": "busy",
+      "progress": " · round {plan.counter.reviewRounds}",
       "detail": ["round {plan.counter.reviewRounds}", "{plan.checked}/{plan.total}", "{plan.title}"],
       "actions": ["resumeMake", "openPlan"],
       "enter": [{ "skill": "wigley:review", "from": ["make", "fix"] },
-                { "event": "planChanged", "from": ["make"], "when": [{ "counterRose": "reviewRounds" }] }] },
+                { "event": "planChanged", "from": ["make"], "when": [{ "counterRose": "reviewRounds" }] },
+                { "step": "review", "from": ["make", "fix"] }] },
     { "id": "fix", "label": "Fix", "step": "fix", "status": "busy", "progress": " · cycle {plan.counter.reviewRounds}",
       "detail": ["cycle {plan.counter.reviewRounds}", "{plan.checked}/{plan.total}", "{plan.title}"],
       "actions": ["resumeMake", "openPlan"], "enter": [{ "step": "fix", "from": ["make", "review"] }] },
-    { "id": "closed", "label": "Close", "status": "finishing", "finishes": true, "reopens": true,
+    { "id": "land", "label": "Close", "step": "close", "slot": "land", "status": "busy", "actions": ["openPlan"],
+      "enter": [{ "skill": "wigley:wrap-up", "from": ["make", "review", "fix"] },
+                { "step": "close", "from": ["make", "review", "fix"] }] },
+    { "id": "closed", "label": "Close", "slot": "land", "status": "finishing", "finishes": true, "reopens": true,
       "progress": " · {plan.checked}/{plan.total}", "detail": ["{plan.title} · done"],
       "rowActivity": { "word": "closed", "tone": "success", "emphasis": "raised" },
       "actions": ["retro", "dismiss"],
-      "enter": [{ "event": "planGone", "from": ["make", "review", "fix"], "when": ["planRead"] }] }
+      "enter": [{ "event": "planGone", "from": ["make", "review", "fix", "land"], "when": ["planRead"] }] },
+    { "id": "done", "label": "Close", "step": "done", "slot": "land", "status": "finishing", "finishes": true,
+      "enter": [{ "step": "done",
+                  "from": ["idle", "primer", "explore", "interview", "make", "review", "fix", "land"] }] },
+    { "id": "answered", "label": "Answered", "step": "answered", "inStepper": false, "status": "none",
+      "finishes": true, "unseenActivity": { "word": "answered", "tone": "success" },
+      "enter": [{ "step": "answered", "from": ["idle", "explore"] }] }
   ]
 }
 ```
 
-Plan ready waits only on a plan nothing has started, and a feature-run flow whose plan shows a ticked box enters make: a flow knocked back into the feature run while its plan was being made returns to make on its next plan read or turn end, rather than holding a started plan for approval again.
+Spike has no plan and no actions, and is the one with the `fileWritten` trigger: a file written during its interview
+starts its make stage.
+
+```json
+{
+  "id": "spike", "label": "Spike", "badge": "X", "badgeColor": "var(--wg-fg-secondary)", "order": 40,
+  "claims": ["wigley:spike"],
+  "flagsUnclaimedWork": true,
+  "sidePane": { "kind": "checklist", "title": "Checklist" },
+  "stages": [
+    { "id": "interview", "label": "Interview", "step": "interview", "status": "busy",
+      "enter": [{ "skill": "wigley:spike", "from": ["interview", "done"] }, { "step": "interview" },
+                { "tool": "ask_round", "from": ["build", "check"] }] },
+    { "id": "build", "label": "Make", "step": "make", "status": "busy", "progress": " {checklist}",
+      "enter": [{ "step": "make" }, { "event": "fileWritten", "from": ["interview"] }] },
+    { "id": "check", "label": "Review", "step": "review", "status": "busy",
+      "enter": [{ "step": "review" }, { "skill": "wigley:review", "from": ["interview", "build"] }] },
+    { "id": "land", "label": "Close", "step": "close", "slot": "land", "status": "busy",
+      "enter": [{ "step": "close" }, { "skill": "wigley:wrap-up", "from": ["interview", "build", "check"] }] },
+    { "id": "done", "label": "Close", "step": "done", "slot": "land", "status": "finishing", "finishes": true,
+      "enter": [{ "step": "done" }] }
+  ]
+}
+```
+
+Plan ready waits only on a plan nothing has started, and a planning flow whose plan shows a ticked box enters make: a flow knocked back into planning while its plan was being made returns to make on its next plan read or turn end, rather than holding a started plan for approval again.
 
 `openPlan` is `keyOnly`, so a stage that lists it draws no button for it; its key opens the plan in every listed
 stage. The closed stage leaves it out, as today. The sample's fixture tests pin every label, detail and action list;
@@ -704,7 +682,7 @@ Every app session keeps a task list. The engine ships one built-in workflow, `CH
 - `claims: []`, and an `order` above every declared workflow's;
 - `sidePane: { "kind": "checklist", "title": "Checklist" }`.
 
-`newFlow` starts every flow on it. A declared workflow's claimed skill replaces it as any other claim does; `movedUpFrom` stays null for a move up from the Checklist flow. The flow's `unclaimedWork` means: a live turn with agent work ended while the flow was on the Checklist flow and a registered workflow sets `flagsUnclaimedWork`; with none, a working session on the Checklist flow is never tagged. A saved flow on a retired level id (`workflow-spike`, `workflow-small`, `workflow-medium`, `workflow-large`, the ids from before declared workflows) opens on the Checklist flow with its checklist: no plugin can hold those ids. A flow saved on any other workflow keeps it, stage and run included, whether or not anything registers it at open, so a plugin whose `workflows` section is refused this launch, a plugin briefly uninstalled, a workflow switched off or one added late loses no run. The retired-id remap is a one-release bridge.
+`newFlow` starts every flow on it. A declared workflow's claimed skill replaces it as any other claim does; `movedUpFrom` stays null for a move up from the Checklist flow. The flow's `unclaimedWork` means: a live turn with agent work ended while the flow was on the Checklist flow and a registered workflow sets `flagsUnclaimedWork`; with none, a working session on the Checklist flow is never tagged. A saved flow on a retired level id (`workflow-spike`, `workflow-small`, `workflow-medium`, `workflow-large`, the ids from before declared workflows) opens on the Checklist flow with its checklist: no plugin can hold those ids. A flow saved on a workflow that its plugin no longer declares, while the plugin still declares others, moves to the Checklist flow the same way when the app opens. A flow saved on any other workflow keeps it, stage and run included, whether or not anything registers it at open, so a plugin whose `workflows` section is refused this launch, a plugin briefly uninstalled, a workflow switched off or one added late loses no run. The retired-id remap is a one-release bridge.
 
 The agent writes its list with `intake task` in the shell, into the session's ledger under `WIGLEY_SESSION_ROW`; no tool reports it. The workflow engine watches the ledger and reads it with `intake task show --json`. The `auri` plugin's checklist hook asks the app, over the relay's hook protocol, whether the session's row reported a checklist: the engine answers from the flow's `checklistReported` field, which a live `tasksChanged` signal sets and every claim and a `/clear` unset, or from a read plan, which is the list in a plan run. A ledger read folds whatever the flow's workflow id, a workflow not registered (switched off, uninstalled, not loaded yet) included, so the gate never sticks shut. The hook denies an edit until then, reminds the agent at the end of a working turn that left the list unchanged while items are open, naming the item in progress, and shows the step and the list again after a compaction; a workflow with `tracksChecklist: false` turns all three off. It recognises an app session by `WIGLEY_SESSION_ROW`.
 
@@ -878,8 +856,8 @@ The ConfigStore serves them after the plugin catalog's problems.
 ```ts
 const CHECKLIST_WORKFLOW_ID = 'checklist';
 const CHECKLIST_WORKFLOW: WorkflowDecl;
-function qualifiedWorkflowId(pluginName: string, id: string): string;          // 'wigley:large'
-function actionCommandShortId(workflowId: string, actionId: string): string;  // 'wigley-large-clearAndMake'
+function qualifiedWorkflowId(pluginName: string, id: string): string;          // 'wigley:build'
+function actionCommandShortId(workflowId: string, actionId: string): string;  // 'wigley-build-clearAndMake'
 
 interface DeclaredWorkflow {      // the workflows reader's value, one per declaration
   id: string;                     // qualified

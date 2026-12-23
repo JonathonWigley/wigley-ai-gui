@@ -44,12 +44,15 @@ import {
   sentToManager,
   terminalActionOf,
 } from './stop-gate';
+import { type WaitedWork, waitedLines } from './waited-work';
 
 // The most lines of a worker's last reply a stop report quotes.
 export const STOP_REPORT_LINES = 6;
 
 // The most code points of one quoted line.
 const STOP_REPORT_LINE_MAX = 200;
+
+const ENDED_WAIT_SETTLE_MS = 60_000;
 
 const MS_PER_MINUTE = 60_000;
 
@@ -76,18 +79,25 @@ export interface StopWait {
   running: number;
 }
 
+type Liveness = 'dead' | 'quiet' | 'running';
+
+type EndedWaitStop = Extract<Stop, { how: 'idle' | 'rested' }>;
+
 // One stop a report tells: a finished turn, with what it still waits on or null when its run ended, a process end,
 // mid-turn or not, or a stall mark with how long the worker has waited and on how many of its own subagents or tasks,
 // the epoch ms its wait began, and whether it wakes the manager (decided once its commits are read).
 type Stop =
-  | { how: 'idle'; wait: StopWait | null }
-  | { how: 'rested'; midTurn: boolean }
+  | { how: 'idle'; wait: StopWait | null; waitEnded?: true }
+  | { how: 'rested'; midTurn: boolean; waitEnded?: true }
   | {
       how: 'stalled';
       minutes: number;
       running: number;
       heldAt: number;
       wakes: boolean;
+      deadWakes: boolean;
+      liveness: Liveness;
+      items: readonly string[];
     };
 
 // How a stop is told apart from the worker's last report, beside the worker's state.
@@ -97,6 +107,7 @@ interface StopKey {
   waitsOnOwnWork: boolean;
   needsManager: boolean;
   refusal: TurnBlockReason | null;
+  liveness?: Liveness;
 }
 
 // What a stop is compared by, so the same stop is not reported twice: its manager, how it stopped, the worker's stage,
@@ -119,6 +130,7 @@ function reportKeyOf(
     stop.waitsOnOwnWork,
     stop.needsManager,
     stop.refusal,
+    stop.liveness ?? null,
   ]);
 }
 
@@ -186,17 +198,24 @@ function stopWords(how: StopHow): string {
   }
 }
 
-// The lines a stall report adds: how long the worker has waited and on how many of its own subagents or tasks, and,
-// when it wakes the manager, that the worker made no commit since its last stop.
+// The lines a stall report adds: how long the worker has waited and on how many of its own subagents or tasks, a line
+// for each, whether none of them still runs, and, when it wakes the manager for it, that the worker made no commit since
+// its last stop.
 function stallLines(stall: {
   minutes: number;
   running: number;
   wakes?: boolean;
+  liveness?: Liveness;
+  items?: readonly string[];
 }): string[] {
-  const waited = `It finished its turn ${stall.minutes} minutes ago and still waits on ${waitedOnWork(stall.running)}.`;
-  return stall.wakes === true
-    ? [waited, 'It has made no commit since its last stop.']
-    : [waited];
+  const items = stall.items ?? [];
+  const end = items.length > 0 ? ':' : '.';
+  const waited = `It finished its turn ${stall.minutes} minutes ago and still waits on ${waitedOnWork(stall.running)}${end}`;
+  const dead =
+    stall.liveness === 'dead' ? ['Nothing it waits on still runs.'] : [];
+  const noCommit =
+    stall.wakes === true ? ['It has made no commit since its last stop.'] : [];
+  return [waited, ...items, ...dead, ...noCommit];
 }
 
 // The line a finished turn that waits on its own work adds.
@@ -272,8 +291,15 @@ export function stopReportText(report: {
   workerId: string;
   project: string;
   how: StopHow;
-  stall?: { minutes: number; running: number; wakes?: boolean };
+  stall?: {
+    minutes: number;
+    running: number;
+    wakes?: boolean;
+    liveness?: Liveness;
+    items?: readonly string[];
+  };
   wait?: StopWait;
+  waitEnded?: true;
   terminal?: TerminalAction | null;
   refusal?: { block: TurnBlock; now: number } | null;
   flow: Pick<SessionFlow, 'workflow' | 'stage'> | null;
@@ -285,6 +311,11 @@ export function stopReportText(report: {
   const stallReportLines =
     report.stall === undefined ? [] : stallLines(report.stall);
   const waitLines = report.wait === undefined ? [] : [waitLine(report.wait)];
+  const endedLine =
+    report.how === 'rested'
+      ? 'The work it waited on ended with it.'
+      : 'What it waited on ended, and no turn of its own followed.';
+  const endedLines = report.waitEnded === true ? [endedLine] : [];
   const flowLines =
     report.flow === null
       ? []
@@ -299,6 +330,7 @@ export function stopReportText(report: {
     `Worker "${report.workerTitle}" (row ${report.workerId}, project ${report.project}) ${how}.`,
     ...stallReportLines,
     ...waitLines,
+    ...endedLines,
     ...flowLines,
     ...endLines(report.terminal, report.refusal),
     ...replyLines,
@@ -452,10 +484,13 @@ function mailLines(mailNotRead: string | null): string[] {
   return mailNotRead === null ? [] : [`Mail not read: ${mailNotRead}.`];
 }
 
+// Whether one stop is flagged, `unknown` when facts that were not read could hold a flag.
+type StopFlag = 'yes' | 'no' | 'unknown';
+
 // What a turn end tells a worker's held result: a sent finished turn's report, its fact lines and whether this stop
 // flags, or one line saying how the turn ended or why it was not reported.
 export type TurnStop =
-  | { factLines: readonly string[]; flagged: boolean }
+  | { factLines: readonly string[]; flagged: StopFlag }
   | { line: string };
 
 const STOP_BLOCK_HEADING = 'Stop of this turn:';
@@ -469,7 +504,7 @@ export function stopBlock(stop: TurnStop): string {
   return [
     STOP_BLOCK_HEADING,
     ...stop.factLines,
-    `Flagged: ${stop.flagged ? 'yes' : 'no'}`,
+    `Flagged: ${stop.flagged}`,
   ].join('\n');
 }
 
@@ -483,8 +518,18 @@ function notReported(reason: string): TurnStop {
   return { line: `not reported (${reason})` };
 }
 
-// Flagged: a check not passing, a deleted or skipped test, or a stop the gate let through.
-function isFlagged(facts: SessionFacts, gate: GateOutcome | null): boolean {
+// Flagged: a stop the gate let through, whatever was read, a check not passing, or a deleted or skipped test. With none
+// of these, `unknown` when the facts, or one root's, were not read.
+function stopFlagOf(
+  facts: SessionFacts | null,
+  gate: GateOutcome | null,
+): StopFlag {
+  if (gate?.letThrough === true) {
+    return 'yes';
+  }
+  if (facts === null) {
+    return 'unknown';
+  }
   const hasCheckNotPassing = facts.checks.some(
     ({ state }) => state !== 'passed',
   );
@@ -492,9 +537,22 @@ function isFlagged(facts: SessionFacts, gate: GateOutcome | null): boolean {
     ({ deletedTests, skippedTests }) =>
       deletedTests.length > 0 || skippedTests.length > 0,
   );
-  return (
-    hasCheckNotPassing || hasDeletedOrSkippedTest || gate?.letThrough === true
-  );
+  if (hasCheckNotPassing || hasDeletedOrSkippedTest) {
+    return 'yes';
+  }
+  return facts.roots.some(({ unknown }) => unknown !== null) ? 'unknown' : 'no';
+}
+
+// The flagged streak after a run-ending stop: a flagged one adds one, a clean one resets it, an unknown one keeps it.
+function streakAfter(streak: number, flag: StopFlag): number {
+  switch (flag) {
+    case 'yes':
+      return streak + 1;
+    case 'no':
+      return 0;
+    case 'unknown':
+      return streak;
+  }
 }
 
 // `facts`' HEAD of each read root over `heads`.
@@ -522,8 +580,9 @@ interface RunEnd {
 }
 
 // Whether `stop` needs the manager, each case with no terminal action: a finished turn whose run ended with no own work
-// still running; a finished turn that waits on own work, is flagged itself (`isFlagged`), and follows `flagged`
-// flagged run-ending stops in a row that reached `wakeStreak` (0 for never); or a process that ended mid-turn.
+// still running; a finished turn that waits on own work, is flagged itself (`stopFlagOf`), and follows `flagged`
+// flagged run-ending stops in a row that reached `wakeStreak` (0 for never); or a process that ended mid-turn or
+// crashed while the worker waited.
 function needsManagerOf(
   stop: Exclude<Stop, { how: 'stalled' }>,
   terminal: TerminalAction | null,
@@ -533,7 +592,7 @@ function needsManagerOf(
     return false;
   }
   if (stop.how === 'rested') {
-    return stop.midTurn;
+    return stop.midTurn || stop.waitEnded === true;
   }
   if (stop.wait === null) {
     return true;
@@ -578,7 +637,7 @@ function stopEvent(
       return {
         kind: 'worker-stalled',
         worker,
-        needsManager: stop.wakes,
+        needsManager: stop.wakes || stop.deadWakes,
         minutes: stop.minutes,
         running: stop.running,
       };
@@ -611,6 +670,7 @@ export interface StopReportsDeps {
   gate: Pick<StopGate, 'outcomeOf' | 'eventSent'>;
   hasOpenWork(workerId: string): Promise<boolean>;
   runStartOf(workerId: string): RunStart;
+  waitedWork: Pick<WaitedWork, 'holds' | 'look' | 'read'>;
   // Hears each turn end of a row once its handling ends, with the turn it ended, null for a process end, and its
   // `stopBlock`: a report sent, or why none was. A stall mark tells nothing.
   stopped?(workerId: string, turn: number | null, block: string): void;
@@ -653,8 +713,11 @@ export function createStopReports(deps: StopReportsDeps): {
   const stopHeads = new Map<string, ReadonlyMap<string, string>>();
   // The `heldAt` of the wait whose stall woke each worker's manager, by worker row id: a wait wakes it once.
   const stallWoke = new Map<string, number>();
+  const deadWoke = new Map<string, number>();
+  const endedWaitTimers = new Map<string, number>();
   // Bumped by `forget`, so a report whose stop was read across it sends nothing.
   const generations = new Map<string, number>();
+  let isDisposed = false;
   // The fallback timer of each finished turn that waits for its flow to settle, and how its stop tells `stopped`, by
   // worker row id.
   const settleWaits = new Map<string, { handle: number; tell: Tell }>();
@@ -667,7 +730,16 @@ export function createStopReports(deps: StopReportsDeps): {
     }
   }
 
+  function clearEndedWaitTimer(workerId: string): void {
+    const handle = endedWaitTimers.get(workerId);
+    if (handle !== undefined) {
+      deps.timers.clear(handle);
+      endedWaitTimers.delete(workerId);
+    }
+  }
+
   function clearStallTimer(workerId: string): void {
+    clearEndedWaitTimer(workerId);
     const timer = stallTimers.get(workerId);
     if (timer !== undefined) {
       deps.timers.clear(timer.handle);
@@ -701,6 +773,7 @@ export function createStopReports(deps: StopReportsDeps): {
     managerId: string,
     stop: Stop,
     tell: Tell,
+    endedWaitHeldAt?: number,
   ): Promise<void> {
     const workerTitle = deps.title(workerId);
     const generation = generations.get(workerId) ?? 0;
@@ -729,6 +802,17 @@ export function createStopReports(deps: StopReportsDeps): {
       tell(notReported('forgotten or unlinked'));
       return;
     }
+    if (
+      endedWaitHeldAt !== undefined &&
+      !readsTheSameEndedWait(workerId, stop)
+    ) {
+      log(
+        `stop report dropped: ${workerTitle} moved on while its ended wait was read`,
+      );
+      tell(notReported('moved on'));
+      putWaitBack(workerId, endedWaitHeldAt);
+      return;
+    }
     const terminal = terminalActionOf({
       sent: mail.sent,
       ownsOpenForm: ownsOpenForm(deps.held, deps.sessions, workerId),
@@ -746,7 +830,7 @@ export function createStopReports(deps: StopReportsDeps): {
         (isMailRead || stop.how === 'rested') &&
         needsManagerOf(stop, terminal, {
           flagged: earlier.flagged,
-          isFlagged: read?.facts != null && isFlagged(read.facts, gate),
+          isFlagged: read !== null && stopFlagOf(read.facts, gate) === 'yes',
           wakeStreak: deps.flaggedWakeStreak(),
         }),
       mailNotRead: mail.notRead,
@@ -755,8 +839,49 @@ export function createStopReports(deps: StopReportsDeps): {
     sendStop(workerId, managerId, stop, run, turnRead, tell);
   }
 
+  function isIdleWithNothingWaitedOn(
+    info: ChatSessionInfo | undefined,
+  ): boolean {
+    return info?.activity === 'idle' && info.background === 0;
+  }
+
+  function readsTheSameEndedWait(
+    workerId: string,
+    stop: EndedWaitStop,
+  ): boolean {
+    const info = deps.chatSessions.get(workerId);
+    const now = endedWaitStop(info);
+    return (
+      isIdleWithNothingWaitedOn(info) &&
+      now.how === stop.how &&
+      now.waitEnded === stop.waitEnded
+    );
+  }
+
+  function armEndedWaitTimer(workerId: string): void {
+    if (!endedWaitTimers.has(workerId)) {
+      endedWaitTimers.set(
+        workerId,
+        deps.timers.set(() => endedWaitReached(workerId), ENDED_WAIT_SETTLE_MS),
+      );
+    }
+  }
+
+  function putWaitBack(workerId: string, heldAt: number): void {
+    if (isDisposed) {
+      return;
+    }
+    if (!stallTimers.has(workerId)) {
+      armStallTimer(workerId, heldAt);
+    }
+    if (isIdleWithNothingWaitedOn(deps.chatSessions.get(workerId))) {
+      armEndedWaitTimer(workerId);
+    }
+  }
+
   // Sends a stall mark's event, which wakes the manager once per wait when the worker made no commit since its last
-  // stop, so the turn its held stops lead does come; a commit read that fails or times out, for any root, wakes nothing.
+  // stop, so the turn its held stops lead does come, and once when nothing it waits on still runs; a commit read that
+  // fails or times out, for any root, counts as a commit made.
   // A mark whose wait ended or moved on while its commits were read is dropped, since its text would be stale.
   async function reportStall(
     workerId: string,
@@ -767,6 +892,7 @@ export function createStopReports(deps: StopReportsDeps): {
     tell: Tell,
   ): Promise<void> {
     const workerTitle = deps.title(workerId);
+    const read = await deps.waitedWork.read(workerId);
     const since = stopHeads.get(workerId) ?? earlier.heads;
     const { facts } = await readFacts(workerId, workerTitle, since);
     const isCurrent =
@@ -800,7 +926,36 @@ export function createStopReports(deps: StopReportsDeps): {
     if (wakes) {
       stallWoke.set(workerId, stop.heldAt);
     }
-    sendStop(workerId, managerId, { ...stop, wakes }, null, null, tell);
+    const waiting = info.background;
+    const items = read.filter(({ id }) => deps.waitedWork.holds(workerId, id));
+    const isDead =
+      items.length >= waiting && items.every(({ state }) => state === 'ended');
+    const isQuiet = items.some(
+      ({ kind, state }) => kind === 'subagent' && state === 'unknown',
+    );
+    let liveness: Liveness = isQuiet ? 'quiet' : 'running';
+    if (isDead) {
+      liveness = 'dead';
+    }
+    const deadWakes = isDead && deadWoke.get(workerId) !== stop.heldAt;
+    if (deadWakes) {
+      deadWoke.set(workerId, stop.heldAt);
+    }
+    sendStop(
+      workerId,
+      managerId,
+      {
+        ...stop,
+        running: waiting,
+        wakes,
+        deadWakes,
+        liveness,
+        items: waitedLines(items, waiting, deps.now()),
+      },
+      null,
+      null,
+      tell,
+    );
   }
 
   // Sends `stop`'s event unless it repeats the worker's last report: `run` is null for a stall mark, and `turnRead` is
@@ -840,9 +995,12 @@ export function createStopReports(deps: StopReportsDeps): {
                 ? stallWoke.get(workerId) === stop.heldAt
                 : (run?.needsManager ?? true),
             refusal: refusal?.reason ?? null,
+            liveness: stop.how === 'stalled' ? stop.liveness : undefined,
           });
     const repeatsTheLastReport =
-      reportKey !== null && lastReported.get(workerId) === reportKey;
+      reportKey !== null &&
+      lastReported.get(workerId) === reportKey &&
+      !(stop.how === 'stalled' && stop.deadWakes);
     if (repeatsTheLastReport) {
       log(
         `stop report skipped: ${workerTitle} wrote nothing new since its last report`,
@@ -877,6 +1035,7 @@ export function createStopReports(deps: StopReportsDeps): {
         how: stop.how,
         stall: stop.how === 'stalled' ? stop : undefined,
         wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
+        waitEnded: stop.how === 'stalled' ? undefined : stop.waitEnded,
         terminal: terminalOfReport(run),
         refusal: refusal === null ? null : { block: refusal, now: deps.now() },
         flow,
@@ -890,6 +1049,9 @@ export function createStopReports(deps: StopReportsDeps): {
       // A wake that never reached the manager leaves the wait free to wake it at a later mark.
       if (stop.how === 'stalled' && stop.wakes) {
         stallWoke.delete(workerId);
+      }
+      if (stop.how === 'stalled' && stop.deadWakes) {
+        deadWoke.delete(workerId);
       }
       tell(notReported(reason));
     };
@@ -912,12 +1074,10 @@ export function createStopReports(deps: StopReportsDeps): {
     const { read, gate, earlier, isCurrent } = turnRead;
     const { facts } = read;
     const endsTheRun = stop.how === 'idle' && stop.wait === null;
-    const advancesTheStreak = endsTheRun && facts !== null;
-    const isThisStopFlagged = facts !== null && isFlagged(facts, gate);
-    let flagged = earlier.flagged;
-    if (advancesTheStreak) {
-      flagged = isThisStopFlagged ? earlier.flagged + 1 : 0;
-    }
+    const flag = stopFlagOf(facts, gate);
+    const flagged = endsTheRun
+      ? streakAfter(earlier.flagged, flag)
+      : earlier.flagged;
     const lines = factLines({
       read,
       mailNotRead: run?.mailNotRead ?? null,
@@ -931,7 +1091,7 @@ export function createStopReports(deps: StopReportsDeps): {
       stopEvent(stop, { ...stopped, facts, gate, flagged }, run, refusal),
       notSent,
       () => {
-        tell({ factLines: lines, flagged: isThisStopFlagged });
+        tell({ factLines: lines, flagged: flag });
         if (!isCurrent()) {
           return;
         }
@@ -1060,9 +1220,10 @@ export function createStopReports(deps: StopReportsDeps): {
   // At a stall mark: a worker that owns an open form, or is held for its manager's review, is left be, its timer not
   // armed again and the held one's stop counted as reported; a worker in a turn is left to that turn's end, and one
   // still waiting gets its manager a stall event, the timer armed for the next mark either way; a wait that ended with
-  // no turn after it is the worker's real stop, sent as a finished turn of the last run.
+  // no turn after it is the worker's real stop, sent as a finished turn of the last run that says so, or as its process
+  // end when the process has ended.
   function stallTimeReached(workerId: string, heldAt: number): void {
-    stallTimers.delete(workerId);
+    clearStallTimer(workerId);
     const managerId = managerOf(workerId);
     if (managerId === undefined) {
       return;
@@ -1082,7 +1243,7 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     const backgroundRunning = info?.background ?? 0;
     if (backgroundRunning === 0) {
-      void report(workerId, managerId, { how: 'idle', wait: null }, NO_TELL);
+      void report(workerId, managerId, endedWaitStop(info), NO_TELL, heldAt);
       return;
     }
     const minutes = Math.round((deps.now() - heldAt) / MS_PER_MINUTE);
@@ -1095,10 +1256,22 @@ export function createStopReports(deps: StopReportsDeps): {
         running: backgroundRunning,
         heldAt,
         wakes: false,
+        deadWakes: false,
+        liveness: 'running',
+        items: [],
       },
       NO_TELL,
     );
     armStallTimer(workerId, heldAt);
+  }
+
+  function endedWaitStop(info: ChatSessionInfo | undefined): EndedWaitStop {
+    if (info?.running === true) {
+      return { how: 'idle', wait: null, waitEnded: true };
+    }
+    return info?.userStopped === true
+      ? { how: 'rested', midTurn: false }
+      : { how: 'rested', midTurn: false, waitEnded: true };
   }
 
   function armStallTimer(workerId: string, heldAt: number): void {
@@ -1106,11 +1279,21 @@ export function createStopReports(deps: StopReportsDeps): {
     if (minutes <= 0) {
       return;
     }
-    const handle = deps.timers.set(
-      () => stallTimeReached(workerId, heldAt),
-      minutes * MS_PER_MINUTE,
-    );
+    const handle = deps.timers.set(() => {
+      if (endedWaitTimers.has(workerId)) {
+        armStallTimer(workerId, heldAt);
+        return;
+      }
+      stallTimeReached(workerId, heldAt);
+    }, minutes * MS_PER_MINUTE);
     stallTimers.set(workerId, { handle, heldAt });
+  }
+
+  function endedWaitReached(workerId: string): void {
+    const timer = stallTimers.get(workerId);
+    if (timer !== undefined) {
+      stallTimeReached(workerId, timer.heldAt);
+    }
   }
 
   // What a finished turn waits on: the worker's own running work; null when there is none.
@@ -1141,6 +1324,10 @@ export function createStopReports(deps: StopReportsDeps): {
     } else if (!stallTimers.has(workerId)) {
       armStallTimer(workerId, deps.now());
     }
+    if (wait !== null) {
+      deadWoke.delete(workerId);
+      void deps.waitedWork.look(workerId);
+    }
     void report(workerId, managerId, { how: 'idle', wait }, tell);
   }
 
@@ -1149,6 +1336,18 @@ export function createStopReports(deps: StopReportsDeps): {
     if (settleWait !== undefined && isTurnSettled(deps.flows, workerId)) {
       dropSettleWait(workerId);
       decideFinishedTurn(workerId, settleWait.tell);
+    }
+  });
+
+  const chatHeard = deps.chatSessions.on((workerId, info) => {
+    const hasWaitEnded =
+      stallTimers.has(workerId) &&
+      info?.activity === 'idle' &&
+      info.background === 0;
+    if (!hasWaitEnded) {
+      clearEndedWaitTimer(workerId);
+    } else {
+      armEndedWaitTimer(workerId);
     }
   });
 
@@ -1188,10 +1387,12 @@ export function createStopReports(deps: StopReportsDeps): {
       reported.delete(workerId);
       stopHeads.delete(workerId);
       stallWoke.delete(workerId);
+      deadWoke.delete(workerId);
       running.delete(workerId);
       generations.set(workerId, (generations.get(workerId) ?? 0) + 1);
     },
     dispose() {
+      isDisposed = true;
       // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const workerId of [...settleWaits.keys()]) {
         dropSettleWait(workerId);
@@ -1201,6 +1402,7 @@ export function createStopReports(deps: StopReportsDeps): {
         clearStallTimer(workerId);
       }
       flowsHeard.dispose();
+      chatHeard.dispose();
     },
   };
 }

@@ -15,7 +15,8 @@ A stop that leads your next turn rather than waking you needs no reply: act on i
 The facts under a stop are read from git and the worker's own check runs, never from its words. `unproven` means its last
 run hid the exit code, filtered the check or ran it in the background. A stop is flagged when a check is not `passed`
 (`stale`, `none` and `unproven` count), a test is deleted or skipped, for as long as it stays so, or the `Stop gate:`
-line says `let through`. Unpushed commits flag nowhere: judge them yourself. Act on a flag before anything else:
+line says `let through`, with or without facts. Unpushed commits flag nowhere: judge them yourself. Act on a flag
+before anything else:
 
 - **Flagged, and `Flagged stops in a row` is 1 or 2**: send the worker a `handoff` naming each flag and what clears
   it (run the check, restore the test, report the result), unless the worker's own message accounts for that flag in
@@ -23,6 +24,9 @@ line says `let through`. Unpushed commits flag nowhere: judge them yourself. Act
 - **`Flagged stops in a row` is 3 or more**: ask the user in your own form about each flag, with what the worker said
   about it, unless the worker's own message accounts for that flag in so many words, as above. A flag the worker
   accounted for goes neither back to the worker nor to the user.
+- **`Flagged: unknown`, or a `Facts not read` or `Facts unknown for` line with no flag**: the app could not read those
+  facts, so the stop is neither flagged nor clean, and the streak stays as it was. Before you accept the work as done,
+  ask the worker for the checks' results with a `handoff`, unless its own message gives them.
 
 ## A stop that wakes you
 
@@ -72,6 +76,6 @@ forces a rollback.
 
 A worker running a plan's make step hands up a group its plan cannot settle as an escalation ticket: a `question` when its
 other groups go on meanwhile, a `blocker` when none can. The ticket's fields and what each holds are in the `wigley`
-plugin's `skills/make/escalation.md` § Ticket. Answer it in the turn it arrives, since the work waits on you: settle it
+plugin's `escalation.md` § Ticket. Answer it in the turn it arrives, since the work waits on you: settle it
 by the settle test (`auri:forms` § The settle test), or ask the user in your own form. Send the ruling as an `answer`
 with `replyTo` the ticket.

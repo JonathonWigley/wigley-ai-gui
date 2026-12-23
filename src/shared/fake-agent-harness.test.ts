@@ -3369,7 +3369,7 @@ describe('createFakeAgentHarness workflow', () => {
 
     expect(workflowEvents(first.agentEvents)).toEqual([
       turnStarted,
-      skillStarted('wigley:feature', ''),
+      skillStarted('wigley:build', ''),
       planWritten,
       turnEnded,
     ]);
@@ -3380,9 +3380,9 @@ describe('createFakeAgentHarness workflow', () => {
     const make = harness.start(request, second.events);
     const steps = [
       {
-        text: `/wigley:make ${planDir}`,
+        text: `/wigley:build ${planDir}`,
         events: [
-          skillStarted('wigley:make', planDir),
+          skillStarted('wigley:build', planDir),
           turnStarted,
           planWritten,
           turnEnded,
@@ -3458,14 +3458,14 @@ describe('createFakeAgentHarness workflow', () => {
     const { agent, agentEvents } = await startedProcess(files);
 
     agent.send({
-      text: `/wigley:feature ${FAKE_WORKFLOW_FEATURE_TEXT}`,
+      text: `/wigley:build ${FAKE_WORKFLOW_FEATURE_TEXT}`,
       images: [],
     });
     await settle();
 
     expect(await files.read(planPath)).toBe(fakeWorkflowPlan(0, 0));
     expect(workflowEvents(agentEvents)).toEqual([
-      skillStarted('wigley:feature', FAKE_WORKFLOW_FEATURE_TEXT),
+      skillStarted('wigley:build', FAKE_WORKFLOW_FEATURE_TEXT),
       turnStarted,
       planWritten,
       turnEnded,
@@ -3475,9 +3475,9 @@ describe('createFakeAgentHarness workflow', () => {
   it.each([
     {
       case: 'makeOfAFolderNeverWritten',
-      text: '/wigley:make /p/elsewhere',
+      text: '/wigley:build /p/elsewhere',
       events: [
-        skillStarted('wigley:make', '/p/elsewhere'),
+        skillStarted('wigley:build', '/p/elsewhere'),
         turnStarted,
         turnEnded,
       ],
@@ -3549,12 +3549,12 @@ describe('createFakeAgentHarness workflow', () => {
 
   const makeSteps = [
     FAKE_WORKFLOW_FEATURE_TEXT,
-    `/wigley:make ${planDir}`,
+    `/wigley:build ${planDir}`,
     FAKE_WORKFLOW_STEP_TEXT,
     FAKE_WORKFLOW_STEP_TEXT,
   ];
 
-  // `nextChanges` are the changes the next process's `/wigley:make` makes.
+  // `nextChanges` are the changes the next process's `/wigley:build` makes.
   it.each([
     {
       case: 'featureWriteLands',
@@ -3620,7 +3620,7 @@ describe('createFakeAgentHarness workflow', () => {
       release();
       changes.length = 0;
       const next = harness.start(request, recordingEvents().events);
-      next.send({ text: `/wigley:make ${planDir}`, images: [] });
+      next.send({ text: `/wigley:build ${planDir}`, images: [] });
       await settle();
 
       expect(changes).toEqual(nextChanges);
@@ -3652,7 +3652,7 @@ describe('createFakeAgentHarness workflow', () => {
     ).toEqual([true, false]);
     expect(workflowEvents(agentEvents)).toEqual([
       turnStarted,
-      skillStarted('wigley:feature', ''),
+      skillStarted('wigley:build', ''),
       turnEnded,
     ]);
   });

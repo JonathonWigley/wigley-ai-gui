@@ -13,7 +13,7 @@ export const SAMPLE_AURI_FILE: AuriFile = sampleAuri as AuriFile;
 
 export { SAMPLE_PLUGIN_NAME };
 
-export type SampleWorkflowId = 'small' | 'medium' | 'large' | 'spike';
+export type SampleWorkflowId = 'build' | 'spike';
 
 // The sample declaration `id` as the engine enables it: qualified under
 // `pluginName`, with the sample's `planFormat`. Each call builds a fresh copy,

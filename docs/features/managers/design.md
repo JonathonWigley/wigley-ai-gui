@@ -90,7 +90,7 @@ reference file on the trigger the core's table names.
   and leaves the rules out.
 - **Worker** is a row linked to one manager. A session a manager starts with `start_session` is linked at launch:
   chat's `LaunchRequest.startedBy` carries the caller's row id to the `sessionOpened` event, and the `managers` plugin
-  links the new row when the starter is a manager. A build session a worker starts with Make in new session is linked to
+  links the new row when the starter is a manager. A build session a worker starts with Build in new session is linked to
   the worker's manager and cards (workflow's `addLaunchLink`) as soon as its row exists, so the plan session's close
   comes after the link; a plan session with cards and no manager passes its cards the same way (Card links and moves). A
   row action attaches any other row to a manager, or detaches it.
@@ -690,7 +690,7 @@ tag and at each start once `managers.json` is read, and takes it off at the unta
   `sessions.activity`, so a main restart reads it again with no page report), else `Reviewing` while `forms.held` holds a round this manager reviews, at either stop, or while a worker's flow is held for this manager's review (`isHeldForReview` with `review.reviewer` this row, § The plan-ready hold), else `Managing`. A flow in `revising` or `released` does not count.
 - **Needs-you count**: the base's `needYou` is the count of the manager's initiatives that need you, so the tag reads
   `Managing · 2 need you`, and `Managing` alone at 0. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
-- **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
+- **A workflow run nests**: a workflow skill the manager loads for its own edits draws as a second, smaller tag after the
   Manager flow's tag in the session hub's header and its strip; its checklist draws no section in the hub (the workflow
   plugin draws no side pane for a flow with a base), so the hub holds the Session header, Main agent, Initiatives and
   Messages. It never moves the row off the Manager flow. The manager's card in the sessions side bar draws neither
@@ -888,8 +888,9 @@ row shows it. The demo step's managers are not chat-only.
   and it starts a resting manager.
 - **Blank items filled by the manager**: `release_round` takes `answers` for items whose user status is `untouched`:
   one entry per item with the manager's pick, its `research` and a one-line cite, checked as `answer_round`'s entries
-  are, and refused whole on a look sign-off or a memory review. The release keeps the review `pass_round` saved. Each fill is saved `settled_by: reviewer` with the cite
-  after the user's own note in its notes, and `answered_by` stays `user`. A reopened form shows a filled item as the
+  are, and refused whole on a look sign-off or a memory review. The release keeps the review `pass_round` saved. Each fill is saved with the cite
+  after the user's own note in its notes and listed in the saved body's `reviewer_filled`, so the agent gets it marked
+  `settled_by: reviewer` from the live call and from the saved file alike, and `answered_by` stays `user`. A reopened form shows a filled item as the
   user left it, with no pick, so the fill never reads back as the user's own.
 - **Form notes become a card**: when the user submits a form holding any note, the forms plugin emits `notesSubmitted`
   (round id, heading, owner row, presenter row, the form note first, then each shown item's notes). Managers'
@@ -954,7 +955,7 @@ chat's user path, never the mailbox, since a mailbox message never approves a ga
 
 ## The plan-ready hold
 
-A worker whose workflow reaches a stage that declares a manager review (the Large workflow's plan-ready stage) is held
+A worker whose workflow reaches a stage that declares a manager review (the Build workflow's plan-ready stage) is held
 there until its manager acts (`docs/features/workflow/design.md` owns the hold: its record, row tag and strip). The
 managers plugin supplies the reviewer through the presenter route and reads the hold in three places:
 
@@ -966,8 +967,8 @@ managers plugin supplies the reviewer through the presenter route and reads the 
 The manager acts through three commands run with `run_command` and `session` the worker's row: `workflow.approveReview`,
 `workflow.sendBackReview` (at most 2 per plan file) and `workflow.handReviewToUser`; they run with no Allow
 (§ Sessions and workflow with no Allow). The manager never blocks on the worker (D33): the hold waits with no countdown,
-survives the manager's stop and an app restart, and ends through the manager's commands, the user's own Clear & make
-or Make in new session (which records a `stage-released` event for the manager), the worker leaving the stage, or an
+survives the manager's stop and an app restart, and ends through the manager's commands, the user's own Clear & build
+or Build in new session (which records a `stage-released` event for the manager), the worker leaving the stage, or an
 unlink. The manager's steps are `agent-plugin/rules/manager-reference/reviewing-plans.md` § A held plan.
 
 ## Model and effort
@@ -1041,9 +1042,10 @@ each event is delivered (§ Delivery there).
   - A turn end whose mail to the manager could not be read (the read failed or took over 5 s): the run's terminal
     action is unknown, so the `worker-stopped` leads the manager's next turn and never starts one. It names no
     terminal action and its body adds `Mail not read: <reason>.`
-  - `worker-ended`: a process that died mid-turn with no terminal action wakes the manager (`interrupt`); any other
-    process end leads its next turn. `worker-stalled` is `next-turn`, except the stall mark below that wakes the
-    manager once per wait (managers/D58).
+  - `worker-ended`: a process that died with no terminal action, mid-turn or while the worker waited on its own work,
+    wakes the manager (`interrupt`); any other process end, a user's stop of a waiting worker among them, leads its next
+    turn. `worker-stalled` is `next-turn`, except the stall marks below that wake the manager: once per wait for no
+    commit (managers/D58), and once per finished turn that still waits when nothing it waits on still runs.
 - **Why so few wakes**: in 3 days managers took 98 worker-stop wakes for $27; 89 needed nothing, at $0.20–0.30 each,
   since manager contexts run 150–175k (R46.4; R26.3 found the same shape earlier at lower cost). A stop that moves a
   card tells the manager nothing the board does not already show. The mailbox's policy delivers each kind
@@ -1053,23 +1055,45 @@ each event is delivered (§ Delivery there).
   background task such as a dev server — is still heard within that time of the wait's start. At its time a worker in
   a turn is left to that turn's end and the timer armed again; a worker idle and still waiting gets a
   `worker-stalled` event, `… waits past the stall time.`, with a line naming the minutes since the wait began and how
-  many subagents or tasks still run, and the timer is armed again for the next mark. Each mark reads the worker's
-  commits since its last `worker-stopped` whose facts were read; the first mark of a wait that finds none wakes the
-  manager (`data.needsManager`, the body adding `It has made no commit since its last stop.`), so the turn the held
-  stops lead does come, and a failed or timed-out read wakes nothing. A worker whose wait ended with no
-  turn after it gets its `worker-stopped` event then. A turn end that is not held, its process end, its close and its
-  clear drop the timer.
+  many subagents or tasks still run, then the waited items, and the timer is armed again for the next mark. Each mark
+  reads the worker's commits since its last `worker-stopped` whose facts were read; the first mark of a wait that finds
+  none wakes the manager (`data.needsManager`, the body adding `It has made no commit since its last stop.`), so the
+  turn the held stops lead does come, and a failed or timed-out read counts as a commit made. A wait that ends while the
+  worker is idle and no turn follows within 60 s runs the mark at once: the worker gets its `worker-stopped` event, the
+  body adding `What it waited on ended, and no turn of its own followed.` The 60 s is because, of 1,060 waits that
+  ended, the worker's own turn followed within 53 s in all but one; a stall mark that comes due inside them is put off
+  to the next one. When the row reads differently once the mail and facts are read (a turn, new work, or its process
+  ended or running again), the event is not sent and the timers are armed again, so the wait is decided again. A worker
+  whose process has ended by then gets `worker-ended` instead: after a user's stop it leads the manager's next turn, and
+  otherwise it carries `The work it waited on ended with it.` and wakes the manager unless the run had a terminal
+  action. A turn end that is not held, its process end, its close and its clear drop the timer.
+- **Waited items**: `waited-work.ts` holds, in memory, the subagents and background tasks each worker waits on, from
+  chat's agent events. Each item's line says `running`, `no longer running` or `unknown if it still runs`, and when it
+  was last active. A task is looked up when a wait begins, at each later held turn end and at each mark, so a task
+  started and gone between two lookups reads `unknown if it still runs`. At a mark its state comes from one process
+  sample: found is `running`; a task found earlier, gone now with its root process, is `no longer running`; anything
+  else is `unknown if it still runs`. A subagent is `running` when it had an event in the last 10 minutes or owns a
+  running task, else `unknown if it still runs`, never `no longer running`; of 355,373 gaps between a subagent's
+  events in the app's logs, only 188 were longer than 10 minutes. Items are listed `no longer running` first, then
+  unknown, then running, the quietest first, at most 10, and a count the app has no record of is named as unknown.
+  A subagent is
+  also `running` when a subagent under it that was not launched in the background is, through every level, since it
+  has no events of its own while it waits on that call. When every item is no longer running and they cover chat's
+  running count, the body adds `Nothing it waits on still runs.` and the mark wakes the manager, once per finished turn
+  that still waits, whatever its commits.
 - **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the
   same manager — the same way of stopping, the same stage, the same last reply entry, the same last message sent to
-  the worker, the same terminal action, the same need of the manager and the same refusal reason — is not sent, so a
-  turn that wrote no new reply does not send the manager the same event again, while a nudged turn that wrote nothing
-  still sends one. A process end always sends, and a send the mailbox refused is not counted as sent.
+  the worker, the same terminal action, the same need of the manager, the same refusal reason and, for a stall, the
+  same liveness of the wait (dead; quiet, with any subagent unknown; or running) — is not sent, so a turn that wrote no
+  new reply does not send the manager the same event again, while a nudged turn that wrote nothing still sends one. A
+  process end and the wake for a wait with nothing still running always send, and a send the mailbox refused is not
+  counted as sent.
 - **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
   (check states, diff, deleted and skipped tests, commits since the last run-ending `worker-stopped`, whether or not it needed the manager), waited on
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not
   read: <error>.` line says; `gate`, the stop gate's outcome since that stop; and `flagged`, this
   worker's flagged run-ending events in a row, whether or not they needed the manager. An event that is not run-ending
-  or whose facts read failed carries the streak unchanged. The body adds a line each after the hook lines (a `Mail not
+  carries the streak unchanged, and so does one with no flag whose facts, or one root's, were not read. The body adds a line each after the hook lines (a `Mail not
   read: <reason>.` line when the mail read missed), ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
   `worker-ended` and
   `worker-stalled` carry null, null and 0. The rules, wording and flags are in
@@ -1499,7 +1523,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
 - **Hidden capture** (form 1796610114-ee59ac17 Q2): every user message becomes a card, but only one the manager
   routes shows, and capture adds no chat line, since a visible card per message was the noise the user objected to.
 - **A base flow, not a claim**: the manager row's tag comes from the managers plugin through the workflow's
-  `setBase`, so the size skills a manager loads keep running as nested runs and no `auri.json` names a manager.
+  `setBase`, so the workflow skills a manager loads keep running as nested runs and no `auri.json` names a manager.
 - **A high-level card, detail in the session**: the side bar answers "which manager needs me"; what a manager is
   doing, its asks and what reached it, show in its own session's hub; the card says only whether the manager needs
   the user.

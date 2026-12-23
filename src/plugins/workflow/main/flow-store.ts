@@ -8,6 +8,7 @@ import { isJsonObject, isStringArray } from '../../../shared/json';
 import {
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
+  type DeclaredWorkflow,
   isBusy,
   type RunStart,
   type SessionFlow,
@@ -27,11 +28,13 @@ export const FLOWS_FILE = 'flows.json';
 // lacks, holds no `runStart` when the saved one is of another shape, and sits
 // on the Checklist flow, keeping only its checklist, its `runStart` and running
 // state, when it was saved with no workflow or on a retired level id.
-// A flow saved on any other workflow keeps it, registered or not. No flow's
+// A flow saved on any other workflow keeps it, registered or not, until
+// `retire` moves every saved flow whose workflow id it says yes for to the
+// Checklist flow the same way, under the save time it has. No flow's
 // base is saved: every flow opens with none, and its setter sets it again.
-// `put`, `putKeepingSavedAt`, `rekey`, `carry`, `drop`, `open` and
-// `forgetFlows` each write the whole file, as does a `dropCopies` that deleted
-// an entry, one write after another in call order; a write that
+// `put`, `putKeepingSavedAt`, `rekey`, `carry`, `drop`, `open`, `forgetFlows`, a
+// `retire` that moves a flow and a `dropCopies` that deleted an entry each write
+// the whole file, one write after another in call order; a write that
 // fails is logged and the next change writes again. `flushed` resolves once
 // every write asked so far has settled, so a store stopped before a restart
 // leaves the file current for the next store's `load`. `rekey`, `carry`,
@@ -43,6 +46,7 @@ export const FLOWS_FILE = 'flows.json';
 // creating a store deletes every key the slot still holds.
 export interface FlowStore {
   load(): Promise<void>;
+  retire(isRetired: (workflowId: string) => boolean): void;
   // Open sessions only.
   get(sessionId: string): SessionFlow | null;
   // The host session id the session's flow is held under now; null for a
@@ -210,6 +214,18 @@ export function createFlowStore(deps: {
         });
       }
     },
+    retire(isRetired) {
+      let isMoved = false;
+      for (const [hostSessionId, { flow, savedAt }] of saved) {
+        if (isRetired(flow.workflow)) {
+          saved.set(hostSessionId, { flow: onChecklistFlow(flow), savedAt });
+          isMoved = true;
+        }
+      }
+      if (isMoved) {
+        write();
+      }
+    },
     get: (sessionId) =>
       opened.has(sessionId) ? (flows.get(sessionId) ?? null) : null,
     hostIdOf: (sessionId) => opened.get(sessionId) ?? null,
@@ -312,8 +328,8 @@ function fileFlowOf(flow: SessionFlow): FileFlow {
 // that field lacks, without the `state`, `missedLevel` and `settledTaskIds`
 // fields a file written before their removal holds or a `base` a file may
 // carry, with a `runStart` of another shape as null (its switch is not
-// written), and a flow saved with no workflow or on a retired level id on the
-// Checklist flow.
+// written), and a flow saved with no workflow or on an id of
+// `RETIRED_WORKFLOW_IDS` on the Checklist flow.
 function loadedFlow(saved: FileFlow): SessionFlow {
   const {
     state: _removedState,
@@ -343,7 +359,8 @@ function loadedFlow(saved: FileFlow): SessionFlow {
 
 // The level plugins' ids from before declared workflows: no installed plugin
 // can hold them, so their runs start over. Any other unregistered id may come
-// back (a refused `auri.json`, a plugin reinstalled, a late `addWorkflow`).
+// back (a refused `auri.json`, a plugin reinstalled, a late `addWorkflow`)
+// unless `isDroppedWorkflow` says its plugin dropped it.
 // A one-release bridge: remove once saved flows have moved off them.
 const RETIRED_WORKFLOW_IDS: ReadonlySet<string> = new Set([
   'workflow-spike',
@@ -351,6 +368,21 @@ const RETIRED_WORKFLOW_IDS: ReadonlySet<string> = new Set([
   'workflow-medium',
   'workflow-large',
 ]);
+
+export function isDroppedWorkflow(
+  workflowId: string,
+  declared: readonly Pick<DeclaredWorkflow, 'id' | 'pluginName'>[],
+): boolean {
+  const colon = workflowId.indexOf(':');
+  if (colon === -1) {
+    return false;
+  }
+  const pluginName = workflowId.slice(0, colon);
+  return (
+    declared.some((entry) => entry.pluginName === pluginName) &&
+    !declared.some((entry) => entry.id === workflowId)
+  );
+}
 
 // A new Checklist flow with `flow`'s checklist, `runStart` and running state:
 // an unwritten switch still needs writing.

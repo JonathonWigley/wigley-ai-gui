@@ -76,8 +76,9 @@ sure of as its `recommend`, the reason in its `rationale` in plain words.
 ## The user's answers
 
 Check the user's answers against their earlier decisions, the form's notes, and what each pick leaves undefined for the
-worker. With nothing to question, `release_round`. Otherwise `return_round`, one callout per item you question, saying
-what to check and never a pick of yours.
+worker, and carry them to the other tasks they change (`manager.md` § Delegating). With nothing to question,
+`release_round`. Otherwise `return_round`, one callout per item you question, saying what to check and never a pick of
+yours.
 
 When the user leaves items blank and a note asks you to answer them, call `release_round` with `answers`: one entry per
 such item, with your pick, its `research` and a cite line.
