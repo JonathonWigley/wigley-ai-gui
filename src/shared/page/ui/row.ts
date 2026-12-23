@@ -46,8 +46,6 @@ export function row(options: RowOptions): HTMLElement {
 // runs `onClick` unless the root is `is-disabled`.
 export function rowAction(root: HTMLElement, onClick: () => void): void {
   root.classList.add('ui-row--action');
-  // Added ahead of the focus listeners, so `onClick` runs before a click gives
-  // focus back.
   root.addEventListener('click', () => {
     if (!root.classList.contains('is-disabled')) {
       onClick();

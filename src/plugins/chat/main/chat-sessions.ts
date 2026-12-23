@@ -3956,8 +3956,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // Shows that the row's turn ended with its process while the app was closed,
-  // and tells the parts that wait on its end.
   function noteTurnLost(session: HeldSession) {
     addNotice(session, QUIT_DURING_TURN_TEXT, 'info');
     if (session.hostId !== null) {

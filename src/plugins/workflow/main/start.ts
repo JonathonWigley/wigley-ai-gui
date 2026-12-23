@@ -1001,8 +1001,6 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         undefined,
       );
     });
-    // A revision whose turn died with its process ends as replayed events, so
-    // no countdown starts.
     events.on('chat.turnLost', ({ sessionId, hostSessionId }) => {
       void whenReady(
         () =>

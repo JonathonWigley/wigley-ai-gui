@@ -49,8 +49,6 @@ const STRANDED_WORDS: Record<CloneStranded['reason'], string> = {
   'switch-failed': 'branch switch failed with changes',
 };
 
-// The age at which a reset mark counts as crashed and blocks no claim; mirrors
-// unity-pool's `RESET_STALE_SECONDS`.
 const RESET_STALE_MS = 900_000;
 
 const ORDINAL_SUFFIXES: Readonly<Record<number, string>> = {

@@ -75,8 +75,6 @@ export interface StageReviewsDeps {
   clock: Clock;
   flowOf(sessionId: string): SessionFlow | null;
   flows(): readonly SessionFlow[];
-  // Writes these fields with no fold as a live change, which stamps the save
-  // time, so a replay of anything earlier folds nothing into them.
   setReviewNow(
     sessionId: string,
     patch: Partial<Pick<SessionFlow, 'review' | 'reviewSendBacks'>>,

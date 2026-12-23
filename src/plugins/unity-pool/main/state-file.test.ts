@@ -261,7 +261,6 @@ describe('readStateFile', () => {
     expect(clone3Of(read)?.stranded).toMatchObject(expected);
   });
 
-  // A key left out is a state file written before the tool held reset marks.
   it.each<{ name: string; mark: object; expected: object | null }>([
     {
       name: 'present',

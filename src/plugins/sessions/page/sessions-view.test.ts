@@ -544,9 +544,6 @@ describe('sessions view side bar', () => {
     expect(headerOf(setup, 'beta').title).toBe('beta');
   });
 
-  // A header is draggable, so its press keeps the default that moves focus to
-  // the rows box; the composer never got it back. The star sits inside the
-  // header, so its click reaches the header too.
   it.each([
     { pressed: 'session-group-header', pressEnd: 'mouseup', end: 'click' },
     { pressed: 'session-group-header', pressEnd: 'dragstart', end: 'dragend' },

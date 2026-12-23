@@ -46,7 +46,6 @@ export interface CloneWarmup {
   error: string | null;
 }
 
-// A reset under way, or one that crashed and left its mark.
 export interface CloneResetting {
   startedAt: number;
 }

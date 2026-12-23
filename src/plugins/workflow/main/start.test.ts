@@ -3863,8 +3863,6 @@ describe('workflowMainPart › stage review', () => {
     expect(mailOf(workflow)).toEqual([['stage-held', ['m1']]]);
   });
 
-  // Breaks if a send-back keeps the save time, so the replay after a restart
-  // folds the old turn end again and holds the unrevised plan.
   it('Restart_AfterASendBackOfAReplayedHold_StaysRevisingUntilALaterTurnEnd', async () => {
     const data = await savedFlowData({
       workflow: LARGE_ID,
@@ -3904,8 +3902,6 @@ describe('workflowMainPart › stage review', () => {
     handOff: null,
   };
 
-  // Breaks if a revision whose process died with the app is never held again,
-  // or a turn cut off elsewhere is folded as ended.
   it.each<{
     name: string;
     saved: Partial<SessionFlow>;
@@ -3997,7 +3993,6 @@ describe('workflowMainPart › stage review', () => {
     },
   );
 
-  // Breaks if a turn cut off outside a revision is folded as ended.
   it('TurnLost_WithNoRevision_ChangesNothing', async () => {
     const data = await savedFlowData({
       workflow: LARGE_ID,

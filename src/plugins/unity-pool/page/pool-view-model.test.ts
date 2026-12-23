@@ -676,8 +676,6 @@ describe('panelInput', () => {
       rowClosed: true,
     }),
     strandedClone(12, { row: 'row-y', reason: 'session-ended-dirty' }),
-    // Claimable stranded clones, then a free one, each under a reset mark:
-    // running, at the stale limit, running.
     {
       ...strandedClone(13, { reason: 'session-ended-dirty' }),
       resetting: { startedAt: NOW - 899_999 },

@@ -314,8 +314,6 @@ describe('createStageReviews › hand-off', () => {
     expect(subject.mail.sent.map((request) => request.body)).toEqual([body]);
   });
 
-  // Breaks if the demo's links, which answer no reviewer, leave a held record
-  // with no hand-off, which the manager reads as a lost one.
   it('folded_RevisionEndsWhileTheDemoRuns_SendsStageHeldToTheRecordsReviewer', async () => {
     const before = { ...READY, turnRunning: true, review: REVISING };
     const subject = startReviews(before, { reviewer: null, demo: true });
