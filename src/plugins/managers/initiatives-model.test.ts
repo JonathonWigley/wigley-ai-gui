@@ -104,7 +104,7 @@ describe('needsYou', () => {
 describe('initiativesModel', () => {
   // Breaks if a card lands in two buckets or a wrong one, a card shows one reason for several waits or leaves their
   // order, the unrouted mark is read as `input` on an unrouted capture or as `unrouted` on a routed card, a
-  // hidden capture shows, an absent worker row or any but the newest present one is taken, a parked card shows, Next
+  // hidden capture shows, a closed row or any but the newest open one is taken, a parked card shows, Next
   // takes a card with a session, an unlisted route, an ask, an offered relay or a duty before it is due, or loses its
   // order, Done today reads `updated` or misses its edge at `since`, or another bucket leaves ledger order.
   it.each<{
@@ -178,7 +178,7 @@ describe('initiativesModel', () => {
       expected: {},
     },
     {
-      case: 'newest present worker of rows',
+      case: 'newest open row of rows',
       cards: [
         card('I1', 'in progress', {
           route: 'worker',
@@ -309,9 +309,10 @@ describe('initiativesModel', () => {
         id,
         reasons.map(({ reason, waits }) => [reason, waits.kind]),
       ]),
-      inProgress: model.inProgress.map(
-        ({ initiative: { id }, workerRowId }) => [id, workerRowId],
-      ),
+      inProgress: model.inProgress.map(({ initiative: { id }, rowId }) => [
+        id,
+        rowId,
+      ]),
       next: model.next.map(({ id }) => id),
       doneToday: model.doneToday.map(({ id }) => id),
     }).toEqual({

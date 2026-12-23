@@ -53,12 +53,12 @@ function waiting(
   return { waits: [{ kind, text }] };
 }
 
-// What the fakes answer: the manager sessions, each held one's waiting count, each manager's workers and initiatives,
+// What the fakes answer: the manager sessions, each held one's waiting count, the open rows, each manager's initiatives,
 // each row's tone, the manager title of each ledger, and the clock.
 interface World {
   managers: Set<string>;
   held: Map<string, number>;
-  workers: Map<string, { rowId: string; title: string }[]>;
+  openRows: { rowId: string; title: string }[];
   initiatives: Map<string, Initiative[]>;
   tones: Map<string, ActivityTone>;
   managerTitles: Map<string, string>;
@@ -99,7 +99,7 @@ function setUp(world: World, sessionIds: readonly string[]) {
     isManager: (sessionId) => world.managers.has(sessionId),
     heldOf: (managerId) => world.held.get(managerId) ?? null,
     initiativesOf: (managerId) => world.initiatives.get(managerId) ?? [],
-    workersOf: (managerId) => world.workers.get(managerId) ?? [],
+    openRows: () => world.openRows,
     managerTitleOf: (ledger) => world.managerTitles.get(ledger) ?? null,
     toneOf: (rowId) => world.tones.get(rowId) ?? 'idle',
     titleOf: (rowId) => rowId,
@@ -275,7 +275,7 @@ function worldOf(overrides: Partial<World>): World {
   return {
     managers: new Set(['m1']),
     held: new Map(),
-    workers: new Map([['m1', [{ rowId: 'w1', title: 'Intake Tool Plan' }]]]),
+    openRows: [{ rowId: 'w1', title: 'Intake Tool Plan' }],
     initiatives: new Map([
       [
         'm1',
@@ -629,7 +629,7 @@ describe('createHubSections', () => {
       case: `toggle opens one fold of one session (${text})`,
       world: worldOf({
         managers: new Set(['m1', 'm2']),
-        workers: new Map(),
+        openRows: [],
         initiatives: new Map([
           ['m1', FOLDED_CARDS],
           ['m2', FOLDED_CARDS],

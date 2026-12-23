@@ -225,6 +225,8 @@ Review base: 8686615660f150a60d28885952d8df48c900cd36
 - design.md names verdict among the once-only card events, as the code does — the line listed three — one word if wrong · group 09
 - The install target takes one trailing parenthetical with none inside it — task 02 says a target naming a second thing never counts, and its pinned pattern let one through — a nested aside leaves the card open · group main agent
 - A resume also links kept cards whose ledger is not read now — task 08 names cards the last list shows open, and an unread card is not a closed one — a card closed meanwhile sends one card-refused · group main agent
+- Review findings 6, 7 and 8 get one fix: card sync ignores a ledger read that started before the card had its last landed write (LedgerState and LedgerInitiatives gain asOf, CardSync gains writesLanded) — the manager asked for the shared cause to be fixed where wants and reads are compared — a card waits one more read before it is compared · main agent
+- Card sync asks for one more read of the ledger after each landed write (deps gain reread) — intake appends to the ledger before it commits and answers, so the read the file watch starts can predate the answer with none after it — one more intake show per landed write · main agent
 
 ### Fixes in place
 - main/card-wants.ts rename — a renumber onto a card the same row still links left a link and a pending unlink of one card — the pending unlink is dropped · group 04

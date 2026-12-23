@@ -172,7 +172,7 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
   install cards), `kind` `confirmed`, `changed` or `disproved` and `at` its epoch ms, or null. An item whose verdict
   does not read is skipped like any other unreadable field.
 - `owner` names who has it: a worker's session title, `manager`, or the owner manager on a relayed card.
-- `rows` lists the app row ids of the workers linked to the card (Card links and moves).
+- `rows` lists the app row ids of the sessions linked to the card, workers or not (Card links and moves).
 - `until` is `reset` on a card parked until the token reset (The reset list), else null.
 - `origin` is `{ ledger, id, words }` on a relayed card (Relay and pick), else null.
 - `waits` is what the card waits on from the user, one entry per kind: a list of `{ kind, text }` with `text` a short
@@ -273,10 +273,14 @@ and holds the app's one write queue for 20 s at most.
 - **Fields the app holds**: a card's `rows`, its `plan` and its `answer`, `review` and `input` waits, plus the line an
   unlink leaves. These are state: each part of
   the app says what it wants on a card (`CardWants`, `card-wants.ts`, kept in `managers.json` so a restart keeps it),
+  and the card sync (`card-sync.ts`) sends the moves that bring the ledger to it. When a want changes, it sends what
   the card's last read lacks (every move when the card has no read yet) and any pending unlink or clear, since the
   last read may predate the move it ends; after every read, it sends what that read shows the card lacks. The start
-  sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants. A move the ledger already holds comes back `unchanged`, so a resend
-  from a lagging read costs one short run and changes nothing. Each part sets and clears only its own want; the parts
+  sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants.
+  A ledger read that started before a card's last landed write says nothing about that card: card sync skips the card
+  until a read that started after it, and asks for that read itself after each landed write. A pending unlink ends only
+  when such a fresh read shows the row gone. A move
+  the ledger already holds comes back `unchanged`, so a resend costs one short run and changes nothing. Each part sets and clears only its own want; the parts
   keep no record of what they sent.
 - **Every card's ledger is read** (Every card's ledger is read, below): the sync judges each card against its
   ledger's last read, and writes nothing to a ledger it has no read of.
@@ -371,7 +375,7 @@ domain's aliases, so the sync knows where every card it holds stands:
     segments or more. The link unlinks nobody, and a manager session is never linked.
   - Only a reported plan counts, not one inferred from a file write, and a replayed report links nothing. The app keeps
     reports in memory: after a restart a session links at its next report, and so does a card given its `plan` after a
-    report.
+    report. A plan reported before the first good list is matched once that list is shown.
   - Each card a session holds takes the folder the session reports as its `plan`, a card linked to it later included.
     When the folder is deleted, each open card whose `plan` this session set last loses it. A folder that comes back, as
     after a branch switch, is written again on the open cards no other session has set since.
@@ -383,11 +387,12 @@ domain's aliases, so the sync knows where every card it holds stands:
     `closed at <step>` when its workflow declares the stage, its plan folder, and for a worker the first line of the last
     message it sent its manager. A row already gone when the app starts gets `its session was gone when the app
     started`. The tool puts the line in the card's note when that leaves an `in progress` card with no session. The
-    card's manager gets one `cards-stopped` event (`next-turn`) naming the open `in progress` cards, ask cards aside,
-    that no other session holds; a row found gone at app start sends none.
+    card's manager gets one `cards-stopped` event (`next-turn`) naming the open `in progress` cards that no other session
+    holds, ask cards and cards a finished result is closing aside; a row found gone at app start sends none.
   - A session resumed after its close comes back as a new row. The open cards it held, kept by its harness session id in
-    `managers.json` (200 sessions at most), are linked to that row once the first good list is in. Its manager link is
-    not restored, and a row resumed as a manager takes none.
+    `managers.json` (200 sessions at most), are linked to that row once the first good list is in. The resume waits for a
+    running close of the same session, and takes back a kept card whose ledger is not read at that moment, holding its
+    link until the ledger reads. Its manager link is not restored, and a row resumed as a manager takes none.
 - **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one event of a linked session into wants and events
   for that session's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes. A linked
   session is any non-manager session that holds a card, a worker or not; only a worker's `result` closes cards.
@@ -532,14 +537,14 @@ allows it: an `intake` older than the settle event refuses a whole ledger that h
 ## Refused moves
 
 A move the tool refuses for good (`refused`: a closed, moved or unknown card) that the user's board still expects — a
-worker's link, the close on its result, an install card — reaches the manager that owns the ledger as one
+worker's link, the close on its result, the close of an install the running app already is, an install card — reaches the manager that owns the ledger as one
 `card-refused` mailbox event, sent once per refused move — the tool's `refused`, or a card on a ledger no listed
 ledger or alias names (Every card's ledger is read): the card, the move in plain words (`link worker <row>`,
-`close it on a worker's result`, `open an install card`) and each reason line the tool printed. It leads the
+`close it on a worker's result`, `close it as installed`, `open an install card`) and each reason line the tool printed. It leads the
 manager's next turn (`next-turn`) and wakes no resting manager: the card already holds what the user sees, and the
 manager decides whether to reopen it or let it be. A card on a ledger no domain holds goes to the one real manager of
 its linked workers, and to no one when the workers map to none or to several. The sync drops the move after sending, so a refusal is never sent again for the same
-want. A refused `start`, waits, clear or unlink is logged and its want dropped, with no message: the card closed or
+want. A refused `start`, waits, clear, plan or unlink is logged and its want dropped, with no message: the card closed or
 moved, and the close already cleared its waits.
 
 The wants are the whole truth for the waits the app holds (`answer`, `review`, `input`) on the ledgers this app's own
@@ -1188,7 +1193,8 @@ goes through. The close is the user's own close: it ends the link and queues the
   id and title, the request (cut at 1,500 code points, with the `intake show` command for the rest), the goal, each
   `Done when` line not dropped with whether it is met, and the plan. It is a block of its own after the pinned rules, so a
   compaction re-sends it alone. A change to it alone wakes no running worker: only a change of which cards a worker
-  holds, of its manager's rules or of its decisions sends `link-changed`.
+  holds, of a held card's title (the cards line names it), of its manager's rules or of its decisions sends
+  `link-changed`.
 - **The note's order**: the head line naming the manager, the cards line, the pinned worker rules, the cards block,
   the research index,
   each node's `Rules from <node>:` block followed by its `Brief from <node>:` block (root first), then the decisions

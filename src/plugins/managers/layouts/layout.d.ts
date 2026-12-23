@@ -5,10 +5,10 @@
 // Needs you); under its title while it is folded, as the brief build of the row part `managers.cardLine`, the app draws
 // one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section
 // (chat's side part `managers.initiatives`), the app draws one `initiatives`: the stop hold while one is up, then the
-// cards that need the user, then the cards in progress with their workers, then the folds At token reset, Parked and
-// Done today. The app sets `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns,
-// `<name>` being the layout that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS
-// selects only its own parts.
+// cards that need the user, then the cards in progress with their sessions, then the cards that start next, the ones
+// past the first few behind a fold, then the Done today fold. The app sets `data-layout-owner="managers"` and
+// `data-layout="<name>"` on the element each part returns, `<name>` being the layout that drew it, so
+// `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own parts.
 //
 // The app keeps:
 // - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;
@@ -37,8 +37,8 @@ export interface WorkerLineInput {
   text: string;
 }
 
-// A worker linked to a card in progress: its row, its title, and the tone of the activity its row shows, `idle` for
-// none.
+// A session linked to a card in progress, a worker or not: its row, its title, and the tone of the activity its row
+// shows, `idle` for none.
 export interface InitiativeWorkerInput {
   rowId: string;
   title: string;
@@ -106,7 +106,7 @@ export interface NeedsYouCardInput {
 }
 
 // An open card that waits on nothing and has a session: `id`, `title`, `request` and `verdict` as a Needs you card's;
-// `worker` the newest of the manager's present workers linked to it.
+// `worker` the newest open session linked to it.
 export interface InProgressCardInput {
   id: string;
   title: string;

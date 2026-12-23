@@ -24,8 +24,13 @@ function setUp(
     cards?: readonly PlanCard[];
     held?: Record<string, readonly CardId[]>;
     holdsMatches?: boolean;
+    isUnlisted?: boolean;
   } = {},
 ) {
+  const firstList = deferred<void>();
+  if (options.isUnlisted !== true) {
+    firstList.resolve();
+  }
   let cards = options.cards ?? [
     card('d/I1', PLAN_A),
     card('d/I2', PLAN_A),
@@ -68,6 +73,7 @@ function setUp(
       linked.push([row, ids]);
       held.set(row, [...(held.get(row) ?? []), ...ids]);
     },
+    firstListShown: firstList.promise,
   });
   return {
     links,
@@ -77,6 +83,11 @@ function setUp(
     barred,
     setCards: (next: readonly PlanCard[]) => {
       cards = next;
+    },
+    showFirstList: async (listed: readonly PlanCard[]) => {
+      cards = listed;
+      firstList.resolve();
+      await flush();
     },
     endMatch: async (folder: string) => {
       matches.get(folder)?.resolve();
@@ -217,6 +228,31 @@ describe('createPlanLinks', () => {
 
     expect({ linked: world.linked, plans: world.plans }).toEqual({
       linked: row.linked,
+      plans: row.plans,
+    });
+  });
+
+  it.each<{
+    given: string;
+    during?(world: SetUp): void;
+    plans: [CardId, string | null][];
+  }>([
+    { given: 'the folder there', plans: [['d/I1', PLAN_A]] },
+    {
+      given: 'the folder gone before the list',
+      during: ({ links }) => links.gone('s'),
+      plans: [],
+    },
+  ])('reported_BeforeTheFirstList_LinksAfterIt: $given', async (row) => {
+    const world = setUp({ cards: [], isUnlisted: true });
+    world.links.reported('s', PLAN_A);
+    await flush();
+
+    row.during?.(world);
+    await world.showFirstList([card('d/I1', PLAN_A), card('d/I3', PLAN_B)]);
+
+    expect({ linked: world.linked, plans: world.plans }).toEqual({
+      linked: [['s', ['d/I1']]],
       plans: row.plans,
     });
   });

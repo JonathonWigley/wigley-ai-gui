@@ -49,7 +49,7 @@ const NONE: WantsRecord = {
   kept: {},
 };
 
-const NO_ITEMS: LedgerState = { kind: 'read', initiatives: [] };
+const NO_ITEMS: LedgerState = { kind: 'read', initiatives: [], asOf: 0 };
 
 // One listed snapshot's items keyed by their card; a card it lacks reads as undefined.
 type Reads = Readonly<Record<CardId, Initiative>>;
@@ -58,6 +58,8 @@ type Reads = Readonly<Record<CardId, Initiative>>;
 interface ReadOptions {
   states?: Readonly<Record<string, LedgerState | null>>;
   aliases?: Readonly<Record<string, string>>;
+  // Every read ledger's `asOf`; left out, the read is as new as the last write.
+  asOf?: number;
 }
 
 const UNREAD: ReadOptions = { states: { managers: { kind: 'unread' } } };
@@ -74,6 +76,7 @@ function setUp(saved: WantsRecord = NONE) {
   const saves: WantsRecord[] = [];
   const sends: { to: readonly string[]; body: string; data: EventData }[] = [];
   const logs: string[] = [];
+  const rereads: string[] = [];
   const fail = { save: false };
   const sync = createCardSync({
     writer: {
@@ -102,6 +105,9 @@ function setUp(saved: WantsRecord = NONE) {
         return { ok: true, id: sends.length, receipts: Promise.resolve([]) };
       },
     },
+    reread: (ledger) => {
+      rereads.push(ledger);
+    },
     log: (line) => {
       logs.push(line);
     },
@@ -120,6 +126,7 @@ function setUp(saved: WantsRecord = NONE) {
       ledgers.set(ledger, {
         kind: 'read',
         initiatives: [...initiatives, item],
+        asOf: 0,
       });
     }
     for (const [ledger, state] of Object.entries(options.states ?? {})) {
@@ -127,6 +134,12 @@ function setUp(saved: WantsRecord = NONE) {
         ledgers.delete(ledger);
       } else {
         ledgers.set(ledger, state);
+      }
+    }
+    const asOf = options.asOf ?? sync.writesLanded();
+    for (const [ledger, state] of ledgers) {
+      if (state.kind === 'read') {
+        ledgers.set(ledger, { ...state, asOf });
       }
     }
     sync.read({
@@ -141,8 +154,20 @@ function setUp(saved: WantsRecord = NONE) {
     saves.length = 0;
     sends.length = 0;
     logs.length = 0;
+    rereads.length = 0;
   };
-  return { sync, writes, script, saves, sends, logs, fail, read, forgetCalls };
+  return {
+    sync,
+    writes,
+    script,
+    saves,
+    sends,
+    logs,
+    rereads,
+    fail,
+    read,
+    forgetCalls,
+  };
 }
 
 type Setup = ReturnType<typeof setUp>;
@@ -390,7 +415,9 @@ describe('createCardSync', () => {
     },
     {
       case: 'an ended want sends its clear though the last read lacks the mark',
-      given: ({ sync }) => {
+      given: ({ sync, script }) => {
+        // The ledger held the mark already, so the read is not older than a write.
+        script.push(unchanged(A));
         sync.link('w', [A]);
         sync.setWaits('stage', A, REVIEW);
       },
@@ -887,6 +914,8 @@ describe('createCardSync', () => {
     case: string;
     given: (setup: Setup) => void;
     script: WriteOutcome[];
+    // The first read after the start, listing no item by default.
+    first?: Reads;
     reads: Reads[];
     writes: CardMove[];
     sends?: ReturnType<typeof refusal>[];
@@ -957,6 +986,7 @@ describe('createCardSync', () => {
         sync.forget('w');
       },
       script: [refused(A)],
+      first: { [A]: shown(A, { rows: ['w'] }) },
       reads: [{ [A]: shown(A, { rows: ['w'] }) }],
       writes: [unlink(A, 'w')],
       logs: [`card sync: unlink worker w on ${A} refused: ${REASONS[0]}`],
@@ -995,7 +1025,7 @@ describe('createCardSync', () => {
 
     await started(setup);
     // The first read sends what each card lacks.
-    await setup.read({});
+    await setup.read(row.first ?? {});
     for (const reads of row.reads) {
       await setup.read(reads);
     }
@@ -1426,7 +1456,10 @@ describe('createCardSync', () => {
     setup.sync.restore(() => true);
 
     await started(setup);
-    await setup.read({});
+    await setup.read({
+      [A]: shown(A, { rows: ['g'], waits: [{ kind: 'input', text: 'I' }] }),
+    });
+    await setup.read({ [A]: shown(A) });
 
     expect({ writes: setup.writes, last: setup.saves.at(-1) }).toEqual({
       writes: [unlink(A, 'g'), clear(A, 'input')],
@@ -1468,6 +1501,27 @@ describe('createCardSync', () => {
     expect(setup.writes).toEqual([link(A, 'w')]);
   });
 
+  it('unlink_StaysPendingUntilAReadShowsTheRowGone', async () => {
+    const setup = setUp();
+    setup.sync.link(WORKER, [A]);
+    await started(setup);
+    const linked = shown(A, { rows: [WORKER] });
+    await setup.read({ [A]: linked });
+    setup.sync.unlink(WORKER, [A]);
+    await flush();
+
+    await setup.read({ [A]: linked });
+    setup.sync.takeLedgerLinks(MANAGER, [linked]);
+    await flush();
+    const afterStale = setup.sync.cardsOf(WORKER);
+    await setup.read({ [A]: shown(A) });
+
+    expect({ afterStale, last: setup.saves.at(-1) }).toEqual({
+      afterStale: [],
+      last: NONE,
+    });
+  });
+
   it.each<{ case: string; folders: string[]; resent: CardMove[] }>([
     { case: 'a newer folder', folders: ['/a', '/b'], resent: [] },
     {
@@ -1494,17 +1548,175 @@ describe('createCardSync', () => {
     });
   });
 
-  it('plan_StaysWantedWhileAnotherFolderIsInFlight', async () => {
+  it.each<{
+    case: string;
+    script?: WriteOutcome[];
+    steps: Step[];
+    writes: CardMove[][];
+  }>([
+    {
+      case: 'another folder is in flight',
+      steps: [
+        ({ read }) => read({ [A]: shown(A, { plan: '/a' }) }),
+        async ({ sync, read }) => {
+          sync.setPlan(A, '/b');
+          sync.setPlan(A, '/a');
+          await read({ [A]: shown(A, { plan: '/a' }) });
+        },
+        ({ read }) => read({ [A]: shown(A, { plan: '/b' }) }),
+      ],
+      writes: [[], [plan(A, '/b')], [plan(A, '/a')]],
+    },
+    {
+      case: 'a read older than the write that cleared it lands',
+      script: [written(A), FAILED],
+      steps: [
+        ({ read }) => read({ [A]: shown(A, { plan: '/a' }) }),
+        async ({ sync }) => {
+          sync.setPlan(A, null);
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.setPlan(A, '/a');
+          await flush();
+        },
+        ({ read }) => read({ [A]: shown(A, { plan: '/a' }) }, { asOf: 0 }),
+        ({ read }) => read({ [A]: shown(A) }),
+      ],
+      writes: [[], [plan(A, null)], [plan(A, '/a')], [], [plan(A, '/a')]],
+    },
+  ])('plan_StaysWanted ($case)', async ({ script = [], steps, writes }) => {
     const setup = setUp();
+    setup.script.push(...script);
     await started(setup);
-    await setup.read({ [A]: shown(A, { plan: '/a' }) });
 
-    setup.sync.setPlan(A, '/b');
-    setup.sync.setPlan(A, '/a');
-    await setup.read({ [A]: shown(A, { plan: '/a' }) });
-    await setup.read({ [A]: shown(A, { plan: '/b' }) });
+    expect(await writesOfSteps(setup, steps)).toEqual(writes);
+  });
 
-    expect(setup.writes).toEqual([plan(A, '/b'), plan(A, '/a')]);
+  // Breaks if a read begun before the card's last write is taken for the card's state after it, so it ends a want the
+  // write left pending, takes back a link the write removed or judges a new want already met; or if a `written` answer
+  // asks for no new read.
+  it.each<{
+    case: string;
+    script?: WriteOutcome[];
+    steps: Step[];
+    writes: CardMove[][];
+    cards: CardId[];
+    rereads: string[];
+  }>([
+    {
+      case: 'a read from before an unlink does not take the row back',
+      steps: [
+        ({ read }) => read({ [A]: shown(A) }),
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          await flush();
+          sync.unlink('w', [A]);
+          await flush();
+        },
+        async ({ sync, read }) => {
+          const linked = shown(A, { rows: ['w'] });
+          await read({ [A]: shown(A) }, { asOf: 0 });
+          await read({ [A]: linked }, { asOf: 1 });
+          sync.takeLedgerLinks(MANAGER, [linked]);
+          await flush();
+        },
+      ],
+      writes: [[], [link(A, 'w'), unlink(A, 'w')], []],
+      cards: [],
+      rereads: ['managers', 'managers'],
+    },
+    {
+      case: 'unlink, link, unlink with a line: the later unlink goes out',
+      steps: [
+        ({ read }) => read({ [A]: shown(A) }),
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.unlink('w', [A]);
+          sync.link('w', [A]);
+          sync.forget('w', { session: null, stoppedOf: () => 'second' });
+          await flush();
+        },
+        ({ read }) => read({ [A]: shown(A, { rows: ['w'] }) }),
+      ],
+      writes: [
+        [],
+        [link(A, 'w')],
+        [unlink(A, 'w'), link(A, 'w')],
+        [unlink(A, 'w', 'second')],
+      ],
+      cards: [],
+      rereads: ['managers', 'managers', 'managers', 'managers'],
+    },
+    {
+      case: 'a card linked again is sent its link',
+      steps: [
+        ({ read }) => read({ [A]: shown(A, { rows: ['w'] }) }),
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          sync.unlink('w', [A]);
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          await flush();
+        },
+      ],
+      writes: [[], [unlink(A, 'w')], [link(A, 'w')]],
+      cards: [A],
+      rereads: ['managers', 'managers'],
+    },
+    {
+      case: 'an unchanged answer asks for no read and leaves the last one comparable',
+      script: [unchanged(A)],
+      steps: [
+        ({ read }) => read({ [A]: shown(A, { rows: ['w'] }) }),
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          sync.unlink('w', [A]);
+          await flush();
+        },
+        async ({ sync }) => {
+          sync.link('w', [A]);
+          await flush();
+        },
+      ],
+      writes: [[], [unlink(A, 'w')], []],
+      cards: [A],
+      rereads: [],
+    },
+    {
+      case: 'a written event asks for a read',
+      steps: [
+        ({ read }) => read({ [A]: shown(A) }),
+        async ({ sync }) => {
+          void sync.event(close(A));
+          await flush();
+        },
+      ],
+      writes: [[], [close(A)]],
+      cards: [],
+      rereads: ['managers'],
+    },
+  ])('staleRead_JudgesNothing ($case)', async (row) => {
+    const setup = setUp();
+    setup.script.push(...(row.script ?? []));
+    await started(setup);
+
+    const writes = await writesOfSteps(setup, row.steps);
+
+    expect({
+      writes,
+      cards: setup.sync.cardsOf('w'),
+      rereads: setup.rereads,
+    }).toEqual({
+      writes: row.writes,
+      cards: row.cards,
+      rereads: row.rereads,
+    });
   });
 
   it('takeKept_SavesAndFollowsAnAlias', async () => {

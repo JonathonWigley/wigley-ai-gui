@@ -5,6 +5,7 @@ import type { PresenterHookEvent } from '../../../contracts/presenter-route';
 import type { ProcessResult } from '../../../contracts/processes';
 import type { KeyedSlotWriter } from '../../../contracts/state';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
+import type { FakeProcesses } from '../../../shared/fake-processes';
 import {
   dataEmitted,
   deferred,
@@ -816,6 +817,7 @@ async function startPart(options: PartOptions = {}) {
       })),
     ],
   });
+  showWrittenMoves(harness.processes);
   await flush();
   if (options.pinnedRules === true) {
     await harness.files.write(PINNED_MANAGER_PATH, `${PINNED_MANAGER}\n`);
@@ -1820,6 +1822,87 @@ function scriptWrite(
     stderr: '',
     timedOut: false,
   });
+}
+
+interface ShownItem {
+  id: string;
+  rows: readonly string[];
+  waits: readonly { kind: string; text: string | null }[];
+}
+
+function itemAfterUpdate(item: ShownItem, args: readonly string[]) {
+  const stateAt = args.indexOf('--state');
+  if (stateAt >= 0) {
+    const state = args[stateAt + 1] as Initiative['state'];
+    return { ...item, state, open: intakeOpen(state) };
+  }
+  const plan = args.find((arg) => arg.startsWith('--plan='))?.slice(7);
+  if (plan !== undefined) {
+    return { ...item, plan: plan === 'none' ? null : plan };
+  }
+  const isClear = args.includes('--clear-waits');
+  const kindAt = args.indexOf(isClear ? '--clear-waits' : '--waits') + 1;
+  const kind = args[kindAt];
+  const others = item.waits.filter((waits) => waits.kind !== kind);
+  const text = args[kindAt + 1] === '--actor' ? null : args[kindAt + 1];
+  return { ...item, waits: isClear ? others : [...others, { kind, text }] };
+}
+
+function itemAfterWrite(item: ShownItem, args: readonly string[]) {
+  const row = args[args.indexOf('--row') + 1];
+  const otherRows = item.rows.filter((each) => each !== row);
+  switch (args[0]) {
+    case 'link':
+      return { ...item, rows: [...otherRows, row] };
+    case 'unlink':
+      return { ...item, rows: otherRows };
+    case 'close':
+      return { ...item, state: 'done', open: intakeOpen('done') };
+    case 'update':
+      return itemAfterUpdate(item, args);
+    default:
+      return item;
+  }
+}
+
+function showWrittenMoves(processes: FakeProcesses) {
+  const shows = new Map<string, ProcessResult>();
+  const realScript = processes.script.bind(processes);
+  const realRun = processes.run.bind(processes);
+  vi.spyOn(processes, 'script').mockImplementation((command, args, result) => {
+    if (command === 'intake' && args[0] === 'show') {
+      const isPrinted =
+        !(result instanceof Error) &&
+        !(result instanceof Promise) &&
+        result.code === 0;
+      if (isPrinted) {
+        shows.set(args[1], result);
+      } else {
+        shows.delete(args[1]);
+      }
+    }
+    realScript(command, args, result);
+  });
+  vi.spyOn(processes, 'run').mockImplementation(
+    async (command, args, options) => {
+      const result = await realRun(command, args, options);
+      const show = shows.get(args[1]);
+      const isWritten =
+        command === 'intake' && result.stdout.includes('"outcome":"written"');
+      if (isWritten && show !== undefined) {
+        const printed = JSON.parse(show.stdout) as { items: ShownItem[] };
+        const items = printed.items.map((item) =>
+          item.id === args[2] ? itemAfterWrite(item, args) : item,
+        );
+        processes.script(
+          'intake',
+          ['show', args[1], '--json'],
+          exitedZero(JSON.stringify({ ...printed, items })),
+        );
+      }
+      return result;
+    },
+  );
 }
 
 let docsLedgerWrites = 0;
@@ -6029,7 +6112,7 @@ describe('managersMainPart', () => {
     // `other`, listed after `docs` with `Elsewhere`, no row's title, as its manager session; unlisted by default.
     other?: ScriptedShow;
     items?: Record<string, unknown>[];
-    outcomes?: [string[], ScriptedOutcome][];
+    outcomes?: [args: string[], outcome: ScriptedOutcome, id?: string][];
     // The act runs once chat's restore settled, before the first list.
     beforeList?: true;
     act(part: Part, settleFacts: () => void): Promise<unknown>;
@@ -6382,7 +6465,10 @@ describe('managersMainPart', () => {
     {
       given: 'a worker closing with its form with the user',
       items: [CARD_OF_W],
-      outcomes: [[clearArgs('I1', 'answer'), 'written']],
+      outcomes: [
+        [clearArgs('I1', 'answer'), 'written'],
+        [unlinkArgs('I1', 'w', 'closed'), 'written'],
+      ],
       act: async (part) => {
         part.openForms.add('w');
         await part.emit('chat.agentEvent', toolFinished('w'));
@@ -6453,6 +6539,7 @@ describe('managersMainPart', () => {
     },
     {
       given: "a pushed result's first receipt",
+      items: [CARD_OF_W],
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
@@ -6460,10 +6547,11 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
+      writes: [closeArgs('I1', RESULT_TEXT)],
     },
     {
       given: "a pushed result's first receipt with a Judged entry",
+      items: [CARD_OF_W],
       outcomes: [
         [VERDICT_I1, 'written'],
         [closeArgs('I1', JUDGED_TEXT), 'written'],
@@ -6474,10 +6562,11 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [VERDICT_I1, RELINK_W, closeArgs('I1', JUDGED_TEXT)],
+      writes: [VERDICT_I1, closeArgs('I1', JUDGED_TEXT)],
     },
     {
       given: "a partial result's first receipt with a Judged entry",
+      items: [CARD_OF_W],
       outcomes: [[VERDICT_I1, 'written']],
       act: async (part) => {
         part.setMail(
@@ -6493,7 +6582,7 @@ describe('managersMainPart', () => {
     {
       given:
         'a pushed result whose ledger shows the worker on another open card',
-      items: [HAND_LINKED_I2],
+      items: [CARD_OF_W, HAND_LINKED_I2],
       outcomes: [
         [closeArgs('I1', RESULT_TEXT), 'written'],
         [closeArgs('I2', RESULT_TEXT), 'written'],
@@ -6504,11 +6593,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [
-        RELINK_W,
-        closeArgs('I1', RESULT_TEXT),
-        closeArgs('I2', RESULT_TEXT),
-      ],
+      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I2', RESULT_TEXT)],
     },
     {
       given: 'a pushed result of a worker with only a hand link',
@@ -6561,7 +6646,11 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result naming an install',
-      outcomes: [[closeArgs('I1', INSTALL_TEXT), 'written']],
+      items: [CARD_OF_W],
+      outcomes: [
+        [closeArgs('I1', INSTALL_TEXT), 'written'],
+        [installArgs('install the app', 'Install the app'), 'written', 'I9'],
+      ],
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
@@ -6569,7 +6658,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [
-        RELINK_W,
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
       ],
@@ -6577,7 +6665,11 @@ describe('managersMainPart', () => {
     {
       given:
         'a pushed result held for its stop, then delivered once the stop landed',
-      outcomes: [[closeArgs('I1', INSTALL_TEXT), 'written']],
+      items: [CARD_OF_W],
+      outcomes: [
+        [closeArgs('I1', INSTALL_TEXT), 'written'],
+        [installArgs('install the app', 'Install the app'), 'written', 'I9'],
+      ],
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', INSTALL_TEXT, [
@@ -6590,13 +6682,13 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 6));
       },
       writes: [
-        RELINK_W,
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
       ],
     },
     {
       given: "a pushed result's second receipt",
+      items: [CARD_OF_W],
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
@@ -6609,11 +6701,12 @@ describe('managersMainPart', () => {
         await settleRuns();
         await part.emit('mailbox.receipt', receiptOf('read', 6));
       },
-      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
+      writes: [closeArgs('I1', RESULT_TEXT)],
     },
     {
       given:
         'two pushed results in a row, the second close coming back unchanged',
+      items: [CARD_OF_W],
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         const first = receiptOf('delivered', 5);
@@ -6629,12 +6722,7 @@ describe('managersMainPart', () => {
         scriptWrite(part, closeArgs('I1', RESULT_TEXT), 'unchanged');
         await part.emit('mailbox.receipt', second);
       },
-      writes: [
-        RELINK_W,
-        closeArgs('I1', RESULT_TEXT),
-        RELINK_W,
-        closeArgs('I1', RESULT_TEXT),
-      ],
+      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
     },
     {
       given: 'a pushed result naming an install for a card already closed',
@@ -6667,7 +6755,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result for a parked card',
-      items: [ledgerItem('I1', 'parked')],
+      items: [{ ...ledgerItem('I1', 'parked'), rows: ['w'] }],
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
@@ -6675,7 +6763,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
+      writes: [closeArgs('I1', RESULT_TEXT)],
     },
     {
       given: 'a pushed result whose close is refused',
@@ -6702,6 +6790,7 @@ describe('managersMainPart', () => {
     {
       given: 'a pushed result over two cards, one close coming back not-yet',
       cards: [CARD, 'docs/I2'],
+      items: [CARD_OF_W, HAND_LINKED_I2],
       outcomes: [
         [closeArgs('I1', RESULT_TEXT), 'written'],
         [
@@ -6718,12 +6807,10 @@ describe('managersMainPart', () => {
         scriptWrite(part, closeArgs('I2', RESULT_TEXT), 'written');
         await reshowDocs(part, [
           { ...ledgerItem('I1', 'done'), rows: ['w'] },
-          { ...ledgerItem('I2', 'in progress'), rows: ['w'] },
+          { ...HAND_LINKED_I2, updated: '2026-12-02T11:00:00Z' },
         ]);
       },
       writes: [
-        RELINK_W,
-        linkArgs('I2', 'w'),
         closeArgs('I1', RESULT_TEXT),
         closeArgs('I2', RESULT_TEXT),
         closeArgs('I2', RESULT_TEXT),
@@ -6751,6 +6838,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result before the first list',
+      items: [CARD_OF_W],
       beforeList: true,
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
@@ -6759,10 +6847,11 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [linkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
+      writes: [closeArgs('I1', RESULT_TEXT)],
     },
     {
       given: 'a turn start after the result closed the card',
+      items: [CARD_OF_W],
       outcomes: [
         [closeArgs('I1', RESULT_TEXT), 'written'],
         [startArgs('I1'), { outcome: 'refused', reasons: ['docs/I1 is done'] }],
@@ -6775,7 +6864,7 @@ describe('managersMainPart', () => {
         await settleRuns();
         await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
       },
-      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT), startArgs('I1')],
+      writes: [closeArgs('I1', RESULT_TEXT), startArgs('I1')],
       lines: ['card sync: start on docs/I1 refused: docs/I1 is done'],
     },
     {
@@ -6794,7 +6883,7 @@ describe('managersMainPart', () => {
     {
       given: 'a failed turn start, then a read renumbering its card',
       outcomes: [
-        [linkArgs('I29', 'n'), 'written'],
+        [linkArgs('I29', 'n'), 'unchanged'],
         [startArgs('I31', 5), 'written'],
       ],
       act: async (part) => {
@@ -6982,7 +7071,18 @@ describe('managersMainPart', () => {
     {
       given: 'the worker closing while its facts are read',
       facts: 'held',
-      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
+      items: [CARD_OF_W],
+      outcomes: [
+        [closeArgs('I1', RESULT_TEXT), 'written'],
+        [
+          unlinkArgs(
+            'I1',
+            'w',
+            'closed; last said: Status: done — Fixed the login.',
+          ),
+          'written',
+        ],
+      ],
       act: async (part, settleFacts) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -6993,14 +7093,12 @@ describe('managersMainPart', () => {
         settleFacts();
       },
       writes: [
-        RELINK_W,
-        RELINK_W,
+        closeArgs('I1', RESULT_TEXT),
         unlinkArgs(
           'I1',
           'w',
           'closed; last said: Status: done — Fixed the login.',
         ),
-        closeArgs('I1', RESULT_TEXT),
       ],
     },
     {
@@ -7080,8 +7178,8 @@ describe('managersMainPart', () => {
       }),
       factsOf,
     });
-    for (const [args, outcome] of row.outcomes ?? []) {
-      scriptWrite(part, args, outcome);
+    for (const [args, outcome, id] of row.outcomes ?? []) {
+      scriptWrite(part, args, outcome, id);
     }
     const otherListed =
       row.other === undefined
@@ -7251,7 +7349,7 @@ describe('managersMainPart', () => {
     ]) {
       scriptWrite(part, args, 'written');
     }
-    await scriptDocsLedger(part, []);
+    await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     await settleRuns();
     part.openForms.add('w');
     await part.emit('chat.agentEvent', toolFinished('w'));
@@ -7269,14 +7367,46 @@ describe('managersMainPart', () => {
     await settleRuns();
 
     expect(part.intakeWrites().slice(writesBefore)).toEqual([
-      linkArgs('I1', 'w'),
       clearArgs('I1', 'answer'),
       unlinkArgs('I1', 'w', 'closed'),
       linkArgs('I1', 'w'),
       startArgs('I1'),
-      linkArgs('I1', 'w'),
       waitsArgs('I1', 'answer'),
     ]);
+  });
+
+  it('closedRow_RightAfterItsFinishedResult_SendsNoCardsStopped', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
+      factsOf: async () => factsWith(true),
+    });
+    await scriptDocsLedger(part, [CARD_OF_W]);
+    await settleRuns();
+    part.harness.processes.script(
+      'intake',
+      closeArgs('I1', RESULT_TEXT),
+      new Promise<ProcessResult>(() => undefined),
+    );
+    part.setMail(
+      resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+    );
+    await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+    await settleRuns();
+
+    part.rows.delete('w');
+    await part.emit('sessions.closed', { sessionId: 'w' });
+    await settleRuns();
+
+    const { wants } = await savedCards(part);
+    expect(wants).toMatchObject({ rows: {} });
+    expect(
+      part.sentData.filter(
+        ([, data]) =>
+          (data as { kind: string } | null)?.kind === 'cards-stopped',
+      ),
+    ).toEqual([]);
   });
 
   it.each<{
@@ -7335,6 +7465,14 @@ describe('managersMainPart', () => {
         unlinkArgs('I1', 'w', STOPPED_AT_MAKE),
         unlinkArgs('I1', 'n', 'closed'),
       ],
+      stopped: [['m', cardsStopped('New work', [CARD], 'closed')]],
+    },
+    {
+      given: 'a session the user started, by its title',
+      links: { n: [CARD] },
+      docs: [{ ...ledgerItem('I1', 'in progress'), rows: ['n'] }],
+      closes: ['n'],
+      unlinks: [unlinkArgs('I1', 'n', 'closed')],
       stopped: [['m', cardsStopped('New work', [CARD], 'closed')]],
     },
     {
@@ -7857,6 +7995,26 @@ describe('managersMainPart', () => {
     expect(part.intakeWrites().slice(writesBefore)).toEqual(row.writes);
   });
 
+  it('planSignal_BeforeTheFirstList_LinksOnceListed', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await part.harness.files.write(`${PLAN_LOGIN}/plan.md`, '');
+    for (const args of [linkArgs('I1', 'n'), startArgs('I1')]) {
+      scriptWrite(part, args, 'written');
+    }
+
+    await reportLogin(part, 'n');
+    await scriptDocsLedger(part, [
+      { ...ledgerItem('I1', 'routed'), plan: PLAN_LOGIN },
+    ]);
+    await settleRuns();
+
+    expect(part.intakeWrites()).toEqual([linkArgs('I1', 'n'), startArgs('I1')]);
+  });
+
   it.each<{
     given: string;
     rowId: string;
@@ -7879,6 +8037,12 @@ describe('managersMainPart', () => {
       isOpenAtStart: true,
       end: async () => undefined,
       waits: [waitsArgs('I1', 'answer')],
+    },
+    {
+      given: 'a session tagged manager with its form open',
+      rowId: 'n',
+      end: (part) => Promise.resolve(part.call('toggleManager', 'n')),
+      waits: [waitsArgs('I1', 'answer'), clearArgs('I1', 'answer')],
     },
     {
       given: 'a closed session heard again before its cards are unlinked',
@@ -8298,12 +8462,17 @@ describe('managersMainPart', () => {
       'gone',
       'its session was gone when the app started',
     );
-    scriptWrite(part, unlinkGone, 'written');
+    for (const args of [linkArgs('I1', 'w'), unlinkGone]) {
+      scriptWrite(part, args, 'written');
+    }
     part.restored.resolve();
     await settleRuns();
     const beforeList = part.intakeWrites();
 
-    await scriptDocsLedger(part, []);
+    await scriptDocsLedger(part, [
+      ledgerItem('I1', 'in progress'),
+      { ...ledgerItem('I2', 'in progress'), rows: ['gone'] },
+    ]);
     await settleRuns();
 
     expect({

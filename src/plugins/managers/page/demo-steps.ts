@@ -223,7 +223,7 @@ export function registerDemoSteps(
     order: 25,
     title: 'Managers',
     caption:
-      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists what needs you, each with why, then the work in progress with the workers on it, then the folds At token reset, Parked and Done today.",
+      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists what needs you, each with why, then the work in progress with the sessions on it, then what starts next, then a Done today fold.",
     files: [
       'src/plugins/managers/page/start.ts',
       'src/plugins/managers/page/hub-sections.ts',

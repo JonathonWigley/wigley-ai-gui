@@ -709,6 +709,26 @@ describe('createBoardWriter', () => {
     });
   });
 
+  it('write_SendsTheSeqReadWhenTheMoveWasHandedIn', async () => {
+    const { writer, runs, state } = startWriter();
+    const held = deferred<ProcessResult>();
+    const answer = state.answer;
+    state.answer = (args) =>
+      args.includes('I7') ? held.promise : answer(args);
+    state.seqs = { managers: 3 };
+
+    const first = writer.write({ card: I7, kind: 'start' });
+    const second = writer.write({ card: I8, kind: 'start' });
+    await settled();
+    state.seqs = { managers: 4 };
+    held.resolve(exited(0, outcomeLine()));
+    await Promise.all([first, second]);
+
+    expect(runs[1]?.join(' ')).toBe(
+      'update managers I8 --state in progress --actor app --since-renumber 3 --json',
+    );
+  });
+
   // Breaks if dispose leaves a run going, a write made or queued before or after it runs, resolves anything but
   // `failed` or logs its stop, or a capture queued or made after it resolves.
   it('dispose_StopsWrites', async () => {

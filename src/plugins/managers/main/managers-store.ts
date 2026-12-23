@@ -19,8 +19,8 @@ import { WAITS_SOURCES, type WaitsSource } from './card-wants';
 
 export const MANAGERS_FILE = 'managers.json';
 
-// `rows`, `unlinks` and `stops` are keyed by worker row, `waits`, `clears` and `plans` by card, and `kept` by harness
-// session.
+// `rows`, `unlinks` and `stops` are keyed by a linked session's row, `waits`, `clears` and `plans` by card, and `kept`
+// by harness session.
 export interface WantsRecord {
   rows: Readonly<Record<string, readonly CardId[]>>;
   unlinks: Readonly<Record<string, readonly CardId[]>>;

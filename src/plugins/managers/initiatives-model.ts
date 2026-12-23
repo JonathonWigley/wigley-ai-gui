@@ -21,10 +21,10 @@ export interface NeedsYouEntry {
   reasons: readonly NeedsYouReasonEntry[];
 }
 
-// An open card that waits on nothing and has a present linked session, with the newest one's row.
+// An open card that waits on nothing and has an open linked session, with the newest one's row.
 export interface InProgressEntry {
   initiative: Initiative;
-  workerRowId: string;
+  rowId: string;
 }
 
 // A manager's cards as its hub shows them, each in at most one bucket, every bucket but `next` in ledger order.
@@ -36,16 +36,16 @@ export interface InitiativesModel {
 }
 
 // `initiatives` bucketed: what needs the user, the open work that waits on nothing and has a session among
-// `workerRowIds` (the manager's own present rows), what starts next at `now`, and what was done at or after `since`. A
+// `openRowIds` (every open session's row), what starts next at `now`, and what was done at or after `since`. A
 // parked card, a duty before it is due, a captured card that is not unrouted, a dropped or moved one, and one done
 // before `since` are in none.
 export function initiativesModel(
   initiatives: readonly Initiative[],
-  workerRowIds: readonly string[],
+  openRowIds: readonly string[],
   since: number,
   now: number,
 ): InitiativesModel {
-  const present = new Set(workerRowIds);
+  const present = new Set(openRowIds);
   const working = initiatives.filter(
     (initiative) => initiative.open && !needsYou(initiative),
   );
@@ -66,8 +66,8 @@ export function initiativesModel(
         : [],
     ),
     inProgress: working.flatMap((initiative) => {
-      const workerRowId = newestRowOf(initiative);
-      return workerRowId === undefined ? [] : [{ initiative, workerRowId }];
+      const rowId = newestRowOf(initiative);
+      return rowId === undefined ? [] : [{ initiative, rowId }];
     }),
     next: working
       .filter(
@@ -93,7 +93,8 @@ function isPickedRelay({ route, state }: Initiative): boolean {
   return route === 'relay' && (state === 'routed' || state === 'in progress');
 }
 
-// Whether a card no session holds is work that starts next: a listed route's, a picked relay, or a duty once it is due.
+// Whether a card with no open linked session is work that starts next: a listed route's, a picked relay, or a duty once
+// it is due.
 function startsNext(initiative: Initiative, now: number): boolean {
   const { ask, route } = initiative;
   const isListed = route !== null && NEXT_ROUTES.includes(route);

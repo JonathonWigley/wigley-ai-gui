@@ -129,6 +129,17 @@ describe('createWantsState', () => {
       record: { rows: { w: [A] }, unlinks: { w: [B] } },
     },
     {
+      case: 'a read from before a written unlink does not link the row again',
+      act: (wants) => {
+        wants.link('w', [A]);
+        wants.unlink('w', [A]);
+        wants.settled(unlink(A, 'w'));
+        return wants.takeLinks('w', [A]);
+      },
+      changed: [],
+      record: { unlinks: { w: [A] } },
+    },
+    {
       case: 'unlink moves the named cards the row holds, the rest staying linked',
       act: (wants) => {
         wants.link('w', [A, B]);
@@ -569,7 +580,7 @@ describe('createWantsState', () => {
       act: (wants) => {
         wants.link('g', [A]);
         wants.forget('g', { session: 's', stoppedOf: () => null });
-        wants.settled(unlink(A, 'g'));
+        wants.refused(unlink(A, 'g'));
       },
       renamed: [[A, C]],
       isRenamed: true,
@@ -811,11 +822,11 @@ describe('createWantsState', () => {
       record: { unlinks: { g: [A] }, clears: { [A]: ['input'] } },
     },
     {
-      case: 'an undefined read',
+      case: 'a read that lists no such card ends the unlink alone',
       read: undefined,
       sending: null,
-      isDropped: false,
-      record: { unlinks: { g: [A] }, clears: { [A]: ['input'] } },
+      isDropped: true,
+      record: { clears: { [A]: ['input'] } },
     },
   ])('dropSettled_DropsWhatTheReadShowsDone ($case)', (row) => {
     const wants = wantsOnA();
@@ -846,11 +857,11 @@ describe('createWantsState', () => {
     record: Partial<WantsRecord>;
   }>([
     {
-      case: 'a written unlink settles',
+      case: 'a written unlink settles nothing',
       outcome: 'settled',
       move: unlink(A, 'g'),
-      isDropped: true,
-      record: { unlinks: {} },
+      isDropped: false,
+      record: {},
     },
     {
       case: 'a written clear settles',
@@ -930,12 +941,15 @@ describe('createWantsState', () => {
   });
 
   it.each<{ case: string; drop: (wants: WantsState) => boolean }>([
-    { case: 'settled', drop: (wants) => wants.settled(unlink(A, 'g')) },
     { case: 'refused', drop: (wants) => wants.refused(unlink(A, 'g')) },
     {
       case: 'shown done by a read',
       drop: (wants) =>
         wants.dropSettled(A, { rows: [], waits: [], plan: null }, () => false),
+    },
+    {
+      case: 'on a card a read no longer lists',
+      drop: (wants) => wants.dropSettled(A, undefined, () => false),
     },
   ])('stoppedLine_EndsWithItsUnlink ($case)', ({ drop }) => {
     const { wants } = setUp();
@@ -950,6 +964,18 @@ describe('createWantsState', () => {
       isDropped: true,
       record: NONE,
     });
+  });
+
+  it('stoppedLine_OutlivesTheAnswerToAnOlderUnlink', () => {
+    const { wants } = setUp();
+    wants.link('g', [A]);
+    wants.forget('g');
+    wants.link('g', [A]);
+    wants.forget('g', { session: null, stoppedOf: () => 'second' });
+
+    wants.settled(unlink(A, 'g'));
+
+    expect(wants.endsOf(A, undefined)).toEqual([unlink(A, 'g', 'second')]);
   });
 
   it('forget_CutsALongStoppedLine', () => {

@@ -1024,9 +1024,10 @@ describe('managersPagePart', () => {
     });
   });
 
-  // Breaks on the hub showing a linked worker of another manager, matching a worker by the card's owner rather than its
-  // rows, drawing on a session that is no manager, or missing a change of `managers.initiatives`.
-  it('initiativesHub_MatchesOnlyTheManagersWorkers', () => {
+  // Breaks on a card worked by another manager's worker or a session with no manager listing under Next, matching a
+  // session by the card's owner rather than its rows, drawing on a session that is no manager, or missing a change of
+  // `managers.initiatives` or of a linked session's row.
+  it('initiativesHub_MatchesAnyOpenSession', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'm2', 'w1', 'w2', 'p1']);
     test.setState({
@@ -1041,18 +1042,26 @@ describe('managersPagePart', () => {
       initiative('a', 'in progress', null, [], { rows: ['w1', 'w2'] }),
       initiative('b', 'routed', 'Gone boss work', REVIEW),
       initiative('c', 'in progress', 'Fix login', [], { route: 'worker' }),
+      initiative('d', 'routed', null, [], { route: 'worker', rows: ['x1'] }),
     ]);
-
-    expect({
-      cards: findAll(m1, 'managers-initiative').map((card) => [
+    const cards = () =>
+      findAll(m1, 'managers-initiative').map((card) => [
         findAll(card, 'managers-initiative-title')[0].textContent,
         ...findAll(card, 'managers-initiative-worker-title').map(
           (title) => title.textContent,
         ),
-      ]),
-      p1: p1.children.length,
-    }).toEqual({
-      cards: [['ask b'], ['ask a', 'Fix login'], ['ask c']],
+      ]);
+    const before = cards();
+    test.setRows(['x1']);
+
+    expect({ before, after: cards(), p1: p1.children.length }).toEqual({
+      before: [['ask b'], ['ask a', 'Gone boss work'], ['ask c'], ['ask d']],
+      after: [
+        ['ask b'],
+        ['ask a', 'Gone boss work'],
+        ['ask d', 'label x1'],
+        ['ask c'],
+      ],
       p1: 0,
     });
   });

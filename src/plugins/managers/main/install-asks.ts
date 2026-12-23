@@ -4,7 +4,7 @@ export type InstallCard = Pick<Initiative, 'id' | 'open' | 'ask' | 'waits'>;
 
 type Version = readonly [number, number, number];
 
-const TARGET = /^(?:install )?Auri (\d+)\.(\d+)\.(\d+)(?: \(.*\))?$/i;
+const TARGET = /^(?:install )?Auri (\d+)\.(\d+)\.(\d+)(?: \([^()]*\))?$/i;
 const RUNNING = /^(\d+)\.(\d+)\.(\d+)$/;
 
 export function installsDone(

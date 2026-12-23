@@ -11,6 +11,7 @@ export interface PlanLinksDeps {
   cards(): readonly PlanCard[];
   takesCards(row: string): boolean;
   link(row: string, cards: readonly CardId[]): void;
+  firstListShown: Promise<void>;
 }
 
 export interface PlanLinks {
@@ -55,6 +56,7 @@ export function createPlanLinks(deps: PlanLinksDeps): PlanLinks & Disposable {
   };
 
   const linkMatches = async (row: string, report: Report): Promise<void> => {
+    await deps.firstListShown;
     const named = new Set(plannedCardsOf(deps.cards()).map(({ plan }) => plan));
     const matched = await folders.matching(report.folder, [...named]);
     if (reportOf(row) !== report) {

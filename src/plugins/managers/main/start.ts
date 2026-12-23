@@ -7,7 +7,6 @@ import type {
 import { agentPluginDir } from '../../../shared/agent-plugin';
 import { appEndpointDir } from '../../../shared/app-endpoint-dir';
 import { errorText } from '../../../shared/error-text';
-import { firstLine } from '../../../shared/first-line';
 import { isSameJson } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
@@ -45,10 +44,8 @@ import {
 } from '../../sessions/contract';
 import { usageSnapshotSlot } from '../../usage/contract';
 import {
-  CHECKLIST_DECLARED,
   type FlowBase,
   isHeldForReview,
-  type SessionFlow,
   type StageReview,
   workflowDeclaredSlot,
   workflowFlowsSlot,
@@ -125,6 +122,7 @@ import {
 import { installsDone } from './install-asks';
 import { createPlanFolders } from './plan-folders';
 import { createPlanLinks } from './plan-links';
+import { ledgerFolderOf } from './ledger-folder';
 import { createLinkNotes } from './link-notes';
 import { forwardApproval } from './forward-approval';
 import { createManagerControls } from './manager-controls';
@@ -170,6 +168,7 @@ import { createRoleNotes } from './role-notes';
 import { createRouteGate, ROUTE_GATE_HOOK } from './route-gate';
 import { createRunStarts } from './run-starts';
 import { createSeedStore } from './seed-store';
+import { createSessionCloses } from './session-closes';
 import { withStandInIntake, writeManagersFixture } from './selftest-fixture';
 import { BOSS_TITLE, managersSelfTestScript } from './selftest-script';
 import { sendEvent } from './send-event';
@@ -181,7 +180,6 @@ import { createStandingNotes } from './standing-notes';
 import { createCoalesced } from './coalesced';
 import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
 import { createStopReports } from './stop-reports';
-import { stoppedLineOf } from './stopped-line';
 import {
   setManagerModel,
   setWorkerModel,
@@ -214,9 +212,6 @@ const RESULT_FACTS_DEADLINE_MS = 5_000;
 // How long a worker's result waits for its manager's fresh ledger read before it closes only the cards already linked.
 const RESULT_LINKS_DEADLINE_MS = 5_000;
 
-const CLOSE_READS_DEADLINE_MS = 5_000;
-const CARD_LABEL_MAX = 200;
-
 // The drive run's switch to the `intake` on `PATH`, which takes effect only beside a non-empty `DECISION_DOMAINS_ROOT`.
 const DRIVE_REAL_INTAKE_ENV = 'MANAGERS_DRIVE_REAL_INTAKE';
 const DOMAINS_ROOT_ENV = 'DECISION_DOMAINS_ROOT';
@@ -230,18 +225,6 @@ type ChangedOutcome = Extract<ManagersOutcome, { kind: 'changed' }>;
 
 function rowTitle(row: SessionRow): string {
   return editableTitle(row.titles) || row.label;
-}
-
-function lastSentOf(
-  mail: readonly RowMail[],
-  fromRow: string,
-  toRow: string,
-): string | null {
-  const last = mail.findLast(
-    ({ message }) =>
-      senderRowOf(message) === fromRow && message.to.includes(toRow),
-  );
-  return last?.message.subject ?? null;
 }
 
 // Whether the facts hold a root, no root is unknown and no root holds a commit not pushed since its merge base.
@@ -313,7 +296,11 @@ function ledgerStatesOf(
   for (const ledger of Object.keys(snapshot.parents)) {
     const read = snapshot.ledgers.find((each) => each.ledger === ledger);
     if (read !== undefined) {
-      states.set(ledger, { kind: 'read', initiatives: read.initiatives });
+      states.set(ledger, {
+        kind: 'read',
+        initiatives: read.initiatives,
+        asOf: read.asOf,
+      });
     } else if (Object.hasOwn(snapshot.unreadable, ledger)) {
       states.set(ledger, {
         kind: 'unreadable',
@@ -417,19 +404,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       string,
       { hostSessionId: string | null; profile: string | null }
     >();
-    const lastHostSessionIds = new Map<string, string>();
-    const seeHostSessionId = (
-      rowId: string,
-      row: SessionRow | undefined,
-    ): void => {
-      const hostSessionId = row?.hostSessionId ?? null;
-      if (hostSessionId !== null) {
-        lastHostSessionIds.set(rowId, hostSessionId);
-      }
-    };
-    for (const [rowId, row] of rows.all()) {
-      seeHostSessionId(rowId, row);
-    }
     // Each open manager a takeover is closing: its close records no ended manager.
     const takenOver = new Set<string>();
     // Each manager row's Manager flow base, as last set.
@@ -477,7 +451,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const titleOf = (rowId: string): string => {
       const row = rows.get(rowId);
       if (row === undefined) {
-        return titles.get(rowId) ?? rowId;
+        return titles.get(rowId) ?? sessionCloses.lastTitleOf(rowId) ?? rowId;
       }
       const title = rowTitle(row);
       titles.set(rowId, title);
@@ -1183,9 +1157,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     const folderOfLedger = (ledger: string): string =>
-      Object.hasOwn(listedInitiatives.aliases, ledger)
-        ? listedInitiatives.aliases[ledger]
-        : ledger;
+      ledgerFolderOf(
+        ledger,
+        new Map(Object.entries(listedInitiatives.aliases)),
+      );
 
     // When no domain holds the card's ledger, a linked row that is no real worker leaves it without a manager.
     const managerOfCard = (card: CardId): string | null => {
@@ -1235,6 +1210,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       managerOf: managerOfCard,
       isWorkerOf,
       mailbox,
+      reread: (ledger) => void initiativesWatch.refresh([ledger]),
       log,
     });
     const closesInstallAsks =
@@ -1288,6 +1264,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         },
       },
       ready: wantsRestored,
+      writesLanded: () => cardSync.writesLanded(),
       changed: (snapshot) => {
         initiatives = snapshot;
         // A good list becomes the listed one before anything is published, so the domains slot and the bases follow
@@ -1354,10 +1331,43 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const cardsOfWorker = (rowId: string): readonly CardId[] =>
       Object.hasOwn(real.workers, rowId) ? cardSync.cardsOf(rowId) : [];
 
-    const closedRows = new Set<string>();
+    let showFirstList: () => void = () => undefined;
+    const firstListShown = new Promise<void>((resolve) => {
+      showFirstList = resolve;
+    });
+    const sessionCloses = createSessionCloses({
+      sync: cardSync,
+      mailbox,
+      isOpenRow: (rowId) => rows.get(rowId) !== undefined,
+      isManager: isRealManager,
+      titleOf,
+      flowOf: (rowId) => flows.get(rowId),
+      declaredWorkflowOf: (workflowId) => declaredWorkflows.get(workflowId),
+      managerOfWorker: (rowId) =>
+        Object.hasOwn(real.workers, rowId) ? real.workers[rowId] : null,
+      managerOfCard,
+      shownCard: (card) => initiativeOf(listedInitiatives, card),
+      refreshCardsOf: (managerId) => freshDomainCardsOf(managerId),
+      // A resumed row has not worked yet, so its cards are linked and not started.
+      linkResumed: (rowId, cards) => {
+        cardSync.link(rowId, cards);
+        followWorkerCards();
+        setWorkerWaits(cards);
+        planLinks.linked(rowId, cards);
+      },
+      firstListShown,
+      queued: (change) => queued(change),
+      now: () => services.clock.now(),
+      timers: services.timers,
+      log,
+    });
+    for (const [rowId, row] of rows.all()) {
+      sessionCloses.seen(rowId, rowTitle(row), row.hostSessionId);
+    }
+
     const movesItsCards = (rowId: string): boolean =>
       Object.hasOwn(real.workers, rowId) ||
-      (!isRealManager(rowId) && !closedRows.has(rowId));
+      (!isRealManager(rowId) && sessionCloses.movesCards(rowId));
 
     const cardsOfSession = (rowId: string): readonly CardId[] =>
       movesItsCards(rowId) ? cardSync.cardsOf(rowId) : [];
@@ -1604,8 +1614,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
 
     // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort, a
-    // fresh read of the pinned rules at a tag, an untagged manager's stop hold released in the mailbox, and the role
-    // note, which `quiet` leaves out: a launch's first start, which carried the role, and the restore's reconcile.
+    // fresh read of the pinned rules at a tag, the form and review waits a tagged row held on its cards ended, an
+    // untagged manager's stop hold released in the mailbox, and the role note, which `quiet` leaves out: a launch's
+    // first start, which carried the role, and the restore's reconcile.
     const applyRole = (
       rowId: string,
       role: string | null,
@@ -1626,6 +1637,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       } else {
         const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
         applied(outcome, [...detachedLines, `manager tagged: ${title}`]);
+        setWorkerWaits(cardSync.cardsOf(rowId));
         managerControls.tagged(rowId);
         pinnedRead = readPinnedRules();
       }
@@ -1850,8 +1862,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       cards: () =>
         listedInitiatives.ledgers.flatMap((ledger) => ledger.initiatives),
       takesCards: (rowId) =>
-        !isRealManager(rowId) && !isDemoRow(rowId) && !closingRows.has(rowId),
+        !isRealManager(rowId) &&
+        !isDemoRow(rowId) &&
+        !sessionCloses.isClosing(rowId),
       link: linkCards,
+      firstListShown,
     });
     const planSignalsHeard = workflow.observe({
       folded({ sessionId, after, signal, origin }) {
@@ -1917,7 +1932,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       startedBy: string | null,
       cards: readonly CardId[],
     ): void => {
-      const isRowGone = rows.get(rowId) === undefined || closingRows.has(rowId);
+      const isRowGone =
+        rows.get(rowId) === undefined || sessionCloses.isClosing(rowId);
       if (isRowGone) {
         log(`cards not handed over: ${titleOf(rowId)} has closed`);
         return;
@@ -1944,33 +1960,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       };
     });
 
-    // The resumed rows waiting for their kept cards, by row, each with its harness session id; a close drops its row.
-    const resumingRows = new Map<string, string>();
-    let showFirstList: () => void = () => undefined;
-    const firstListShown = new Promise<void>((resolve) => {
-      showFirstList = resolve;
-    });
-    // A resumed row has not worked yet, so its cards are linked and not started.
-    const linkResumedRow = (rowId: string): void => {
-      const session = resumingRows.get(rowId);
-      resumingRows.delete(rowId);
-      if (session === undefined || isRealManager(rowId)) {
-        return;
-      }
-      const cards = cardSync
-        .takeKept(session)
-        .filter((card) => initiativeOf(listedInitiatives, card)?.open === true);
-      if (cards.length === 0) {
-        return;
-      }
-      cardSync.link(rowId, cards);
-      followWorkerCards();
-      setWorkerWaits(cards);
-      planLinks.linked(rowId, cards);
-    };
-
     // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row
-    // and the cards it names, and a resumed row takes back the cards kept for its session once a list is shown.
+    // and the cards it names, and a resumed row takes back the cards kept for its session once a list is shown and
+    // every running close of that session has ended.
     api.events.on('chat.sessionOpened', (opened) => {
       const { sessionId, hostSessionId, origin, startedBy, cards } = opened;
       if (opened.ephemeral !== undefined) {
@@ -1989,146 +1981,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         linkLaunchedRow(sessionId, startedBy, cards ?? []);
       });
       if (origin === 'resumed') {
-        resumingRows.set(sessionId, hostSessionId);
-        void firstListShown.then(() => queued(() => linkResumedRow(sessionId)));
+        sessionCloses.resumed(sessionId, hostSessionId);
       }
     });
-
-    const stageLabelOf = (flow: SessionFlow): string | null => {
-      const declared =
-        flow.workflow === CHECKLIST_DECLARED.id
-          ? CHECKLIST_DECLARED
-          : declaredWorkflows.get(flow.workflow);
-      const stage = declared?.decl.stages.find(({ id }) => id === flow.stage);
-      return stage?.label ?? null;
-    };
-
-    const readForClose = async <T>(
-      closedTitle: string,
-      subject: string,
-      work: Promise<T>,
-    ): Promise<T | null> => {
-      try {
-        const read = await withinDeadline(
-          work,
-          services.timers,
-          CLOSE_READS_DEADLINE_MS,
-        );
-        if (read !== TIMED_OUT) {
-          return read;
-        }
-        log(`close of ${closedTitle}: ${subject} not read: timed out`);
-      } catch (error) {
-        log(
-          `close of ${closedTitle}: ${subject} not read: ${errorText(error)}`,
-        );
-      }
-      return null;
-    };
-
-    const tellManagersOfStoppedCards = (
-      closedRow: string,
-      closedTitle: string,
-      line: string,
-      managersAtClose: ReadonlyMap<CardId, string | null>,
-    ): void => {
-      const stoppedByManager = new Map<string, Initiative[]>();
-      for (const cardId of cardSync.cardsOf(closedRow)) {
-        const card = initiativeOf(listedInitiatives, cardId);
-        const isWorkInProgress =
-          card !== null &&
-          card.open &&
-          card.state === 'in progress' &&
-          card.ask === null;
-        const isHeldByOtherRow = cardSync
-          .rowsOf(cardId)
-          .some((row) => row !== closedRow);
-        if (!isWorkInProgress || isHeldByOtherRow) {
-          continue;
-        }
-        const manager = managersAtClose.get(cardId) ?? managerOfCard(cardId);
-        if (manager === null) {
-          log(
-            `close of ${closedTitle}: cards-stopped on ${cardId} not sent: no manager`,
-          );
-          continue;
-        }
-        const stopped = stoppedByManager.get(manager) ?? [];
-        stoppedByManager.set(manager, [...stopped, card]);
-      }
-      for (const [manager, cards] of stoppedByManager) {
-        const body = [
-          `"${closedTitle}" closed. No session works on these cards now:`,
-          ...cards.map(
-            ({ id, title, text }) =>
-              `- ${id} · ${title ?? firstLine(text, CARD_LABEL_MAX)}: ${line}`,
-          ),
-        ].join('\n');
-        sendEvent(
-          mailbox,
-          manager,
-          body,
-          {
-            kind: 'cards-stopped',
-            workerTitle: closedTitle,
-            cards: cards.map(({ id }) => ({ id, stopped: line })),
-          },
-          (reason) =>
-            log(
-              `close of ${closedTitle}: cards-stopped to ${manager} not sent: ${reason}`,
-            ),
-        );
-      }
-    };
-
-    const closingRows = new Set<string>();
-    const unlinkClosedRow = async (rowId: string): Promise<void> => {
-      const flow = flows.get(rowId);
-      const step = flow === undefined ? null : stageLabelOf(flow);
-      const plan = flow?.plan?.dir ?? null;
-      const session = lastHostSessionIds.get(rowId) ?? null;
-      const title = titleOf(rowId);
-      const managerRow = Object.hasOwn(real.workers, rowId)
-        ? real.workers[rowId]
-        : null;
-      const managersAtClose = new Map(
-        cardSync
-          .cardsOf(rowId)
-          .map((card): [CardId, string | null] => [card, managerOfCard(card)]),
-      );
-      const cardManagers = [...new Set(managersAtClose.values())].filter(
-        (manager) => manager !== null,
-      );
-      const lastSentRead =
-        managerRow === null || managersAtClose.size === 0
-          ? null
-          : readForClose(
-              title,
-              'last message',
-              mailbox
-                .messagesOf(rowId, services.clock.now())
-                .then((mail) => lastSentOf(mail, rowId, managerRow)),
-            );
-      await Promise.all(
-        cardManagers.map((manager) =>
-          readForClose(
-            title,
-            `cards of ${titleOf(manager)}`,
-            freshDomainCardsOf(manager),
-          ),
-        ),
-      );
-      const line = stoppedLineOf({ step, plan, lastSent: await lastSentRead });
-      await queued(() => {
-        tellManagersOfStoppedCards(rowId, title, line, managersAtClose);
-        cardSync.forget(rowId, { session, stoppedOf: () => line });
-        closingRows.delete(rowId);
-        closedRows.delete(rowId);
-        if (rows.get(rowId) === undefined) {
-          lastHostSessionIds.delete(rowId);
-        }
-      });
-    };
 
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing. The closed row hears no link, role or standing
@@ -2137,11 +1992,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // manager's close records it as ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       planLinks.forget(sessionId);
-      resumingRows.delete(sessionId);
-      if (!closingRows.has(sessionId)) {
-        closingRows.add(sessionId);
-        void unlinkClosedRow(sessionId);
-      }
+      sessionCloses.closed(sessionId);
       void queued(() => {
         linkNotes.forget(sessionId);
         roleNotes.forget(sessionId);
@@ -2149,7 +2000,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         decisionPins.forget(sessionId);
         agentGuard.forget(sessionId);
         changeCards(sessionId, { kind: 'closed' });
-        closedRows.add(sessionId);
+        sessionCloses.stopMovingCards(sessionId);
         const ending =
           takenOver.delete(sessionId) || !isRealManager(sessionId)
             ? null
@@ -2430,44 +2281,52 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         return;
       }
-      const [, pushed] = await Promise.all([
-        takeResultLedgerLinks(workerRow, managerRow),
-        resultPushed(workerRow),
-      ]);
-      const cards = [
-        ...new Set([...heldCards, ...cardSync.cardsOf(workerRow)]),
-      ];
-      if (cards.length === 0) {
-        return;
-      }
-      if (!close) {
-        log(leftOpen);
-      }
-      if (isStopped) {
-        return;
-      }
-      if (!pushed) {
-        const kept = close ? 'cards left open' : 'install card not opened';
-        log(`result of ${titleOf(workerRow)}: ${kept}: not pushed`);
-        return;
-      }
-      if (!close) {
-        resultCards.openInstall(cards[0], message.body);
-        return;
-      }
-      // A card another open row still works on stays open; the wants hold the fresh ledger read's links too.
-      const isOtherOpenRow = (row: string) =>
-        row !== workerRow && rows.get(row) !== undefined;
-      const closing = cards.filter(
-        (card) => !cardSync.rowsOf(card).some(isOtherOpenRow),
-      );
-      const closes = resultCards.close(closing, message.body);
-      if (install !== null) {
-        void closes.firstWritten.then((written) => {
-          resultCards.openInstall(written ?? cards[0], message.body);
-        });
-      }
-      await closes.settled;
+      const moveCards = async (
+        willClose: (cards: readonly CardId[]) => void,
+      ): Promise<void> => {
+        const [, pushed] = await Promise.all([
+          takeResultLedgerLinks(workerRow, managerRow),
+          resultPushed(workerRow),
+        ]);
+        const cards = [
+          ...new Set([...heldCards, ...cardSync.cardsOf(workerRow)]),
+        ];
+        if (cards.length === 0) {
+          return;
+        }
+        if (!close) {
+          log(leftOpen);
+        }
+        if (isStopped) {
+          return;
+        }
+        if (!pushed) {
+          const kept = close ? 'cards left open' : 'install card not opened';
+          log(`result of ${titleOf(workerRow)}: ${kept}: not pushed`);
+          return;
+        }
+        if (!close) {
+          resultCards.openInstall(cards[0], message.body);
+          return;
+        }
+        // A card another open row still works on stays open; the wants hold the fresh ledger read's links too.
+        const isOtherOpenRow = (row: string) =>
+          row !== workerRow && rows.get(row) !== undefined;
+        const closing = cards.filter(
+          (card) => !cardSync.rowsOf(card).some(isOtherOpenRow),
+        );
+        willClose(closing);
+        const closes = resultCards.close(closing, message.body);
+        if (install !== null) {
+          void closes.firstWritten.then((written) => {
+            resultCards.openInstall(written ?? cards[0], message.body);
+          });
+        }
+        await closes.settled;
+      };
+      await (close
+        ? sessionCloses.whileResultCloses(workerRow, moveCards)
+        : moveCards(() => undefined));
     };
     api.events.on('mailbox.receipt', (receipt) => {
       void resultHeard(receipt);
@@ -2593,7 +2452,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     );
 
     const rowHostsHeard = rows.on((rowId, row) => {
-      seeHostSessionId(rowId, row);
+      if (row !== undefined) {
+        sessionCloses.seen(rowId, rowTitle(row), row.hostSessionId);
+      }
       if (row !== undefined && isHeld(everyRowState(real, demo), rowId)) {
         titles.set(rowId, rowTitle(row));
       }

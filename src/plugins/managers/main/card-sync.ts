@@ -5,13 +5,13 @@ import type { MailboxMainExports } from '../../mailbox/contract';
 import {
   type CardId,
   type CardMove,
-  cardIdOf,
   cardRefOf,
   type Initiative,
   isHeldWaitsKind,
 } from '../contract';
 import type { BoardWriter, WriteOutcome } from './board-writer';
 import { type CardWants, createWantsState } from './card-wants';
+import { folderCardIdOf, ledgerFolderOf } from './ledger-folder';
 import type { ManagersStore } from './managers-store';
 import { sendEvent } from './send-event';
 
@@ -22,7 +22,7 @@ export type CardEvent = Extract<
 
 // A listed ledger as one snapshot holds it: its show read, its first show not settled, or its show failing.
 export type LedgerState =
-  | { kind: 'read'; initiatives: readonly Initiative[] }
+  | { kind: 'read'; initiatives: readonly Initiative[]; asOf: number }
   | { kind: 'unread' }
   | { kind: 'unreadable'; reason: string };
 
@@ -54,6 +54,8 @@ export interface CardSync {
   read(board: BoardRead): void;
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
   start(): void;
+  // How many writes have been answered `written`; a ledger read's `asOf` is this count at its show's start.
+  writesLanded(): number;
 }
 
 const STOPPED: WriteOutcome = { kind: 'failed', error: 'card sync stopped' };
@@ -112,6 +114,8 @@ export function createCardSync(deps: {
   managerOf(card: CardId): string | null;
   isWorkerOf(row: string, managerRow: string): boolean;
   mailbox: Pick<MailboxMainExports, 'send'>;
+  // Asks for a new show of `ledger`, since a `written` write may have changed it after its last show started.
+  reread(ledger: string): void;
   log: PluginLog;
 }): CardSync & CardWants & Disposable {
   const { writer, store, log } = deps;
@@ -126,6 +130,9 @@ export function createCardSync(deps: {
   const changedWhileHeld = new Set<CardId>();
   // The unreadable ledgers whose manager has heard so, until a read shows them read.
   const told = new Set<string>();
+  // The `written` count at each card's last write, until a read as new as it arrives.
+  const writtenAt = new Map<CardId, number>();
+  let landed = 0;
   let started = false;
   let disposed = false;
 
@@ -177,7 +184,7 @@ export function createCardSync(deps: {
     if (ref === null) {
       return { kind: 'unknown', reason: `${card} is not a card id` };
     }
-    const ledger = lastRead.aliases.get(ref.ledger) ?? ref.ledger;
+    const ledger = ledgerFolderOf(ref.ledger, lastRead.aliases);
     const state = lastRead.ledgers.get(ledger);
     if (state === undefined) {
       return { kind: 'unknown', reason: `no domain ledger is named ${ledger}` };
@@ -196,12 +203,31 @@ export function createCardSync(deps: {
 
   const shownOf = (card: CardId): Initiative | undefined => {
     const folderId =
-      lastRead === null ? null : folderIdOf(card, lastRead.aliases);
+      lastRead === null ? null : folderCardIdOf(card, lastRead.aliases);
     return lastShown.get(folderId ?? card);
   };
 
-  const lackingOf = (card: CardId, isOwned: boolean): CardMove[] =>
-    wants.lacking(card, shownOf(card), isOwned);
+  const markWritten = (card: CardId) => {
+    landed++;
+    writtenAt.set(card, landed);
+    const ref = cardRefOf(card);
+    if (ref !== null) {
+      deps.reread(ledgerFolderOf(ref.ledger, lastRead?.aliases ?? new Map()));
+    }
+  };
+
+  // True when the last read of the card's ledger began before the card's last write was answered, so it says nothing
+  // about the card.
+  const isStale = (card: CardId): boolean => {
+    const at = writtenAt.get(card);
+    const ref = cardRefOf(card);
+    if (at === undefined || ref === null || lastRead === null) {
+      return false;
+    }
+    const ledger = ledgerFolderOf(ref.ledger, lastRead.aliases);
+    const state = lastRead.ledgers.get(ledger);
+    return state?.kind === 'read' && state.asOf < at;
+  };
 
   // A write held for an unreadable ledger tells the manager of `card`, once until a read shows the ledger read.
   const writeHeld = (
@@ -262,7 +288,8 @@ export function createCardSync(deps: {
     }
   };
 
-  // A pending unlink or clear goes out whatever the last read shows, since it may predate the move it ends.
+  // A pending unlink or clear goes out whatever the last read shows, since it may predate the move it ends. A read
+  // older than the card's last write counts as none.
   const changed = (cards: readonly CardId[]) => {
     if (cards.length === 0 || disposed) {
       return;
@@ -274,12 +301,14 @@ export function createCardSync(deps: {
         continue;
       }
       switch (ledger.kind) {
-        case 'read':
+        case 'read': {
+          const shown = isStale(card) ? undefined : shownOf(card);
           send([
-            ...lackingOf(card, ledger.isOwned),
-            ...wants.endsOf(card, shownOf(card)),
+            ...wants.lacking(card, shown, ledger.isOwned),
+            ...wants.endsOf(card, shown),
           ]);
           break;
+        }
         case 'unread':
         case 'unreadable':
           changedWhileHeld.add(card);
@@ -337,6 +366,9 @@ export function createCardSync(deps: {
     switch (outcome.kind) {
       case 'written':
       case 'unchanged':
+        if (outcome.kind === 'written') {
+          markWritten(move.card);
+        }
         if (!isPlanRunning(move) && wants.settled(move)) {
           save();
         }
@@ -410,6 +442,9 @@ export function createCardSync(deps: {
       case 'written':
       case 'unchanged':
         removeItem(events, pending);
+        if (outcome.kind === 'written') {
+          markWritten(move.card);
+        }
         followRenumber(move, outcome.card);
         return;
       case 'not-yet':
@@ -443,6 +478,11 @@ export function createCardSync(deps: {
       if (changedWhileHeld.delete(from)) {
         changedWhileHeld.add(to);
       }
+      const at = writtenAt.get(from);
+      if (at !== undefined) {
+        writtenAt.delete(from);
+        writtenAt.set(to, Math.max(at, writtenAt.get(to) ?? 0));
+      }
     }
     if (isWantsRenamed) {
       save();
@@ -456,10 +496,11 @@ export function createCardSync(deps: {
       ...wants.keptCards(),
       ...[...running, ...held, ...events].map(({ move }) => move.card),
       ...changedWhileHeld,
+      ...writtenAt.keys(),
     ];
     const renamed = new Map<CardId, CardId>();
     for (const card of cards) {
-      const folderId = folderIdOf(card, aliases);
+      const folderId = folderCardIdOf(card, aliases);
       if (folderId !== null) {
         renamed.set(card, folderId);
       }
@@ -506,6 +547,11 @@ export function createCardSync(deps: {
     renameAliases(board.aliases);
     const gapped = readAfterGapOf(board);
     lastRead = board;
+    for (const card of writtenAt.keys()) {
+      if (isOnReadLedger(card) && !isStale(card)) {
+        writtenAt.delete(card);
+      }
+    }
     lastShown.clear();
     for (const [ledger, state] of board.ledgers) {
       if (state.kind === 'read') {
@@ -553,6 +599,10 @@ export function createCardSync(deps: {
       }
       switch (ledger.kind) {
         case 'read':
+          // The read `reread` asked for does this work.
+          if (isStale(card)) {
+            break;
+          }
           if (changedWhileHeld.delete(card)) {
             send(wants.endsOf(card, shownOf(card)));
           }
@@ -565,7 +615,7 @@ export function createCardSync(deps: {
           ) {
             isRecordChanged = true;
           }
-          send(lackingOf(card, ledger.isOwned));
+          send(wants.lacking(card, shownOf(card), ledger.isOwned));
           break;
         case 'unread':
         case 'unreadable':
@@ -594,7 +644,7 @@ export function createCardSync(deps: {
     },
     takeLedgerLinks(managerRow, cards) {
       const taken = cards
-        .filter((card) => card.open)
+        .filter((card) => card.open && !isStale(card.id))
         .flatMap((card) =>
           card.rows
             .filter((row) => deps.isWorkerOf(row, managerRow))
@@ -629,6 +679,7 @@ export function createCardSync(deps: {
     },
     rename,
     read,
+    writesLanded: () => landed,
     isLedgerHeld(card) {
       const kind = ledgerOf(card)?.kind;
       return kind === 'unread' || kind === 'unreadable';
@@ -683,6 +734,7 @@ export function createCardSync(deps: {
       held.length = 0;
       changedWhileHeld.clear();
       told.clear();
+      writtenAt.clear();
     },
   };
 }
@@ -724,19 +776,6 @@ function refusalOf(reason: string): WriteOutcome {
 
 function isSettling(outcome: WriteOutcome): boolean {
   return outcome.kind !== 'not-yet' && outcome.kind !== 'failed';
-}
-
-// `card` under its folder's name when its ledger is a key of `aliases`; null when it is not.
-function folderIdOf(
-  card: CardId,
-  aliases: ReadonlyMap<string, string>,
-): CardId | null {
-  const ref = cardRefOf(card);
-  if (ref === null) {
-    return null;
-  }
-  const folder = aliases.get(ref.ledger);
-  return folder === undefined ? null : cardIdOf(folder, ref.id);
 }
 
 // The move in the words a `card-refused` event gives it; null for a move whose refusal is only logged, or, for a

@@ -1086,7 +1086,8 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
   user's pick>"`, then route it.
 - **A refused card move**: when the intake tool refuses a move the app makes for you for good (the card is closed,
   moved or unknown), the app sends you one `card-refused` message, which leads your next turn and wakes no resting
-  manager. It names the card, the move (`link worker <row>`, `close it on a worker's result` or `open an install card`)
+  manager. It names the card, the move (`link worker <row>`, `close it on a worker's result`, `close it as installed` or
+  `open an install card`)
   and the tool's reasons. The card stays as the ledger holds it, and the app does not send the move again. Read the
   card with `intake show <ledger>`. When the work goes on, reopen it with `intake reopen <ledger> <id> --why "<what
   changed>"` and make the move yourself (`intake link` for a link, `intake close --evidence` for a close). A moved card

@@ -104,7 +104,12 @@ function startWatch(
   {
     ready = Promise.resolve(),
     keptSeqs = new Map<string, number>(),
-  }: { ready?: Promise<unknown>; keptSeqs?: Map<string, number> } = {},
+    writes = { landed: 0 },
+  }: {
+    ready?: Promise<unknown>;
+    keptSeqs?: Map<string, number>;
+    writes?: { landed: number };
+  } = {},
 ) {
   const timers = fakeTimers();
   const watches: {
@@ -154,6 +159,7 @@ function startWatch(
       },
     },
     ready,
+    writesLanded: () => writes.landed,
   });
   return {
     watch,
@@ -784,6 +790,24 @@ describe('createInitiativesWatch', () => {
     });
   });
 
+  it('stamps a read with the writes answered when its show started', async () => {
+    const processes = scriptedProcesses();
+    const writes = { landed: 0 };
+    const { watch, change } = startWatch(processes, { writes });
+    await settled();
+    const held = deferred<ProcessResult>();
+    scriptShow(processes, 'harness', held.promise);
+    writes.landed = 1;
+    change('harness/intake.jsonl');
+    await settled();
+
+    writes.landed = 2;
+    held.resolve(showResult('harness', 'H2'));
+    await settled();
+
+    expect(watch.snapshot().ledgers.map((entry) => entry.asOf)).toEqual([1, 0]);
+  });
+
   it('names the cards an ask is for, across ledgers', async () => {
     const show = (ledger: string, items: Record<string, unknown>[]) =>
       ok(
@@ -1208,12 +1232,14 @@ const SNAPSHOT: InitiativesSnapshot = {
       kind: 'domain',
       managerSession: 'Harness',
       initiatives: [initiative('harness/I1'), initiative('harness/I2')],
+      asOf: 0,
     },
     {
       ledger: 'docs',
       kind: 'domain',
       managerSession: 'label d',
       initiatives: [initiative('docs/I1')],
+      asOf: 0,
     },
   ],
   parents: { harness: null, docs: null },
@@ -1235,6 +1261,7 @@ function domainLedger(
     kind: 'domain',
     managerSession,
     initiatives: ids.map((id) => initiative(cardIdOf(ledger, id))),
+    asOf: 0,
   };
 }
 

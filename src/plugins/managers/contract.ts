@@ -195,14 +195,15 @@ export interface CardName {
 
 // One ask a manager took on from the user: an item of the intake tool's ledger, `id` its card id, `text` being the
 // item's request, `title` its few-word name and `owner` the session title of who has it, each null when the ledger
-// gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` holds one entry
-// per kind it waits on from the user, `[]` for nothing. `updated` is the tool's ISO time. `rows` are the app rows of
-// the workers linked to it, `decisions` are the decisions linked to it, each `<domain>/D<n>`, `[]` when the ledger gives
-// none, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed card, and `closed` is the epoch ms of the close that made it done. `unrouted` is true on a captured card one of whose
-// waits entries `isUnroutedWaits`. `route` is the ledger's route word (`worker`, `follow-up`, …) and `rank` the card's
-// place among its domain's follow-ups, 1 first, each null when the ledger gives none. `when` is the ledger's free-text
-// time the card is next looked at and `due` its due time (a time `Date.parse` reads), each null when the ledger gives
-// none. `verdict` is the last verdict a proof recorded on it, null for none.
+// gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` holds one
+// entry per kind it waits on from the user, `[]` for nothing. `updated` is the tool's ISO time. `rows` are the app rows
+// of the sessions linked to it, workers or not, `decisions` are the decisions linked to it, each `<domain>/D<n>`, `[]`
+// when the ledger gives none, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed
+// card, and `closed` is the epoch ms of the close that made it done. `unrouted` is true on a captured card one of whose
+// waits entries `isUnroutedWaits`. `route` is the ledger's route word (`worker`, `follow-up`, …) and `rank` the
+// card's place among its domain's follow-ups, 1 first, each null when the ledger gives none. `when` is the ledger's
+// free-text time the card is next looked at and `due` its due time (a time `Date.parse` reads), each null when the
+// ledger gives none. `verdict` is the last verdict a proof recorded on it, null for none.
 export interface Initiative {
   id: CardId;
   text: string;

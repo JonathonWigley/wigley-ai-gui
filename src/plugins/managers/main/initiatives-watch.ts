@@ -26,6 +26,7 @@ import {
   readLedgerShow,
   readLedgers,
 } from './intake-state';
+import { folderCardIdOf } from './ledger-folder';
 
 // The kind of ledger a manager session keeps; the watch shows no other kind.
 const DOMAIN_LEDGER = 'domain';
@@ -42,6 +43,8 @@ export interface LedgerInitiatives {
   kind: string;
   managerSession: string | null;
   initiatives: readonly Initiative[];
+  // `writesLanded` when the read's show started.
+  asOf: number;
 }
 
 // Every domain ledger with a good read, in `intake ledgers`' order, and the parent, the manager session and the folder
@@ -137,6 +140,8 @@ export function createInitiativesWatch(deps: {
     set(ledger: string, seq: number): void;
   };
   ready: Promise<unknown>;
+  // How many card writes have been answered so far, read as each show starts.
+  writesLanded(): number;
 }): InitiativesWatch {
   const { processes, files, paths, timers, log } = deps;
   const stopRuns = new AbortController();
@@ -147,7 +152,7 @@ export function createInitiativesWatch(deps: {
   // Each domain ledger's last good read, by ledger name.
   const shown = new Map<
     string,
-    { managerSession: string | null; initiatives: readonly Initiative[] }
+    Pick<LedgerInitiatives, 'managerSession' | 'initiatives' | 'asOf'>
   >();
   const unreadable = new Map<string, string>();
   const logged = new Set<string>();
@@ -447,7 +452,7 @@ export function createInitiativesWatch(deps: {
     }
   };
 
-  const applyShow = (ledger: string, outcome: ShowOutcome) => {
+  const applyShow = (ledger: string, outcome: ShowOutcome, asOf: number) => {
     switch (outcome.kind) {
       case 'read':
         for (const reason of outcome.skipped) {
@@ -461,6 +466,7 @@ export function createInitiativesWatch(deps: {
         shown.set(ledger, {
           managerSession: outcome.managerSession,
           initiatives: outcome.initiatives,
+          asOf,
         });
         unreadable.delete(ledger);
         publish();
@@ -498,6 +504,7 @@ export function createInitiativesWatch(deps: {
     ledger: string,
     runNumber: number,
   ) => {
+    const asOf = deps.writesLanded();
     const outcome = await readShow(current, ledger);
     if (scan !== current) {
       return;
@@ -505,7 +512,7 @@ export function createInitiativesWatch(deps: {
     const runsAgain = current.showing.get(ledger)?.again === true;
     current.showing.delete(ledger);
     if (isListedDomain(ledger)) {
-      applyShow(ledger, outcome);
+      applyShow(ledger, outcome, asOf);
     }
     if (runsAgain) {
       requestShow(current, ledger);
@@ -770,16 +777,9 @@ function withCardNames(
       initiatives.map((each) => [each.id, each.title ?? each.text] as const),
     ),
   );
-  const nameOf = (card: CardId): string | null => {
-    const ref = cardRefOf(card);
-    if (ref === null) {
-      return null;
-    }
-    const ledger = Object.hasOwn(aliases, ref.ledger)
-      ? aliases[ref.ledger]
-      : ref.ledger;
-    return names.get(cardIdOf(ledger, ref.id)) ?? null;
-  };
+  const folders = new Map(Object.entries(aliases));
+  const nameOf = (card: CardId): string | null =>
+    names.get(folderCardIdOf(card, folders) ?? card) ?? null;
   return read.map((entry) => ({
     ...entry,
     initiatives: entry.initiatives.map((each) =>

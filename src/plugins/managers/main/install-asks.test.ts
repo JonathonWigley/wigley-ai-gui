@@ -49,6 +49,10 @@ describe('installsDone', () => {
         asks('do', 'Auri 1.0.0', 'do'),
         { ...asks('closed', 'Auri 1.0.0'), open: false },
         asks('second', 'Auri 1.130.0 and the plugin'),
+        asks(
+          'bracketed-second',
+          'install Auri 1.129.0 (restarts every session) and wigley 4.2.0 (plugin)',
+        ),
         asks('other', 'install wigley 4.2.0'),
         waits('short', 'Auri 1.0'),
         waits('bare', null),

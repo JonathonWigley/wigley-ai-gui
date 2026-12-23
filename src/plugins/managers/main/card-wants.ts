@@ -58,7 +58,7 @@ export type ReadCard = Pick<Initiative, 'rows' | 'waits' | 'plan'>;
 // The wants with no writer: a change returns the cards it changed, an outcome's call whether the record changed.
 export interface WantsState {
   link(row: string, cards: readonly CardId[]): CardId[];
-  // `link` for links a ledger shows, skipping each card a pending unlink of `row` holds.
+  // `link` for links a ledger shows, skipping each card a pending unlink of `row` holds, a written one included.
   takeLinks(row: string, cards: readonly CardId[]): CardId[];
   unlink(row: string, cards: readonly CardId[]): CardId[];
   forget(row: string, ending?: RowEnding): CardId[];
@@ -87,13 +87,16 @@ export interface WantsState {
     read: ReadCard | undefined,
     clearsStrays: boolean,
   ): CardMove[];
-  // Drops each pending unlink, clear and plan want `read` shows done whose move `isSending` rejects.
+  // Drops each pending unlink, clear and plan want `read` shows done whose move `isSending` rejects. `read` comes from
+  // a read of the card's ledger no older than its last write; undefined when it lists no such card, which ends the
+  // card's unlinks only.
   dropSettled(
     card: CardId,
     read: ReadCard | undefined,
     isSending: (move: CardMove) => boolean,
   ): boolean;
-  // Drops the pending unlink, clear or plan want a written move settled; true when the record changed.
+  // Drops the pending clear or plan want a written move settled; a pending unlink stays until `dropSettled` reads the
+  // row gone. True when the record changed.
   settled(move: CardMove): boolean;
   // Drops the want behind a refused move; true when the record changed.
   refused(move: CardMove): boolean;
@@ -492,20 +495,22 @@ export function createWantsState(log: PluginLog): WantsState {
       ];
     },
     dropSettled(card, read, isSending) {
-      if (read === undefined) {
-        return false;
-      }
       const doneUnlinks = holdersOf(unlinks, card).filter(
-        (row) => !read.rows.includes(row) && !isSending(unlinkMove(card, row)),
+        (row) =>
+          !(read?.rows.includes(row) ?? false) &&
+          !isSending(unlinkMove(card, row)),
       );
+      for (const row of doneUnlinks) {
+        dropUnlinks(row, [card]);
+      }
+      if (read === undefined) {
+        return doneUnlinks.length > 0;
+      }
       const doneClears = (clears.get(card) ?? []).filter(
         (kind) =>
           !readHoldsKind(read, kind) &&
           !isSending({ card, kind: 'clearWaits', clears: kind }),
       );
-      for (const row of doneUnlinks) {
-        dropUnlinks(row, [card]);
-      }
       removeFrom(clears, card, doneClears);
       const isPlanDropped =
         !isSending({ card, kind: 'plan', folder: read.plan }) &&
@@ -514,8 +519,6 @@ export function createWantsState(log: PluginLog): WantsState {
     },
     settled(move) {
       switch (move.kind) {
-        case 'unlink':
-          return dropUnlinks(move.row, [move.card]);
         case 'clearWaits':
           return removeFrom(clears, move.card, [move.clears]);
         case 'plan':
