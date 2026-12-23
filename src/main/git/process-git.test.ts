@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -12,7 +13,15 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import type { Git } from '../../contracts/git';
 import type { ProcessResult, ProcessRunner } from '../../contracts/processes';
 import { FakeProcesses } from '../../shared/fake-processes';
@@ -1927,78 +1936,95 @@ describe('createProcessGit over a real clone', () => {
     },
   );
 
-  // `root/main` with the submodule `sub`, which holds the submodule `deep`,
-  // all committed and clean.
-  async function initNestedSubmodules(): Promise<string> {
-    root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
-    for (const name of ['deep', 'sub', 'main']) {
-      const folder = path.join(root, name);
-      await initRepo(folder);
-      writeFileSync(path.join(folder, 'a.md'), 'a\n');
-      await run('-C', folder, 'add', '--', 'a.md');
-      await commitIn(folder, 'first');
-    }
-    const submodule = (parent: string, ...args: string[]) =>
-      run(
-        '-C',
-        path.join(root, parent),
-        '-c',
-        'protocol.file.allow=always',
-        'submodule',
-        '--quiet',
-        ...args,
-      );
-    await submodule('sub', 'add', path.join(root, 'deep'), 'deep');
-    await commitIn(path.join(root, 'sub'), 'add deep');
-    await submodule('main', 'add', path.join(root, 'sub'), 'sub');
-    await commitIn(path.join(root, 'main'), 'add sub');
-    await submodule('main', 'update', '--init', '--recursive');
-    return path.join(root, 'main');
-  }
-
-  it.skipIf(!gitOnPath).each([
-    { case: 'edited file', file: 'sub/a.md', before: 'a\n' },
-    { case: 'untracked file', file: 'sub/new.md', before: null },
-    { case: 'nested edit', file: 'sub/deep/a.md', before: 'a\n' },
-  ])(
-    'worktreeContentId_SubmoduleEditThenUndone_ChangesThenReturns ($case)',
-    async ({ file, before }) => {
-      isolateGitConfig();
-      const main = await initNestedSubmodules();
-      const headTree = await run('-C', main, 'rev-parse', 'HEAD^{tree}');
-      const indexPath = path.join(main, '.git', 'modules', 'sub', 'index');
-      const clean = await adapter.worktreeContentId(main);
-      const indexBefore = readFileSync(indexPath);
-      const target = path.join(main, file);
-
-      writeFileSync(target, 'edited\n');
-      const edited = await adapter.worktreeContentId(main);
-
-      expect(clean).toBe(headTree.trim());
-      expect(edited).not.toBe(clean);
-      expect(await adapter.changes(main, 'HEAD', edited)).toEqual([
-        { path: 'sub', status: 'modified', from: null },
-      ]);
-      expect(readFileSync(indexPath).equals(indexBefore)).toBe(true);
-      if (before === null) {
-        rmSync(target);
-      } else {
-        writeFileSync(target, before);
+  describe.skipIf(!gitOnPath)('with nested submodules', () => {
+    // `root/main` with the submodule `sub`, which holds the submodule `deep`,
+    // all committed and clean.
+    async function initNestedSubmodules() {
+      for (const name of ['deep', 'sub', 'main']) {
+        const folder = path.join(root, name);
+        await initRepo(folder);
+        writeFileSync(path.join(folder, 'a.md'), 'a\n');
+        await run('-C', folder, 'add', '--', 'a.md');
+        await commitIn(folder, 'first');
       }
-      expect(await adapter.worktreeContentId(main)).toBe(clean);
-    },
-  );
+      const submodule = (parent: string, ...args: string[]) =>
+        run(
+          '-C',
+          path.join(root, parent),
+          '-c',
+          'protocol.file.allow=always',
+          'submodule',
+          '--quiet',
+          ...args,
+        );
+      await submodule('sub', 'add', path.join(root, 'deep'), 'deep');
+      await commitIn(path.join(root, 'sub'), 'add deep');
+      await submodule('main', 'add', path.join(root, 'sub'), 'sub');
+      await commitIn(path.join(root, 'main'), 'add sub');
+      await submodule('main', 'update', '--init', '--recursive');
+    }
 
-  it.skipIf(!gitOnPath)(
-    'worktreeContentId_UninitializedSubmodule_HeadTree',
-    async () => {
+    let built = '';
+
+    beforeAll(async () => {
       isolateGitConfig();
-      const main = await initNestedSubmodules();
+      built = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      root = built;
+      await initNestedSubmodules();
+      vi.unstubAllEnvs();
+    }, 30_000);
+
+    afterAll(() => {
+      rmSync(built, { recursive: true, force: true });
+    });
+
+    function copyNestedSubmodules(): string {
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      cpSync(built, root, { recursive: true });
+      return path.join(root, 'main');
+    }
+
+    it.each([
+      { case: 'edited file', file: 'sub/a.md', before: 'a\n' },
+      { case: 'untracked file', file: 'sub/new.md', before: null },
+      { case: 'nested edit', file: 'sub/deep/a.md', before: 'a\n' },
+    ])(
+      'worktreeContentId_SubmoduleEditThenUndone_ChangesThenReturns ($case)',
+      async ({ file, before }) => {
+        isolateGitConfig();
+        const main = copyNestedSubmodules();
+        const headTree = await run('-C', main, 'rev-parse', 'HEAD^{tree}');
+        const indexPath = path.join(main, '.git', 'modules', 'sub', 'index');
+        const clean = await adapter.worktreeContentId(main);
+        const indexBefore = readFileSync(indexPath);
+        const target = path.join(main, file);
+
+        writeFileSync(target, 'edited\n');
+        const edited = await adapter.worktreeContentId(main);
+
+        expect(clean).toBe(headTree.trim());
+        expect(edited).not.toBe(clean);
+        expect(await adapter.changes(main, 'HEAD', edited)).toEqual([
+          { path: 'sub', status: 'modified', from: null },
+        ]);
+        expect(readFileSync(indexPath).equals(indexBefore)).toBe(true);
+        if (before === null) {
+          rmSync(target);
+        } else {
+          writeFileSync(target, before);
+        }
+        expect(await adapter.worktreeContentId(main)).toBe(clean);
+      },
+    );
+
+    it('worktreeContentId_UninitializedSubmodule_HeadTree', async () => {
+      isolateGitConfig();
+      const main = copyNestedSubmodules();
       await run('-C', main, 'submodule', '--quiet', 'deinit', '--all');
 
       expect(await adapter.worktreeContentId(main)).toBe(
         (await run('-C', main, 'rev-parse', 'HEAD^{tree}')).trim(),
       );
-    },
-  );
+    });
+  });
 });
