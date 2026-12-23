@@ -555,7 +555,8 @@ interview on 2026-10-23; this file is the record of both.
   folder lacks), then the row readers' texts (`addRowInstructions`), in registration order, then the row's own: chat
   asks each reader at every start of a row's process, a launch, a relaunch, a resume, a `/clear` and a Clear & make,
   with the row's id and `startedBy`, the launching row during a launch's first start (the link a launcher makes on
-  `sessionOpened` lands after that start), else null. A reader returns the row's text or null; one that throws is logged
+  `sessionOpened` lands after that start), else null. A reader returns the row's text, a list of blocks (one it could
+  not read as an `UnreadPins`, § Changed pins) or null; one that throws is logged
   and counts as null. The managers plugin reads a worker's note and its manager's rules this way. A worker whose link or
   rules change while it rests gets the change at the start of its next turn's first message (Send prefix), since a
   resume keeps the old system prompt. A `launch` or `resume` request's own `instructions` follow the global ones at
@@ -658,23 +659,33 @@ interview on 2026-10-23; this file is the record of both.
   every `addSendPrefix` reader, compares the held blocks with the current ones (one block per global text, role rules,
   row-reader text or list item, and own text) and leads the next turn with what differs, as an app note from `chat`
   (§ Chat plugin, Marked text) headed `Pinned instructions changed since your system prompt was written`, so several
-  changes before that turn arrive in one note. When nothing differs there is no note, and the row holds the current
-  blocks and is due no more. The readers are asked with `start` false, so they record nothing as given; a reader whose
+  changes before that turn arrive in one note. When nothing differs there is no note, and the row keeps the blocks it
+  holds and is due no more. The readers are asked with `start` false, so they record nothing as given; a reader whose
   blocks have not ended a first read yet returns undefined, and the row stays due with no note until they have. Once a
   turn takes the note in, the conversation holds the blocks the note was read from and the row is due no more, unless
-  `pinsMoved` was called after that read; a returned note stays due. A row saved without them holds unknown blocks, so
+  `pinsMoved` was called after that read; a compaction that ended after it leaves the pins as the compaction set them,
+  and the row due. A returned note stays due. A row saved without them holds unknown blocks, so
   its first due turn gets every current block whole. This covers every resume, a resting row woken by a send included,
   not only `/restart`.
   - **What the note carries**: blocks are matched by their first line, and blocks sharing one are compared as one. A
     block under a first line not held goes whole, and a `No longer in force` line names each held first line with no
-    current block. Under a held first line only the changed units go (`pinned-units.ts`), under
+    current block, unless that block holds only `Not read:` lines under its first line, whose going alone makes no note.
+    Under a held first line only the changed units go (`pinned-units.ts`), under
     `Changed in "<first line>":`, in their current order, each group under the nearest markdown heading above it in its
     block. A unit is a paragraph, a top-level list item with the indented lines under it, a table row, a fenced block,
-    a markdown heading, or a line that opens on a record id (`R133`, `managers/D103`) or with `Not shown:`. A unit
-    that is gone is listed under `No longer in force in this block:`, by its record id, else by its opening cut to 100
-    code points; one whose record id, else first 60 characters, a changed unit shares is not listed, since that one
-    replaces it, and nor is a `Not shown:` line. The whole current block goes instead when the part would be no
-    shorter. Units that only moved or were spaced anew make no note.
+    a markdown heading, or a line that opens on a record id (`R133`, `managers/D103`), with `Not shown:` or with
+    `Not read:`. Units are compared by that heading plus their text, so a line moved to another heading is sent there.
+    A unit that is gone is listed under `No longer in this block:`, by its record id, else by its opening cut to 100
+    code points, with its heading when its text still stands under another; the note's first paragraph says that such
+    an entry was withdrawn or is no longer listed there, and that a decision only unpinned is still in force. One
+    whose record id, else first 60 characters, a changed unit shares is not listed, since that one replaces it, and
+    nor is a `Not shown:` or `Not read:` line. The whole current block goes instead when the part would be no shorter.
+    Units that only moved within a heading or were spaced anew make no note, and nor does a difference in `Not shown:`
+    lines alone, which goes beside the next note's other parts.
+  - **Blocks a reader could not read**: a reader lists an `UnreadPins` in their place, whose `unread` is how their
+    first lines open and whose `text` stands in for them. A start passes `text`, unless it is null. In a changed-pins
+    read the held blocks whose first line starts with `unread` stand as they are, neither changed nor gone, and stay
+    held; with none held, or held unknown, `text` stands as an ordinary block.
   - **When**: typed while the row is busy, it waits, and runs at the row's next idle point at which nothing keeps
     the row busy, before any queued message. Busy is a turn or a compaction running or asked for, an attach or a
     resting start running, a written message the process has not taken in yet, background work (subagents, tasks)

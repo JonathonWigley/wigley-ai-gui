@@ -78,6 +78,7 @@ import {
   type OutgoingMessage,
   type PastSessionRow,
   type PermissionAnswer,
+  type PinnedBlock,
   type PoolProvider,
   type PreparedLaunch,
   type ProcessEndReason,
@@ -113,10 +114,12 @@ import {
 import type { RecentFolders } from './recent-folders';
 import {
   NO_PINS,
+  pinnedTexts,
   pinsAtCompaction,
   pinsAtStart,
   pinsChangedNote,
   pinsTaken,
+  pinsUnchanged,
   type RowPins,
 } from './row-pins';
 import type { ResolvedRole, RoleCatalog } from './roles';
@@ -206,9 +209,13 @@ export interface InstructionsRow {
   start: boolean;
 }
 
-// A reader's text for a row: one block, separate blocks, null for none, or
+// A reader's text for a row: one block, separate blocks (an `UnreadPins` for those it could not read), null for none, or
 // undefined while what it pins is not read yet.
-export type RowInstructions = string | readonly string[] | null | undefined;
+export type RowInstructions =
+  | string
+  | readonly PinnedBlock[]
+  | null
+  | undefined;
 
 export type RowInstructionsReader = (row: InstructionsRow) => RowInstructions;
 
@@ -1023,6 +1030,7 @@ interface HeldSession {
   // ones (`row-pins.ts`). Saved with the row.
   pins: RowPins;
   pinMoves: number;
+  pinCompactions: number;
   // A process start records the row's folder in the recent folders; false for
   // a row started from a project, whose folder the Project step already offers,
   // and for an ephemeral row.
@@ -1142,7 +1150,7 @@ export function restartedText(
 }
 
 // A row reader's text as blocks.
-function blocksOf(text: RowInstructions): readonly string[] {
+function blocksOf(text: RowInstructions): readonly PinnedBlock[] {
   if (text === null || text === undefined) {
     return [];
   }
@@ -2587,6 +2595,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (!isReplaying && outcome === 'done') {
       session.pins = pinsAtCompaction(session.pins);
+      session.pinCompactions += 1;
       save();
     }
     if (isRestartCompaction && !isReplaying) {
@@ -3404,6 +3413,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       unblockedAt: opening.unblockedAt,
       pins: opening.pins,
       pinMoves: 0,
+      pinCompactions: 0,
       recordsRecentFolder: opening.recordsRecentFolder,
       ephemeral: opening.ephemeral,
     };
@@ -3841,6 +3851,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // when it has any, then each row reader's non-null text for `row` in
   // registration order, then `own`, then the headless note when `headless`.
   // A global text registered `omittedWhenTitled` is left out when `isTitled`.
+  // An unread block stands as the `heldBlocks` it names, else as its own text.
   // `unread` when a reader has not read what it pins yet.
   function instructionsOf(
     row: InstructionsRow,
@@ -3848,6 +3859,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     own: readonly string[],
     headless: boolean,
     isTitled: boolean,
+    heldBlocks: readonly string[] | null,
   ): { texts: string[]; unread: boolean } {
     const rules = role?.rules ?? null;
     const read = [...rowInstructionReaders].map(({ read: readInstructions }) =>
@@ -3858,7 +3870,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         .filter((registration) => !(isTitled && registration.omittedWhenTitled))
         .map((registration) => registration.text),
       ...(rules === null ? [] : [rules]),
-      ...read.flatMap(blocksOf),
+      ...pinnedTexts(read.flatMap(blocksOf), heldBlocks),
       ...own,
     ];
     return {
@@ -3898,6 +3910,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.instructions,
       session.headless,
       session.isTitledAtLaunch,
+      start ? null : session.pins.held,
     );
   }
 
@@ -5814,6 +5827,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         instructions,
         headless,
         false,
+        null,
       ).texts,
       idleCompactMinTokens: currentIdleCompactMinTokens(rowId),
       rowId,
@@ -7045,14 +7059,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return null;
     }
     if (note.text === null) {
-      session.pins = pinsTaken(session.pins, note.current);
+      session.pins = pinsUnchanged(session.pins, note.current);
       save();
       return null;
     }
     const movesAtRead = session.pinMoves;
+    const compactionsAtRead = session.pinCompactions;
     return {
       text: appNoteBlock('chat', note.text),
       delivered: () => {
+        if (session.pinCompactions !== compactionsAtRead) {
+          return;
+        }
         const taken = pinsTaken(session.pins, note.current);
         session.pins = { ...taken, due: session.pinMoves !== movesAtRead };
         log(`session ${rowId} took in its changed pins`);

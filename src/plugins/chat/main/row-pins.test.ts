@@ -7,7 +7,7 @@ import {
 } from './row-pins';
 
 const LEAD =
-  'Pinned instructions changed since your system prompt was written. A whole block below replaces the block of the same heading. Under `Changed in "…":`, each entry replaces the one with the same record id or opening, or is new. Everything not named still holds.';
+  'Pinned instructions changed since your system prompt was written. A whole block below replaces the block of the same heading. Under `Changed in "…":`, each entry replaces the one with the same record id or opening, or is new. An entry under `No longer in this block:` was withdrawn or is no longer listed there; a decision that was only unpinned is still in force. Everything not named still holds.';
 const UNKNOWN_LEAD =
   'Your system prompt may hold older pinned instructions. The blocks below are in force now and replace the blocks of the same heading there.';
 const GONE =
@@ -38,10 +38,7 @@ function changedIn(head: string, ...lines: string[]): string {
 }
 
 function goneUnits(...names: string[]): string {
-  return block(
-    'No longer in force in this block:',
-    ...names.map((name) => `- ${name}`),
-  );
+  return block('No longer in this block:', ...names.map((name) => `- ${name}`));
 }
 
 describe('pinsChangedNote', () => {
@@ -124,6 +121,42 @@ describe('pinsChangedNote', () => {
         block(RULES, '', '', ...RULE_LINES.toReversed(), ''),
       ],
       expected: null,
+    },
+    {
+      name: 'only the Not shown line of a block changed',
+      held: ['Decisions (a)\nNot shown: 3 more'],
+      current: ['Decisions (a)\nNot shown: 4 more'],
+      expected: null,
+    },
+    {
+      name: 'a Not shown line changed beside another block',
+      held: [
+        'rules v1',
+        block(DECISIONS, FIRST_RECORD, SECOND_RECORD, 'Not shown: 3 more'),
+      ],
+      current: [
+        'rules v2',
+        block(DECISIONS, FIRST_RECORD, SECOND_RECORD, 'Not shown: 4 more'),
+      ],
+      expected: `${LEAD}\n\nrules v2\n\n${changedIn(DECISIONS, 'Not shown: 4 more')}\n\n${GONE}\n- rules v1`,
+    },
+    {
+      name: 'a Not read stand-in gone beside another change',
+      held: ['rules', 'Decisions (your nodes)\nNot read: run it.'],
+      current: ['rules', 'Decisions (a)\nD1 x'],
+      expected: `${LEAD}\n\nDecisions (a)\nD1 x`,
+    },
+    {
+      name: 'a Not read stand-in gone alone',
+      held: ['rules', 'Decisions (your nodes)\nNot read: run it.'],
+      current: ['rules'],
+      expected: null,
+    },
+    {
+      name: 'a block with a record beside its Not read line gone',
+      held: ['rules', 'Decisions (a)\nD1 x\nNot read: run it.'],
+      current: ['rules'],
+      expected: `${LEAD}\n\n${GONE}\n- Decisions (a)`,
     },
   ])('pinsChangedNote: $name', ({ held, current, expected }) => {
     expect(pinsChangedNote(held, current)).toBe(expected);

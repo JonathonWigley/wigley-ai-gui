@@ -1,5 +1,6 @@
 import { isJsonObject } from '../../../shared/json';
-import { pinnedChanges } from './pinned-units';
+import type { PinnedBlock } from '../contract';
+import { isNotReadStandIn, pinnedChanges } from './pinned-units';
 
 // The pinned instruction blocks of a row's conversation: a resumed Claude Code process keeps its conversation's system
 // prompt, and a compaction rewrites it from the blocks its process started with (R36.1, R36.2).
@@ -31,13 +32,43 @@ export function pinsAtCompaction(pins: RowPins): RowPins {
   return { held: pins.launch, launch: pins.launch, due: true };
 }
 
-// The conversation now holds `current`: a note carrying what changed reached it, or nothing differed.
+// The conversation now holds `current`: a note carrying what changed reached it.
 export function pinsTaken(pins: RowPins, current: readonly string[]): RowPins {
   return { held: current, launch: pins.launch, due: false };
 }
 
+export function pinsUnchanged(
+  pins: RowPins,
+  current: readonly string[],
+): RowPins {
+  return { held: pins.held ?? current, launch: pins.launch, due: false };
+}
+
+export function pinnedTexts(
+  blocks: readonly PinnedBlock[],
+  held: readonly string[] | null,
+): string[] {
+  const kept = new Set<string>();
+  return blocks.flatMap((block) => {
+    if (typeof block === 'string') {
+      return [block];
+    }
+    const standing = (held ?? []).filter((heldBlock) =>
+      firstLineOf(heldBlock).startsWith(block.unread),
+    );
+    if (standing.length === 0) {
+      return block.text === null ? [] : [block.text];
+    }
+    const added = standing.filter((heldBlock) => !kept.has(heldBlock));
+    for (const heldBlock of added) {
+      kept.add(heldBlock);
+    }
+    return added;
+  });
+}
+
 const LEAD_LINE =
-  'Pinned instructions changed since your system prompt was written. A whole block below replaces the block of the same heading. Under `Changed in "…":`, each entry replaces the one with the same record id or opening, or is new. Everything not named still holds.';
+  'Pinned instructions changed since your system prompt was written. A whole block below replaces the block of the same heading. Under `Changed in "…":`, each entry replaces the one with the same record id or opening, or is new. An entry under `No longer in this block:` was withdrawn or is no longer listed there; a decision that was only unpinned is still in force. Everything not named still holds.';
 
 const UNKNOWN_LEAD_LINE =
   'Your system prompt may hold older pinned instructions. The blocks below are in force now and replace the blocks of the same heading there.';
@@ -45,12 +76,13 @@ const UNKNOWN_LEAD_LINE =
 const GONE_LINE =
   'No longer in force: the blocks of your system prompt that open with these lines.';
 
-const GONE_UNITS_LINE = 'No longer in force in this block:';
+const GONE_UNITS_LINE = 'No longer in this block:';
 
 // The note telling a conversation holding `held` what differs in the `current` blocks, blocks matched by their first
 // line: a block under a first line not held whole, one under a held first line as its changed and gone units
-// (`pinned-units.ts`) or whole when that is no longer, and each held first line with no current block. Null when
-// nothing differs. An unknown `held` gets every current block.
+// (`pinned-units.ts`) or whole when that is no longer, and each held first line with no current block, a block of
+// `Not read:` lines alone left out. Null when
+// nothing differs but `Not shown:` lines, which go only beside another part. An unknown `held` gets every current block.
 export function pinsChangedNote(
   held: readonly string[] | null,
   current: readonly string[],
@@ -62,29 +94,41 @@ export function pinsChangedNote(
   }
   const heldByHead = byFirstLine(held);
   const currentByHead = byFirstLine(current);
-  const parts = [...currentByHead].flatMap(([head, blocks]) => {
+  const sections = [...currentByHead].map(([head, blocks]) => {
     const heldBlocks = heldByHead.get(head);
     return heldBlocks === undefined
-      ? blocks
+      ? { texts: blocks, isQuiet: false }
       : changedParts(head, heldBlocks, blocks);
   });
-  const goneLines = [...heldByHead.keys()]
-    .filter((head) => !currentByHead.has(head))
-    .map((head) => `- ${head}`);
+  const goneLines = [...heldByHead]
+    .filter(
+      ([head, blocks]) =>
+        !currentByHead.has(head) && !blocks.every(isNotReadStandIn),
+    )
+    .map(([head]) => `- ${head}`);
+  if (goneLines.length === 0 && sections.every(({ isQuiet }) => isQuiet)) {
+    return null;
+  }
+  const parts = sections.flatMap(({ texts }) => texts);
   if (goneLines.length > 0) {
     parts.push([GONE_LINE, ...goneLines].join('\n'));
   }
-  return parts.length === 0 ? null : [LEAD_LINE, ...parts].join('\n\n');
+  return [LEAD_LINE, ...parts].join('\n\n');
+}
+
+interface NoteParts {
+  texts: readonly string[];
+  isQuiet: boolean;
 }
 
 function changedParts(
   head: string,
   held: readonly string[],
   current: readonly string[],
-): readonly string[] {
-  const { changed, gone } = pinnedChanges(held, current);
+): NoteParts {
+  const { changed, gone, isOnlyNotShown } = pinnedChanges(held, current);
   if (changed === '' && gone.length === 0) {
-    return [];
+    return { texts: [], isQuiet: true };
   }
   const goneSection =
     gone.length === 0
@@ -94,13 +138,20 @@ function changedParts(
     .filter((section) => section !== '')
     .join('\n\n');
   const part = `Changed in "${head}":\n${body}`;
-  return part.length < current.join('\n\n').length ? [part] : current;
+  return {
+    texts: part.length < current.join('\n\n').length ? [part] : current,
+    isQuiet: isOnlyNotShown,
+  };
+}
+
+function firstLineOf(block: string): string {
+  return block.trimStart().split('\n', 1)[0].trimEnd();
 }
 
 function byFirstLine(blocks: readonly string[]): Map<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const block of blocks) {
-    const head = block.trimStart().split('\n', 1)[0].trimEnd();
+    const head = firstLineOf(block);
     groups.set(head, [...(groups.get(head) ?? []), block]);
   }
   return groups;

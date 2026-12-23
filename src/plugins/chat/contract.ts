@@ -934,6 +934,13 @@ export interface ChatMainEvents extends EventShape {
   };
 }
 
+export interface UnreadPins {
+  unread: string;
+  text: string | null;
+}
+
+export type PinnedBlock = string | UnreadPins;
+
 // The main part's exports.
 export interface ChatMainExports {
   // Starts a session and sends `message` as its first message; leaves the
@@ -1126,7 +1133,9 @@ export interface ChatMainExports {
   addInstructions(text: string): Disposable;
   // Asked at each of a row's process starts — a launch, a resume or relaunch, a `/clear` and a Clear & make
   // included — for text that row carries to its harness, after the global `addInstructions` texts and before
-  // the row's own: one block, or a list of separate blocks. It is also asked with `start` false when a resumed
+  // the row's own: one block, or a list of separate blocks, an `UnreadPins` standing for those it could not read:
+  // a start passes its `text`, and a changed-pins read keeps the held blocks whose first line starts with `unread`,
+  // or takes `text` when none is held. It is also asked with `start` false when a resumed
   // or compacted row's changed-pins note is read, which compares their lines; such a read must change
   // no record of what the row was given. Undefined means what the reader pins is not read yet: the note waits
   // for it, and a start counts it as none. `startedBy` is the launching row during a launch's first start, else
@@ -1139,7 +1148,7 @@ export interface ChatMainExports {
       startedBy: string | null;
       cards: readonly string[];
       start: boolean;
-    }) => string | readonly string[] | null | undefined,
+    }) => string | readonly PinnedBlock[] | null | undefined,
   ): Disposable;
   // What a reader pins on the row may have changed: the row's next turn compares its pinned blocks with those its
   // conversation holds, and leads with the lines that differ. It starts no turn, and does nothing for a session chat

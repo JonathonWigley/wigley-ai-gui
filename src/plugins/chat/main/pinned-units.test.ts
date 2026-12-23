@@ -14,6 +14,7 @@ describe('pinnedChanges', () => {
     current: string[];
     changed: string;
     gone: string[];
+    isOnlyNotShown?: boolean;
   }>([
     {
       name: 'a list item with indented lines goes whole under its heading',
@@ -111,7 +112,59 @@ describe('pinnedChanges', () => {
       changed: block('## New', '- b'),
       gone: [],
     },
-  ])('pinnedChanges: $name', ({ held, current, changed, gone }) => {
-    expect(pinnedChanges(held, current)).toEqual({ changed, gone });
-  });
+    {
+      name: 'only a Not shown line, under its heading',
+      held: [block(HEAD, '## Open', 'D1 a', 'Not shown: 3 more in force.')],
+      current: [block(HEAD, '## Open', 'D1 a', 'Not shown: 4 more in force.')],
+      changed: block('## Open', 'Not shown: 4 more in force.'),
+      gone: [],
+      isOnlyNotShown: true,
+    },
+    {
+      name: 'a Not read line that a good read replaced',
+      held: [block('Decisions (a)', 'Not read: run decision show a.')],
+      current: [block('Decisions (a)', 'D1 a')],
+      changed: 'D1 a',
+      gone: [],
+    },
+    {
+      name: 'a Not read line in place of a record',
+      held: [block('Decisions (a)', 'D1 a')],
+      current: [block('Decisions (a)', 'Not read: run decision show a.')],
+      changed: 'Not read: run decision show a.',
+      gone: ['D1'],
+    },
+    {
+      name: 'an item moved to another heading',
+      held: [block(HEAD, '## One', '- a', '- b', '## Two', '- c')],
+      current: [block(HEAD, '## One', '- b', '## Two', '- c', '- a')],
+      changed: block('## Two', '- a'),
+      gone: [],
+    },
+    {
+      name: 'an item added under two headings, each in its place',
+      held: [block(HEAD, '## One', '- a', '## Two', '- b')],
+      current: [
+        block(HEAD, '## One', '- a', '- new', '## Two', '- b', '- c', '- new'),
+      ],
+      changed: block('## One', '- new', '## Two', '- c', '- new'),
+      gone: [],
+    },
+    {
+      name: 'an item gone from one of its two headings',
+      held: [block(HEAD, '## One', '- a', '## Two', '- b', '- a')],
+      current: [block(HEAD, '## One', '- a', '## Two', '- b')],
+      changed: '',
+      gone: ['a (under ## Two)'],
+    },
+  ])(
+    'pinnedChanges: $name',
+    ({ held, current, changed, gone, isOnlyNotShown }) => {
+      expect(pinnedChanges(held, current)).toEqual({
+        changed,
+        gone,
+        isOnlyNotShown: isOnlyNotShown ?? false,
+      });
+    },
+  );
 });

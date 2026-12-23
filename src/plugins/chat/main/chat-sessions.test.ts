@@ -70,6 +70,7 @@ import {
   chatSessionSlot,
   HEADLESS_NOTE,
   type HistoryLoad,
+  type PinnedBlock,
   type PoolProvider,
   type QueuedMessage,
   type ReturnedMessage,
@@ -8220,12 +8221,149 @@ describe('createChatSessions restart', () => {
     ]);
   });
 
+  it('compaction_BetweenTheReadAndTheDelivery_NotesAgainNextTurn', async () => {
+    let rules = 'rules v1';
+    const test = setUp({ restartCompacts: false });
+    test.chat.addRowInstructions(() => rules);
+    await startWithSend(test);
+    rules = 'rules v2';
+    test.chat.pinsMoved(ROW_ID);
+    let compactions = 0;
+    test.chat.addSendPrefix(() => {
+      if (compactions === 0) {
+        compactions += 1;
+        test.harness.processes[0].events.agentEvent(
+          compactionEndedEvent('done'),
+        );
+      }
+      return null;
+    });
+
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'after', images: [] });
+    await flush();
+
+    expect(sentTexts(test.harness.processes[0]).slice(-2)).toEqual([
+      `${pinsNote('rules v2', 'rules v1')}\n\n${LATER.text}`,
+      `${pinsNote('rules v2', 'rules v1')}\n\nafter`,
+    ]);
+  });
+
+  it('start_UnreadBlocks_PassesTheirTexts', async () => {
+    const test = setUp();
+    test.chat.addRowInstructions(() => [
+      'rules',
+      { unread: 'Standing (a)', text: 'Standing (a)\nNot read: run it.' },
+      { unread: 'Research index (', text: null },
+    ]);
+
+    await startWithSend(test);
+
+    expect(test.harness.processes[0].request.instructions).toEqual([
+      'rules',
+      'Standing (a)\nNot read: run it.',
+    ]);
+  });
+
+  it('pinsMoved_HeldBlockUnread_StaysHeldAndUnnamed', async () => {
+    let blocks: readonly PinnedBlock[] = ['rules v1', 'Standing (a)\nD1 x'];
+    const test = setUp();
+    test.chat.restore(NOTHING_SAVED, []);
+    test.chat.addRowInstructions(() => blocks);
+    await startWithSend(test);
+    blocks = [
+      'rules v2',
+      { unread: 'Standing (a)', text: 'Standing (a)\nNot read: run it.' },
+      { unread: 'Standing (', text: null },
+    ];
+    test.chat.pinsMoved(ROW_ID);
+
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+
+    expect({
+      sent: sentTexts(test.harness.processes[0]).at(-1),
+      held: test.saved.last()?.sessions[0].pins.held,
+    }).toEqual({
+      sent: `${pinsNote('rules v2', 'rules v1')}\n\n${LATER.text}`,
+      held: ['rules v2', 'Standing (a)\nD1 x'],
+    });
+  });
+
+  it.each([
+    {
+      name: 'its text goes',
+      held: ['rules'],
+      text: 'Standing (a)\nNot read: run it.',
+      note: pinsChangedNote(
+        ['rules'],
+        ['rules', 'Standing (a)\nNot read: run it.'],
+      ),
+    },
+    { name: 'no text, no note', held: ['rules'], text: null, note: null },
+    {
+      name: 'its text goes to an unknown conversation',
+      held: null,
+      text: 'Standing (a)\nNot read: run it.',
+      note: pinsChangedNote(null, ['rules', 'Standing (a)\nNot read: run it.']),
+    },
+  ])('resume_UnreadBlockNotHeld: $name', async ({ held, text, note }) => {
+    const test = setUp({ restartCompacts: false });
+    test.chat.addRowInstructions(() => [
+      'rules',
+      { unread: 'Standing (a)', text },
+    ]);
+    restoreOne(
+      test,
+      record('host-a', {
+        sent: true,
+        pins: { held, launch: held, due: false },
+      }),
+      [],
+    );
+
+    await test.chat.send(ROW_ID, LATER);
+    await flushRestart();
+
+    expect(sentTexts(test.harness.processes[0])).toEqual([
+      note === null
+        ? LATER.text
+        : `${appNoteBlock('chat', note)}\n\n${LATER.text}`,
+    ]);
+  });
+
+  it('pinsMoved_OnlyTheNotShownLineChanged_GoesWithTheNextNote', async () => {
+    const decisions = (count: number) =>
+      `Decisions (a)\nD1 Frames are stored whole.\nNot shown: ${count} more in force.`;
+    let blocks = ['rules v1', decisions(3)];
+    const test = setUp();
+    test.chat.addRowInstructions(() => blocks);
+    await startWithSend(test);
+
+    blocks = ['rules v1', decisions(4)];
+    test.chat.pinsMoved(ROW_ID);
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+    blocks = ['rules v2', decisions(4)];
+    test.chat.pinsMoved(ROW_ID);
+    await test.chat.send(ROW_ID, { text: 'after', images: [] });
+    await flush();
+
+    const note = pinsChangedNote(['rules v1', decisions(3)], blocks) ?? '';
+    expect(note).toContain('Not shown: 4 more');
+    expect(sentTexts(test.harness.processes[0]).slice(-2)).toEqual([
+      LATER.text,
+      `${appNoteBlock('chat', note)}\n\nafter`,
+    ]);
+  });
+
   it.each([
     { name: 'unchanged', line: '- Never push.', note: null },
     {
       name: 'one line changed',
       line: '- Push when asked.',
-      note: 'Changed in "# Rules":\n- Push when asked.\n\nNo longer in force in this block:\n- Never push.',
+      note: 'Changed in "# Rules":\n- Push when asked.\n\nNo longer in this block:\n- Never push.',
     },
   ])(
     'pinsMoved_RowReopenedAfterAnAppRestart: $name',

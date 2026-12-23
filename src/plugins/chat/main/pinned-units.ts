@@ -17,8 +17,15 @@ const TABLE_ROW = /^\|/;
 const LIST_MARKER = /^(?:[-*+]|\d+[.)])\s+/;
 const RECORD_ID = /^(?:[a-z0-9][a-z0-9-]*\/)?[A-Z]+\d+\b/;
 const NOT_SHOWN = 'Not shown:';
+const NOT_READ = 'Not read:';
 const KEY_LENGTH = 60;
 const NAME_LENGTH = 100;
+
+function statusOpeningOf(text: string): string | null {
+  return (
+    [NOT_SHOWN, NOT_READ].find((opening) => text.startsWith(opening)) ?? null
+  );
+}
 
 function unitsOf(block: string): Unit[] {
   const lines = block
@@ -40,9 +47,7 @@ function unitsOf(block: string): Unit[] {
     const recordId = RECORD_ID.exec(text)?.[0] ?? null;
     units.push({
       text,
-      key: text.startsWith(NOT_SHOWN)
-        ? NOT_SHOWN
-        : (recordId ?? text.slice(0, KEY_LENGTH)),
+      key: statusOpeningOf(text) ?? recordId ?? text.slice(0, KEY_LENGTH),
       recordId,
       isBlock: open.type === 'paragraph' || open.type === 'fence',
       heading,
@@ -92,7 +97,7 @@ function unitsOf(block: string): Unit[] {
         close();
       } else if (LIST_MARKER.test(line)) {
         begin('item', line);
-      } else if (RECORD_ID.test(line) || line.startsWith(NOT_SHOWN)) {
+      } else if (RECORD_ID.test(line) || statusOpeningOf(line) !== null) {
         begin('line', line);
       } else if (open?.type === 'paragraph') {
         add(line);
@@ -113,25 +118,35 @@ function nameOf(unit: Unit): string {
   );
 }
 
+function placeOf(unit: Unit): string {
+  return `${unit.heading ?? ''}\n${unit.text}`;
+}
+
+export function isNotReadStandIn(block: string): boolean {
+  const body = unitsOf(block).slice(1);
+  return body.length > 0 && body.every((unit) => unit.key === NOT_READ);
+}
+
 export function pinnedChanges(
   held: readonly string[],
   current: readonly string[],
-): { changed: string; gone: string[] } {
+): { changed: string; gone: string[]; isOnlyNotShown: boolean } {
   const heldUnits = held.flatMap(unitsOf);
   const currentUnits = current.flatMap(unitsOf);
-  const heldTexts = new Set(heldUnits.map((unit) => unit.text));
+  const heldPlaces = new Set(heldUnits.map(placeOf));
   const currentTexts = new Set(currentUnits.map((unit) => unit.text));
+  const currentPlaces = new Set(currentUnits.map(placeOf));
   const added = new Map(
     currentUnits
-      .filter((unit) => !heldTexts.has(unit.text))
-      .map((unit) => [unit.text, unit]),
+      .filter((unit) => !heldPlaces.has(placeOf(unit)))
+      .map((unit) => [placeOf(unit), unit]),
   );
   const addedKeys = new Set([...added.values()].map((unit) => unit.key));
   const gone = heldUnits.filter(
     (unit) =>
-      !currentTexts.has(unit.text) &&
+      !currentPlaces.has(placeOf(unit)) &&
       !addedKeys.has(unit.key) &&
-      unit.key !== NOT_SHOWN,
+      statusOpeningOf(unit.text) === null,
   );
 
   let changed = '';
@@ -153,5 +168,20 @@ export function pinnedChanges(
     }
     append(unit.text, unit.isBlock);
   }
-  return { changed, gone: [...new Set(gone.map(nameOf))] };
+  return {
+    changed,
+    gone: [
+      ...new Set(
+        gone.map((unit) =>
+          currentTexts.has(unit.text)
+            ? `${nameOf(unit)} (under ${unit.heading ?? 'no heading'})`
+            : nameOf(unit),
+        ),
+      ),
+    ],
+    isOnlyNotShown:
+      added.size > 0 &&
+      gone.length === 0 &&
+      [...added.values()].every((unit) => unit.key === NOT_SHOWN),
+  };
 }
