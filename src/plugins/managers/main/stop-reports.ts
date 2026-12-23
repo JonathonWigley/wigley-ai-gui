@@ -213,7 +213,7 @@ function waitedOnWork(count: number): string {
 // The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply,
 // the `turn-end` hooks' lines and a finished turn's fact lines; a stall report also says how long the worker has
 // waited, a finished turn that waits on its own work what it waits on, and `terminal` what ended the run, null for
-// none and undefined for no line. The pinned manager rules read its wording.
+// none and undefined for no line. The manager rules (`manager-reference/worker-events.md`) read its wording.
 export function stopReportText(report: {
   workerTitle: string;
   workerId: string;
@@ -408,8 +408,8 @@ export type TurnStop =
 
 const STOP_BLOCK_HEADING = 'Stop of this turn:';
 
-// The block a worker's held result carries under its body, told by the pinned manager rules: the heading, a report's
-// fact lines and a `Flagged:` line, or the heading and a single line on that line.
+// The block a worker's held result carries under its body, told by the manager rules (`manager-reference/closing.md`):
+// the heading, a report's fact lines and a `Flagged:` line, or the heading and a single line on that line.
 export function stopBlock(stop: TurnStop): string {
   if ('line' in stop) {
     return `${STOP_BLOCK_HEADING} ${stop.line}`;

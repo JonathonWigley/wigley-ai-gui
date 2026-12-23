@@ -81,8 +81,10 @@ Chat settings:
   id.
 - The app pins its own manager rules on every manager row, so a clone of the app ships complete manager behaviour on
   any harness it runs:
-  - `agent-plugin/rules/manager.md` is the managers' procedure, which was the `auri:managing-workers` skill, written
-    free of any one harness. It is added after the role's `rules.md` at each process start.
+  - `agent-plugin/rules/manager.md` is the core of the managers' procedure, written free of any one harness. It is
+    added after the role's `rules.md` at each process start.
+  - `agent-plugin/rules/manager-reference/` holds the rest of the procedure. It is not pinned: a manager reads each file
+    on the trigger the core's table names, again after a compaction.
   - `agent-plugin/rules/worker-of-manager.md` joins a worker's note.
   - The role's `rules.md` holds only the user's own additions.
   - Pinned text survives compaction, where a skill body comes back cut to 5k tokens (R32.6, R32.7).
