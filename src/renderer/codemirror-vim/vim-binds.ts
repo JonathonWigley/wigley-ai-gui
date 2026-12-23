@@ -3,11 +3,15 @@ import type {
   EditorKeymap,
   EditorMode,
 } from '../../contracts/keymap';
-import { editorBindMode, withLeader } from '../../shared/key-hints';
+import {
+  editorBindMode,
+  spellSpaces,
+  withLeader,
+} from '../../shared/key-hints';
 import { exBindName } from './ex-command-name';
 
 // The binds sharing one key sequence in one mode, `<Leader>` spelled as the
-// leader.
+// leader and a literal space as `<Space>`.
 export interface BindGroup {
   mode: EditorMode;
   keys: string;
@@ -20,7 +24,7 @@ export function bindGroups(keymap: EditorKeymap): BindGroup[] {
   const groups = new Map<string, BindGroup>();
   for (const bind of keymap.binds) {
     const mode = editorBindMode(bind);
-    const keys = withLeader(bind.keys, keymap.leader);
+    const keys = spellSpaces(withLeader(bind.keys, keymap.leader));
     const id = `${mode} ${keys}`;
     const group = groups.get(id);
     if (group) {
@@ -39,26 +43,28 @@ export interface Noremap {
   to: string;
 }
 
-// Keys and target as vim's `:nnoremap` line reads them: each ends at its first
-// whitespace, and the rest of the line is dropped. With no target there is no
-// mapping.
-function asVimReads(mode: EditorMode, keys: string, to: string): Noremap[] {
-  const [lhs, rhs] = `${keys} ${to}`.trim().split(/\s+/);
-  return rhs === undefined ? [] : [{ mode, keys: lhs, to: rhs }];
-}
-
 // The mappings of `keymap`'s remaps, then of its normal-mode `groups`. A bind
 // to an ex command ends in <CR>, or its keys only type into the prompt.
 // Insert-mode groups get none: in insert mode an ex command's keys would type
 // themselves, so the host maps those groups to vim actions instead.
 export function noremaps(keymap: EditorKeymap, groups: BindGroup[]): Noremap[] {
   return [
-    ...keymap.remaps.flatMap((remap) =>
-      asVimReads(remap.mode, withLeader(remap.keys, keymap.leader), remap.to),
-    ),
-    ...groups.flatMap((group, index) =>
+    ...keymap.remaps
+      .filter((remap) => remap.to !== '')
+      .map(({ mode, keys, to }) => ({
+        mode,
+        keys: spellSpaces(withLeader(keys, keymap.leader)),
+        to: spellSpaces(to),
+      })),
+    ...groups.flatMap((group, index): Noremap[] =>
       group.mode === 'normal'
-        ? asVimReads('normal', group.keys, `:${exBindName(index)}<CR>`)
+        ? [
+            {
+              mode: 'normal',
+              keys: group.keys,
+              to: `:${exBindName(index)}<CR>`,
+            },
+          ]
         : [],
     ),
   ];

@@ -28,6 +28,15 @@ describe('bindGroups', () => {
     ]);
   });
 
+  it('groups a literal space with the <Space> spelling of the same keys', () => {
+    const one = bind('g x', 'a.one');
+    const two = bind('g<Space>x', 'a.two');
+
+    expect(bindGroups(keymap([one, two]))).toEqual([
+      { mode: 'normal', keys: 'g<Space>x', binds: [one, two] },
+    ]);
+  });
+
   it('orders groups by first appearance and binds by keymap order', () => {
     const first = bind('gx', 'a.first');
     const second = bind('<Leader>y', 'a.second');
@@ -75,18 +84,23 @@ describe('noremaps', () => {
 
   it.each([
     {
-      name: 'a target ends at its first space',
-      remap: { keys: 'Y', to: ':set nu' },
-      mapped: [{ mode: 'normal', keys: 'Y', to: ':set' }],
+      name: 'a target keeps its spaces, each spelled <Space>',
+      remap: { keys: 'Y', to: ':set nu<CR>' },
+      mapped: [{ mode: 'normal', keys: 'Y', to: ':set<Space>nu<CR>' }],
     },
     {
-      name: 'keys holding a space give the target up to their second word',
-      remap: { keys: 'g x', to: 'y$' },
-      mapped: [{ mode: 'normal', keys: 'g', to: 'x' }],
+      name: 'keys keep their spaces, each spelled <Space>',
+      remap: { keys: ' g x', to: 'y$' },
+      mapped: [{ mode: 'normal', keys: '<Space>g<Space>x', to: 'y$' }],
     },
     {
-      name: 'a blank target maps nothing',
+      name: 'a target of one space is the Space key',
       remap: { keys: 'Y', to: ' ' },
+      mapped: [{ mode: 'normal', keys: 'Y', to: '<Space>' }],
+    },
+    {
+      name: 'an empty target maps nothing',
+      remap: { keys: 'Y', to: '' },
       mapped: [],
     },
   ])('$name', ({ remap, mapped }) => {

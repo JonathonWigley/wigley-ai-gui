@@ -198,6 +198,7 @@ describe('normalVimKeys', () => {
 describe('formatVimToken', () => {
   it.each([
     { token: '<Space>', expected: 'Space' },
+    { token: ' ', expected: 'Space' },
     { token: '<Esc>', expected: '⎋' },
     { token: '<CR>', expected: '↩' },
     { token: '<Return>', expected: '↩' },
@@ -257,6 +258,7 @@ describe('formatVimKeys', () => {
       'Space Win+X',
     );
     expect(formatVimKeys('<CR>', ',', 'windows')).toBe('Enter');
+    expect(formatVimKeys('g x', '<Space>', 'macos')).toBe('g Space x');
     expect(formatVimKeys('jk', '<Space>', 'macos')).toBe('j k');
     expect(formatVimKeys('<CR>', ',', 'macos')).toBe('↩');
   });

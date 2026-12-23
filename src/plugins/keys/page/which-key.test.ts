@@ -219,6 +219,20 @@ describe('whichKeyModel', () => {
     });
   });
 
+  it('continues a bind written with a literal space', () => {
+    const map = keymap([], [{ keys: 'g x', scope: 'any', command: 'other' }]);
+
+    const model = whichKeyModel(
+      { where: 'editor', keys: ['g', '<Space>'], scope: 's' },
+      map,
+      command,
+      label,
+      'macos',
+    );
+
+    expect(model?.entries.map((entry) => entry.keys)).toEqual(['x']);
+  });
+
   it('returns null with no candidates', () => {
     const map = keymap([
       { keys: [' ', ' '], scope: 's', command: 'openReview' },

@@ -212,7 +212,8 @@ export function formatKeys(keys: string[], platform: OsName): string {
 // One vim-notation token as the user reads it on `platform`, e.g. `<Space>` as
 // `Space`, `<Tab>` as `⇥` on macOS and `Tab` elsewhere, `<M-x>` as `⌘X` on
 // macOS and `Win+X` elsewhere. A token that is neither a `<…>` key nor a
-// chord, such as `w` or `<X-a>`, returns as it is.
+// chord, such as `w` or `<X-a>`, returns as it is, but for a literal space,
+// which prints as `Space`.
 export function formatVimToken(token: string, platform: OsName): string {
   const chord = vimChord(token);
   if (chord !== null) {
@@ -220,7 +221,7 @@ export function formatVimToken(token: string, platform: OsName): string {
   }
   const parts = VIM_KEY.exec(token);
   if (parts === null || parts[1] !== '') {
-    return token;
+    return CHORD_STYLES[platform].keyNames[token] ?? token;
   }
   const key = VIM_KEY_NAMES[parts[2].toLowerCase()] ?? parts[2];
   return CHORD_STYLES[platform].keyNames[key] ?? key;
@@ -239,9 +240,14 @@ export function formatVimKeys(
 }
 
 // A vim-notation key string as its tokens, a `<…>` group (`<C->>` included)
-// or one character each, every `<Leader>` spelled as `leader`.
+// or one character each, every `<Leader>` spelled as `leader` and every
+// literal space as `<Space>`.
 export function vimTokens(keys: string, leader: string): string[] {
-  return withLeader(keys, leader).match(VIM_TOKEN) ?? [];
+  return spellSpaces(withLeader(keys, leader)).match(VIM_TOKEN) ?? [];
+}
+
+export function spellSpaces(keys: string): string {
+  return keys.replaceAll(' ', '<Space>');
 }
 
 // A vim-notation key string in one spelling, so two spellings of the same keys
