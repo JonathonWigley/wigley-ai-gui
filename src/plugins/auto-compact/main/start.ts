@@ -4,6 +4,7 @@ import type {
   MainPart,
   QualifiedEvents,
 } from '../../../contracts/plugin';
+import { type LatestUsage, withAgentEvent } from '../../../shared/latest-usage';
 import { type ChatMainEvents, chatMainKey } from '../../chat/contract';
 import { workflowFlowsSlot } from '../../workflow/contract';
 import { autoCompactManifest } from '../manifest';
@@ -17,10 +18,8 @@ import {
 import { registerDemoSteps } from './demo-steps';
 import {
   compactionDeadlineMs,
-  type LatestUsage,
   restartCompacts,
   sendGateVerdict,
-  withAgentEvent,
 } from './send-gate';
 
 type AutoCompactApi = MainApi<

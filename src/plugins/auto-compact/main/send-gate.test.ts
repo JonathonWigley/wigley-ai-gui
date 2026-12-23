@@ -4,12 +4,8 @@ import {
   MAIN_AGENT_ID,
   type UsageAgentEvent,
 } from '../../../contracts/agent';
-import {
-  compactionDeadlineMs,
-  type LatestUsage,
-  sendGateVerdict,
-  withAgentEvent,
-} from './send-gate';
+import { type LatestUsage, withAgentEvent } from '../../../shared/latest-usage';
+import { compactionDeadlineMs, sendGateVerdict } from './send-gate';
 
 const NOW = 1_000_000;
 const MIN_TOKENS = 150000;
@@ -239,50 +235,6 @@ describe('send gate', () => {
     );
     expect(verdict).toEqual(row.expected);
   });
-
-  it.each<{ name: string; hostSessionId: string; event: AgentEvent }>([
-    {
-      name: 'a subagent usage',
-      hostSessionId: 'h1',
-      event: usage(10_000, 1_001_000, 950_000, 'fake-agent-1-1'),
-    },
-    {
-      name: 'an older main usage',
-      hostSessionId: 'h1',
-      event: warm(50_000, 800_000),
-    },
-    {
-      name: 'turnEnded',
-      hostSessionId: 'h1',
-      event: { type: 'turnEnded', at: 950_000 },
-    },
-    {
-      name: 'sessionEnded for a known host id',
-      hostSessionId: 'h1',
-      event: { type: 'sessionEnded', at: 950_000 },
-    },
-    {
-      name: 'sessionEnded for an unknown host id',
-      hostSessionId: 'h9',
-      event: { type: 'sessionEnded', at: 950_000 },
-    },
-    {
-      name: 'a failed compaction',
-      hostSessionId: 'h1',
-      event: compactionEnded('failed'),
-    },
-    {
-      name: 'a done compaction for an unknown host id',
-      hostSessionId: 'h9',
-      event: compactionEnded('done'),
-    },
-  ])(
-    'withAgentEvent_NoChange_ReturnsSameMap: $name',
-    ({ hostSessionId, event }) => {
-      const latest = fold([['h1', cold(182_400)]]);
-      expect(withAgentEvent(latest, hostSessionId, event)).toBe(latest);
-    },
-  );
 
   it.each([
     { minutes: 10, expected: 600_000 },

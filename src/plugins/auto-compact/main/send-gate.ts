@@ -1,35 +1,6 @@
-import type { AgentEvent, UsageAgentEvent } from '../../../contracts/agent';
+import type { UsageAgentEvent } from '../../../contracts/agent';
 import { formatTokens } from '../../../shared/format-tokens';
-import { replacesUsage } from '../../../shared/replaces-usage';
 import type { SendGateVerdict } from '../../chat/contract';
-
-// Each host session's last main-agent usage, by host session id: chat's `clear`
-// keeps the row's session id but starts a new host session, whose first send
-// must not read the old conversation's usage.
-export type LatestUsage = ReadonlyMap<string, UsageAgentEvent>;
-
-// The same map when `event` changes nothing, else a new one. An ended session
-// keeps its usage, since its next send is the one the gate is for; a finished
-// compaction drops it, until the `usage` carrying the after-size refills it.
-export function withAgentEvent(
-  latest: LatestUsage,
-  hostSessionId: string,
-  event: AgentEvent,
-): LatestUsage {
-  if (event.type === 'usage') {
-    return replacesUsage(latest.get(hostSessionId) ?? null, event)
-      ? new Map(latest).set(hostSessionId, event)
-      : latest;
-  }
-  const compactionDone =
-    event.type === 'compactionEnded' && event.outcome === 'done';
-  if (!compactionDone || !latest.has(hostSessionId)) {
-    return latest;
-  }
-  const dropped = new Map(latest);
-  dropped.delete(hostSessionId);
-  return dropped;
-}
 
 export function compactionDeadlineMs(deadlineMinutes: number): number | null {
   return deadlineMinutes > 0 ? deadlineMinutes * 60_000 : null;
