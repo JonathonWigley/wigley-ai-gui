@@ -1127,11 +1127,6 @@ because the earlier items rewrite many of these tests anyway.
   that already read done, while `auto-retro.settleSeconds` held it, logs `retro <id> closed before done; … not
   analyzed` every time (`isSettling` in `src/plugins/auto-retro/main/start.ts`); the request file is still removed.
   A row that reached done should close as finished.
-- **Forms self-test fails the minimum-width fit on a finding card's diff** — *agent-ready*: `npm run selftest --
-  --plugin forms` fails one step, `␣zg fits the minimum width: pre.md-diff.ui-finding-card-diff holds 376px in 294px;
-  code ends at 455px`, in the gallery group. It fails the same on base 6159400d (auri 1.24.0). Make the finding card's
-  diff block wrap or scroll inside the card at the minimum width. On auri 1.43.0 the same step also names
-  `pre.ui-tool-row-input holds 190px in 168px`, a tool row's input block.
 - **A look verdict that fails to save leaves its send-back uncounted** — *agent-ready*: `send_back_round` counts a
   look's send-backs from `~/.agents/wigley-forms/look-verdicts.jsonl` alone, so when `appendVerdicts` fails the
   rework still goes out and the cap (`MAX_SEND_BACKS = 2`) never sees it. Count from the saved rework rounds too,
@@ -1584,11 +1579,6 @@ because the earlier items rewrite many of these tests anyway.
   check only. Add a fake mode for each so a live check can run them.
 - **Enforced-board check 3c driven only after a restart** — *agent-ready*: check 3c's second result was driven only
   after a restart. Drive it before a restart too.
-- **Gallery fails its minimum-width fit check** — *agent-ready*: `npm run selftest -- --plugin forms`, group
-  `forms: gallery`, step `␣zg fits the minimum width`, fails: the tool-row input and result samples overflow 168px
-  and the finding card's diff sample overflows 294px (`pre.ui-tool-row-input`, `pre.ui-tool-row-result`,
-  `pre.md-diff.ui-finding-card-diff`). Seen on 2026-12-14 in the forms-no-ids run, whose range touched none of those
-  samples, and again on 2026-12-15 at both the review base and the head of the remove-notices run.
 - **Layout preview form lost its tree and changes samples** — *agent-ready*: `PREVIEW_ROUND_ARGS`
   (`src/plugins/forms/main/preview/preview-round.ts`) carried its `:::tree` and `:::changes` blocks in the notices it
   dropped, so the layout preview no longer draws either block. Put one of each in a question or finding context.
