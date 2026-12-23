@@ -1,6 +1,6 @@
 # 17 — The own-restart plugin
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · one run per row across async script calls and two chat calls, with timers, clears, stops, quits and app starts
 Wave: 6 · Depends on: 02, 04, 05, 06, 07, 08, 09, 14, 15

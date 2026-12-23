@@ -307,7 +307,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [x] [The carry-over client](14-carry-over-client.md) — after 02, 05, 07, 08
 
 ### Wave 5
-- [ ] [The swap and its undo](15-swap.md) — after 05, 06, 08, 09
+- [x] [The swap and its undo](15-swap.md) — after 05, 06, 08, 09
 
 ### Wave 6
 - [ ] [A quit during a swap](16-quit-recovery.md) — after 15
@@ -341,10 +341,12 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 12 · hard · 9b85e1106 · all 2045 tests of managers/main and mailbox/main pass; typecheck clean for its files; lint owed at the wave's end · concerns: a carried change heard before managers.json has loaded marks nothing, which should only be an undo at app start (16 confirms); a marked manager whose ledgers are not listed yet has no node, so the mark goes and its decisions are not sent; a review-reminder dropped at the carry leaves its items marked as reminded, so a /clear before the first message loses them
 - 10 · hard · d99e737a1 · 2518 tests of agent-forms, forms, forward-approval, primer and audio-picker and all of managers/main pass; lint owed at the wave's end · concerns: none
 - 09 · deep · 129ebb650 · 3,014 chat tests and the typecheck pass; the whole test run made before the last test file was finished failed only in that file and in one load-sensitive checks test that passes alone · concerns: noteTurnFinished goes out before the queue's gates are asked, so a listener's synchronous mail can go first; no deadline without addCompactionDeadline; an interrupt that brings no idle leaves the row in its note turn until the process ends; work Claude starts itself while save or noteEnded runs is swallowed; a harness that leaves and returns replays the note turn into Chat with the mark gone (16, 18); a failed save of the mark is only logged and the prompt still goes out
+- 15 · deep: context bound → deep, tests on hard · 87fd56a29 · 62 swap tests, the other chat tests, the typecheck and lint pass; in the whole run (27,503 tests) only the load-sensitive own-commits test failed · concerns: an end() that never settles hangs an undo; after the harness's plugin leaves mid-swap the row stays busy with its record until 16 lands; an undone new conversation whose sessionStarted went out gets no sessionEnded; usage, planUsage and turnBlocked events of the new process reach listeners even when undone; mailKept can go out before an undo rewrites the same mail; the busy rows of compact and sendIntoTurn are also refused by the open gate wait, so they do not isolate the swap check; noteTurnRefusal checks blocked last, so only the logged reason differs; a turn the old agent both starts and finishes during the build leaves it idle, so the swap goes on and the carried text lacks that turn
 ### Contract changes
 - NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
 - ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
 - isTurnWorkRunning: one check → split; the private isProcessWorking holds the turn, a compaction (not a restart slot), the note turn and a message not taken in, and isTurnWorkRunning adds an attach and a resting start · why: a gate's run begins before restingStart clears · consumers: 15 · group 09
+- HeldSession.swap: SwapRecord | null → the saved record plus in-memory fields (call, first, isUndoing, oldEnd, the held-back end and sessionEnded) · why: the running swap needs state that is never saved · consumers: 16 · group 15
 ### Rulings
 - Contract docs at ai own-restart 2bcfc0aa2 checked against tasks 08, 13, 14, 15, 17, 19 and design.md: the carried line keeps event, sessionId, oldHostSessionId, newHostSessionId, at, with projectDir, profile, titles, sent as additions; live approvals hold roundId and action; only 19 changed (build exits 1 for a bad live JSON) — manager amend 12550 — nothing · main agent
 - A kept row adopted under a new host id with no past list gets [], by the table - the given list is what wins over the table - an owner that adopts under a new id without its list loses the past ids · group 03
@@ -413,6 +415,20 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - After the turn the queue respects a user's interruptHold, as after a restart - same rule for both - none · group 09
 - noteTurnFinished goes out only while the row is held; noteEnded is recorded even when the prompt never went out - one path - an empty span · group 09
 - The restart line's look is approved as rendered, the answer to the sign-off form — 18 waits for nothing more on it — none · main agent
+- Chat's stopAll during a swap ends the swap: building clears and answers stopped; ending and starting rest the row on the old id with the message returned, starting nothing; written first reads the new conversation's history (carried marker present: finishSwap and rest, else rest on the old id with the message returned) — stopAll is a user's stop in a living app, and task 16 runs only at a relaunch, so keeping the record would leave the row busy; app quit and a chat reload still keep the record — if wrong, a stopped restart rests on the old conversation instead of resuming at the next launch · main agent
+- A swap that fails before the old process is ended answers refused, or stopped when the user asked to stop — nothing was lost, so there is nothing to undo — a caller shows the wrong reason · group 15
+- The line's startedAt is the restart slot's start when one is up, else now — the slot is when the restart began for the user — a slightly wrong duration · group 15
+- Approval lines join as one part by single newlines — they read as one list — layout only · group 15
+- An undo after the write sends messageSent and turnStarted again for the old conversation — the message really is sent again — a listener counts it twice · group 15
+- One bad field drops the whole saved swap, and its validators sit in open-sessions.ts beside the other saved-row validators — a half-read record could deliver a message twice — a damaged record loses the restart · group 15
+- CARRIED_TEXT_MARKER_START is exported from src/shared/carried-text.ts and joins task 15's files — a second copy of the marker could drift — none · main agent
+- Agreed with Manager Noise Fixes (same manager): it retires the decisions-pinned event and puts those records in the launch blocks; whoever lands second removes the decisions half of managers' carried-prefix.ts, its dropOwed call and its test rows; the review reminder half stays — the swap's fresh start already gets the launch blocks — if both keep it, a restarted manager reads its decisions twice · main agent
+- A turn the old agent starts by itself during a swap's build or save gives the swap up as refused, checked right before the old process is ended — ending it then would kill running work — if wrong, a restart waits for a later chance · main agent
+- A stopAll that finds the first message taken in answers swapped and rests the row on the new conversation with the stopped notice — the swap did happen — a caller reads swapped for a stopped row · group 15
+- sendNow and sendAllNow from ending on only queue and set no stop — the user-stop table says queue it — none · group 15
+- The new process's sessionEnded is held back while the swap runs and dropped after an undo that goes on — listeners close the row's log and roster on it — an unused conversation has a sessionStarted and no sessionEnded · group 15
+- An undo that finds the message taken in forgets a waiting /restart with no notice — the new conversation already loaded the rules — one missing notice in a rare case · group 15
+- A message pulled back before the swap is refused as no gate waits - the pull back closes the wait - only the logged reason differs · group 15
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11
@@ -424,6 +440,8 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - src/shared/agent-forms form-service.ts log dep - its comment named some of the hooks - it lists them all · group 10
 - src/plugins/mailbox/main/chat-transport.ts comment and three carried tests' empty titles - one failed the typecheck - fixed in 44daaeef2; typecheck, lint, 27358 tests, relay and checklist Python pass with 10, 12, 13, 14 in · main agent
 - src/plugins/chat/contract.ts and main/chat-sessions.ts — comments on compact, interrupt, sendNow, sendAllNow, sendIntoTurn, agentEvent, send, pullBack and the queue helpers were untrue once a note turn exists — reworded · group 09
+- src/plugins/chat/main/chat-sessions.ts skipSendWait — an interrupt at the swap's turn start would only skip the gate's old wait — it ignores a wait opened under an earlier process · group 15
+- src/plugins/chat/main/chat-sessions.ts restDetached — isCarriedStart stayed set after the harness left — reset there · group 15
 ### Review depth
 ### Review rounds
 ### Test gate

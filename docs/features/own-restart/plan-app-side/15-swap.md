@@ -1,6 +1,6 @@
 # 15 — The swap and its undo
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · two processes and one message across awaited saves, process ends, user stops and quits
 Wave: 5 · Depends on: 05, 06, 08, 09
@@ -230,3 +230,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit 87fd56a29 · proof: 62 swap tests, the other chat tests, the typecheck and lint pass; in the whole run (27,503 tests) only the load-sensitive own-commits test failed · concerns: an end() that never settles hangs an undo; after the harness's plugin leaves mid-swap the row stays busy with its record until 16 lands; an undone new conversation whose sessionStarted went out gets no sessionEnded; usage, planUsage and turnBlocked events of the new process reach listeners even when undone; mailKept can go out before an undo rewrites the same mail; the busy rows of compact and sendIntoTurn are also refused by the open gate wait, so they do not isolate the swap check; noteTurnRefusal checks blocked last, so only the logged reason differs; a turn the old agent both starts and finishes during the build leaves it idle, so the swap goes on and the carried text lacks that turn

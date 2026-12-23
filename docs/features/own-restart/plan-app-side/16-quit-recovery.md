@@ -1,6 +1,6 @@
 # 16 — A quit during a swap
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · decides from the host, the disk and a replay which of two conversations stands, with no second delivery
 Wave: 6 · Depends on: 15
