@@ -1,6 +1,6 @@
 # 18 — History and the resume list
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · one history built from several transcripts, read by two paths and three openers
 Wave: 7 · Depends on: 01, 08, 16
@@ -133,3 +133,5 @@ Done when:
 Commit: one commit for the group
 
 ## Proof
+
+Commit d7137c793 · proof: chain-history 16, carried-conversations 21, chat-sessions 1,069, chat start 155 and conversation-swap 102 tests pass, each file alone; typecheck passes; the whole run follows · concerns: agent-chat/design.md, Taken in late, still says mailTakenInLate fires once and names no recovered mail (goes to 21); an unread-history notice made in the very millisecond a note span ends is left out; adopting a carried-away run with no open row opens the old half, as the plan says

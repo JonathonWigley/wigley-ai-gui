@@ -314,7 +314,7 @@ Critical path: 01 → 06 → 08 → 09 → 15 → 16 → 20 → 21
 - [x] [The own-restart plugin](17-own-restart-plugin.md) — after 02, 04, 05, 06, 07, 08, 09, 14, 15
 
 ### Wave 7
-- [ ] [History and the resume list](18-history-and-resume.md) — after 01, 08, 16
+- [x] [History and the resume list](18-history-and-resume.md) — after 01, 08, 16
 - [ ] [Self-test and demo](19-selftest-and-demo.md) — after 17
 - [x] [The sixteen form cases](20-form-cases.md) — after 07, 10, 12, 15, 16
 
@@ -345,6 +345,7 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - 16 · deep: context and call bounds → deep over 3 agents, tests on hard and standard · 86662ccaa · 101 swap, 1,042 chat-sessions and 154 chat start tests pass; typecheck and lint pass; whole run follows on the merged tree · concerns: an unreadable new history counts as not taken, so a taken message can be sent twice (plan accepts); keepOld can write to an old process told to end but still listed; a quit between the set-back save and the write leaves the message queued and visible, sent only with the next send; after 5 rejected attaches the row waits, and it can only be closed; another row holding the old id makes set-back throw each check; mailTakenInLate now also fires for recovered mail and each later delivery, so its contract.ts comment is to correct; history does not filter note spans until 18; the recovering branch of stopSwap is not reached by the stop test; a harness leaving during an ordinary note turn drops the mark; two messages queued on a resting row both lead with the changed-rules note, since the second is written before the first turn begins, as before this branch
 - 17 · deep: context and gap bounds → deep, tests on hard · 8ce3511ef · own-restart tests pass, 189 of them again after the contract amend (431014c6a); typecheck and lint pass · concerns: start-tokens repeats the load and write shape of note-state; NoteStates.drop writes even with no state; a turn started and finished during build is not seen; auto-compact turned off leaves its last threshold in the slot until restart; ephemeral rows can get a start-tokens entry; latest keeps closed conversations' usage; an undone after gone answers taken; flush in start.test.ts is a real setTimeout(0)
 - 20 · deep · d7006efd8 · 22 of 22 tests pass alone on the merged tree; typecheck, lint and the whole run follow once 18 is in · concerns: no app defect found; form probe settings are off in this file; primer and picker wakes are counted by the collect tool's name; three planned test names have their variable part moved to the end, since vitest reads it as one key; chat-view.test.ts and chat-sessions.test.ts hold older names of the shape that prints undefined
+- 18 · hard · d7137c793 · chain-history 16, carried-conversations 21, chat-sessions 1,069, chat start 155 and conversation-swap 102 tests pass, each file alone; typecheck passes; the whole run follows · concerns: agent-chat/design.md, Taken in late, still says mailTakenInLate fires once and names no recovered mail (goes to 21); an unread-history notice made in the very millisecond a note span ends is left out; adopting a carried-away run with no open row opens the old half, as the plan says
 ### Contract changes
 - NoteTurn: as planned → also isStopped: boolean · why: a stop during save or noteEnded comes after ended resolved · consumers: none · group 09
 - ChatSessions: as planned → also writeNote with the exported NoteRequest · why: start.ts exports it from there · consumers: 15, through ChatMainExports.writeNote, which is as planned · group 09
@@ -449,6 +450,9 @@ Review base: 7590432d8a89e3e81bbe37ba079742ed673ff49e
 - the settle row uses answer_round for every item — pass_round refuses to settle all of them — its settle field is not covered across a swap · group 20
 - the pass row also releases after the submit — the answers stay held until then — one step more than planned · group 20
 - case 10 aborts the old connection as the new process starts — the old one has ended and the new id is not yet recorded — an abort at another moment is not covered · group 20
+- a swap recovery finishes from the transcript is recorded before the history is read — else that read sees no chain — a quit in between leaves it recorded early and the next start repeats the event · group 18
+- a restart line already shown keeps its values, in the history's place — the after-size can arrive during the read — only that line's figures · group 18
+- restartText_AfterRestore_ReadsTheFile is in start.test.ts — restartText is handled in start.ts — no cost · group 18
 ### Fixes in place
 - src/plugins/sessions/main/consumer-view.ts, comment above sessionsMainView - its list left out tool preloads - added with the stop pass · group 03
 - src/plugins/workflow/main/flow-store.ts, header comment - it said a row id is fresh on each launch - now says a restored row may open under a new one · group 11

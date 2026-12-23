@@ -1,6 +1,6 @@
 # 21 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only, written against settled code
 Wave: 8 · Depends on: 18 (reads its finished code), 19 (reads its finished code), 20 (reads its finished code)
