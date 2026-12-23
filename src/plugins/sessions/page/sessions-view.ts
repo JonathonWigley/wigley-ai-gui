@@ -331,7 +331,9 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
         } else {
           sectionOrders.place(zone, key, index, shown);
           drawSidebar();
-          deps.log(`moved ${stateRowOf(key)?.label ?? key} to ${zone} ${index}`);
+          deps.log(
+            `moved ${stateRowOf(key)?.label ?? key} to ${zone} ${index}`,
+          );
         }
       },
     },
