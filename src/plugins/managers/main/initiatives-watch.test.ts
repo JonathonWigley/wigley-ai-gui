@@ -1153,6 +1153,7 @@ function initiative(card: CardId): Initiative {
     waits: [],
     updated: '2026-12-02T10:00:00Z',
     rows: [],
+    decisions: [],
     until: null,
     origin: null,
     closed: null,

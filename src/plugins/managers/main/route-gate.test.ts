@@ -31,6 +31,7 @@ function card(id: string, overrides: Partial<Initiative> = {}): Initiative {
     waits: [],
     updated: '2026-12-14T10:00:00.000Z',
     rows: [],
+    decisions: [],
     until: null,
     origin: null,
     closed: null,

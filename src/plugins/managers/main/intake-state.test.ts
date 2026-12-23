@@ -64,6 +64,7 @@ function initiative(
     waits: [],
     updated: '2026-12-02T10:00:00Z',
     rows: [],
+    decisions: [],
     until: null,
     origin: null,
     closed: null,
@@ -788,6 +789,40 @@ describe('readLedgerShow', () => {
         ],
         'managers',
       ),
+    },
+    {
+      case: 'linked decisions kept',
+      stdout: managers([item('I7', { decisions: ['managers/D7'] })]),
+      read: shown([card('I7', { decisions: ['managers/D7'] })], [], 'managers'),
+    },
+    {
+      case: 'missing and null decisions read none',
+      stdout: managers([
+        item('I1', { decisions: undefined }),
+        item('I2', { decisions: null }),
+      ]),
+      read: shown([card('I1'), card('I2')], [], 'managers'),
+    },
+    {
+      case: 'decisions not an array of strings are skipped',
+      stdout: managers([
+        item('I1', { decisions: 'managers/D7' }),
+        item('I2', { decisions: [7] }),
+        item('I3'),
+      ]),
+      read: shown(
+        [card('I3')],
+        [
+          'items.0.decisions is not an array of strings',
+          'items.1.decisions is not an array of strings',
+        ],
+        'managers',
+      ),
+    },
+    {
+      case: 'null rows are skipped',
+      stdout: managers([item('I1', { rows: null })]),
+      read: shown([], ['items.0.rows is not an array of strings'], 'managers'),
     },
     {
       case: 'version 2',

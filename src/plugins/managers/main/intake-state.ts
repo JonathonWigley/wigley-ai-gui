@@ -94,13 +94,13 @@ export function readLedgers(stdout: string): LedgersRead {
 // Reads `intake show <ledger> --json`, version 3 only: each item in the tool's order, closed ones included, its card id
 // `<ledger>/<id>`, its `request` as the text, an empty or missing `owner`, `title` or `route` as null, a `rank` that is
 // missing or no positive whole number as null, a missing or null `waits` as none, a missing or empty waits text as null,
-// missing `rows` as none, and a missing or null `until`, `origin`, `closed` or `verdict` as null. The waits entries read back in
-// `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word and a second entry of one kind dropped. An item with
-// an unknown state word, an `open` that is no boolean, a request that is no string, an owner, title or route that is
-// neither null nor a string, a `waits` that is neither null nor a list of
-// objects of a string kind and a string or null text, `rows` that are no array of strings, an `until` other than
-// `reset`, an `origin` that is no object of string `ledger`, `id` and `words`, a `closed` that is no time, a `verdict`
-// that is no object of a known `kind`, string `measured` and `source` and an `at` time, or an id or update time that
+// missing `rows` and a missing or null `decisions` as none, and a missing or null `until`, `origin`, `closed` or
+// `verdict` as null. The waits entries read back in `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word and
+// a second entry of one kind dropped. An item with an unknown state word, an `open` that is no boolean, a request that
+// is no string, an owner, title or route that is neither null nor a string, a `waits` that is neither null nor a list of
+// objects of a string kind and a string or null text, `rows` or `decisions` that are no array of strings, an `until`
+// other than `reset`, an `origin` that is no object of string `ledger`, `id` and `words`, a `closed` that is no time, a
+// `verdict` that is no object of a known `kind`, string `measured` and `source` and an `at` time, or an id or update time that
 // is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
   const output = readVersion(stdout, 3);
@@ -255,9 +255,16 @@ function readItem(
   if (typeof updated !== 'string') {
     return unread(updated, `${at}.updated`, 'a string');
   }
-  const rows = readRows(value.rows, `${at}.rows`);
+  const rows = readStrings(
+    value.rows === undefined ? [] : value.rows,
+    `${at}.rows`,
+  );
   if (typeof rows === 'string') {
     return rows;
+  }
+  const decisions = readStrings(value.decisions ?? [], `${at}.decisions`);
+  if (typeof decisions === 'string') {
+    return decisions;
   }
   const { until } = value;
   if (until !== undefined && until !== null && until !== 'reset') {
@@ -293,6 +300,7 @@ function readItem(
     waits,
     updated,
     rows,
+    decisions,
     until: until === 'reset' ? 'reset' : null,
     origin,
     closed,
@@ -385,14 +393,11 @@ function readWaitsEntry(
   };
 }
 
-// The rows linked to the item, none when missing, or the reason it is skipped.
-function readRows(value: unknown, at: string): string[] | string {
-  if (value === undefined) {
-    return [];
-  }
+// The item's list of strings, or the reason it is skipped.
+function readStrings(value: unknown, at: string): string[] | string {
   if (
     Array.isArray(value) &&
-    value.every((row): row is string => typeof row === 'string')
+    value.every((each): each is string => typeof each === 'string')
   ) {
     return value;
   }

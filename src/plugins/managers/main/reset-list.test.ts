@@ -30,6 +30,7 @@ function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
     waits: [],
     updated: '2026-12-13T09:00:00.000Z',
     rows: [],
+    decisions: [],
     until: 'reset',
     origin: null,
     closed: null,
