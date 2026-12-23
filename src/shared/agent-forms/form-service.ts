@@ -546,13 +546,24 @@ function savedReturnedForm<Form, Body, Payload>(
   );
 }
 
-// A saved body, as the saved file holds it, read for `form`.
+// A saved body, as the saved file holds it, read for `form` as the user sees
+// it.
 function savedBodyRead<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   form: Form,
   raw: unknown,
 ): Body {
   return type.shownBody?.(form, raw) ?? type.readBody(form, raw);
+}
+
+// A finished form's saved body, read for `form` as the agent is answered with
+// it.
+function finishedBodyRead<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  form: Form,
+  raw: unknown,
+): Body {
+  return type.finishedBody?.(form, raw) ?? savedBodyRead(type, form, raw);
 }
 
 // `body`, given for `form`, as the saved file holds it.
@@ -786,7 +797,7 @@ function finishedFromRecord<Form, Body, Payload>(
     formId: record.id,
     form,
     outcome: record.outcome,
-    body: savedBodyRead(session.type, form, record.body),
+    body: finishedBodyRead(session.type, form, record.body),
     messagePosted: record.message_posted,
     answeredBy: record.answered_by,
     rework: record.rework,

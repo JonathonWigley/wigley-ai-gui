@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- An agent that reads a form's answers back from its saved file gets the answers its manager filled in when it released the form, still marked as the reviewer's, instead of blanks.
+
 ## 1.138.1 — 2026-12-23
 
 ### Fixed
