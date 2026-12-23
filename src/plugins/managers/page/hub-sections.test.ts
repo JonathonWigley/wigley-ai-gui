@@ -26,7 +26,7 @@ import {
   type HubFoldId,
   verdictInputOf,
 } from './hub-sections';
-import { nextLocalMidnightOf } from './initiatives-model';
+import { nextLocalMidnightOf } from '../initiatives-model';
 
 // The fakes' clock: 15:30 local on 2026-12-14.
 const NOW = new Date(2026, 11, 14, 15, 30).getTime();

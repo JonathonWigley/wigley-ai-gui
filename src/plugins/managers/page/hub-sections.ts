@@ -39,7 +39,7 @@ import {
   localMidnightOf,
   type NeedsYouReason,
   nextLocalMidnightOf,
-} from './initiatives-model';
+} from '../initiatives-model';
 
 export type HubFoldId = InitiativeFoldId;
 

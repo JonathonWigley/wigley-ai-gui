@@ -5,8 +5,8 @@ import {
   needYouCount,
   needsYou,
   UNROUTED_WAITS,
-} from '../contract';
-import { initiativeOf } from '../contract.test-support';
+} from './contract';
+import { initiativeOf } from './contract.test-support';
 import {
   initiativesModel,
   localMidnightOf,

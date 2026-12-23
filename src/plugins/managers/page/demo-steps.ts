@@ -8,7 +8,7 @@ import {
   type SessionFlow,
 } from '../../workflow/contract';
 import { cardIdOf, type Initiative, isOpenState } from '../contract';
-import { localMidnightOf } from './initiatives-model';
+import { localMidnightOf } from '../initiatives-model';
 
 export interface ManagersPageDemoDeps {
   // sessions.showOnly
@@ -227,7 +227,7 @@ export function registerDemoSteps(
     files: [
       'src/plugins/managers/page/start.ts',
       'src/plugins/managers/page/hub-sections.ts',
-      'src/plugins/managers/page/initiatives-model.ts',
+      'src/plugins/managers/initiatives-model.ts',
       'src/plugins/managers/main/start.ts',
       'src/plugins/managers/main/managers-state.ts',
       'src/plugins/managers/layouts/default/layout.js',
