@@ -145,6 +145,7 @@ Review base: 1274d1dec032afef6820b4097aec91e484799e47
 - check step · 75fb8df88 · clean; whole npm test, lint and typecheck pass at 75fb8df88
 - review 1 · 97363a62f · NEEDS FIXES: 2 critical, 3 important, 6 minor; 10 fixed, 1 left (a stop with no end is only logged, as designed)
 - fix 1 · 643803525 and its formatting commit · Medium: changes which running commands are stopped · re-review: correctness
+- re-review 1 (correctness, 643803525 and abb60d314) · b1f1eb632 · NEEDS FIXES: 1 important, 1 minor, both in parseRecursiveGrepPaths, a repeat · to the user in a form with Step back
 ### Test gate
 
 ## Hand-off
