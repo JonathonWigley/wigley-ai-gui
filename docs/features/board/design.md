@@ -46,8 +46,9 @@ clone holding its folder.
 - its manager, when it has one
 
 Inputs are read, never written: chat's session state, sessions' activity, workflow flows, the unity pool snapshot,
-`managers.state` and git through the app's git service. Git is read on change, at most once per two seconds per root.
-At most 200 paths are listed per row, with a count of the rest.
+`managers.state`, git through the app's git service and the ledger writer lock through `decision lock-holder` (Locks).
+Git is read on change, at most once per two seconds per root. At most 200 paths are listed per row, with a count of the
+rest.
 
 ## Locks
 
@@ -55,8 +56,8 @@ The ledger tools (`decision`, `intake`, `research`) share one **writer lock**, a
 its holder. While a live process holds the lock, `read_board` shows it in two places:
 
 - a line at the top of the board, on a board narrowed to one project and on a board with no session too:
-  `Ledger writer lock: held by "<title>" for <time>, running <command>`
-- a line on the holder's own row: `holds the ledger writer lock for <time>, running <command>`
+  ``Ledger writer lock: held by "<title>" for <time>, running `<command>` ``
+- a line on the holder's own row: ``holds the ledger writer lock for <time>, running `<command>` ``
 
 The holder is the live session the record's app row names, else the live session whose agent session id is the record's
 owner. A record that names an app row with no live session reads `an ended session`; any other reads `a session outside
