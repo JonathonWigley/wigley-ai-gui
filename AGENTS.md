@@ -965,24 +965,24 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   owner's restart and a page reload, not an app restart. The page gets main's changes one synchronous run at a time:
   of the sets to a value slot or one keyed entry, the first and the last, and every delete, clear and list change,
   all ahead of any later message main sends it, the log aside. So a page listener never counts on a value between
-  them. A plugin the switch turns off has its slots cleared
-  (`clearOwner`); a restart keeps them. A page plugin keeps what a reload restores — a draft, a selected row, a view —
-  in a `<id>.place` slot it writes as the state changes and reads at start (`chat.place` with `chat.draftImages`,
-  `forms.place`, `primer.place`, `docs.place`, `sessions.place`, among others). A restore that settles after the part's
-  start returns and can move the key base goes to `api.restores.track` (docs' reopened doc once its view shows, forms'
-  and primer's open forms read, sessions' first placing of the panes), and `api.restores.onSettled` hears the
-  restore window settle: every part its opener started ran `ready()` and none of its tracked restores is pending
-  (`PageRestores` in `src/contracts/plugin.ts`). Restores belong to a restore window, which a page load or a live start
-  opens: the page calls `pageHost.ready(); restores.partsReady()` once the page's parts started at load, and the
-  `start` answer reopens the window before its parts start and calls `partsReady` after. A part that prunes the places
-  of rows main does not hold prunes from `onSettled`, so the rows chat's restore reopens are in the mirror first. A key
-  base change before the window settles is a restore's, so notes' restored popup stays open through it.
-  `sessions.activity` clears itself at each page start, since its sources set their activities again, and
-  `sessions.active` goes back to null until the first panes are placed. A new start publishes the same key and reads the
-  last value. Slot values are JSON; what is not stays in the owner's closure. A main part whose manifest declares
-  `readsEverySlot: true` reads any slot by id through `api.state.readAny` and lists the ids through `api.state.slotIds`,
-  page-owned slots included; `agent-commands` alone declares it. A plugin that only reads a slot or hears an event lists
-  its owner in the manifest's `reads`, which carries no start order. A value belongs in a slot and a moment in an event.
+  them. A plugin the switch turns off has its slots cleared (`clearOwner`); a restart keeps them. A page plugin keeps
+  what a reload restores — a draft, a selected row, a view — in a `<id>.place` slot it writes as the state changes and
+  reads at start (`chat.place` with `chat.draftImages`, `forms.place`, `primer.place`, `docs.place`, `sessions.place`,
+  among others). A restore that settles after the part's start returns and can move the key base goes to
+  `api.restores.track` (docs' reopened doc once its view shows, forms' and primer's open forms read, sessions' first
+  placing of the panes), and `api.restores.onSettled` hears the restore window settle: every part its opener started ran
+  `ready()` and none of its tracked restores is pending (`PageRestores` in `src/contracts/plugin.ts`). Restores belong
+  to a restore window, which a page load or a live start opens: the page calls `pageHost.ready(); restores.partsReady()`
+  once the page's parts started at load, and the `start` answer reopens the window before its parts start and calls
+  `partsReady` after. A part that prunes the places of rows main does not hold prunes from `onSettled`, so the rows
+  chat's restore reopens are in the mirror first. A key base change before the window settles is a restore's, so notes'
+  restored popup stays open through it. `sessions.activity` clears itself at each page start, since its sources set
+  their activities again, and `sessions.active` goes back to null until the first panes are placed. A new start
+  publishes the same key and reads the last value. Slot values are JSON; what is not stays in the owner's closure. A
+  main part whose manifest declares `readsEverySlot: true` reads any slot by id through `api.state.readAny` and lists
+  the ids through `api.state.slotIds`, page-owned slots included; `agent-commands` alone declares it. A plugin that only
+  reads a slot or hears an event lists its owner in the manifest's `reads`, which carries no start order. A value
+  belongs in a slot and a moment in an event.
   The core's own slots are `core.mode`, `core.scope`, `core.theme`, `core.windowFocused`, `core.agentHarnesses` (each
   registered harness's label and declarations, keyed by harness id), `core.plugins` (each catalog plugin's label,
   origin, whether it runs, what depends on it and its load problem, then each plugin that failed its first load) and the

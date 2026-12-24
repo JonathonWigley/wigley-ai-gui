@@ -6,10 +6,10 @@ import { createSlotStore, type SlotStore } from '../../shared/state/slot-store';
 // `seq` starts at 0 and goes up by 1 for each change main applies, and `push` is
 // handed main writers' changes and every `cleared` change: the page already holds its
 // own writes, so it sees gaps in `seq`, as it does where `slot-pushes.ts` drops a
-// superseded write. `applyPageWrite` refuses a change to a slot a
-// main writer holds, and a `cleared` change, logging it under source `state`, and
-// `seq` stays. `clearOwner` follows `SlotStore.clearOwner`, numbering and pushing
-// one `cleared` change per slot it empties, page-owned slots included.
+// superseded write. `applyPageWrite` refuses a change to a slot a main writer holds,
+// and a `cleared` change, logging it under source `state`, and `seq` stays.
+// `clearOwner` follows `SlotStore.clearOwner`, numbering and pushing one `cleared`
+// change per slot it empties, page-owned slots included.
 export interface SlotHolder {
   readonly store: SlotStore;
   snapshot(): StateSnapshot;

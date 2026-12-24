@@ -298,25 +298,26 @@ lines past the last `seq` it read.
   normal quit; the relay sends it again only when the app ended without quitting, as in a crash.
 - The restore attaches the saved rows one at a time, each after the one before has settled, so the open chat does not
   wait for every other row's log. At each turn the order is: a row closed while it waited, so its process ends soon; the
-  selected row; a row a held tool call waits on (a permission prompt or a form sent again by its relay), so what needs the user loads early; chat-only rows (managers'); the rest, in saved order. The rank is read at the turn, so a row selected
-  while it waits goes next. Attaches the restore does not start (adopt, resume, recovery, the harness's return) run at
-  once.
+  selected row; a row a held tool call waits on (a permission prompt or a form sent again by its relay), so what needs
+  the user loads early; chat-only rows (managers'); the rest, in saved order. The rank is read at the turn, so a row
+  selected while it waits goes next. Attaches the restore does not start (adopt, resume, recovery, the harness's return)
+  run at once.
 - A row is marked `replaying` from the start of its attach, the wait included, until it settles. The replay is whole in
   the main process: checks, forms, mail and the playtest watch hear each entry. The page draws a tab's entries once the
   tab is laid out on screen, focused or not, and once when the mark ends.
 - A waiting row refuses a clear or control change as still attaching, and a send waits for its attach. A user's message
-  is saved while it waits, for an attach or for an unheld row's process, so a quit does not lose it. A tool call its relay sends again waits until the row's attach has
-  settled. Stop all stops it
-  once its attach holds the process. A quit starts no further attach and the saved record keeps the process. A row
-  whose harness left before its turn waits on the harness.
+  is saved while it waits, for an attach or for an unheld row's process, so a quit does not lose it. A tool call its
+  relay sends again waits until the row's attach has settled. Stop all stops it once its attach holds the process. A
+  quit starts no further attach and the saved record keeps the process. A row whose harness left before its turn waits
+  on the harness.
 
 ## Start time
 
-Measured 2026-12-23 on a copy of 18 running sessions, 584 MB of logs and about 49,000 events. Before 1.141.0's fix the
-open chat was complete after about 2 minutes, with one page freeze of 102 to 107 s: of about 108 busy seconds, 98 were
-the page redrawing for each replayed entry. Reading and folding all the logs costs only about 4 s. So the remaining
-20 s or so until every row is loaded is the main process reading, folding and reporting whole logs, which only a saved
-current state plus a log tail would remove (input for the backend rework).
+Measured 2026-12-23 on a copy of 18 running sessions, 584 MB of logs and about 49,000 events. On 1.141.0 the open chat
+was complete after about 2 minutes, with one page freeze of 102 to 107 s: of about 108 busy seconds, 98 were the page
+redrawing for each replayed entry. Reading and folding all the logs costs only about 4 s. So the remaining 20 s or so
+until every row is loaded is the main process reading, folding and reporting whole logs, which only a saved current
+state plus a log tail would remove (input for the backend rework).
 
 ## Older hosts
 
