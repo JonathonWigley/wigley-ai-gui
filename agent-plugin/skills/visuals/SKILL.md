@@ -77,7 +77,9 @@ a before and after, a defect pinned on a screen.
 ## Writing one
 
 - Write one complete document per block: `<!doctype html>`, `<html>`, `<head>` with a `<style>`, and `<body>`. One
-  block per visual.
+  block per visual. To show a page saved as an `.html` file, put only the file's full path in the block. Use a file for
+  a long page in a form, so the reviewing manager does not have to read its html. Chat and docs read the file each time
+  they draw it, so leave it in place.
 - Colour, type and borders come from the app's theme variables, so the visual matches every theme. Each is
   `var(--wg-<token>)`, set on `:root` just after the document loads. CSS picks them up live; a script that reads a
   theme colour reads it on a user action, since at start-up the variables are not set yet:
