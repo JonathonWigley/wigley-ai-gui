@@ -69,6 +69,8 @@ export interface RowRuns {
   turnStarted(rowId: string): void;
   turnLost(rowId: string): void;
   compacted(rowId: string): void;
+  compactedWhileClosed(rowId: string, at: number): void;
+  compactionFailed(rowId: string): void;
   processEnded(rowId: string): void;
   gone(rowId: string): void;
   carried(rowId: string, toHostSessionId: string): void;
@@ -79,6 +81,8 @@ interface RowState {
   newest: Run | null;
   timer: number | null;
   noteSettled: Promise<void> | null;
+  // A compaction failed or was stopped, and no turn has started since.
+  compactionFailed: boolean;
   isGone: boolean;
 }
 
@@ -116,6 +120,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       newest: null,
       timer: null,
       noteSettled: null,
+      compactionFailed: false,
       isGone: false,
     };
     rows.set(rowId, row);
@@ -499,19 +504,28 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
           return;
         }
         if (hasRestartFailed(run, notes)) {
-          deps.chat.compact(run.rowId, compactReason(decision));
+          compactAfterFailure(run, decision);
           return;
         }
         await takeNote(run, notes, facts.role, verdict.reason);
         return;
       case 'compact':
-        if (
-          deps.chat.compact(run.rowId, compactReason(decision)) &&
-          !hasRestartFailed(run, notes)
-        ) {
+        if (hasRestartFailed(run, notes)) {
+          compactAfterFailure(run, decision);
+          return;
+        }
+        if (deps.chat.compact(run.rowId, compactReason(decision))) {
           changeNoteOf(run, notes, forgetNote);
         }
         return;
+    }
+  }
+
+  // The end of a failed compaction is itself a rest, so a second try waits for a
+  // turn: without that a compaction that keeps failing would run for ever.
+  function compactAfterFailure(run: Run, decision: Decision) {
+    if (!run.row.compactionFailed) {
+      deps.chat.compact(run.rowId, compactReason(decision));
     }
   }
 
@@ -582,7 +596,11 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
         return;
       }
       endRun(rowId);
-      const run = rows.get(rowId)?.newest;
+      const row = rows.get(rowId);
+      if (row !== undefined) {
+        row.compactionFailed = false;
+      }
+      const run = row?.newest;
       if (run?.openChatCall === 'swap') {
         run.sawTurnInSwap = true;
         return;
@@ -594,6 +612,20 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     },
     compacted(rowId) {
       changeNoteNow(rowId, forgetNote);
+    },
+    compactedWhileClosed(rowId, at) {
+      changeNoteNow(rowId, (notes, row, hostSessionId) => {
+        const lastFailure = notes.of(row, hostSessionId)?.lastFailure;
+        if (lastFailure !== undefined && lastFailure.at < at) {
+          forgetNote(notes, row, hostSessionId);
+        }
+      });
+    },
+    compactionFailed(rowId) {
+      const row = rows.get(rowId);
+      if (row !== undefined) {
+        row.compactionFailed = true;
+      }
     },
     processEnded: endRun,
     gone(rowId) {

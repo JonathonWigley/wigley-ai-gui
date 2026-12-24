@@ -214,7 +214,8 @@ export interface LiveWorkingInput {
   steps: StepInput[];
   // When the turn began: its first entry, the later of the user's last message and the first entry after the last
   // result. While the turn holds no entries, the dock keeps the start it shows; a dock that was hidden or done starts
-  // at `now`. While `state` is `compacting` or `restarting`, when the compaction or restart began.
+  // at `now`. While `state` is `compacting` or `restarting`, when the compaction or restart began; while the note
+  // before a restart is written, when the note began.
   startedAt: number;
   // The time of this draw or update; the turn's time is `now - startedAt`.
   now: number;

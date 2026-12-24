@@ -934,6 +934,42 @@ describe('a failed restart', () => {
     });
   });
 
+  it.each<{ given: string; verdict: Verdict }>([
+    { given: 'note', verdict: NOTE },
+    { given: 'compact', verdict: COMPACT },
+  ])(
+    'rest_CompactionFailed_NextTryWaitsForATurn: $given',
+    async ({ verdict }) => {
+      const test = await setUp(FAILED);
+      test.replies.decide = () => Promise.resolve(verdict);
+
+      await test.rest();
+      test.runs.compactionFailed(ROW);
+      await test.rest();
+      const callsWithNoTurn = [...test.calls];
+      test.runs.turnStarted(ROW);
+      await test.rest();
+
+      expect(callsWithNoTurn).toEqual(['decide', 'compact', 'decide']);
+      expect(test.calls).toEqual([...callsWithNoTurn, 'decide', 'compact']);
+    },
+  );
+
+  it.each<{ given: string; at: number; restartFailed: true | undefined }>([
+    { given: 'before the failure', at: NOW - 1, restartFailed: true },
+    { given: 'after the failure', at: NOW + 1, restartFailed: undefined },
+  ])(
+    'compactedWhileClosed_LaterThanTheFailure_ForgetsIt: $given',
+    async ({ at, restartFailed }) => {
+      const test = await setUp(FAILED);
+
+      test.runs.compactedWhileClosed(ROW, at);
+      await tick();
+
+      expect((await test.storedNote())?.restartFailed).toBe(restartFailed);
+    },
+  );
+
   it('failedBuild_LaterRest_CompactsWithNoSecondNote', async () => {
     const test = await setUp({ isReady: true });
     test.replies.build = () => Promise.resolve(null);

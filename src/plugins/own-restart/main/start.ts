@@ -192,10 +192,16 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
       ({ sessionId, hostSessionId, event, replayed }) => {
         latest = withAgentEvent(latest, hostSessionId, event);
         starts.agentEvent(sessionId, hostSessionId, event);
-        const isCompacted =
-          event.type === 'compactionEnded' && event.outcome === 'done';
-        if (isCompacted && !replayed) {
+        if (event.type !== 'compactionEnded') {
+          return;
+        }
+        const isDone = event.outcome === 'done';
+        if (isDone && replayed) {
+          runs.compactedWhileClosed(sessionId, event.at);
+        } else if (isDone) {
           runs.compacted(sessionId);
+        } else if (!replayed) {
+          runs.compactionFailed(sessionId);
         }
       },
     );

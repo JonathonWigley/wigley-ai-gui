@@ -49,10 +49,10 @@ their promise is open, the script call they are handed included, so no message s
 Chat finishes or undoes a swap by itself after an app start, from its own record; `own-restart` is not asked. The
 note-ready state, the count of notes that were never saved and `restartFailed` are `own-restart`'s own, saved in its data
 folder with the conversation id they belong to (`note-state.json`). Beside them `lastFailure` keeps when and why the last
-note or swap failed (`at`, `why`), the first reason given in that run; a refused swap's is kept
-too. An undone swap, a failed build and a refused swap set `restartFailed`. A finished compaction clears it and resets the
-count, and keeps `lastFailure`; a compaction that only starts leaves a state with `restartFailed` as it is. All of it goes
-when a restart succeeds, on `/clear`, when the conversation is carried and when the row closes.
+note or swap failed (`at`, `why`), the first reason given in that run. An undone swap, a failed build and a refused swap
+set `restartFailed`. A finished compaction, also one that finished while the app was closed, clears it, resets the count
+and keeps `lastFailure`; a compaction that only starts leaves a state with `restartFailed` as it is. All of it goes when a
+restart succeeds, on `/clear`, when the conversation is carried and when the row closes.
 
 The `/restart` command asks a **restart gate**, chosen by the same rule as the send gate: `own-restart` first, then
 today's compaction gate where that rule asks `auto-compact`'s, and when the switch is off.
@@ -79,8 +79,7 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
   there still asks for one.
 - Chat writes the prompt to the process directly. It asks no send prefix and emits no `messageSent`.
 - The `compaction` slot holds a `note` trigger in the note turn, and a `restart` trigger from the swap's start to its end.
-  A compaction Claude Code starts itself never overwrites it: that ends the note turn as failed, and its events go out as
-  usual.
+  A compaction Claude Code starts itself ends the note turn as failed, takes the slot, and its events go out as usual.
 - Chat emits no `turnStarted` or `turnFinished`. Of the agent events it forwards `usage` and `sessionEnded`. It emits
   `noteTurnFinished` at the end.
 - The note is the text of the first main message that ends the turn. The adapter reports that point from the
@@ -164,8 +163,10 @@ ended through the session host first. When the host cannot say so either, nothin
 goes to the box, and the next send asks the host again before it starts a process.
 
 After a failed restart (an undone swap, a failed build or a refused swap) the app never asks for another note in that
-conversation. A send goes at once, and the ordinary compaction runs at the next rest. A note that a refused swap left
-ready is still used by the next send if no turn has run.
+conversation. The message that waited goes at once, and chat's later gates decide about any later send. The ordinary
+compaction runs at the next rest, or, while the row's stage goes on by clearing the chat, at the first rest after it. When
+that compaction fails or is stopped, it is tried again only after another turn. A note that a refused swap left ready is
+still used by the next send if no turn has run.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
 step 3 on the swap finishes, then the new turn stops.
