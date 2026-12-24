@@ -29,10 +29,12 @@ import {
 // `reviewTurn` does, by default resolving turn 1; `profileOf` answers each
 // session's profile, none by default; `byUser` gains whether each of those
 // sends is marked the user's, in `sent` order; `restored` is what chat's
-// `restored` returns, settled by default.
+// `restored` returns, settled by default; `settled` answers chat's `settled`
+// for each session, at once by default.
 export interface FakeChatSends {
   sent?: { sessionId: string; text: string; into: boolean }[];
   restored?: Promise<void>;
+  settled?: (sessionId: string) => Promise<void>;
   byUser?: boolean[];
   intoTurn?: boolean;
   reviewTurn?: (
@@ -57,6 +59,8 @@ export function fakeChat(
     profileOf: sends.profileOf ?? (() => null),
     isHeadless,
     restored: () => sends.restored ?? Promise.resolve(),
+    settled: (sessionId: string) =>
+      sends.settled?.(sessionId) ?? Promise.resolve(),
     send: (sessionId: string, message: UserMessage) => {
       record(sessionId, message, false);
       return Promise.resolve();
@@ -238,6 +242,7 @@ export function previewSessions() {
     label: () => null,
     release() {},
     presenterOf: () => null,
+    presentersReady: () => Promise.resolve(),
     onPresenterChanged: () => consumer.track({ dispose() {} }),
     connect: (info: SessionInfo): ConnectedSession => ({
       session: { id: 'preview-row', info },
@@ -268,6 +273,7 @@ export function toolSessionsFake(
     started: Map<Start, ToolSession>;
   }[] = [];
   const listeners = new Set<(change: PresenterChange) => void>();
+  let presentersHeld: Promise<unknown> = Promise.resolve();
   const dependency = fakeDependency(sessionsMainKey, (consumer) => ({
     contributeTools: (tools: ToolDefinition[], contributed: Start) => {
       for (const tool of tools) {
@@ -300,6 +306,9 @@ export function toolSessionsFake(
     }),
     release() {},
     presenterOf: (owner: string) => routes.get(owner) ?? null,
+    presentersReady: async () => {
+      await presentersHeld;
+    },
     onPresenterChanged: (listener: (change: PresenterChange) => void) => {
       listeners.add(listener);
       return consumer.track({ dispose: () => listeners.delete(listener) });
@@ -308,6 +317,9 @@ export function toolSessionsFake(
   return {
     dependency,
     routes,
+    holdPresenters(until: Promise<unknown>) {
+      presentersHeld = until;
+    },
     changed() {
       // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
       for (const listener of [...listeners]) {

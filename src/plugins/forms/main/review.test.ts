@@ -1328,7 +1328,8 @@ function receiptOf(
 // null for none, by default `delivered` at turn 1 for each recipient.
 // `sendBacksOf` reads send-backs used, 0 by default; `kinds` are registered.
 // `sections` are the route's, none by default, and `timers` run their
-// deadline, fake timers no test fires by default.
+// deadline, fake timers no test fires by default. `now` is the clock, 0 by
+// default.
 // `presenter` sets whether OWNER has the route, whether the route reviews,
 // whether PRESENT_IN's process runs and whether chat has a profile for it: by
 // default routed, reviewing, not running, with a profile.
@@ -1339,6 +1340,7 @@ interface ReviewHoldOptions {
   kinds?: readonly MainItemKind[];
   sections?: readonly PresenterSection[];
   timers?: Timers;
+  now?: () => number;
   presenter?: {
     routed: boolean;
     running: boolean;
@@ -1456,6 +1458,7 @@ function reviewHoldOf(
       });
     },
     timers: options.timers ?? fakeTimers().timers,
+    clock: { now: options.now ?? (() => 0) },
     log: (message) => logs.push(message),
   });
   const holdRound = (
@@ -1471,7 +1474,7 @@ function reviewHoldOf(
       ownerSessionId: OWNER,
       form,
       body: body([answer({ choice: 1 })]),
-      answeredAt: null,
+      answeredAt: 1700.5,
     });
   const moveTo = (presentIn: string) => {
     route = { ...route, presentIn };
@@ -1622,6 +1625,7 @@ describe('createReviewHold', () => {
       stop: 'before-user' as const,
       firstLine:
         'A form from "Worker title" (row row-w) waits for your review: round f-1, "Pick".',
+      key: 'form-handoff:f-1:before-user:row-mgr',
     },
     {
       case: 'held answers',
@@ -1630,10 +1634,11 @@ describe('createReviewHold', () => {
       stop: 'after-user' as const,
       firstLine:
         'The user answered the form from "Worker title" (row row-w): round f-1, "Pick".',
+      key: 'form-handoff:f-1:after-user:row-mgr:1700.5',
     },
   ])(
     'handOff_Request_IsAFormHandoffFromForms: $case',
-    async ({ holdIt, stop, firstLine }) => {
+    async ({ holdIt, stop, firstLine, key }) => {
       const hold = reviewHoldOf({});
 
       holdIt(hold);
@@ -1656,7 +1661,7 @@ describe('createReviewHold', () => {
           forwardOf: null,
           answerBy: null,
           onNoAnswer: null,
-          key: null,
+          key,
           data: {
             kind: 'form-handoff',
             roundId: 'f-1',
@@ -1770,6 +1775,96 @@ describe('createReviewHold', () => {
       expect(
         hold.logs.filter((line) => line.startsWith('review hand-off')),
       ).toEqual(logs);
+    },
+  );
+
+  const KEY = 'form-handoff:f-1:before-user:row-mgr';
+
+  it.each<{
+    case: string;
+    receipts: Receipt[];
+    closes?: true;
+    keys: string[];
+    handedOffTurn?: number | null;
+    presented: string[];
+  }>([
+    {
+      case: 'delivered then',
+      receipts: [receiptOf('delivered', 7)],
+      keys: [KEY],
+      handedOffTurn: 0,
+      presented: [],
+    },
+    {
+      case: 'read then',
+      receipts: [receiptOf('read')],
+      keys: [KEY],
+      handedOffTurn: 0,
+      presented: [],
+    },
+    {
+      case: 'delivered only now',
+      receipts: [{ ...receiptOf('delivered', 2), at: 10 }],
+      keys: [KEY],
+      handedOffTurn: 2,
+      presented: [],
+    },
+    {
+      case: 'dropped then, twice',
+      receipts: [
+        receiptOf('dropped'),
+        receiptOf('dropped'),
+        { ...receiptOf('delivered', 1), at: 10 },
+      ],
+      keys: [KEY, `${KEY}:2`, `${KEY}:3`],
+      handedOffTurn: 1,
+      presented: [],
+    },
+    {
+      case: 'dropped then, and again now',
+      receipts: [receiptOf('dropped'), { ...receiptOf('dropped'), at: 10 }],
+      keys: [KEY, `${KEY}:2`],
+      handedOffTurn: null,
+      presented: ['f-1'],
+    },
+    {
+      case: 'dropped then, the form closed before its receipt',
+      receipts: [receiptOf('dropped')],
+      closes: true,
+      keys: [KEY],
+      presented: [],
+    },
+  ])(
+    'handOff_FirstSentInAnEarlierRun_FollowsItsReceiptOrSendsAgain: $case',
+    async ({ receipts, closes, keys, handedOffTurn, presented }) => {
+      const shown: string[] = [];
+      const left = [...receipts];
+      const hold = reviewHoldOf(
+        {
+          present: (formId) => {
+            shown.push(formId);
+            return 'shown';
+          },
+        },
+        {
+          handOffReceipt: () => {
+            if (closes) {
+              hold.review.presenter({ show() {}, close() {} }).close('f-1');
+            }
+            return Promise.resolve(left.shift() ?? null);
+          },
+          now: () => 10,
+        },
+      );
+
+      hold.holdRound('f-1');
+      await settle();
+
+      expect(hold.requests.map((request) => request.key)).toEqual(keys);
+      expect(hold.held.get(OWNER)?.map((round) => round.handedOffTurn)).toEqual(
+        closes ? undefined : [handedOffTurn],
+      );
+      expect(shown).toEqual(presented);
     },
   );
 
@@ -2524,8 +2619,7 @@ describe('createReviewHold', () => {
     earlier?: FormBody;
     form: () => Round;
     draft?: FormBody;
-    // The draft was pre-filled from a save the user submitted.
-    draftIsSubmitted?: true;
+    lastSubmitted?: FormBody;
     end:
       | 'submit'
       | 'submit twice'
@@ -2633,6 +2727,24 @@ describe('createReviewHold', () => {
       copies: 1,
     },
     {
+      case: 'a form returned before an app restart, its sent-back notes unchanged and one typed since',
+      presenterRowId: PRESENT_IN,
+      form: () => returnedAB(),
+      draft: body(
+        [answer({ choice: 1, notes: 'Typed, never sent.' })],
+        [],
+        'Earlier note.',
+      ),
+      end: 'submit',
+      body: body(
+        [answer({ choice: 1, notes: 'Typed, never sent.' })],
+        [],
+        'Earlier note.',
+      ),
+      notes: [{ label: 'Question 2 "B"', text: 'Typed, never sent.' }],
+      copies: 1,
+    },
+    {
       case: 'a form reopened or moved with a note it never submitted',
       presenterRowId: PRESENT_IN,
       form: () => roundOf({ questions: [question()] }),
@@ -2647,10 +2759,48 @@ describe('createReviewHold', () => {
       presenterRowId: PRESENT_IN,
       form: () => roundOf({ questions: [question()] }),
       draft: body([answer({ choice: 1, notes: 'Sent last time.' })]),
-      draftIsSubmitted: true,
+      lastSubmitted: body([answer({ choice: 1, notes: 'Sent last time.' })]),
       end: 'submit',
       body: body([answer({ choice: 1, notes: 'Sent last time.' })]),
       notes: null,
+      copies: 1,
+    },
+    {
+      case: 'a pre-filled form reopened with a note changed and one typed since, one left as sent',
+      presenterRowId: PRESENT_IN,
+      form: () =>
+        roundOf({
+          questions: [question({ title: 'A' }), question({ title: 'B' })],
+        }),
+      draft: body(
+        [
+          answer({ index: 1, choice: 1, notes: 'A changed.' }),
+          answer({ index: 2, choice: 1, notes: 'B typed.' }),
+        ],
+        [],
+        'Sent last time.',
+      ),
+      lastSubmitted: body(
+        [
+          answer({ index: 1, choice: 1, notes: 'A sent.' }),
+          answer({ index: 2, choice: 1 }),
+        ],
+        [],
+        'Sent last time.',
+      ),
+      end: 'submit',
+      body: body(
+        [
+          answer({ index: 1, choice: 1, notes: 'A changed.' }),
+          answer({ index: 2, choice: 1, notes: 'B typed.' }),
+        ],
+        [],
+        'Sent last time.',
+      ),
+      notes: [
+        { label: 'Question 1 "A"', text: 'A changed.' },
+        { label: 'Question 2 "B"', text: 'B typed.' },
+      ],
       copies: 1,
     },
     {
@@ -2761,9 +2911,9 @@ describe('createReviewHold', () => {
       ownerLabel: 'Pick',
       form: round,
       draft,
-      ...(row.draftIsSubmitted === true
-        ? { draftIsSubmitted: true as const }
-        : {}),
+      ...(row.lastSubmitted === undefined
+        ? {}
+        : { lastSubmitted: row.lastSubmitted }),
     });
     const { earlier } = row;
     if (earlier !== undefined) {

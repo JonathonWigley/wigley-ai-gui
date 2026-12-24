@@ -67,6 +67,7 @@ function startForms() {
         profileOf: () => 'claude',
         isHeadless: () => false,
         restored: () => Promise.resolve(),
+        settled: () => Promise.resolve(),
         send: chat.send,
         close: chat.close,
       })),

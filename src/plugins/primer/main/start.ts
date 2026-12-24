@@ -18,6 +18,7 @@ import {
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
+import { createRestartGate } from '../../../shared/agent-forms/restart-gate';
 import { createAgentFormToolSession } from '../../../shared/agent-forms/tool-session';
 import { callEach } from '../../../shared/call-each';
 import { chatMainKey } from '../../chat/contract';
@@ -138,9 +139,10 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       wake: createChatFormWake(chat, services.log),
       defaultDeadlineSeconds,
       timers: services.timers,
+      log: services.log,
     });
     const primer = afterLoad(
-      Promise.all([loaded, chat.restored()]).then(() => undefined),
+      createRestartGate({ loaded, chat, sessions }),
       primerForms,
     );
     forms.addOpenFormSource((sessionId) => primerForms.hasOpenForm(sessionId));

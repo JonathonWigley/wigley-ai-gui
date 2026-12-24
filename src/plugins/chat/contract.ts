@@ -1149,6 +1149,7 @@ export interface ChatMainExports {
   // runs in another app version: chat cannot see it end. Resolves `gone` for a session chat does not hold, one it
   // stops holding while the call waits, and once chat stops.
   loadHistory(sessionId: string): Promise<HistoryLoad>;
+  settled(sessionId: string): Promise<void>;
   // Sends as the composer does: queued while the session's turn or compaction
   // runs, and an idle send can be held by a send gate. A message with `mail`
   // is written as is and never returns to the box.

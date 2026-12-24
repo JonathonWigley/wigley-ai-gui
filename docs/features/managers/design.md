@@ -792,11 +792,17 @@ row shows it. The demo step's managers are not chat-only.
   store's read of each look's send-back count settles; a read that fails is logged and counts 0. The `after-user`
   message reads no count. A manager that is not
   running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
-  ending) shows each held form where the new route says.
+  ending, the `managers` plugin switched off) shows each held form where the new route says. A quit or a reload of the
+  plugin is none: it stops before forms, so it parks its route (`park()`), which goes on answering until the plugin is
+  back and has read its links, and every hold stays.
 - **Held until reviewed**: a held round stays held until the manager calls `pass_round`, `send_back_round` or
-  `answer_round` for it; a passed round left open over an app restart reopens shown to the user, not held again,
-  and held answers until it calls `release_round` or `return_round`, or until the manager's process stops. A turn
-  end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
+  `answer_round` for it. A round left open over an app restart reopens by itself: held again, or shown to the user
+  when a review had passed it or the user had already seen it (`shown_to_user` in its file), and held answers are held
+  again. It reopens once chat knows whether the worker's and the manager's processes run (chat's `settled`), so a
+  manager still coming back keeps its reviews. The hand-off's mailbox key names the round, the stop, the manager's row
+  and, for answers, when they were held, so a hold made again follows the receipts of the hand-off already sent and the
+  manager gets it once; one that was dropped in the earlier run is sent again. Held answers wait until it calls `release_round` or
+  `return_round`, or until the manager's process stops. A turn end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
   stops, a held round shows to the user in the manager's popup at once, as when the manager is not running, and held
   answers go on to the worker unchanged. A hand-off whose final receipt is `dropped` (the manager was closed or
   removed) or `recorded` releases its form at once, so a held form never waits with no way out. A `read` receipt
@@ -804,7 +810,7 @@ row shows it. The demo step's managers are not chat-only.
 - **The reminder**: the hand-off's `delivered` receipt carries the number of the manager's turn that took it in
   (`docs/features/mailbox/design.md` § Receipts); a `read` receipt carries none, so forms takes the manager's latest
   turn from chat's `turnStarted`, the turn `read_messages` ran in. Each entry of the `forms.held` slot records it as
-  `handedOffTurn`, null until a turn takes the hand-off in. When a manager's turn ends and leaves held forms it took in
+  `handedOffTurn`, null until a turn takes the hand-off in and 0 when a turn of an earlier app run did. When a manager's turn ends and leaves held forms it took in
   unreviewed, the managers plugin sends the manager one `review-reminder` event through the mailbox: `Worker forms wait
   for your review: <list>. Review each with pass_round, send_back_round or answer_round (before the user) or
   release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round
@@ -900,7 +906,8 @@ row shows it. The demo step's managers are not chat-only.
   (round id, heading, owner row, presenter row, the form note first, then each shown item's notes). Managers'
   `capture.formNotes` writes one `captured` card in the first domain ledger of the presenting manager, else the
   owner's, with the source `form:<round id>@<ISO time>`, and counts it in `settled` so the route gate waits on it as on
-  a typed message. `notesSubmitted` carries only notes its form id has not already published, a held submit and its return included,
+  a typed message. `notesSubmitted` carries only notes its form id has not already published, a held submit and its return included, also when the app restarted between them,
+  and none left as the newest answers submitted to the same form before it opened gave it,
   and fires at most once per shown form. A
   reviewer's fill, a cancel, a draft, a headless answer and a submit with no changed note capture nothing.
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the manager

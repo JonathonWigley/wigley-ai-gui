@@ -20690,6 +20690,293 @@ describe('createChatSessions swap', () => {
     },
   );
 
+  type Restored = ReturnType<typeof setUp>;
+
+  function hangHistory(test: Restored) {
+    test.harness.history = () => new Promise(() => {});
+  }
+
+  async function settledFlag(test: Restored) {
+    const flag = { isSettled: false };
+    void test.chat.settled(ROW_ID).then(() => {
+      flag.isSettled = true;
+    });
+    await flushRestart();
+    return flag;
+  }
+
+  it.each<{
+    given: string;
+    saved: SavedSession | null;
+    hosted?: HostedProcessInfo[] | null;
+    arrange?: (test: Restored) => void;
+  }>([
+    { given: 'no such row', saved: null },
+    { given: 'at rest', saved: record('host-a', { sent: true }), hosted: [] },
+    {
+      given: 'attaching',
+      saved: hostedRecord({ sent: true }),
+      hosted: [hostedP1()],
+      arrange: (test) => {
+        test.harness.attach = () => new Promise(() => {});
+      },
+    },
+    {
+      given: 'in another app version',
+      saved: hostedRecord({ sent: true }),
+      hosted: [hostedP1({ current: false })],
+    },
+    {
+      given: 'in another app version, its turn saved',
+      saved: hostedRecord({ sent: true, busy: true }),
+      hosted: [hostedP1({ current: false })],
+    },
+    {
+      given: 'in another app version, its profile missing',
+      saved: hostedRecord({ sent: true, profile: 'retired' }),
+      hosted: [hostedP1({ current: false })],
+    },
+    {
+      given: 'in another app version, its note turn to recover',
+      saved: hostedRecord({ sent: true, noteTurn: { from: 2000 } }),
+      hosted: [hostedP1({ current: false })],
+    },
+    {
+      given: 'in another app version, found by the settle',
+      saved: hostedRecord({ sent: true }),
+      hosted: null,
+      arrange: (test) =>
+        test.sessionHost.setList([hostedP1({ current: false })]),
+    },
+  ])(
+    'settled_ProcessKnown_ResolvesAtOnce: $given',
+    async ({ saved, hosted = null, arrange }) => {
+      const test = setUp();
+      hangHistory(test);
+      arrange?.(test);
+      if (saved !== null) {
+        restoreOne(test, saved, hosted);
+      }
+
+      expect((await settledFlag(test)).isSettled).toBe(true);
+    },
+  );
+
+  const refusedList = (fields: Partial<SavedSession>) => ({
+    saved: hostedRecord({ sent: true, ...fields }),
+    hosted: null,
+    arrange: (test: Restored) => test.sessionHost.failList('no host'),
+  });
+  const listAgain =
+    (hosted: HostedProcessInfo[], replay?: (e: AgentProcessEvents) => void) =>
+    (test: Restored) => {
+      for (const { id } of hosted) {
+        test.harness.scriptAttach(id, {
+          outcome: 'process',
+          turns: 0,
+          replay: replay ?? (() => undefined),
+        });
+      }
+      test.sessionHost.failList(null);
+      test.sessionHost.setList(hosted);
+      test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+    };
+
+  it.each<{
+    given: string;
+    saved: SavedSession;
+    hosted: HostedProcessInfo[] | null;
+    arrange?: (test: Restored) => void;
+    clear: (test: Restored) => unknown;
+  }>([
+    {
+      given: 'its harness left',
+      saved: record('host-a', { sent: true }),
+      hosted: [],
+      arrange: (test) => test.leave(FAKE_HARNESS_ID),
+      clear: (test) => {
+        test.register(test.harness);
+        void test.chat.harnessReturned(FAKE_HARNESS_ID);
+      },
+    },
+    {
+      given: 'its harness left while its process runs on',
+      saved: hostedRecord({ sent: true }),
+      hosted: null,
+      arrange: (test) => test.leave(FAKE_HARNESS_ID),
+      clear: (test) => {
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          turns: 0,
+          replay: () => undefined,
+        });
+        test.sessionHost.setList([hostedP1()]);
+        test.register(test.harness);
+        void test.chat.harnessReturned(FAKE_HARNESS_ID);
+      },
+    },
+    {
+      given: 'the list was refused, the attach then taking long',
+      ...refusedList({}),
+      clear: (test) => {
+        test.harness.attach = () => new Promise(() => {});
+        listAgain([hostedP1()])(test);
+      },
+    },
+    {
+      given: 'its profile is missing, its busy process in another app version',
+      ...refusedList({ profile: 'gone', busy: true }),
+      clear: listAgain([hostedP1({ current: false })]),
+    },
+    {
+      given: 'its profile is missing',
+      saved: record('host-a', { sent: true, profile: 'gone' }),
+      hosted: [],
+      clear: (test) => {
+        test.setProfiles([
+          ...PROFILES,
+          { name: 'gone', configDir: '/Users/u/.claude-gone' },
+        ]);
+        test.chat.harnessRefreshed(FAKE_HARNESS_ID);
+      },
+    },
+    {
+      given: 'the list was refused, an idle process still running',
+      ...refusedList({}),
+      clear: listAgain([hostedP1()]),
+    },
+    {
+      given: 'the list was refused, a busy process gone',
+      ...refusedList({ busy: true }),
+      clear: listAgain([]),
+    },
+    {
+      given: 'the list was refused, the host connecting again',
+      ...refusedList({}),
+      clear: (test) => {
+        test.sessionHost.failList(null);
+        test.sessionHost.connectAgain();
+      },
+    },
+    {
+      given: 'its note turn stopped',
+      ...refusedList({ noteTurn: { from: 2000 } }),
+      clear: listAgain([hostedP1()], (events) => {
+        replayNotePrompt(events);
+        events.agentEvent({ type: 'turnEnded', at: 2300 });
+      }),
+    },
+    {
+      given: 'its note turn never written',
+      ...refusedList({ noteTurn: { from: 2000 } }),
+      clear: listAgain([hostedP1()]),
+    },
+    {
+      given: 'its note turn gone',
+      ...refusedList({ noteTurn: { from: 2000 } }),
+      clear: listAgain([]),
+    },
+    {
+      given: 'its swap set back',
+      ...refusedList({ swap: { ...SAVED_SWAP, message: null } }),
+      clear: listAgain([hostedP1()]),
+    },
+    {
+      given: 'its swap finished',
+      ...refusedList({
+        hostSessionId: 'host-b',
+        swap: { ...SAVED_SWAP, to: 'host-b', toProcessId: 'p2' },
+      }),
+      clear: listAgain([hostedP1({ id: 'p2' })], (events) =>
+        events.entry(userEntry('first', `${CARRIED_TEXT}\n\nidle send`)),
+      ),
+    },
+    {
+      given: 'the row closed',
+      saved: record('host-a', { sent: true, profile: 'gone' }),
+      hosted: [],
+      clear: (test) => test.chat.closed(ROW_ID, 'user'),
+    },
+    {
+      given: 'chat stopped',
+      saved: record('host-a', { sent: true, profile: 'gone' }),
+      hosted: [],
+      clear: (test) => test.chat.detachAll(),
+    },
+  ])(
+    'settled_ProcessUnknown_ResolvesOnceItsCauseClears_WithNoHistoryRead: $given',
+    async ({ saved, hosted, arrange, clear }) => {
+      const test = setUp({ clockNow: 6000 });
+      hangHistory(test);
+      restoreOne(test, saved, hosted);
+      await flushRestart();
+      arrange?.(test);
+
+      const flag = await settledFlag(test);
+      expect(flag.isSettled).toBe(false);
+
+      clear(test);
+      await flushRestart();
+
+      expect(flag.isSettled).toBe(true);
+    },
+  );
+
+  it('settled_SeveralCallers_ListRefusedThenAttachRejects_AttachesOncePerRetry', async () => {
+    const test = setUp();
+    hangHistory(test);
+    const { saved, hosted, arrange } = refusedList({});
+    restoreOne(test, saved, hosted);
+    await flushRestart();
+    arrange(test);
+    let attaches = 0;
+    test.harness.attach = async () => {
+      attaches += 1;
+      await flushRestart();
+      throw new Error('no');
+    };
+    const askAll = () =>
+      Promise.all(Array.from({ length: 6 }, () => settledFlag(test)));
+    const flags = await askAll();
+
+    for (let retry = 1; retry < UNHELD_ATTACH_LIMIT; retry++) {
+      expect(flags.every((flag) => !flag.isSettled)).toBe(true);
+      test.sessionHost.failList(null);
+      test.sessionHost.setList([hostedP1()]);
+      test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+      await flushRestart();
+      await flushRestart();
+      await flushRestart();
+
+      expect(attaches).toBe(retry);
+      expect(flags.every((flag) => flag.isSettled)).toBe(true);
+
+      test.sessionHost.failList('no host');
+      flags.splice(0, flags.length, ...(await askAll()));
+    }
+  });
+
+  it('settled_RecoveryAttachKeepsRejecting_ResolvesOnceChatGivesUp', async () => {
+    const test = setUp();
+    test.sessionHost.setList([hostedP1()]);
+    const rejectNext = () =>
+      test.harness.scriptAttach('p1', { outcome: 'reject', message: 'no' });
+    rejectNext();
+    restoreOne(test, hostedRecord({ sent: true, noteTurn: { from: 2000 } }), [
+      hostedP1(),
+    ]);
+    const flag = await settledFlag(test);
+
+    for (let tries = 1; tries < UNHELD_ATTACH_LIMIT; tries++) {
+      expect(flag.isSettled).toBe(false);
+      rejectNext();
+      test.sessionHost.connectAgain();
+      await flushRestart();
+    }
+
+    expect(flag.isSettled).toBe(true);
+  });
+
   it('restore_SwapRecord_ProfileMissing_Waits', async () => {
     const test = setUp();
     test.harness.setHistory('host-a', []);

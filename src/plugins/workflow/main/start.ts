@@ -723,7 +723,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       runAction: (sessionId, shortId, callerSessionId) =>
         actions.run(sessionId, shortId, callerSessionId),
     });
-    // A route's removal is its plugin stopping (managers stops before workflow at quit), not an unlink: it changes
+    // A route's removal is its plugin switched off, not an unlink: it changes
     // no record. The next open, route change or demo end re-checks it, as does a declared-workflow sync once a route
     // answers for it. A real unlink comes as a `changed()`.
     sessions.onPresenterChanged(({ removed }) => {

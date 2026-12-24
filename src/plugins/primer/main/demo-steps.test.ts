@@ -41,6 +41,7 @@ describe('primer demo steps', () => {
           profileOf: () => 'claude',
           isHeadless: () => false,
           restored: () => Promise.resolve(),
+          settled: () => Promise.resolve(),
           send,
         })),
         fakeForms().dependency,

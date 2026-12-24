@@ -450,6 +450,7 @@ export interface ChatSessions {
   // host list was refused (the host not started, a reply timeout, a dropped
   // link) keeps the call waiting until that cause clears.
   loadHistoryWhenReadable(sessionId: string): Promise<HistoryLoad>;
+  settled(sessionId: string): Promise<void>;
   // The sessions plugin's `titleChanged` event: a row chat holds is saved with
   // its new titles; any other row is left alone.
   titleChanged(sessionId: string): void;
@@ -1172,6 +1173,7 @@ interface HeldSession {
   unendedIds: readonly string[];
   // The running guard step for `unheldProcessId` or `unendedIds`.
   unheldSettling: Promise<void> | null;
+  settledWait: Promise<void> | null;
   // A saved turn whose end chat has not heard: 'elsewhere' when its process was
   // last seen in another app version's host, 'quit' otherwise. Saved as `busy`
   // while set. Null once a process is held, the lost turn is told, or the row
@@ -1277,7 +1279,8 @@ type HistoryTry = HistoryLoad | { kind: 'pending' };
 const RUNS_ELSEWHERE_REASON = 'its process runs in another app version';
 
 // How long a history try the host's list refused waits before the waiting
-// `loadHistoryWhenReadable` calls try again, when no host connect comes first.
+// `loadHistoryWhenReadable` and `settled` calls try again, when no host connect
+// comes first.
 export const HOST_LIST_RETRY_MS = 5_000;
 
 // How often the host is listed while an unheld row's saved turn has no end yet;
@@ -1932,8 +1935,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   let isDetached = false;
   let isQuit = false;
   // Resolved, then replaced, each time a pending history may have turned
-  // readable; a `loadHistoryWhenReadable` call takes it before each try, so a
-  // change that lands while the try runs still sends it round again.
+  // readable or a row's process become known; a `loadHistoryWhenReadable` or
+  // `settled` call takes it before each try, so a change that lands while the
+  // try runs still sends it round again.
   let historyChance = Promise.withResolvers<void>();
   // A list the host refused (not started, a dropped link) may answer once the
   // host connects again.
@@ -4149,6 +4153,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       attachRejections: 0,
       untoldAttachStart: null,
       unheldSettling: null,
+      settledWait: null,
       restingStart: null,
       waiting: null,
       processProfileDir: null,
@@ -4766,6 +4771,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     session.historyBefore = hosted.startedAt;
     session.slots.setInfo({ running: true, pid: null, replaying: true });
+    historyMayBeReadable();
     const started: { process: AgentProcess | null } = { process: null };
     const replay = { isReplaying: true };
     session.replay = replay;
@@ -5158,6 +5164,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function liftWait(session: HeldSession) {
     const noticeId = session.waiting?.noticeId ?? null;
     session.waiting = null;
+    historyMayBeReadable();
     if (noticeId === null) {
       return;
     }
@@ -5294,8 +5301,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     updateUnheldCheck();
   }
 
-  // Wakes every `loadHistoryWhenReadable` call waiting, so each tries its row
-  // again.
+  // Wakes every `loadHistoryWhenReadable` and `settled` call waiting, so each
+  // tries its row again.
   function historyMayBeReadable() {
     historyChance.resolve();
     historyChance = Promise.withResolvers<void>();
@@ -5401,6 +5408,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         endUnheldProcess(session);
       } else if (!entry.current) {
         session.unheldTurn = 'elsewhere';
+        historyMayBeReadable();
       }
       return;
     }
@@ -5524,6 +5532,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       refusal: areEnded ? null : NOT_ENDED_REFUSAL_TEXT,
       runsElsewhere: false,
     };
+  }
+
+  function showsOlderHostNotice(session: HeldSession): boolean {
+    return session.slots
+      .entries()
+      .some(
+        (entry) =>
+          entry.kind === 'notice' && entry.text === OLDER_HOST_NOTICE_TEXT,
+      );
   }
 
   function removeOlderHostNotice(session: HeldSession) {
@@ -6742,6 +6759,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const { swap } = session;
     session.swap = null;
     swap?.call?.settle(outcome);
+    historyMayBeReadable();
   }
 
   function releaseSwap(session: HeldSession, outcome: SwapOutcome) {
@@ -6912,6 +6930,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       ...ephemeralKeyOf(session.ephemeral),
     });
     swap.stage = 'done';
+    historyMayBeReadable();
     clearRestartSlot(session);
     swap.call?.settle('swapped');
     log(`swap of ${sessionId} done: ${record.from} goes on as ${to}`);
@@ -7290,13 +7309,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       log(`recovery of ${sessionId} waits for the session host`);
       return;
     }
-    const isNoticed = session.slots
-      .entries()
-      .some(
-        (entry) =>
-          entry.kind === 'notice' && entry.text === OLDER_HOST_NOTICE_TEXT,
-      );
-    if (!isNoticed) {
+    if (!showsOlderHostNotice(session)) {
       addNotice(session, OLDER_HOST_NOTICE_TEXT, 'info');
       log(`recovery of ${sessionId} waits on a process in another app version`);
     }
@@ -7639,9 +7652,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     log(`note turn in ${sessionId} was never written`);
-    session.noteTurnMark = null;
+    clearNoteTurnMark(session);
     save();
     await goOnRecovered(session, loaded, 0);
+  }
+
+  function clearNoteTurnMark(session: HeldSession) {
+    session.noteTurnMark = null;
+    historyMayBeReadable();
   }
 
   async function endGoneNoteTurn(
@@ -7661,7 +7679,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     log(`note turn in ${sessionId} ended with its process`);
-    session.noteTurnMark = null;
+    clearNoteTurnMark(session);
     save();
     await settleLostTurn(session);
     await goOnRecovered(session, loaded, 0);
@@ -7688,7 +7706,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (!isMarkHere(session, mark)) {
       return;
     }
-    session.noteTurnMark = null;
+    clearNoteTurnMark(session);
     releaseNoteTurn(session, turn);
     log(`note turn in ${sessionId} ended: stopped`);
     deps.emit('noteTurnFinished', { sessionId });
@@ -9126,6 +9144,66 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return { kind: 'gone' };
   }
 
+  function isKnownElsewhere(session: HeldSession): boolean {
+    return session.unheldTurn === 'elsewhere' || showsOlderHostNotice(session);
+  }
+
+  function isProcessKnown(session: HeldSession): boolean {
+    const isGivenUp = session.attachRejections >= UNHELD_ATTACH_LIMIT;
+    if (isGivenUp || isKnownElsewhere(session)) {
+      return true;
+    }
+    const isUnsettled =
+      isRecovering(session) ||
+      session.waiting !== null ||
+      session.unheldProcessId !== null;
+    return (
+      !isUnsettled &&
+      (session.slots.info().running || loadedHarnessOf(session) !== null)
+    );
+  }
+
+  function processSettled(sessionId: string): Promise<void> {
+    const session = held.get(sessionId);
+    if (session === undefined) {
+      return Promise.resolve();
+    }
+    session.settledWait ??= settleProcess(session).finally(() => {
+      session.settledWait = null;
+    });
+    return session.settledWait;
+  }
+
+  async function settleProcess(session: HeldSession): Promise<void> {
+    const isHere = () => held.get(session.sessionId) === session && !isDetached;
+    while (isHere() && !isProcessKnown(session)) {
+      const chance = historyChance.promise;
+      if (session.unheldSettling !== null) {
+        await Promise.race([chance, session.unheldSettling]);
+        continue;
+      }
+      const isWaiting = isRecovering(session) || session.waiting !== null;
+      const loaded = isWaiting ? null : loadedHarnessOf(session);
+      const step =
+        loaded === null
+          ? null
+          : await Promise.race([
+              chance.then(() => null),
+              settleUnheld(session, loaded.harness, loaded.profile),
+            ]);
+      if (step?.runsElsewhere === true) {
+        return;
+      }
+      const isRefused = step !== null && step.refusal !== null;
+      if (isRefused) {
+        retryAfterRefusedList();
+      }
+      if (loaded === null || isRefused) {
+        await chance;
+      }
+    }
+  }
+
   // An attach that finds no process drops the history's cut, so the read waits
   // for its result.
   function tryHistory(sessionId: string): Promise<HistoryTry> {
@@ -10245,6 +10323,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       });
     },
     loadHistoryWhenReadable,
+    settled: processSettled,
     titleChanged(sessionId) {
       if (held.has(sessionId)) {
         save();

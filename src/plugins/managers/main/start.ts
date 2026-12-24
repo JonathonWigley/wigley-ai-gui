@@ -2574,6 +2574,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isLoaded = true;
       setReal(state);
     });
+    sessions.holdPresenters(loaded);
 
     // Sets or ends each linked session's form and held-review wants on its cards from what holds now, ends each such
     // want on a card only a manager or no open session holds, then reconciles the managers' form wants.
@@ -2790,8 +2791,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           setWorkerModel(modelDeps, { arg, callerSessionId }),
         setManagerModel: ({ arg }) => setManagerModel(modelDeps, { arg }),
       },
-      async dispose() {
+      async dispose(stop) {
         isStopped = true;
+        if (stop !== 'end') {
+          route.park();
+        }
         for (const rowId of bases.keys()) {
           workflow.setBase(rowId, null);
         }

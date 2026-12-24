@@ -88,6 +88,7 @@ function recordingSessions() {
     addCloseGuard: () => consumer.track({ dispose() {} }),
     connect: sessions.connect,
     presenterOf: () => null,
+    presentersReady: () => Promise.resolve(),
     onPresenterChanged: () => consumer.track({ dispose() {} }),
   }));
   return { calls: sessions.calls, dependency };
@@ -218,6 +219,45 @@ describe('audio-picker main part', () => {
       listedFiles(args).map((file) => harness.files.stat(file)),
     );
     expect(stats.map((stat) => stat?.isFolder)).toEqual(stats.map(() => false));
+    await harness.stop();
+  });
+
+  // Breaks if a picker left open waits for a call to come back.
+  it('an open picker comes back after a quit and restart, once its row settles', async () => {
+    const sessions = toolSessionsFake();
+    const settled = Promise.withResolvers<void>();
+    const harness = startMainPart(audioPickerMainPart, {
+      dependencies: [
+        fakeChat(undefined, {
+          profileOf: () => 'p',
+          settled: () => settled.promise,
+        }),
+        sessions.dependency,
+        fakeForms().dependency,
+      ],
+      services: { homeDir, alerts: { setOpenCount() {} } },
+    });
+    const args = samplePickerArgs(SOUNDS_DIR, posixPaths);
+    await vi.waitFor(async () => {
+      const stats = await Promise.all(
+        listedFiles(args).map((file) => harness.files.stat(file)),
+      );
+      expect(stats).not.toContain(null);
+    });
+    await sessions.connect('a').call(OPEN_AUDIO_PICKER_TOOL, args, {
+      toolUseId: null,
+      signal: new AbortController().signal,
+    });
+    const shownIds = () => shownPickers(harness).map(({ formId }) => formId);
+    const [formId] = shownIds();
+
+    await harness.stop('quit');
+    await harness.restart();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(shownIds()).toEqual([formId]);
+    settled.resolve();
+
+    await vi.waitFor(() => expect(shownIds()).toEqual([formId, formId]));
     await harness.stop();
   });
 

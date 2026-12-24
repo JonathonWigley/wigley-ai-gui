@@ -47,6 +47,7 @@ import { sessionsMainPart } from '../../sessions/main/start';
 import {
   type ConfirmRequest,
   type FormBody,
+  type FormNote,
   formsConfirmsSlot,
   FORM_SEND_BACKS_FILE,
   formsHeldSlot,
@@ -1650,6 +1651,7 @@ interface RoutedSetup {
   // once they run out.
   handOffs?: readonly HandOffAnswer[];
   profileOf?: (sessionId: string) => string | null;
+  settled?: (sessionId: string) => Promise<void>;
   settings?: (typeof formsManifest)['settings'];
   // Registers the poll kind with `answerable: false`, so a round's `polls`
   // are items the user alone answers.
@@ -1689,6 +1691,7 @@ function startRouted(setup: RoutedSetup = {}) {
       fakeChat(undefined, {
         sent,
         byUser,
+        settled: setup.settled,
         profileOf:
           setup.profileOf ?? ((id) => (id.startsWith(PRESENTER) ? 'p' : null)),
       }),
@@ -5760,6 +5763,206 @@ describe('presenter route', () => {
       await routed.harness.stop();
     },
   );
+});
+
+describe('open forms after an app restart', () => {
+  // Quits the app and starts it again; the function returned reads what the
+  // new run has shown.
+  async function restartApp(routed: ReturnType<typeof startRouted>) {
+    await routed.harness.stop('quit');
+    const shownBefore = routed.harness.sent.length;
+    await routed.harness.restart();
+    await flush();
+    return () =>
+      shownRounds(routed.harness.sent.slice(shownBefore)).map(
+        ({ formId, sessionId, draft }) => ({ formId, sessionId, draft }),
+      );
+  }
+
+  // Every row is one chat holds, so its round returns at once.
+  const HELD_BY_CHAT = { profileOf: () => 'p' };
+
+  // Breaks if only a collect reopens a saved open form: a round that returned
+  // at once has no waiting call to bring it back.
+  it("a session's own form comes back with its draft, and its answers wake the session once", async () => {
+    const routed = startRouted({ ...HELD_BY_CHAT, route: null });
+    await callAskRound(routed.worker).result;
+    const formId = shownRounds(routed.harness.sent)[0]?.formId ?? '';
+    await routed.harness.invoke('draft', formId, DENY_BODY);
+
+    const shown = await restartApp(routed);
+
+    expect(shown()).toEqual([
+      {
+        formId,
+        sessionId: WORKER,
+        draft: { ...DENY_BODY, memory_review_answers: [] },
+      },
+    ]);
+    routed.harness.invoke('finish', formId, {
+      kind: 'submitted',
+      body: DENY_BODY,
+    });
+    await flush();
+    expect(
+      routed.sent.filter(({ text }) => text.includes(formId)),
+    ).toHaveLength(1);
+    await routed.harness.stop();
+  });
+
+  it('a form held for its manager comes back held, never shown to the user', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    await callAskRound(routed.worker).result;
+    const roundId = heldRoundId(routed);
+    expect(roundId).not.toBe('');
+
+    const shown = await restartApp(routed);
+
+    expect(heldRoundId(routed)).toBe(roundId);
+    expect(shown()).toEqual([]);
+    await routed.harness.stop();
+  });
+
+  it('a form passed to the user comes back in the manager session', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    await callAskRound(routed.worker).result;
+    const formId = heldRoundId(routed);
+    await callTool(routed.presenter, 'pass_round', {
+      round_id: formId,
+      items: researchedItemsOf(FIRST_ROUND_ARGS),
+    });
+
+    const shown = await restartApp(routed);
+
+    expect(shown().map((form) => [form.formId, form.sessionId])).toEqual([
+      [formId, PRESENTER],
+    ]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if forms reopen before a held route can answer: the user would see
+  // the form before its manager is known.
+  it('a held form is not shown while its manager is not yet known', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    await callAskRound(routed.worker).result;
+    const roundId = heldRoundId(routed);
+    const route = routed.sessions.routes.get(WORKER) as PresenterRoute;
+    const read = Promise.withResolvers<void>();
+    routed.sessions.routes.delete(WORKER);
+    routed.sessions.holdPresenters(read.promise);
+
+    const shown = await restartApp(routed);
+    expect(shown()).toEqual([]);
+    routed.sessions.routes.set(WORKER, route);
+    read.resolve();
+    await flush();
+
+    expect(shown()).toEqual([]);
+    expect(heldRoundId(routed)).toBe(roundId);
+    await routed.harness.stop();
+  });
+
+  it.each([
+    { case: 'an unpassed form', answered: false },
+    { case: 'answers under review', answered: true },
+  ])(
+    '$case waits for its manager to settle, then is held for it again',
+    async ({ answered }) => {
+      const settled = Promise.withResolvers<void>();
+      const routed = startRouted({
+        ...HELD_BY_CHAT,
+        settled: (id) =>
+          id === PRESENTER ? settled.promise : Promise.resolve(),
+      });
+      await (answered
+        ? submitHeldAnswers(routed)
+        : callAskRound(routed.worker).result);
+      const roundId = heldRoundId(routed);
+      const sentBefore = routed.sent.length;
+      await routed.harness.stop('quit');
+      const shownBefore = shownRounds(routed.harness.sent).length;
+      routed.chatRows.set(PRESENTER, chatRow(PRESENTER, false));
+
+      await routed.harness.restart();
+      await flush();
+      expect(heldRoundId(routed)).toBe('');
+      routed.chatRows.set(PRESENTER, chatRow(PRESENTER, true));
+      settled.resolve();
+      await flush();
+
+      expect(heldRoundId(routed)).toBe(roundId);
+      expect(shownRounds(routed.harness.sent)).toHaveLength(shownBefore);
+      expect(routed.sent).toHaveLength(sentBefore);
+      await routed.harness.stop();
+    },
+  );
+
+  it.each([
+    { case: 'unchanged, are not', typed: 'Sent before.', expected: [] },
+    {
+      case: 'changed since, are',
+      typed: 'Typed since.',
+      expected: ['Typed since.'],
+    },
+  ])(
+    'notes a form was pre-filled with, $case published after a restart',
+    async ({ typed, expected }) => {
+      const routed = startRouted({ ...HELD_BY_CHAT, route: null });
+      const published = () =>
+        routed.harness.emitted
+          .filter(({ event }) => event === 'forms.notesSubmitted')
+          .flatMap(({ data }) => (data as { notes: FormNote[] }).notes)
+          .map((note) => note.text);
+      const newestId = () =>
+        shownRounds(routed.harness.sent).at(-1)?.formId ?? '';
+      const submit = async (note: string) => {
+        routed.harness.invoke('finish', newestId(), {
+          kind: 'submitted',
+          body: { ...DENY_BODY, note },
+        });
+        await flush();
+      };
+      await callAskRound(routed.worker).result;
+      await submit('Sent before.');
+      await callAskRound(routed.worker2).result;
+      const formId = newestId();
+      await routed.harness.invoke('draft', formId, {
+        ...DENY_BODY,
+        note: typed,
+      });
+      expect(published()).toEqual(['Sent before.']);
+
+      const shown = await restartApp(routed);
+      expect(shown().map((form) => form.formId)).toEqual([formId]);
+      await submit(typed);
+
+      expect(published().slice(1)).toEqual(expected);
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if the submit is not saved as one: the user would be asked again.
+  it('answers under review come back to the manager, not to the user', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    const { roundId } = await submitHeldAnswers(routed);
+    const handOffKey = routed.requests.at(-1)?.key;
+    const requestsBefore = routed.requests.length;
+
+    const shown = await restartApp(routed);
+    const keysAfter = routed.requests
+      .slice(requestsBefore)
+      .map((request) => request.key);
+    await callTool(routed.presenter, 'release_round', { round_id: roundId });
+
+    expect(shown()).toEqual([]);
+    expect(handOffKey).toContain(roundId);
+    expect(keysAfter).toEqual([handOffKey]);
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      outcome: 'submitted',
+      body: DENY_BODY,
+    });
+    await routed.harness.stop();
+  });
 });
 
 describe('forms layouts registration', () => {

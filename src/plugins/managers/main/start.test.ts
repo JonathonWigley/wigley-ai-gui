@@ -545,8 +545,10 @@ async function startPart(options: PartOptions = {}) {
   }[] = [];
   const hookHandlers = new Map<string, HookHandler>();
   let changes = 0;
+  let parks = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
+  const presenterHolds: Promise<unknown>[] = [];
   const launchLinks: LaunchLinkReader[] = [];
   const observers: WorkflowObserver[] = [];
   const restored = deferred<void>();
@@ -606,8 +608,14 @@ async function startPart(options: PartOptions = {}) {
             changed: () => {
               changes++;
             },
+            park: () => {
+              parks++;
+            },
             dispose: () => undefined,
           });
+        },
+        holdPresenters(until: Promise<unknown>) {
+          presenterHolds.push(until);
         },
         contributeTools(
           tools: ToolDefinition[],
@@ -920,8 +928,10 @@ async function startPart(options: PartOptions = {}) {
       return latest(ownerSessionId);
     },
     changes: () => changes,
+    parks: () => parks,
     baseCalls: () => baseCalls,
     foldHolds: () => foldHolds,
+    presenterHolds: () => presenterHolds,
     foldPlan: async (
       sessionId: string,
       signal: FoldEvent['signal'],
@@ -3289,6 +3299,48 @@ describe('managersMainPart', () => {
       restoredOnly: 'pending',
       both: 'settled',
     });
+  });
+
+  // Breaks if a quit or a reload frees the forms held for a manager, or a
+  // switch-off leaves them held for a manager with no tools to pass them.
+  it.each([
+    { stop: 'quit', parks: 1 },
+    { stop: 'restart', parks: 1 },
+    { stop: 'end', parks: 0 },
+  ] as const)(
+    'a stop of kind $stop parks the presenter route $parks time(s)',
+    async ({ stop, parks }) => {
+      const part = await startPart({ rows: [], file: JSON.stringify(LINKED) });
+      const before = part.parks();
+
+      await part.harness.stop(stop);
+
+      expect(part.parks() - before).toBe(parks);
+    },
+  );
+
+  // Breaks if forms can reopen before the manager's presenter route answers from managers.json.
+  it('holdPresenters_PendingUntilTheLoadSettles', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+      holdsRead: true,
+    });
+    let isSettled = false;
+    // startPart starts the part, then restarts it to read the file: the last hold is the live start's.
+    void part
+      .presenterHolds()
+      .at(-1)
+      ?.then(() => {
+        isSettled = true;
+      });
+
+    await flush();
+    const beforeRead = isSettled;
+    part.heldRead.resolve();
+    await flush();
+
+    expect([beforeRead, isSettled]).toEqual([false, true]);
   });
 
   // Breaks if the start does not seed the review reminder once the load and chat's restore settle.

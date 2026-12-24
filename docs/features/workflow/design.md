@@ -653,8 +653,8 @@ holds a worker's forms. The engine names no stage and no plan; Build's plan read
   lacks them and loads `null` and `{}`; a field of the wrong shape makes the file unreadable, as every other field does.
 - **Takeover and unlink.** When the worker's presenter route changes, a `held` record moves to the new reviewer with a fresh
   `heldAt` and a fresh `stage-held` mail; a `revising` record changes its reviewer only. A route that no longer reviews
-  (an unlink) releases the record with no countdown. A route's removal (the managers plugin stopping: quit, reload or
-  switch-off) is not an unlink and changes no record, so a hold survives a restart; the next open, route change or
+  (an unlink) releases the record with no countdown. A route's removal (the managers plugin switched off) is not
+  an unlink and changes no record, and a quit or a reload keeps the route answering, so a hold survives a restart; the next open, route change or
   demo end re-checks it. A declared-workflow sync re-checks only the flows that have a reviewer, so it releases none.
 - **Demo guard.** While the managers demo runs (`demo.run` reads `running`), the workflow ignores presenter-route changes, so
   the demo cannot release a real hold, and a `revising` record keeps its reviewer. A revision that ends during the demo is

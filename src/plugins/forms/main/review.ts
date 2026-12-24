@@ -7,7 +7,7 @@ import type {
   HeldAgentForm,
   PresentedAgentForm,
 } from '../../../contracts/agent-forms';
-import type { Timers } from '../../../contracts/ambient';
+import type { Clock, Timers } from '../../../contracts/ambient';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import type { PluginEvents } from '../../../contracts/plugin';
@@ -74,6 +74,8 @@ const HAND_OFF_MAX_POINTS = 4000;
 
 // How long a `before-user` hand-off waits on its route's sections.
 const SECTION_DEADLINE_MS = 5000;
+
+const EARLIER_RUN_TURN = 0;
 
 // The abort reason of a section deadline, which tells it from the hold's end.
 const DEADLINE_ABORT = Symbol('section deadline');
@@ -657,12 +659,14 @@ function sectionLinesOf(
   );
 }
 
-// One held round or held answers: its owner, the session it is held for, and
-// its stop.
+// One held round or held answers: its owner, the session it is held for, its
+// stop, and what tells it from another hold of the same round there: when the
+// answers were held, null for a round.
 interface Hold {
   ownerSessionId: string;
   presentIn: string;
   stop: HoldStop;
+  answeredAt: number | null;
 }
 
 // One hold's hand-off: its route's sections, started with the round's items, and its send while the hold stands.
@@ -676,16 +680,20 @@ interface HoldHandOff {
 }
 
 // The `form-handoff` mail from forms to the presenting session of `hold` that
-// carries `text` about round `formId`, saved at `savedPath`.
+// carries `text` about round `formId`, saved at `savedPath`. Its key is the
+// same after an app restart, so the mailbox takes a hold made again then as the
+// message it already has.
 function handOffRequest(
   formId: string,
   hold: Hold,
   text: string,
   savedPath: string,
 ): SendRequest {
+  const { presentIn, stop, answeredAt } = hold;
+  const key = ['form-handoff', formId, stop, presentIn];
   return {
     from: { app: 'forms' },
-    to: [hold.presentIn],
+    to: [presentIn],
     kind: 'form-handoff',
     body: text,
     refs: [{ type: 'file', value: savedPath }],
@@ -694,12 +702,12 @@ function handOffRequest(
     forwardOf: null,
     answerBy: null,
     onNoAnswer: null,
-    key: null,
+    key: (answeredAt === null ? key : [...key, answeredAt]).join(':'),
     data: {
       kind: 'form-handoff',
       roundId: formId,
       ownerRowId: hold.ownerSessionId,
-      stop: hold.stop,
+      stop,
     },
   };
 }
@@ -712,15 +720,26 @@ async function handOffOutcome(
   mailbox: Pick<MailboxMainExports, 'send'>,
   request: SendRequest,
   presentIn: string,
+  clock: Clock,
+  isStillHeld: () => boolean,
 ): Promise<HandOffOutcome> {
-  const sent = await mailbox.send(request);
-  if (!sent.ok) {
-    return { refusal: sent.refusal };
+  for (let attempt = 1; ; attempt += 1) {
+    const sentAt = clock.now();
+    const key = attempt === 1 ? request.key : `${request.key}:${attempt}`;
+    const sent = await mailbox.send({ ...request, key });
+    if (!sent.ok) {
+      return { refusal: sent.refusal };
+    }
+    const receipts = await sent.receipts;
+    const receipt = receipts.find(({ rowId }) => rowId === presentIn) ?? null;
+    const wasLostEarlier =
+      receipt !== null &&
+      receipt.at < sentAt &&
+      takenInTurn(receipt, null) === null;
+    if (!wasLostEarlier || !isStillHeld()) {
+      return { receipt };
+    }
   }
-  const receipts = await sent.receipts;
-  return {
-    receipt: receipts.find((receipt) => receipt.rowId === presentIn) ?? null,
-  };
 }
 
 // Forms' review hold: holds an owner's round, and the user's answers to it, for its presenting session's review.
@@ -743,6 +762,7 @@ export function createReviewHold(deps: {
   ): Disposable;
   emit: PluginEvents<FormsMainEvents>['emit'];
   timers: Timers;
+  clock: Clock;
   log: PluginLog;
 }): {
   routing: AgentFormRouting<Round, FormBody>;
@@ -752,7 +772,8 @@ export function createReviewHold(deps: {
   // Whether the owner's next round would be held for review now.
   reviewsFormsOf(ownerSessionId: string): boolean;
 } & Disposable {
-  const { sessions, chat, chatSessions, log } = deps;
+  const { sessions, chat, chatSessions, clock, log } = deps;
+  const startedAt = clock.now();
   const holds = new Map<string, Hold>();
   // Each held form's sections' abort, by form id, until its hand-off is sent.
   const sectionAborts = new Map<string, AbortController>();
@@ -838,7 +859,7 @@ export function createReviewHold(deps: {
     const { presentIn } = hold;
     const isStillHeld = () => holds.get(formId) === hold;
     const request = handOffRequest(formId, hold, text, deps.savedPath(formId));
-    handOffOutcome(deps.mailbox, request, presentIn).then(
+    handOffOutcome(deps.mailbox, request, presentIn, clock, isStillHeld).then(
       (outcome) => {
         if (!isStillHeld()) {
           return;
@@ -861,7 +882,8 @@ export function createReviewHold(deps: {
           release(formId, hold);
           return;
         }
-        const { turn } = taken;
+        const isFromEarlierRun = receipt !== null && receipt.at < startedAt;
+        const turn = isFromEarlierRun ? EARLIER_RUN_TURN : taken.turn;
         if (turn === null) {
           return;
         }
@@ -888,6 +910,7 @@ export function createReviewHold(deps: {
   const holdAt = (
     form: HeldAgentForm<Round>,
     stop: HoldStop,
+    answeredAt: number | null,
     noRoute: string,
     write: (hand: HandOff) => string | null,
   ): HoldHandOff | null => {
@@ -910,7 +933,7 @@ export function createReviewHold(deps: {
         handedOffTurn: null,
       },
     ]);
-    const hold: Hold = { ownerSessionId: owner, presentIn, stop };
+    const hold: Hold = { ownerSessionId: owner, presentIn, stop, answeredAt };
     sectionAborts.get(form.formId)?.abort();
     const sectionAbort = new AbortController();
     sectionAborts.set(form.formId, sectionAbort);
@@ -1026,6 +1049,7 @@ export function createReviewHold(deps: {
     const holding = holdAt(
       form,
       'before-user',
+      null,
       `held form ${form.formId} has no route`,
       (hand) => handOffText(deps.kinds(), hand),
     );
@@ -1057,6 +1081,7 @@ export function createReviewHold(deps: {
     holdAt(
       answers,
       'after-user',
+      answers.answeredAt,
       `held answers ${answers.formId} have no route`,
       (hand) => {
         const kinds = deps.kinds();
@@ -1192,24 +1217,25 @@ export function createReviewHold(deps: {
     });
   };
 
-  // Records the notes of the submitted `draft` a form opened with as
-  // published: they went out when that save was submitted, so a re-send of the
-  // form pre-filled from it, then submitted, does not publish them again.
+  // Records the notes of the `submitted` answers to `round` as published: they
+  // went out when those answers were submitted, so the form shown again, then
+  // submitted with them as they were, does not publish them again.
   const seedPublishedNotes = (
-    form: PresentedAgentForm<Round, FormBody>,
-    draft: FormBody,
+    formId: string,
+    round: Round,
+    submitted: FormBody,
   ) => {
     try {
       publishedNotes.set(
-        form.formId,
+        formId,
         new Map(
-          formNotesOf(deps.kinds(), form.form, draft).map(
+          formNotesOf(deps.kinds(), round, submitted).map(
             (note) => [note.label, note.text] as const,
           ),
         ),
       );
     } catch (error: unknown) {
-      log(`form notes of ${form.formId} not read: ${errorText(error)}`);
+      log(`form notes of ${formId} not read: ${errorText(error)}`);
     }
   };
 
@@ -1246,8 +1272,12 @@ export function createReviewHold(deps: {
     presenter: (inner) => ({
       show: (form, listener) => {
         leave(form.formId);
-        if (form.draftIsSubmitted === true && form.draft !== null) {
-          seedPublishedNotes(form, form.draft);
+        const { returned } = form.form;
+        const isSeeded = publishedNotes.has(form.formId);
+        if (!isSeeded && returned !== undefined) {
+          seedPublishedNotes(form.formId, returned.whole, returned.body);
+        } else if (!isSeeded && form.lastSubmitted !== undefined) {
+          seedPublishedNotes(form.formId, form.form, form.lastSubmitted);
         }
         inner.show(
           form,

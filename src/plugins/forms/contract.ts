@@ -992,8 +992,8 @@ export interface HeldRound {
   presentIn: string;
   stop: 'before-user' | 'after-user';
   heading: string;
-  // The turn of `presentIn` that took the hand-off in; null until a turn
-  // takes it in.
+  // The turn of `presentIn` that took the hand-off in, 0 for a turn of an
+  // earlier app run; null until a turn takes it in.
   handedOffTurn: number | null;
 }
 
