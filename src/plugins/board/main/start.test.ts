@@ -10,7 +10,11 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import { chatMainKey } from '../../chat/contract';
+import {
+  type ChatSessionInfo,
+  chatMainKey,
+  chatSessionSlot,
+} from '../../chat/contract';
 import { mailboxMainKey, type SendRequest } from '../../mailbox/contract';
 import {
   EMPTY_MANAGERS_STATE,
@@ -91,10 +95,14 @@ function startBoard(options: { demo: boolean }) {
   state.publish(unityPoolSnapshotSlot).set({
     pools: [{ pool: 'ngp', updatedAt: 0, clones: [clone], queue: [] }],
   });
+  const gitReads: string[] = [];
   const git = {
     topLevel: async (folder: string) => folder,
     currentBranch: async () => null,
-    changedPaths: async () => [] as string[],
+    async changedPaths(root: string) {
+      gitReads.push(root);
+      return ['a.ts'];
+    },
     hasUpstream: async () => false,
     unpushedPaths: async () => [] as string[],
   };
@@ -167,7 +175,17 @@ function startBoard(options: { demo: boolean }) {
   if (drive === null) {
     throw new Error('the harness has no drive');
   }
-  return { harness, board, registered, sent, rows, claim, drive };
+  return {
+    harness,
+    board,
+    registered,
+    sent,
+    rows,
+    claim,
+    drive,
+    state,
+    gitReads,
+  };
 }
 
 function statesOf(rows: readonly BoardRow[]): Record<string, string> {
@@ -222,6 +240,66 @@ describe('boardMainPart', () => {
     expect(((await reading) as BoardRow[]).map(({ rowId }) => rowId)).toEqual([
       'rA',
     ]);
+    await harness.stop();
+  });
+
+  it.each<{
+    name: string;
+    happens: (board: ReturnType<typeof startBoard>) => void;
+    reads: string[];
+  }>([
+    {
+      name: 'a finished turn',
+      happens: ({ harness }) =>
+        harness.emit('chat.turnFinished', {
+          sessionId: 'rA',
+          how: 'idle',
+          turn: 1,
+          stopped: false,
+          mailOnly: false,
+          mailTurnReply: null,
+          mailIds: [],
+        }),
+      reads: ['/r/rA'],
+    },
+    {
+      name: 'a chat session state write',
+      happens: ({ state }) =>
+        state
+          .publish(chatSessionSlot)
+          .set('rA', { activity: 'working' } as unknown as ChatSessionInfo),
+      reads: [],
+    },
+  ])('gitReads_OfAWrittenClone_After: $name', async ({ happens, reads }) => {
+    const started = startBoard({ demo: false });
+    const { harness, gitReads } = started;
+    const passWindow = async () => {
+      await settle();
+      harness.advance(GIT_READ_WINDOW_MS);
+      await settle();
+    };
+    await harness.files.makeFolder('/r/rA');
+    await harness.files.write('/r/rA/a.ts', '');
+    await settle();
+    harness.emit('chat.agentEvent', {
+      sessionId: 'rA',
+      profileDir: null,
+      hostSessionId: 'host-a',
+      event: {
+        type: 'fileWritten',
+        at: 0,
+        agentId: 'main',
+        path: '/r/rA/a.ts',
+      },
+      replayed: false,
+    });
+    await passWindow();
+    gitReads.length = 0;
+
+    happens(started);
+    await passWindow();
+
+    expect(gitReads).toEqual(reads);
     await harness.stop();
   });
 

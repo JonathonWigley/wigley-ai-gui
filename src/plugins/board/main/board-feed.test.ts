@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AgentEvent } from '../../../contracts/agent';
 import type { Timers } from '../../../contracts/ambient';
 import { createListeners, type Listeners } from '../../../shared/listeners';
 import { posixPaths } from '../../../shared/paths/posix-paths';
@@ -44,7 +45,7 @@ let foundLock: LockRecord | null;
 let gitReads: { root: string; at: number }[];
 let logs: string[];
 let agentEvents: Listeners<ChatAgentEvent>;
-let rowChanges: Listeners<string>;
+let turnEnds: Listeners<string>;
 
 const timers: Timers = {
   set(run, ms) {
@@ -134,7 +135,7 @@ function createFeed(): BoardFeed {
     claims: async () => [],
     lockRecord: async () => foundLock,
     onAgentEvent: (listener) => agentEvents.add(listener),
-    onRowChanged: (listener) => rowChanges.add(listener),
+    onTurnFinished: (listener) => turnEnds.add(listener),
   });
 }
 
@@ -149,14 +150,49 @@ async function trackAll(feed: BoardFeed, rowIds: string[]): Promise<void> {
   await feed.settled();
 }
 
-function fileWritten(sessionId: string, path: string, at: number): void {
+function agentEvent(sessionId: string, event: AgentEvent): void {
   agentEvents.tell({
     sessionId,
     profileDir: null,
     hostSessionId: `host-${sessionId}`,
-    event: { type: 'fileWritten', at, agentId: 'main', path },
+    event,
     replayed: false,
   });
+}
+
+function fileWritten(sessionId: string, path: string, at: number): void {
+  agentEvent(sessionId, { type: 'fileWritten', at, agentId: 'main', path });
+}
+
+function toolStarted(
+  toolUseId: string,
+  quiet: { readsOnly?: true; appTool?: string },
+): AgentEvent {
+  return {
+    type: 'toolStarted',
+    at: now,
+    agentId: 'main',
+    toolUseId,
+    tool: 'Bash',
+    summary: '',
+    ...quiet,
+  };
+}
+
+function toolFinished(toolUseId: string): AgentEvent {
+  return {
+    type: 'toolFinished',
+    at: now,
+    agentId: 'main',
+    toolUseId,
+    ok: true,
+  };
+}
+
+async function refreshAll(feed: BoardFeed): Promise<void> {
+  const refreshed = feed.refresh(null);
+  await advance(GIT_READ_WINDOW_MS);
+  await refreshed;
 }
 
 function leasedBy(rowId: string, path: string): PoolClone {
@@ -196,20 +232,21 @@ beforeEach(() => {
   gitReads = [];
   logs = [];
   agentEvents = createListeners<ChatAgentEvent>();
-  rowChanges = createListeners<string>();
+  turnEnds = createListeners<string>();
 });
 
 describe('createBoardFeed', () => {
   it('reads_OncePerRootPerWindow: asks at 0, 500 and 1,500 ms make two reads', async () => {
+    changedByRoot['/r/c2'] = ['src/a.ts'];
     const feed = createFeed();
     await trackAll(feed, ['rB']);
     await advance(10_000);
     gitReads = [];
     const start = now;
 
-    rowChanges.tell('rB');
-    await advance(500);
     feed.noteTouched('rB', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+    await advance(500);
+    turnEnds.tell('rB');
     await advance(1_000);
     fileWritten('rB', '/r/c2/src/b.ts', now);
     await advance(GIT_READ_WINDOW_MS * 2);
@@ -350,6 +387,7 @@ describe('createBoardFeed', () => {
       fileWritten('rA', written, now);
       lookUp.resolve();
       await feed.settled();
+      await refreshAll(feed);
 
       const attributed = (row: BoardRow) =>
         row.uncommitted.map((file) => file.byRowId);
@@ -388,6 +426,11 @@ describe('createBoardFeed', () => {
       changedByRoot['/r/c2'] = ['src/a.ts'];
       changedByRoot['/r/c3'] = ['src/b.ts'];
       changedByRoot['/r/c9'] = ['src/c.ts'];
+      const feed = createFeed();
+      await trackAll(feed, ['rB', rowId]);
+      feed.noteTouched('rB', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+      await advance(10_000);
+      // Taken after the rows are tracked, so `refresh` looks the lease up.
       pools = {
         pools: [
           {
@@ -398,10 +441,7 @@ describe('createBoardFeed', () => {
           },
         ],
       };
-      const feed = createFeed();
-      await trackAll(feed, ['rB', rowId]);
-      feed.noteTouched('rB', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
-      await advance(10_000);
+      await refreshAll(feed);
 
       const row = rowOf(feed.rows(null), rowId);
       expect({ uncommitted: row.uncommitted, clone: row.clone }).toEqual({
@@ -439,6 +479,118 @@ describe('createBoardFeed', () => {
       expect(await feed.projectOfClone(root, preferred)).toBe(expected);
     },
   );
+
+  // rA's folder is in `/r/c2` and rC's in `/r/c9`; rA wrote in `/r/c2`.
+  it.each<{
+    name: string;
+    happens: (feed: BoardFeed) => void;
+    read: string[];
+  }>([
+    {
+      name: 'a finished tool call',
+      happens: () => {
+        agentEvent('rA', toolStarted('u1', {}));
+        agentEvent('rA', toolFinished('u1'));
+      },
+      read: ['/r/c2'],
+    },
+    {
+      name: 'a finished tool call whose start was not heard',
+      happens: () => agentEvent('rA', toolFinished('u1')),
+      read: ['/r/c2'],
+    },
+    {
+      name: 'a finished read-only tool call',
+      happens: () => {
+        agentEvent('rA', toolStarted('u1', { readsOnly: true }));
+        agentEvent('rA', toolFinished('u1'));
+      },
+      read: [],
+    },
+    {
+      name: 'a finished app tool call',
+      happens: () => {
+        agentEvent('rA', toolStarted('u1', { appTool: 'read_board' }));
+        agentEvent('rA', toolFinished('u1'));
+      },
+      read: [],
+    },
+    {
+      name: 'a finished background task',
+      happens: () =>
+        agentEvent('rA', {
+          type: 'taskFinished',
+          at: now,
+          taskId: 't1',
+          outcome: 'done',
+        }),
+      read: ['/r/c2'],
+    },
+    {
+      name: 'a finished turn',
+      happens: () => turnEnds.tell('rA'),
+      read: ['/r/c2'],
+    },
+    {
+      name: 'a finished turn of a row in a root nothing was written in',
+      happens: () => turnEnds.tell('rC'),
+      read: [],
+    },
+    {
+      name: "a refresh, of every row's root",
+      happens: (feed) => void feed.refresh(null),
+      read: ['/r/c2', '/r/c9'],
+    },
+  ])('gitReads_FollowWhatCanChangeGit: $name', async ({ happens, read }) => {
+    changedByRoot['/r/c2'] = ['src/a.ts'];
+    const feed = createFeed();
+    await trackAll(feed, ['rA', 'rC']);
+    feed.noteTouched('rA', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+    await advance(10_000);
+    gitReads = [];
+
+    happens(feed);
+    await advance(10_000);
+
+    expect(gitReads.map(({ root }) => root)).toEqual(read);
+  });
+
+  it('touches_HeardBeforeTheRootLands_AreRead', async () => {
+    changedByRoot['/r/c2'] = ['src/a.ts'];
+    const lookUp = deferred<void>();
+    heldTopLevel = lookUp.promise;
+    const feed = createFeed();
+    feed.track('rA', ROWS.rA[1]);
+
+    feed.noteTouched('rA', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+    lookUp.resolve();
+    await advance(10_000);
+
+    expect(rowOf(feed.rows(null), 'rA').uncommitted).toEqual([
+      { path: 'src/a.ts', byRowId: 'rA', by: 'title rA' },
+    ]);
+  });
+
+  it('toolFinished_AfterACommit_ClearsTheWarningAndEndsTheReads', async () => {
+    changedByRoot['/r/c2'] = ['src/a.ts'];
+    const feed = createFeed();
+    await trackAll(feed, ['rA', 'rB']);
+    feed.noteTouched('rA', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+    await advance(10_000);
+    const warnings = () =>
+      feed.uncommittedByOthers('rB', '/r/c2', ['src/a.ts'], 'exact').length;
+    const before = warnings();
+
+    changedByRoot['/r/c2'] = [];
+    agentEvent('rA', toolFinished('u1'));
+    await advance(10_000);
+    const after = warnings();
+    gitReads = [];
+    agentEvent('rA', toolFinished('u2'));
+    await advance(10_000);
+
+    expect([before, after, gitReads]).toEqual([1, 0, []]);
+  });
 
   it('refresh_DropsTouchesTheReadShowsCommitted', async () => {
     changedByRoot['/r/c2'] = ['src/a.ts'];
@@ -550,6 +702,7 @@ describe('createBoardFeed', () => {
     changedByRoot['/r/c2'] = ['src/a.ts'];
     const feed = createFeed();
     await trackAll(feed, ['rB']);
+    await refreshAll(feed);
     failingRoots.add('/r/c2');
     changedByRoot['/r/c2'] = [];
 

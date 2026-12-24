@@ -74,6 +74,12 @@ const fakeGit: CheckRunsDeps['git'] = {
 // Every folder is there.
 const foldersThere: CheckRunsDeps['files'] = {
   stat: async () => ({ isFolder: true, isLink: false }),
+  read: async (path) => {
+    throw new Error(`no file ${path}`);
+  },
+  modified: async (path) => {
+    throw new Error(`no file ${path}`);
+  },
 };
 
 interface SetUpOptions {
@@ -920,6 +926,7 @@ describe('createCheckRuns', () => {
         },
       };
       const files: CheckRunsDeps['files'] = {
+        ...foldersThere,
         stat: async () =>
           live.folderGone ? null : { isFolder: true, isLink: false },
       };
@@ -944,6 +951,43 @@ describe('createCheckRuns', () => {
       expect(logs).toEqual(logged);
     },
   );
+
+  it('reads a root again at a Bash call only once its HEAD moved on disk', async () => {
+    let head = 'head-1';
+    let reads = 0;
+    const texts = (): Record<string, string> => ({
+      [`${LINKED}/.git`]: `gitdir: ${APP}/.git/worktrees/feat\n`,
+      [`${APP}/.git/worktrees/feat/HEAD`]: 'ref: refs/heads/feat\n',
+      [`${APP}/.git/worktrees/feat/commondir`]: '../..\n',
+      [`${APP}/.git/refs/heads/feat`]: `${head}\n`,
+    });
+    const files: CheckRunsDeps['files'] = {
+      ...foldersThere,
+      read: async (path) => texts()[path] ?? foldersThere.read(path),
+    };
+    const git: CheckRunsDeps['git'] = {
+      ...fakeGit,
+      resolveCommit: async () => head,
+      worktrees: (root) => {
+        reads += 1;
+        return fakeGit.worktrees(root);
+      },
+    };
+    const { runs, runCall } = setUp(COMMANDS, { git, files, folder: LINKED });
+    await runs.recorded(SESSION);
+    const readsAfterCall = async (n: number) => {
+      runCall(n, 'ls');
+      await runs.recorded(SESSION);
+      return reads;
+    };
+    const unchanged = await readsAfterCall(1);
+    // A commit no Bash call of the session made.
+    head = 'head-2';
+    const moved = await readsAfterCall(2);
+
+    const { roots } = await runs.recorded(SESSION);
+    expect([unchanged, moved, roots[0]?.lastHead]).toEqual([1, 2, 'head-2']);
+  });
 
   // Breaks when a root's live reads run side by side, so an older read that
   // answers last overwrites a newer HEAD.

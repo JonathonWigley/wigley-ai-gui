@@ -148,18 +148,10 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
       claims: () => claims.live(null),
       lockRecord: () => lockReads.read(),
       onAgentEvent: (listener) => api.events.on('chat.agentEvent', listener),
-      onRowChanged(listener) {
-        const turns = api.events.on('chat.turnFinished', ({ sessionId }) =>
+      onTurnFinished: (listener) =>
+        api.events.on('chat.turnFinished', ({ sessionId }) =>
           listener(sessionId),
-        );
-        const states = chatSlot.on((rowId) => listener(rowId));
-        return {
-          dispose() {
-            turns.dispose();
-            states.dispose();
-          },
-        };
-      },
+        ),
     });
 
     // Every send in flight, so `dispose` waits for them.

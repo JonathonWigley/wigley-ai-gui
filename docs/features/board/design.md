@@ -47,8 +47,11 @@ clone holding its folder.
 
 Inputs are read, never written: chat's session state, sessions' activity, workflow flows, the unity pool snapshot,
 `managers.everyRow`, git through the app's git service and the ledger writer lock through `decision lock-holder` (Locks).
-Git is read on change, at most once per two seconds per root. At most 200 paths are listed per row, with a count of the
-rest.
+A `refresh` (`read_board` and the drive reads) reads git fresh. Otherwise a clone is read only while it holds an
+uncommitted write of a session: after a write there, and after a session in it, or one that wrote there, is opened, ends
+a turn, finishes a background task or finishes a tool call that may change git (not a read-only tool or one of the app's
+own). So the board's last reads may lack, or hold old, git facts of a clone nobody wrote in. At most one read starts per
+two seconds per root. At most 200 paths are listed per row, with a count of the rest.
 
 ## Locks
 
@@ -86,7 +89,8 @@ show on the board read-only.
 The board attributes each uncommitted file to the session whose agent wrote it: from chat's file-written agent events
 for app-run sessions, and from the edit hook for terminal sessions. Each touch is kept in the clone holding the file,
 whichever clone, worktree or submodule that is, not the clone the session started in, and that clone's git is read
-after the write. A touch whose file git no longer reports as changed is dropped.
+after the write and again as The board says, until a read drops its last touch. A touch whose file git no longer
+reports as changed is dropped.
 
 ## The edit warning
 
