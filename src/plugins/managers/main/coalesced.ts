@@ -1,7 +1,7 @@
 import type { Timers } from '../../../contracts/ambient';
 
-// A burst of ledger changes: each `decision` or `intake` write re-reads every domain block, so one settled change
-// runs the check once rather than once per write and per re-read.
+// A burst of ledger changes: each `intake` write shows a ledger again and each `decision` write re-reads its domain's
+// blocks, so one settled change runs the check once rather than once per write and per re-read.
 export const COALESCE_QUIET_MS = 2_000;
 // A stream of writes never quiet for `COALESCE_QUIET_MS` still runs the check this long after its first request.
 export const COALESCE_MAX_WAIT_MS = 10_000;

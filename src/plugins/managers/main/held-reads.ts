@@ -2,20 +2,25 @@ import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 
 // What one read of a key found: a value to hold, with a line to log once when given, or a failure that keeps the last
-// good value, its line logged once.
+// good value, its line logged once. `goodUntil` is the epoch ms from which another read may find another value though
+// nothing told of a change: never when absent, and 0 for a value to read again at the next `follow`.
 export type ReadOutcome<V> =
-  | { kind: 'held'; value: V; line: string | null }
+  | { kind: 'held'; value: V; line: string | null; goodUntil?: number }
   | { kind: 'kept'; line: string };
 
 // Holds a value per key, read by an async read, so a synchronous reader can pin it at a process start. `refresh` reads
 // every listed key again and forgets each key not listed; `ensure` reads only listed keys with no read started since
-// they were last forgotten, or whose every read so far failed. One read per key at a time, and a request during it
+// they were last forgotten, or whose every read so far failed; `follow` forgets as `refresh` does, and reads what
+// `ensure` would and each key whose last read failed or whose value is past its `goodUntil`; `reread` reads the key
+// again, or every key for null, but none with no read started since it was last forgotten. One read per key at a time, and a request during it
 // reads it once more after it. A held outcome holds its value; a kept one, or a read that rejects, keeps the last good
 // value. `changed` hears each key whose held value was set for the first time or to another value, once it is held.
 // `dispose` aborts the reads' signal, and nothing settling after it is held.
 export interface HeldReads<V> {
   refresh(keys: readonly string[]): void;
   ensure(keys: readonly string[]): void;
+  follow(keys: readonly string[]): void;
+  reread(key: string | null): void;
   // The key's last good value; undefined before its first good read and once it is forgotten.
   valueOf(key: string): V | undefined;
   // Whether a read of the key has ended, failed or not: false before its first read ends and once it is forgotten.
@@ -29,6 +34,7 @@ export function createHeldReads<V>(deps: {
   name(key: string): string;
   // Whether two held values are the same, so holding one in place of the other is no change.
   isSame(before: V, after: V): boolean;
+  now(): number;
   log: PluginLog;
   // `before` is undefined when the key held no value. A throw is logged once.
   changed(key: string, before: V | undefined, after: V): void;
@@ -44,6 +50,8 @@ export function createHeldReads<V>(deps: {
   const running = new Map<string, boolean>();
   // Each key with a read ended since it was last forgotten.
   const settled = new Set<string>();
+  // From when `follow` reads each key again: its held value's `goodUntil`, 0 after a failed read.
+  const goodUntil = new Map<string, number>();
   const logged = new Set<string>();
   let disposed = false;
 
@@ -80,6 +88,10 @@ export function createHeldReads<V>(deps: {
     if (outcome.line !== null) {
       logOnce(outcome.line);
     }
+    goodUntil.set(
+      key,
+      outcome.kind === 'held' ? (outcome.goodUntil ?? Infinity) : 0,
+    );
     if (outcome.kind === 'held') {
       setHeld(key, outcome.value);
     } else if (!values.has(key)) {
@@ -124,25 +136,54 @@ export function createHeldReads<V>(deps: {
     }
   };
 
+  const forgetUnlisted = (listed: ReadonlySet<string>): void => {
+    for (const key of settled) {
+      if (!listed.has(key)) {
+        settled.delete(key);
+      }
+    }
+    for (const key of started) {
+      if (!listed.has(key)) {
+        started.delete(key);
+        values.delete(key);
+      }
+    }
+  };
+
+  const isPastGood = (key: string): boolean =>
+    !running.has(key) && deps.now() >= (goodUntil.get(key) ?? Infinity);
+
   return {
     refresh(keys) {
       if (disposed) {
         return;
       }
       const listed = new Set(keys);
-      for (const key of settled) {
-        if (!listed.has(key)) {
-          settled.delete(key);
-        }
-      }
-      for (const key of started) {
-        if (!listed.has(key)) {
-          started.delete(key);
-          values.delete(key);
-        }
-      }
+      forgetUnlisted(listed);
       for (const key of listed) {
         requestRead(key);
+      }
+    },
+    follow(keys) {
+      if (disposed) {
+        return;
+      }
+      const listed = new Set(keys);
+      forgetUnlisted(listed);
+      for (const key of listed) {
+        if (!started.has(key) || isPastGood(key)) {
+          requestRead(key);
+        }
+      }
+    },
+    reread(key) {
+      if (disposed) {
+        return;
+      }
+      for (const each of key === null ? [...started] : [key]) {
+        if (started.has(each)) {
+          requestRead(each);
+        }
       }
     },
     ensure(keys) {

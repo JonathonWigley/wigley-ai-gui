@@ -557,6 +557,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: STANDING_INSTRUCTIONS,
+      now: () => services.clock.now(),
       changed: () => pinCheck.request(),
       endedUnread: () => pinCheck.request(),
     });
@@ -564,6 +565,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: BEYOND_STANDING,
+      now: () => services.clock.now(),
       changed: () => pinCheck.request(),
       endedUnread: () => pinCheck.request(),
     });
@@ -571,6 +573,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: PASSED_DOWN_BEYOND_STANDING,
+      now: () => services.clock.now(),
       changed: () => pinCheck.request(),
       endedUnread: () => pinCheck.request(),
     });
@@ -578,6 +581,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: PASSED_DOWN_INSTRUCTIONS,
+      now: () => services.clock.now(),
       changed: () => pinCheck.request(),
       endedUnread: () => pinCheck.request(),
     });
@@ -585,6 +589,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: WORKER_RULES,
+      now: () => services.clock.now(),
       changed: () => pinCheck.request(),
       endedUnread: () => pinCheck.request(),
     });
@@ -595,6 +600,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         Object.hasOwn(listedInitiatives.folders, node)
           ? listedInitiatives.folders[node]
           : null,
+      now: () => services.clock.now(),
       log,
       changed: () => pinCheck.request(),
       endedUnread: () => pinCheck.request(),
@@ -665,15 +671,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       passedDown.ensure(nodes.passedDown);
       passedDownBeyond.ensure(nodes.passedDown);
     };
-    const refreshDecisions = (nodes: {
+    const followDecisions = (nodes: {
       owned: readonly string[];
       passedDown: readonly string[];
     }): void => {
-      standing.refresh(nodes.owned);
-      beyondStanding.refresh(nodes.owned);
-      passedDown.refresh(nodes.passedDown);
-      passedDownBeyond.refresh(nodes.passedDown);
+      standing.follow(nodes.owned);
+      beyondStanding.follow(nodes.owned);
+      passedDown.follow(nodes.passedDown);
+      passedDownBeyond.follow(nodes.passedDown);
     };
+    const domainBlocks: readonly DomainBlocks[] = [
+      standing,
+      beyondStanding,
+      passedDown,
+      passedDownBeyond,
+      workerRulesBlocks,
+    ];
 
     // A manager row's domains in `state`, root first; `[]` for a manager with no domain, or a row `state` does not
     // hold.
@@ -1336,16 +1349,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           pinCheck.request();
           return;
         }
-        // Any change under a domain folder, its `decisions.jsonl`, `worker-rules.md` and `worker-brief.md` included,
-        // reads every node's again; a manager's chain or a card's title may change with no block changing, so the
-        // running rows' pins are checked here too.
+        // Each block read costs one or two processes, so a node already read is left to `domainFilesChanged`; a brief
+        // costs one file read, and moves with its domain's folder. A manager's chain or a card's title may change with
+        // no block changing, so the running rows' pins are checked here too.
         const nodes = realManagerNodes();
-        refreshDecisions(decisionNodes());
-        workerRulesBlocks.refresh(allNodesOf(nodes));
+        followDecisions(decisionNodes());
+        workerRulesBlocks.follow(allNodesOf(nodes));
         workerBriefs.refresh(allNodesOf(nodes));
         pinCheck.request();
         followDomainStatus();
         settleFirstShows();
+      },
+      // A domain's own files hold its decisions and worker rules, so only its blocks are read again.
+      domainFilesChanged: (ledger) => {
+        for (const blocks of domainBlocks) {
+          blocks.reread(ledger);
+        }
       },
     });
     // Reads each real manager's unread nodes, then checks each running row's pins against what its nodes now hold: a

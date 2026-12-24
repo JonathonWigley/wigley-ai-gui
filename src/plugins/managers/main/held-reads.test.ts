@@ -16,6 +16,7 @@ function startReads() {
   const signals: AbortSignal[] = [];
   const changes: [string, string | undefined, string][] = [];
   const unread: string[] = [];
+  const clock = { now: 0 };
   const heldReads = createHeldReads<string>({
     read: (_key, signal) => {
       const read = deferred<ReadOutcome<string>>();
@@ -25,11 +26,12 @@ function startReads() {
     },
     name: (key) => `read ${key}`,
     isSame: (before, after) => before === after,
+    now: () => clock.now,
     log: () => undefined,
     changed: (key, before, after) => changes.push([key, before, after]),
     endedUnread: (key) => unread.push(key),
   });
-  return { heldReads, reads, signals, changes, unread };
+  return { heldReads, reads, signals, changes, unread, clock };
 }
 
 describe('createHeldReads', () => {
@@ -129,6 +131,99 @@ describe('createHeldReads', () => {
       value: started.heldReads.valueOf('a'),
       isSettled: started.heldReads.isSettled('a'),
     }).toEqual({ reads: 2, value: row.value, isSettled: true });
+  });
+
+  // Breaks if `follow` reads a key again whose value still stands, or leaves be one whose last read failed or whose
+  // value is past its time; if it keeps an unlisted key; or if `reread` misses a read key or starts an unread one.
+  it.each<{
+    case: string;
+    first: ReadOutcome<string>;
+    now?: number;
+    act: (reads: ReturnType<typeof startReads>['heldReads']) => void;
+    reads: number;
+    value?: string;
+  }>([
+    {
+      case: 'follow, a value that stands',
+      first: held('v1'),
+      act: (reads) => reads.follow(['a']),
+      reads: 1,
+    },
+    {
+      case: 'follow, before its time',
+      first: { ...held('v1'), goodUntil: 50 } as ReadOutcome<string>,
+      now: 49,
+      act: (reads) => reads.follow(['a']),
+      reads: 1,
+    },
+    {
+      case: 'follow, at its time, once',
+      first: { ...held('v1'), goodUntil: 50 } as ReadOutcome<string>,
+      now: 50,
+      act: (reads) => {
+        reads.follow(['a']);
+        reads.follow(['a']);
+      },
+      reads: 2,
+    },
+    {
+      case: 'follow, another key dropped and one new',
+      first: held('v1'),
+      act: (reads) => reads.follow(['b']),
+      reads: 2,
+      value: 'none',
+    },
+    {
+      case: 'reread, the key',
+      first: held('v1'),
+      act: (reads) => reads.reread('a'),
+      reads: 2,
+    },
+    {
+      case: 'reread, every key',
+      first: held('v1'),
+      act: (reads) => reads.reread(null),
+      reads: 2,
+    },
+    {
+      case: 'reread, a key never read',
+      first: held('v1'),
+      act: (reads) => reads.reread('b'),
+      reads: 1,
+    },
+  ])('followAndReread ($case)', async ({ first, now, act, reads, value }) => {
+    const started = startReads();
+    started.heldReads.follow(['a']);
+    started.reads[0].resolve(first);
+    await settled();
+    started.clock.now = now ?? 0;
+
+    act(started.heldReads);
+    for (const read of started.reads.slice(1)) {
+      read.resolve(held('v1'));
+    }
+    await settled();
+
+    expect({
+      reads: started.reads.length,
+      value: started.heldReads.valueOf('a') ?? 'none',
+    }).toEqual({ reads, value: value ?? 'v1' });
+  });
+
+  it('follow_AfterAFailedReread_ReadsAgain', async () => {
+    const started = startReads();
+    started.heldReads.follow(['a']);
+    started.reads[0].resolve(held('v1'));
+    await settled();
+    started.heldReads.reread('a');
+    started.reads[1].resolve({ kind: 'kept', line: 'timed out' });
+    await settled();
+
+    started.heldReads.follow(['a']);
+    started.reads[2].resolve(held('v2'));
+    await settled();
+
+    expect(started.heldReads.valueOf('a')).toBe('v2');
   });
 
   it('endedUnread_OnlyAFirstReadWithNoValue', async () => {

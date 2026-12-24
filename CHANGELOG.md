@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A card change no longer makes the app read every domain's decisions and worker rules again, about 45 processes each time: it reads only a domain whose own files changed. A form that opens or closes over several cards writes them in one `intake` run instead of one each.
+
 ## 1.141.1 — 2026-12-23
 
 ### Fixed

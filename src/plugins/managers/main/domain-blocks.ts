@@ -12,6 +12,9 @@ import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { createHeldReads, type ReadOutcome } from './held-reads';
 
 const RUN_TIMEOUT_MS = 30_000;
+const DAY_MS = 86_400_000;
+// How `decision show` prints the end of a record that ends by itself: a UTC date, held through that day, or a UTC time.
+const RECORD_END = /\(until (\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(?::\d{2})?Z)?\)/g;
 
 // What one kind of domain block reads and how it builds and logs the block: the program run for a domain, its args
 // after the program's own, the flag that makes the run print the records it leaves out too, when it leaves any out, the
@@ -48,10 +51,22 @@ function filledLineCount(text: string): number {
   return text.split('\n').filter((line) => line.trim() !== '').length;
 }
 
+// When the first record `output` prints ends by itself, in epoch ms after `readAt`; infinite when none does.
+function firstEndAfter(readAt: number, output: string): number {
+  const ends = [...output.matchAll(RECORD_END)].map(
+    ([, day, time]: (string | undefined)[]) =>
+      time === undefined
+        ? Date.parse(`${day}`) + DAY_MS
+        : Date.parse(`${day}${time}`),
+  );
+  return Math.min(...ends.filter((end) => end > readAt));
+}
+
 // Holds each domain's block, read by running the source's program, so a synchronous reader can pin it at a process
 // start; its reads are held as `createHeldReads` holds them, a run killed at `dispose`. A source with an
 // `everyRecordFlag` runs twice per read, the second time with the flag, and holds how many records that run printed
-// beyond the first. Exit 0 of each run holds the source's block, and logs the source's changed line when the block
+// beyond the first. `follow` reads a domain again once a record its last read printed has ended by itself, and one held
+// as unknown or for want of the program. Exit 0 of each run holds the source's block, and logs the source's changed line when the block
 // changed; a result the source reads as an unknown domain, or no program, holds null; any other exit, a timeout or a
 // failed run, of either run, keeps the last good block and count. Each failure line is logged once. `changed` hears
 // each domain whose held block was set for the first time or to another value, once the new block is held; a change of
@@ -59,6 +74,8 @@ function filledLineCount(text: string): number {
 export interface DomainBlocks {
   refresh(domains: readonly string[]): void;
   ensure(domains: readonly string[]): void;
+  follow(domains: readonly string[]): void;
+  reread(domain: string | null): void;
   // The domain's last good block; null before its first read, when its read built none, or once it is forgotten.
   textOf(domain: string): string | null;
   // Whether the domain holds a value, null included: false before its first read and once it is forgotten.
@@ -84,6 +101,7 @@ export function createDomainBlocks(deps: {
   processes: Pick<ProcessRunner, 'run' | 'resolveProgram'>;
   log: PluginLog;
   source: DomainBlockSource;
+  now(): number;
   // `before` is null when the domain held no value.
   changed?: (
     domain: string,
@@ -115,6 +133,7 @@ export function createDomainBlocks(deps: {
         kind: 'held',
         value: { block: null, notShown: 0, from: 'unknown-domain' },
         line: `${name} ${exitText(result)}`,
+        goodUntil: 0,
       };
     }
     if (result.code !== 0 || result.timedOut) {
@@ -127,6 +146,7 @@ export function createDomainBlocks(deps: {
     domain: string,
     signal: AbortSignal,
   ): Promise<ReadOutcome<HeldBlock>> => {
+    const readAt = deps.now();
     const name = source.runName(domain);
     const args = source.args(domain);
     const program = await processes.resolveProgram(source.program);
@@ -135,6 +155,7 @@ export function createDomainBlocks(deps: {
         kind: 'held',
         value: { block: null, notShown: 0, from: 'no-program' },
         line: programNotFoundMessage(source.program),
+        goodUntil: 0,
       };
     }
     const shown = await runFor(program, name, args, signal);
@@ -142,6 +163,7 @@ export function createDomainBlocks(deps: {
       return shown;
     }
     let notShown = 0;
+    let printed = shown.stdout;
     if (source.everyRecordFlag !== undefined) {
       const every = await runFor(
         program,
@@ -152,6 +174,7 @@ export function createDomainBlocks(deps: {
       if ('kind' in every) {
         return every;
       }
+      printed = every.stdout;
       notShown = Math.max(
         0,
         filledLineCount(every.stdout) - filledLineCount(shown.stdout),
@@ -165,6 +188,7 @@ export function createDomainBlocks(deps: {
         from: 'run',
       },
       line: null,
+      goodUntil: firstEndAfter(readAt, printed),
     };
   };
 
@@ -179,6 +203,7 @@ export function createDomainBlocks(deps: {
     name: (domain) => source.runName(domain),
     isSame: (before, after) =>
       before.block === after.block && before.from === after.from,
+    now: () => deps.now(),
     log,
     changed(domain, before, after) {
       if (after.from === 'run') {
@@ -194,6 +219,8 @@ export function createDomainBlocks(deps: {
   return {
     refresh: (domains) => reads.refresh(domains),
     ensure: (domains) => reads.ensure(domains),
+    follow: (domains) => reads.follow(domains),
+    reread: (domain) => reads.reread(domain),
     textOf: (domain) => reads.valueOf(domain)?.block ?? null,
     isRead: (domain) => reads.valueOf(domain) !== undefined,
     notShownOf: (domain) => reads.valueOf(domain)?.notShown ?? 0,
