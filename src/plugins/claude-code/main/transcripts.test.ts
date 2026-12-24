@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import { APP_COMMAND_UUID_PREFIX } from './app-command-uuid';
 import {
+  answeredTexts,
   endsInsideLine,
   mainReplies,
   projectFolderName,
@@ -1191,5 +1192,110 @@ describe('mainReplies', () => {
     expect(replies.map(({ reply, at }) => [reply.contextTokens, at])).toEqual(
       expected,
     );
+  });
+});
+
+describe('answeredTexts', () => {
+  const reply = replyLine('a1', 1000);
+  const queued = (prompt: unknown, extra: object = {}) => ({
+    type: 'attachment',
+    uuid: 'q1',
+    isSidechain: false,
+    attachment: { type: 'queued_command', prompt },
+    ...extra,
+  });
+  const interrupt = userLine('i1', [
+    { type: 'text', text: '[Request interrupted by user]' },
+  ]);
+  const refused = replyLine('r1', 0, {}, SYNTHETIC_MODEL);
+  const boundary = {
+    type: 'system',
+    subtype: 'compact_boundary',
+    isSidechain: false,
+  };
+  const sidechain = { isSidechain: true };
+
+  it.each([
+    {
+      name: 'SentAtIdleAndAnswered',
+      lines: [userLine('u1', 'hi'), reply],
+      expected: ['hi'],
+    },
+    {
+      name: 'TwoMessagesUnderOneReply_Both',
+      lines: [userLine('u1', 'one'), userLine('u2', 'two'), reply],
+      expected: ['one', 'two'],
+    },
+    {
+      name: 'SentIntoARunningTurn',
+      lines: [userLine('u1', 'one'), reply, queued('two'), reply],
+      expected: ['one', 'two'],
+    },
+    {
+      name: 'QueuedBlocks_TextBlocksJoined',
+      lines: [
+        queued([
+          { type: 'text', text: 'one' },
+          { type: 'image', source: { type: 'base64', data: 'x' } },
+          { type: 'text', text: 'two' },
+        ]),
+        reply,
+      ],
+      expected: ['one\ntwo'],
+    },
+    {
+      name: 'NoReplyAfter_None',
+      lines: [userLine('u1', 'one'), reply, userLine('u2', 'two'), queued('3')],
+      expected: ['one'],
+    },
+    {
+      name: 'Interrupted_GoesAgain',
+      lines: [userLine('u1', 'one'), interrupt, userLine('u2', 'two'), reply],
+      expected: ['two'],
+    },
+    {
+      name: 'Refused_GoesAgain',
+      lines: [queued('one'), refused, userLine('u2', 'two'), reply],
+      expected: ['two'],
+    },
+    {
+      name: 'Compacted_GoesAgain',
+      lines: [userLine('u1', 'one'), boundary, reply],
+      expected: [],
+    },
+    {
+      name: 'AnsweredBeforeALaterInterrupt_Kept',
+      lines: [userLine('u1', 'one'), reply, interrupt, boundary],
+      expected: ['one'],
+    },
+    {
+      name: 'SidechainReply_NoAnswer',
+      lines: [userLine('u1', 'one'), replyLine('a2', 1000, sidechain)],
+      expected: [],
+    },
+    {
+      name: 'SidechainLines_NeitherCountNorEmpty',
+      lines: [
+        userLine('u1', 'one'),
+        userLine('u2', 'sub', sidechain),
+        queued('sub queued', sidechain),
+        { ...boundary, ...sidechain },
+        replyLine('r2', 0, sidechain, SYNTHETIC_MODEL),
+        reply,
+      ],
+      expected: ['one'],
+    },
+    {
+      name: 'OtherAttachmentsAndMetaLines_Skipped',
+      lines: [
+        { type: 'attachment', attachment: { type: 'file', prompt: 'no' } },
+        userLine('u1', 'meta', { isMeta: true }),
+        '{"type":"user",',
+        reply,
+      ],
+      expected: [],
+    },
+  ])('answeredTexts_$name', ({ lines, expected }) => {
+    expect(answeredTexts(jsonl(lines))).toEqual(expected);
   });
 });

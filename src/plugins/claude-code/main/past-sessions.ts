@@ -15,6 +15,7 @@ import {
   withSavedReplies,
 } from './session-usage';
 import {
+  answeredTexts,
   endsInsideLine,
   mainReplies,
   readTranscriptHead,
@@ -99,6 +100,20 @@ export async function readHistory(
   return transcriptEntries(
     await readTranscript(files, paths, projectsFolder, sessionId),
     before,
+  );
+}
+
+// The text of each message in the saved session that `answeredTexts` counts.
+// Rejects before any read for an id that is not a session id, as `readHistory`
+// does.
+export async function readAnsweredMessages(
+  files: Files,
+  paths: Paths,
+  projectsFolder: string,
+  sessionId: string,
+): Promise<string[]> {
+  return answeredTexts(
+    await readTranscript(files, paths, projectsFolder, sessionId),
   );
 }
 

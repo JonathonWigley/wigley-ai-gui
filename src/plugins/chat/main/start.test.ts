@@ -162,6 +162,7 @@ function heldFake() {
       messageQueued: ignore,
       messageDropped: ignore,
       messageKept: ignore,
+      messageWaiting: ignore,
       permission: (request) => requests.push(request),
       ended: ignore,
     },

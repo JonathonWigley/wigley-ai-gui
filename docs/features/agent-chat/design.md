@@ -466,9 +466,12 @@ interview on 2026-10-23; this file is the record of both.
       no record of returns the rest of the message to the box and leaves the mail to the mailbox's own logs.
     - **Taken in late.** A let-go a replay can undo settles each written message's call null, so the mailbox owes its
       mail again. Chat emits `mailTakenInLate { sessionId, ids, turn }`, with the ids of the mail the text holds and the
-      row's turn then, and the mailbox counts that mail delivered. It fires when that replay shows the process received
-      such a message after all, when a recovered swap finds its first message taken in, and for each later message or
-      prefix that brings mail such a swap took in, which is then not written. One id can come more than once.
+      row's turn then, and the mailbox counts that mail delivered. It fires when an attach's replay, after a let-go or a
+      relaunch, shows the process received mail, or left it waiting and the process then receives it; when the saved
+      conversation of a row with no process, read once before its next start, holds mail the agent answered; when a
+      recovered swap finds its first message taken in; and for each later message or prefix that brings mail found so,
+      which is then not written. A message bringing mail the replay left waiting waits, unwritten, until that settles.
+      One id can come more than once.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),

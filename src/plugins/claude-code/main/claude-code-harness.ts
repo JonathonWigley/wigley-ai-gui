@@ -82,6 +82,7 @@ import {
 import {
   listPastSessions,
   listProjectFolders,
+  readAnsweredMessages,
   readHistory,
   readLastUsage,
   readSavedReplies,
@@ -1099,10 +1100,11 @@ async function prepareClaudeRun(
 // turn that ended, and the settings request of a turn that ended or of a log that
 // has none. Rejects, having detached from the host, when a step after the host's
 // attach fails; it never fires `ended` for that. Rejects at once for a null
-// `request.sessionId`. Reports the session id before the replay's events. The row's `permission_prompt`
-// calls are routed here from the start of the attach and wait for it: they reach
-// the process once it resolves, and get no process when it resolves null or
-// rejects.
+// `request.sessionId`. Reports the session id before the replay's events, and
+// after them each message the replay left written and neither taken in nor
+// dropped. The row's `permission_prompt` calls are routed here from the start
+// of the attach and wait for it: they reach the process once it resolves, and
+// get no process when it resolves null or rejects.
 async function attachClaudeProcess(
   deps: ClaudeCodeHarnessDeps,
   request: AgentStart,
@@ -1165,6 +1167,9 @@ async function attachClaudeProcess(
     );
     for (const effect of effects) {
       reportEffect(events, effect);
+    }
+    for (const held of state.heldMessages.values()) {
+      events.messageWaiting(held.draft.id, heldUserMessage(held));
     }
     if (attached.process.pid !== null) {
       events.pid(attached.process.pid);
@@ -1571,6 +1576,13 @@ export function createClaudeCodeHarness(
         projectsFolder(deps, projectDir, profileDir),
         sessionId,
         before,
+      ),
+    answeredMessages: (sessionId, projectDir, profileDir) =>
+      readAnsweredMessages(
+        deps.files,
+        deps.paths,
+        projectsFolder(deps, projectDir, profileDir),
+        sessionId,
       ),
     lastUsage: (sessionId, projectDir, profileDir) =>
       readLastUsage(

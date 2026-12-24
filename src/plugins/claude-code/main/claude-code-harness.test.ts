@@ -299,6 +299,8 @@ function recordingEvents() {
       hear('messageDropped', { entryId, message }),
     messageKept: (entryId, message) =>
       hear('messageKept', { entryId, message }),
+    messageWaiting: (entryId, message) =>
+      hear('messageWaiting', { entryId, message }),
     permission: (permissionRequest) => hear('permission', permissionRequest),
     ended: (end) => hear('ended', end),
   };
@@ -3134,6 +3136,27 @@ describe('createClaudeCodeHarness past sessions', () => {
 });
 
 describe('createClaudeCodeHarness restart facts', () => {
+  it('answeredMessages_SavedSession_ItsAnsweredTextsInTheProfile', async () => {
+    const files = createMemoryFiles();
+    const asked = JSON.stringify({
+      type: 'user',
+      uuid: 'u1',
+      message: { role: 'user', content: 'hi' },
+    });
+    await files.write(
+      `/p/projects/-w-app/${SAVED_ID}.jsonl`,
+      `${asked}\n${SAVED_REPLY_LINE}`,
+    );
+    const harness = idleHarness(undefined, files);
+
+    expect(await harness.answeredMessages(SAVED_ID, '/w/app', '/p')).toEqual([
+      'hi',
+    ]);
+    await expect(
+      harness.answeredMessages(SAVED_ID, '/w/app', null),
+    ).rejects.toThrow(`${SAVED_ID}.jsonl`);
+  });
+
   it('transcriptPath_SavedSession_ItsPathInTheProfile', async () => {
     const files = createMemoryFiles();
     const path = `/p/projects/-w-app/${SAVED_ID}.jsonl`;
@@ -5245,6 +5268,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       live: [],
       closes: true,
       drops: 0,
+      waiting: 0,
     },
     {
       case: 'dropped while away',
@@ -5252,6 +5276,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       live: [],
       closes: true,
       drops: 1,
+      waiting: 0,
     },
     {
       case: 'dropped once live',
@@ -5259,6 +5284,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       live: [lifecycle('uuid-1', 'cancelled')],
       closes: true,
       drops: 1,
+      waiting: 1,
     },
     {
       case: 'still held when the process closes',
@@ -5266,6 +5292,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       live: [],
       closes: true,
       drops: 1,
+      waiting: 1,
     },
     {
       case: 'still held, process running',
@@ -5273,10 +5300,11 @@ describe('createClaudeCodeHarness on the session host', () => {
       live: [],
       closes: false,
       drops: 0,
+      waiting: 1,
     },
   ])(
     'attach_MessageWrittenBeforeIt_ReportedOnceIfDropped ($case)',
-    async ({ logged, live, closes, drops }) => {
+    async ({ logged, live, closes, drops, waiting }) => {
       const host = createFakeSessionHost(clock);
       host.addRunning(
         running(
@@ -5293,6 +5321,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       const { timeline, events } = recordingEvents();
 
       await hostHarness(host, clock).attach(request, events);
+      const heardAtAttach = [...timeline];
       for (const line of live) {
         host.output('p-1', 'out', asText(line));
       }
@@ -5305,6 +5334,14 @@ describe('createClaudeCodeHarness on the session host', () => {
       expect(timeline.filter(([name]) => name === 'messageDropped')).toEqual(
         Array.from({ length: drops }, () => [
           'messageDropped',
+          { entryId: 'user-1', message: { text: 'hi', images: [] } },
+        ]),
+      );
+      expect(
+        heardAtAttach.filter(([name]) => name === 'messageWaiting'),
+      ).toEqual(
+        Array.from({ length: waiting }, () => [
+          'messageWaiting',
           { entryId: 'user-1', message: { text: 'hi', images: [] } },
         ]),
       );

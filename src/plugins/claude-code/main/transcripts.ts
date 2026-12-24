@@ -253,6 +253,68 @@ export function mainReplies(text: string): SavedReply[] {
   return replies;
 }
 
+// The text of each main message a main reply followed, sent at idle (a `user`
+// line) or into a running turn (a `queued_command` attachment), with no
+// interrupt marker, `SYNTHETIC_MODEL` reply or compaction between; oldest
+// first. A line that does not parse is skipped.
+export function answeredTexts(text: string): string[] {
+  const answered: string[] = [];
+  const pending: string[] = [];
+  for (const lineText of text.split('\n')) {
+    const json = parsed(lineText);
+    if (!json.ok) {
+      continue;
+    }
+    const line = asJson(json.value);
+    if (line.isSidechain === true) {
+      continue;
+    }
+    const isLetGo =
+      isInterruptLine(line) ||
+      isMainCompactBoundary(line) ||
+      (line.type === 'assistant' &&
+        asJson(line.message).model === SYNTHETIC_MODEL);
+    if (isLetGo) {
+      pending.length = 0;
+    } else if (mainReplyUsage(line) !== null) {
+      answered.push(...pending.splice(0));
+    } else {
+      const sent = sentText(line);
+      if (sent !== null) {
+        pending.push(sent);
+      }
+    }
+  }
+  return answered;
+}
+
+function isInterruptLine(line: Json): boolean {
+  return (
+    line.type === 'user' && isInterruptMarker(asJson(line.message).content)
+  );
+}
+
+// The message a `user` or `queued_command` attachment line sent; null on any
+// other line.
+function sentText(line: Json): string | null {
+  if (line.type === 'user') {
+    return userText(line);
+  }
+  const attachment = asJson(line.attachment);
+  if (line.type !== 'attachment' || attachment.type !== 'queued_command') {
+    return null;
+  }
+  const { prompt } = attachment;
+  if (typeof prompt === 'string') {
+    return prompt;
+  }
+  return asArray(prompt)
+    .map((block) => asJson(block))
+    .filter((block) => block.type === 'text')
+    .map((block) => asString(block.text))
+    .join('\n');
+}
+
 // The usage of a line `mainReplies` counts; null on any other line.
 function mainReplyUsage(line: Json): ReplyUsage | null {
   const message = asJson(line.message);
@@ -537,12 +599,6 @@ function lineRaw(
 // user's message.
 function isCliWrittenUserLine(line: Json): boolean {
   const content = asJson(line.message).content;
-  const texts = asArray(content)
-    .map((block) => asJson(block))
-    .filter((block) => block.type === 'text')
-    .map((block) => asString(block.text));
-  const isInterruptMarker =
-    texts.length > 0 && texts.every((text) => INTERRUPT_MARKER.test(text));
   const opening = typeof content === 'string' ? content.trimStart() : '';
   const isTaskNotification = opening.startsWith(TASK_NOTIFICATION_OPEN);
   const isShellOutput = opening.startsWith(SHELL_OUTPUT_OPEN);
@@ -551,8 +607,16 @@ function isCliWrittenUserLine(line: Json): boolean {
     line.isVisibleInTranscriptOnly === true ||
     isTaskNotification ||
     isShellOutput ||
-    isInterruptMarker
+    isInterruptMarker(content)
   );
+}
+
+function isInterruptMarker(content: unknown): boolean {
+  const texts = asArray(content)
+    .map((block) => asJson(block))
+    .filter((block) => block.type === 'text')
+    .map((block) => asString(block.text));
+  return texts.length > 0 && texts.every((text) => INTERRUPT_MARKER.test(text));
 }
 
 // The message on a `user` line, any written-by mark and app note kept, or null

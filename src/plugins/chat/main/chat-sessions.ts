@@ -1150,10 +1150,9 @@ interface HeldSession {
   // Entry ids of the messages the row's last process start dropped that went
   // back to the page: a re-attach replays those drops.
   returnedDrops: Set<string>;
-  // Entry ids of the row's last process start whose follower a let-go settled
-  // null (`forgetWritten`): a replay that shows one received reports its mail
-  // `mailTakenInLate`. Not saved.
-  forgottenEntryIds: Set<string>;
+  waitingMail: Map<string, { ids: readonly number[]; settled: Promise<void> }>;
+  isAnsweredMailUnread: boolean;
+  answeredMailRead: Promise<void> | null;
   // The `before` of the pending history read: the attached process's start;
   // null when the row replayed nothing.
   historyBefore: number | null;
@@ -2692,15 +2691,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Forgets the written messages and the sent rows of a process that may still
   // take them in, as a relaunch forgets them, and settles null the follower of
-  // each of its entries, whose ids the row's next process reuses, keeping the
-  // ids for `takeInForgotten`. Unsent rows
+  // each of its entries, whose ids the row's next process reuses. Unsent rows
   // stay queued with their followers, but for one carrying mail, which leaves
-  // the queue as `returnAllHeld` takes it: the mailbox owes that mail again.
+  // the queue as `returnAllHeld` takes it: the mailbox owes that mail again,
+  // unless a replay or the saved conversation shows it was taken in.
   function forgetWritten(session: HeldSession) {
     session.writtenMessages.clear();
-    for (const entryId of settleWrittenReviews(session)) {
-      session.forgottenEntryIds.add(entryId);
-    }
+    session.isAnsweredMailUnread = true;
+    settleWrittenReviews(session);
     const queued = session.slots.queued();
     const isForgotten = (row: QueuedMessage) =>
       !isUnsent(row) || carriesMail(row);
@@ -3082,28 +3080,124 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       const isReceived = entry.kind === 'user' && entry.delivery === 'received';
       settleIntoTurn(session, entry.id, isReceived);
       takeInReview(session, entry);
-      takeInForgotten(session, entry, isReceived);
     }
     dropSentRow(session, entry.id);
   }
 
-  // An entry a let-go handed back that its process received after all: the
-  // mail its text holds fires `mailTakenInLate` with the row's turn.
-  function takeInForgotten(
+  function noteReplayedMail(
     session: HeldSession,
-    entry: ChatEntry,
-    isReceived: boolean,
+    entryId: string,
+    text: string,
+    delivery: UserDelivery | null,
   ) {
-    if (!session.forgottenEntryIds.delete(entry.id) || entry.kind !== 'user') {
+    const ids = mailIdsIn(withoutCarriedText(text));
+    if (ids.length === 0) {
       return;
     }
-    const ids = mailIdsIn(withoutCarriedText(entry.text));
-    if (isReceived && ids.length > 0) {
-      deps.emit('mailTakenInLate', {
-        sessionId: session.sessionId,
-        ids,
-        turn: session.turnCount,
-      });
+    if (delivery === 'sent') {
+      waitForReplayedMail(session, entryId, ids);
+      return;
+    }
+    if (delivery === 'received') {
+      takeRecordedMail(session, ids);
+    }
+    settleWaitingMail(session, entryId);
+  }
+
+  function waitForReplayedMail(
+    session: HeldSession,
+    entryId: string,
+    ids: readonly number[],
+  ) {
+    if (session.waitingMail.has(entryId)) {
+      return;
+    }
+    const { promise, resolve } = Promise.withResolvers<void>();
+    session.waitingMail.set(entryId, { ids, settled: promise });
+    const follower = trackerOf([], () => {
+      session.waitingMail.delete(entryId);
+      resolve();
+    });
+    followReview(session, entryId, follower);
+  }
+
+  function settleWaitingMail(session: HeldSession, entryId: string) {
+    if (session.waitingMail.has(entryId)) {
+      settleReviewNotTakenIn(session, entryId);
+    }
+  }
+
+  function waitsForMail(
+    session: HeldSession,
+    ids: readonly number[],
+  ): Promise<void>[] {
+    return [...session.waitingMail.values()]
+      .filter((waiting) => waiting.ids.some((id) => ids.includes(id)))
+      .map(({ settled }) => settled);
+  }
+
+  function mailFoundIn(
+    session: HeldSession,
+    message: OutgoingMessage,
+  ): Promise<unknown> | null {
+    const taken = takenMailOf(session, message);
+    const ids = message.mail?.map(({ id }) => id) ?? [];
+    const settling = waitsForMail(session, ids);
+    if (taken.length === 0 && settling.length === 0) {
+      return null;
+    }
+    if (taken.length > 0) {
+      tellMailTaken(session, taken);
+    }
+    return Promise.all(settling);
+  }
+
+  async function readAnsweredMail(
+    session: HeldSession,
+    harness: AgentHarness,
+    profile: HarnessProfile,
+  ): Promise<void> {
+    if (!session.isAnsweredMailUnread) {
+      return;
+    }
+    session.answeredMailRead ??= takeAnsweredMail(
+      session,
+      harness,
+      profile,
+    ).finally(() => {
+      session.answeredMailRead = null;
+      session.isAnsweredMailUnread = false;
+    });
+    await session.answeredMailRead;
+  }
+
+  async function takeAnsweredMail(
+    session: HeldSession,
+    harness: AgentHarness,
+    profile: HarnessProfile,
+  ) {
+    const { sessionId, hostId } = session;
+    if (hostId === null || !reportedSent(session)) {
+      return;
+    }
+    try {
+      const texts = await harness.answeredMessages(
+        hostId,
+        session.slots.info().projectDir,
+        profileDirOf(profile),
+      );
+      const isStale =
+        isDetached || isClosedOrCleared(session, sessionId, hostId);
+      if (!isStale) {
+        takeRecordedMail(
+          session,
+          texts.flatMap((text) => mailIdsIn(withoutCarriedText(text))),
+        );
+      }
+    } catch (error) {
+      log(
+        `answered mail of session ${sessionId} not read: ${errorText(error)}`,
+      );
     }
   }
 
@@ -3172,8 +3266,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Every follower of a written entry settles null, and those of unsent rows
-  // wait on; the ids of the entries settled.
-  function settleWrittenReviews(session: HeldSession): string[] {
+  // wait on.
+  function settleWrittenReviews(session: HeldSession) {
     const unsentIds = new Set(
       session.slots
         .queued()
@@ -3186,7 +3280,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     for (const entryId of entryIds) {
       settleReviewNotTakenIn(session, entryId);
     }
-    return entryIds;
   }
 
   // Every follower of the row still waiting settles null.
@@ -3434,6 +3527,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         const shownEntry = withoutCarriedEntry(rowEntry);
         if (shownEntry !== null) {
           session.slots.putEntry(shownEntry);
+        }
+        const mayShowMail =
+          replay.isReplaying || session.waitingMail.has(entry.id);
+        if (entry.kind === 'user' && mayShowMail) {
+          noteReplayedMail(session, entry.id, entry.text, entry.delivery);
         }
         takeIn(session, entry);
         if (entry.kind === 'user') {
@@ -3699,6 +3797,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (!isLive(session, processStart)) {
           return;
         }
+        settleWaitingMail(session, entryId);
         const isNotePrompt =
           session.noteTurn !== null || session.noteTurnMark !== null;
         if (isNotePrompt) {
@@ -3721,6 +3820,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         const ids = mailIdsIn(withoutCarriedText(message.text));
         if (isLive(session, processStart) && ids.length > 0) {
           deps.emit('mailKept', { sessionId, ids });
+        }
+      },
+      messageWaiting(entryId, message) {
+        if (isLive(session, processStart)) {
+          noteReplayedMail(session, entryId, message.text, 'sent');
         }
       },
       ended({ code, error }) {
@@ -4128,7 +4232,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       launchControls: opening.launchControls,
       launchResume: opening.launchResume,
       returnedDrops: new Set(opening.returnedDrops),
-      forgottenEntryIds: new Set(),
+      waitingMail: new Map(),
+      isAnsweredMailUnread: false,
+      answeredMailRead: null,
       historyBefore: null,
       attaching: null,
       holdsCall: false,
@@ -4576,7 +4682,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.launchResume = isResume;
     session.launchHeadless = session.headless;
     session.returnedDrops.clear();
-    session.forgottenEntryIds.clear();
     session.hostIdRefusal = null;
     const role = startRoleOf(session.role, true);
     const instructions = currentInstructions(session, role).texts;
@@ -4900,6 +5005,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     started.process = process;
     session.process = process;
+    session.isAnsweredMailUnread = false;
     running.add(process);
     if (!isHeld) {
       return;
@@ -5956,6 +6062,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
+    const found = mailFoundIn(session, message);
+    if (found !== null) {
+      await found;
+      log(`mail not sent to ${sessionId}: its conversation showed it`);
+      return;
+    }
     if (message.byUser === true) {
       userSent(session);
     }
@@ -5993,7 +6105,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // oldest unsent one, instead; the send prefix readers are asked after them,
   // at the write. An unheld row runs the guard first, then `sendAgain`, since
   // the guard may have attached a process. A null `message` writes the oldest
-  // unsent queued row instead, unless the session came to wait. `review`
+  // unsent queued row instead, unless the session came to wait. Mail for a
+  // resting row whose saved conversation is unread reads it first, then runs
+  // `sendAgain`, so mail answered there starts no process. `review`
   // follows the message once it queues or is written.
   async function writeAtIdle(
     session: HeldSession,
@@ -6037,6 +6151,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       if (message === null) {
         await restingStartOf(session, harness, profile);
+        return;
+      }
+      if (session.isAnsweredMailUnread && carriesMail(message)) {
+        await readAnsweredMail(session, harness, profile);
+        await sendAgain();
         return;
       }
       const row = queue(session, message);
@@ -6096,9 +6215,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The resting row's process start, shared by a clear and every send queued
-  // while it runs: its pending history read and a roles refresh, then the
-  // start and the queue's first write, unless the row closed or chat is
-  // stopping meanwhile.
+  // while it runs: its pending history read, its answered mail's read and a
+  // roles refresh, then the start and the queue's first write, unless the row
+  // closed or chat is stopping meanwhile.
   function restingStartOf(
     session: HeldSession,
     harness: AgentHarness,
@@ -6119,7 +6238,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     profile: HarnessProfile,
   ): Promise<boolean> {
     const reading = historyReadOf(session, profile, harness);
-    await Promise.all([reading, deps.roles.refresh()]);
+    await Promise.all([
+      reading,
+      deps.roles.refresh(),
+      readAnsweredMail(session, harness, profile),
+    ]);
     if (held.get(session.sessionId) !== session || isDetached) {
       return false;
     }
@@ -7472,6 +7595,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.process = null;
     session.slots.setInfo({ running: false, pid: null });
     session.pending.clear();
+    settleWrittenReviews(session);
     forgetCompaction(session);
     clearBackground(session);
     showUndoneIdle(session);
@@ -8103,10 +8227,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
-    const takenMail = takenMailOf(session, message);
-    if (takenMail.length > 0) {
-      log(`mail not sent to ${sessionId}: its swap took it in`);
-      tellMailTaken(session, takenMail);
+    const found = mailFoundIn(session, message);
+    if (found !== null) {
+      await found;
+      log(`mail not sent to ${sessionId}: its conversation showed it`);
       return;
     }
     const isRefusedMail =
@@ -8288,9 +8412,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The prefix of each reader with text, in registration order; a prefix read
-  // with no text, or naming mail a recovered swap took in, hears `returned` at
-  // once. None while the texts written into a
-  // turn the agent began have not settled.
+  // with no text, or naming mail the conversation took in or its process still
+  // holds, hears `returned` at once. None while the texts written into a turn
+  // the agent began have not settled.
   function readSendPrefixes(session: HeldSession): SendPrefix[] {
     if (session.isPrefixIntoTurnUnsettled) {
       return [];
@@ -8299,13 +8423,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     for (const { read } of sendPrefixReaders) {
       try {
         const prefix = read({ rowId: session.sessionId });
-        const takenIds = mailIdsIn(prefix?.text ?? '').filter((id) =>
-          session.takenMailIds.has(id),
-        );
+        const ids = mailIdsIn(prefix?.text ?? '');
+        const takenIds = ids.filter((id) => session.takenMailIds.has(id));
         if (takenIds.length > 0) {
           tellMailTaken(session, takenIds);
         }
-        const isWritten = prefix?.text !== '' && takenIds.length === 0;
+        const isWritten =
+          prefix?.text !== '' &&
+          takenIds.length === 0 &&
+          waitsForMail(session, ids).length === 0;
         if (prefix !== null && isWritten) {
           prefixes.push(prefix);
         } else if (prefix !== null) {
@@ -8704,6 +8830,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       keepSkipped(record);
       return;
     }
+    session.isAnsweredMailUnread = true;
     if (swap !== null || record.noteTurn !== null) {
       restoreForRecovery(session, record, harness, profile, hosted);
       return;
@@ -8916,6 +9043,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     const profileDir = profileDirOf(profile);
+    const clearAtRead = session.pendingClear;
     const event = await readSavedUsage(
       harnessOfRow(session),
       hostId,
@@ -8925,7 +9053,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (event === null || isDetached) {
       return;
     }
-    if (isClosedOrCleared(session, sessionId, hostId)) {
+    const isClearedDuringRead = session.pendingClear !== clearAtRead;
+    if (isClosedOrCleared(session, sessionId, hostId) || isClearedDuringRead) {
       return;
     }
     emitSavedUsage(session, hostId, profileDir, event);

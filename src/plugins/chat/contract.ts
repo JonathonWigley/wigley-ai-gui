@@ -944,11 +944,14 @@ export interface MailTurnReply {
 // every other end, `rested` included.
 // `mailTakenInLate`: the row's conversation holds the mail `ids`, though no
 // `sendForReview` call or send prefix settled as taken in for it. It fires when
-// a replay shows the process received a message whose call or prefix a let-go
-// had settled as not taken in, when a recovered swap finds its first message
-// was taken in, and for each later message or prefix that brings mail such a
-// swap took in, which is then not written. `turn` is the row's turn at that
-// moment. One id can come more than once.
+// an attach's replay shows the process received mail, in this app run or an
+// earlier one, or left it waiting and the process then receives it, when the
+// saved conversation of a row with no process holds a message the agent
+// answered, when a recovered swap finds its first message was taken in, and for
+// each later message or prefix that brings mail found in one of these ways,
+// which is then not written. `turn` is the row's turn at that moment, 0 before
+// its first turn in this app run. One id can come more than once, for mail long
+// settled too.
 // `mailKept`: a turn ended before the agent answered, and the conversation
 // still holds the mail `ids`; before the write's follower hears it was not
 // taken in, and in a replay too.

@@ -539,6 +539,10 @@ export interface AgentProcessEvents {
   // a response (a refused request, an interrupt): sent again, the agent would read it twice. It comes just before the
   // entry turns `notReceived`. A `notReceived` entry with none may not be in the conversation.
   messageKept(entryId: string, message: UserMessage): void;
+  // An attach's replay ended with `message`, which `send` returned `entryId` for, written to the process and neither
+  // taken in nor let go: its entry or `messageDropped` still comes. Fired only by an attach, after the replay's other
+  // events and before its promise resolves.
+  messageWaiting(entryId: string, message: UserMessage): void;
   // A tool call waits on the user's answer. A request still waiting when the process closes is cancelled, and its
   // answered entry comes before `ended`. After `detach` nothing comes. No `entry` comes for a waiting request: its
   // answered entry (same id, `answer` set) comes through `entry` once it is answered or cancelled.
@@ -753,6 +757,14 @@ export interface AgentHarness {
     projectDir: string,
     profileDir: string | null,
   ): Promise<UsageAgentEvent | null>;
+  // The text of each message in the saved session that a reply of the main agent's model followed, sent at idle or
+  // into a running turn, with no interrupt, refused request or compaction between, oldest first. Rejects naming the
+  // path when the transcript is missing.
+  answeredMessages(
+    sessionId: string,
+    projectDir: string,
+    profileDir: string | null,
+  ): Promise<string[]>;
   // The name the harness itself shows for the saved session, such as one the user gave it in a terminal; null when it
   // has none yet. Rejects naming the path when the transcript is missing.
   sessionName(

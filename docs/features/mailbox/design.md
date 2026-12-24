@@ -261,12 +261,21 @@ Every write goes by chat's `sendForReview`, which writes into the running turn w
 sends it as a turn-starting message. Chat reports back on each write: the call resolves with the number of the turn
 that took it in, and a lead hears `delivered` with that number, or the message came back unread (an interrupt, a
 process end, a clear, a drop): the call resolves null, or the lead hears `returned`. The transport counts no turns of
-its own. A message that comes back goes to the front of the mailbox queue. When chat let go of a process it may
-re-attach, it hands back mail the process had not yet confirmed; if the re-attach's replay shows the process took it
-in after all, chat's `mailTakenInLate` names it with the turn, and the mailbox writes it `delivered` at that turn and
-sends it no more. A re-send already out by then that comes back is not queued again; one a turn takes in reaches the
-agent twice, its receipt naming the later turn. Chat draws the envelope and knows nothing
-else of mail.
+its own. A message that comes back goes to the front of the mailbox queue.
+
+Mail can reach a process with no receipt written: chat let go of a process it may re-attach, or the app quit before the
+process confirmed it. Chat then looks for the mail in the row's conversation before it writes it again:
+
+- **The replay of a re-attach shows it received**: chat's `mailTakenInLate` names it with the turn, and the mailbox
+  writes it `delivered` at that turn and sends it no more.
+- **The replay shows it written and not settled**: the re-send waits, unwritten, until the process receives it (as
+  above), or drops it, never receives it or ends, which returns the re-send unread to the queue.
+- **The process is gone**: before the row's next start chat reads the saved conversation once, and mail that a reply of
+  the agent followed counts as received. Such mail starts no process.
+
+With no such evidence, or a saved conversation that cannot be read, the mail goes out: a message sent twice is better
+than one lost. A re-send that holds any mail found this way, or a lead that does, is not written, and the mailbox sends
+the rest of the batch at once. Chat draws the envelope and knows nothing else of mail.
 
 A row with no transport keeps its messages until `read_messages` takes them. An ACP transport, carrying a message as
 an ACP session message rather than a user prompt, is named for later (R15.21; R22.8: ACP v1 has no steering).
@@ -283,6 +292,10 @@ returned message is owed again at the front of the queue.
 
 The queue is rebuilt at app start from the message and receipt logs: anything not yet delivered, read or recorded is
 owed again. Nothing a session was owed is lost across a restart (R6.4: Hermes' queue survives a restart).
+
+A message written before a quit whose receipt was not is owed again too, and chat finds it in the replay or the saved
+conversation instead of writing it twice (§ The transport seam), so it stays single through a quit at any step. The one
+exception is a message whose turn was refused or interrupted before an answer: it goes whole again.
 
 ## App senders
 

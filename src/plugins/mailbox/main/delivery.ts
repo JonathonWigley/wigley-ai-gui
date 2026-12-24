@@ -320,8 +320,16 @@ export function createDeliveryQueue(
       writeReceipts(rowId, batch, 'dropped', { reason: row.dropReason });
       return;
     } else {
-      startRetryWait(rowId, row);
+      const isPartlyTaken = batch.some(({ message }) =>
+        takenLate.has(message.id),
+      );
+      if (!isPartlyTaken) {
+        startRetryWait(rowId, row);
+      }
       returnBatch(rowId, row, batch, takenLate, droppedKinds);
+      if (isPartlyTaken) {
+        trigger(rowId);
+      }
     }
     if (row.isRetryOwed) {
       row.isRetryOwed = false;

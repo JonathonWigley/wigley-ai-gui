@@ -320,6 +320,9 @@ const FAKE_IDLE_RULE: IdleRule = {
 // and `holdNextLastUsage` makes the next one wait until the release it returns
 // runs. `lastUsageCalls` lists every `lastUsage` call's session id in call
 // order, failed ones included. The fake's processes emit no startup `usage`.
+// `answeredMessages` resolves the texts `setAnsweredMessages` gave its session
+// id, [] for an id given none; `failNextAnsweredMessages` makes the next one
+// reject `message`.
 // `ask` resolves, in a later microtask, the reply set when it was called:
 // `FAKE_ASK_REPLY` before any `setAskReply`. `failNextAsk` makes the next one
 // reject `message`, and `askCalls` lists every `ask` request in call order,
@@ -362,6 +365,8 @@ export interface FakeAgentHarness extends AgentHarness {
   setLastUsage(sessionId: string, event: UsageAgentEvent | null): void;
   failNextLastUsage(message: string): void;
   holdNextLastUsage(): () => void;
+  setAnsweredMessages(sessionId: string, texts: readonly string[]): void;
+  failNextAnsweredMessages(message: string): void;
   holdEnd(): void;
   releaseEnd(): void;
   holdCompactions(): void;
@@ -698,6 +703,8 @@ function untilDetached(record: FakeAgentProcessRecord): AgentProcessEvents {
       whileAttached(() => events.messageDropped(entryId, message)),
     messageKept: (entryId, message) =>
       whileAttached(() => events.messageKept(entryId, message)),
+    messageWaiting: (entryId, message) =>
+      whileAttached(() => events.messageWaiting(entryId, message)),
     permission: (request) => whileAttached(() => events.permission(request)),
     ended: (end) => whileAttached(() => events.ended(end)),
   };
@@ -1414,6 +1421,8 @@ export function createFakeAgentHarness(
   const lastUsageCalls: string[] = [];
   let nextLastUsageFailure: string | null = null;
   let nextLastUsageHold: Promise<void> | null = null;
+  const answeredTextsById = new Map<string, readonly string[]>();
+  let nextAnsweredMessagesFailure: string | null = null;
   let isEndHeld = false;
   // In call order.
   const heldEnds = new Map<FakeAgentProcessRecord, () => void>();
@@ -2654,6 +2663,20 @@ export function createFakeAgentHarness(
     },
     failNextHistory(message) {
       nextHistoryFailure = message;
+    },
+    async answeredMessages(sessionId) {
+      const failure = nextAnsweredMessagesFailure;
+      nextAnsweredMessagesFailure = null;
+      if (failure !== null) {
+        throw new Error(failure);
+      }
+      return [...(answeredTextsById.get(sessionId) ?? [])];
+    },
+    setAnsweredMessages(sessionId, texts) {
+      answeredTextsById.set(sessionId, texts);
+    },
+    failNextAnsweredMessages(message) {
+      nextAnsweredMessagesFailure = message;
     },
     sessionName: async () => null,
     lastUsageCalls,

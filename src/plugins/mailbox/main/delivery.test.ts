@@ -764,6 +764,33 @@ describe('createDeliveryQueue', () => {
     },
   );
 
+  it('sends the rest of a batch partly taken late at once, with no wait', async () => {
+    const delivery = startQueue(['held']);
+    const first = deferred<TransportOutcome>();
+    delivery.fake.outcome = () =>
+      delivery.fake.calls.length === 1
+        ? first.promise
+        : Promise.resolve({ taken: true, turn: TURN });
+    delivery.fake.state = null;
+    delivery.queue.owe(ROW, owed(1));
+    delivery.queue.owe(ROW, owed(2));
+    delivery.fake.state = 'idle';
+    delivery.fake.unblocked?.(ROW);
+    await settle();
+
+    delivery.fake.takenLate?.(ROW, [1], 5);
+    first.resolve({ taken: false });
+    await settle();
+
+    expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual([[1, 2], [2]]);
+    expect(delivery.written()).toEqual([
+      '1 delivered 5',
+      '2 returned',
+      `2 delivered ${TURN}`,
+    ]);
+    expect(delivery.waits()).toEqual([]);
+  });
+
   it('writes dropped for a batch in flight when the row ends', async () => {
     const delivery = startQueue();
     const outcome = deferred<TransportOutcome>();

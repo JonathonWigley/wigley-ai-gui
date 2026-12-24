@@ -42,6 +42,7 @@ changes for the user.
 ### Fixed
 
 - Open forms, primers and audio pickers come back by themselves after the app restarts, with what you had filled in, and answers a manager was reviewing go back to that manager.
+- A message sent to a session just before you quit the app no longer reaches it twice after the relaunch.
 
 ## 1.141.3 — 2026-12-23
 

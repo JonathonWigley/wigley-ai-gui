@@ -14863,6 +14863,296 @@ describe('createChatSessions mail', () => {
     },
   );
 
+  const RELAUNCHED_ID = 'host-a-1-1000';
+  const relaunch = (
+    test: ReturnType<typeof setUp>,
+    hosted: HostedProcessInfo[],
+  ) =>
+    restoreOne(
+      test,
+      record('host-a', { sent: true, processId: RELAUNCHED_ID }),
+      hosted,
+    );
+  const relaunched = (replay: (events: AgentProcessEvents) => void) => {
+    const test = setUp();
+    test.harness.scriptAttach(RELAUNCHED_ID, { outcome: 'process', replay });
+    relaunch(test, [hostedP1({ id: RELAUNCHED_ID })]);
+    return test;
+  };
+  const textsSentBy = (test: ReturnType<typeof setUp>) =>
+    test.harness.processes.flatMap(sentTexts);
+  const lateIdsOf = (test: ReturnType<typeof setUp>) => [
+    ...new Set(emittedOf(test, 'mailTakenInLate').flatMap(({ ids }) => ids)),
+  ];
+  const settlesOf = (test: ReturnType<typeof setUp>, message: UserMessage) => {
+    const settles: (number | null)[] = [];
+    void test.chat
+      .sendForReview(ROW_ID, message)
+      .then((turn) => settles.push(turn));
+    return settles;
+  };
+  const replayed = (delivery: UserDelivery) => (events: AgentProcessEvents) => {
+    events.activity('working');
+    events.entry(userEntry('user-1', mailText(8), delivery));
+  };
+  const replayedWaiting = (events: AgentProcessEvents) => {
+    events.activity('idle');
+    events.messageWaiting('user-1', { text: mailText(8), images: [] });
+  };
+
+  it.each<{
+    given: string;
+    replay(events: AgentProcessEvents): void;
+    live?(events: AgentProcessEvents): void;
+    settled: (number | null)[];
+    late: number[];
+    writes: number;
+    writesOfASecondCall: number;
+  }>([
+    {
+      given: 'received',
+      replay: replayed('received'),
+      settled: [null],
+      late: [8],
+      writes: 0,
+      writesOfASecondCall: 0,
+    },
+    {
+      given: 'sent, then received live',
+      replay: replayed('sent'),
+      live: (events) =>
+        events.entry(userEntry('user-1', mailText(8), 'received')),
+      settled: [null],
+      late: [8],
+      writes: 0,
+      writesOfASecondCall: 0,
+    },
+    {
+      given: 'sent, then not received live',
+      replay: replayed('sent'),
+      live: (events) =>
+        events.entry(userEntry('user-1', mailText(8), 'notReceived')),
+      settled: [null],
+      late: [],
+      writes: 0,
+      writesOfASecondCall: 1,
+    },
+    {
+      given: 'waiting, then received live at idle with no turn after it',
+      replay: replayedWaiting,
+      live: (events) =>
+        events.entry(userEntry('user-1', mailText(8), 'received')),
+      settled: [null],
+      late: [8],
+      writes: 0,
+      writesOfASecondCall: 0,
+    },
+    {
+      given: 'waiting, then dropped live',
+      replay: replayedWaiting,
+      live: (events) =>
+        events.messageDropped('user-1', { text: mailText(8), images: [] }),
+      settled: [null],
+      late: [],
+      writes: 0,
+      writesOfASecondCall: 1,
+    },
+    {
+      given: 'waiting, then the process ends',
+      replay: replayedWaiting,
+      live: (events) => events.ended({ code: 0, error: null }),
+      settled: [null],
+      late: [],
+      writes: 0,
+      writesOfASecondCall: 1,
+    },
+    {
+      given: 'not received',
+      replay: (events) => {
+        replayed('notReceived')(events);
+        events.activity('idle');
+      },
+      settled: [2],
+      late: [],
+      writes: 1,
+      writesOfASecondCall: 1,
+    },
+    {
+      given: 'absent from the log',
+      replay: (events) => events.activity('idle'),
+      settled: [1],
+      late: [],
+      writes: 1,
+      writesOfASecondCall: 1,
+    },
+  ])('mail_SentAgainAfterARelaunch: $given', async (row) => {
+    const test = relaunched(row.replay);
+    const settles = settlesOf(test, mailMessage(8));
+    await flushRestart();
+    if (row.live !== undefined) {
+      expect({ settles, texts: textsSentBy(test) }).toEqual({
+        settles: [],
+        texts: [],
+      });
+      row.live(test.harness.processes[0].events);
+      await flushRestart();
+    }
+
+    const writes = textsSentBy(test).length;
+    expect({ settles, late: lateIdsOf(test), writes }).toEqual({
+      settles: row.settled,
+      late: row.late,
+      writes: row.writes,
+    });
+
+    settlesOf(test, mailMessage(8));
+    await flushRestart();
+
+    expect(textsSentBy(test).length - writes).toBe(row.writesOfASecondCall);
+  });
+
+  it('mail_BatchOfFoundAndFreshMail_WritesNothingAndNamesTheFound', async () => {
+    const test = relaunched(replayed('received'));
+
+    const settles = settlesOf(test, {
+      text: `${mailText(8)}\n\n${mailText(9)}`,
+      images: [],
+      mail: [mailNote(8), mailNote(9)],
+    });
+    await flushRestart();
+
+    expect({
+      settles,
+      late: lateIdsOf(test),
+      texts: textsSentBy(test),
+    }).toEqual({ settles: [null], late: [8], texts: [] });
+  });
+
+  it.each([
+    {
+      given: 'found',
+      replay: (events: AgentProcessEvents) => {
+        replayed('received')(events);
+        events.activity('idle');
+      },
+    },
+    { given: 'waiting', replay: replayedWaiting },
+  ])(
+    'mail_PrefixOfMailAReplayShows_LeftOutOfTheWrite: $given',
+    async ({ replay }) => {
+      const test = relaunched(replay);
+      const steps: string[] = [];
+      test.chat.addSendPrefix(mailPrefix(8, steps));
+
+      await test.chat.send(ROW_ID, { text: 'fix it', images: [] });
+
+      expect({ steps, texts: textsSentBy(test) }).toEqual({
+        steps: ['prefix returned 8'],
+        texts: ['fix it'],
+      });
+    },
+  );
+
+  it.each<{
+    given: string;
+    arrange(test: ReturnType<typeof setUp>): void;
+    hosted?: HostedProcessInfo[];
+    act?(test: ReturnType<typeof setUp>): Promise<unknown>;
+    starts: number;
+    texts: string[];
+    late: number[];
+    logged?: string;
+  }>([
+    {
+      given: 'mail its conversation answered',
+      arrange: (test) =>
+        test.harness.setAnsweredMessages('host-a', [mailText(8)]),
+      starts: 0,
+      texts: [],
+      late: [8],
+    },
+    {
+      given: 'answered mail its log replayed as sent',
+      arrange: (test) => {
+        test.harness.setAnsweredMessages('host-a', [mailText(8)]);
+        test.harness.scriptAttach(RELAUNCHED_ID, {
+          outcome: 'null',
+          replay: replayed('sent'),
+        });
+      },
+      hosted: [hostedP1({ id: RELAUNCHED_ID })],
+      starts: 0,
+      texts: [],
+      late: [8],
+    },
+    {
+      given: 'mail nothing answered',
+      arrange: (test) =>
+        test.harness.setAnsweredMessages('host-a', [mailText(7)]),
+      starts: 1,
+      texts: [mailText(8)],
+      late: [7],
+    },
+    {
+      given: 'carried text quoting the mail answered',
+      arrange: (test) =>
+        test.harness.setAnsweredMessages('host-a', [
+          carriedQuoteOf(mailText(8)),
+        ]),
+      starts: 1,
+      texts: [mailText(8)],
+      late: [],
+    },
+    {
+      given: 'a conversation that cannot be read',
+      arrange: (test) => test.harness.failNextAnsweredMessages('no transcript'),
+      starts: 1,
+      texts: [mailText(8)],
+      late: [],
+      logged: `answered mail of session ${ROW_ID} not read: no transcript`,
+    },
+    {
+      given: 'a typed message led by mail its conversation answered',
+      arrange: (test) => {
+        test.harness.setAnsweredMessages('host-a', [mailText(8)]);
+        test.chat.addSendPrefix(mailPrefix(8));
+      },
+      act: (test) => test.chat.send(ROW_ID, { text: 'fix it', images: [] }),
+      starts: 1,
+      texts: ['fix it'],
+      late: [8],
+    },
+    {
+      given: 'a clear before the mail its conversation answered',
+      arrange: (test) =>
+        test.harness.setAnsweredMessages('host-a', [mailText(8)]),
+      act: async (test) => {
+        await test.chat.clear(ROW_ID);
+        await test.chat.sendForReview(ROW_ID, mailMessage(8));
+      },
+      starts: 1,
+      texts: [],
+      late: [8],
+    },
+  ])('mail_RestoredWithItsProcessGone: $given', async (row) => {
+    const test = setUp();
+    row.arrange(test);
+    relaunch(test, row.hosted ?? []);
+    await flushRestart();
+
+    void (row.act?.(test) ?? test.chat.sendForReview(ROW_ID, mailMessage(8)));
+    await flushRestart();
+
+    expect({
+      starts: startsOf(test).length,
+      texts: textsSentBy(test),
+      late: lateIdsOf(test),
+    }).toEqual({ starts: row.starts, texts: row.texts, late: row.late });
+    if (row.logged !== undefined) {
+      expect(test.logged).toContain(row.logged);
+    }
+  });
+
   it.each([
     {
       given: 'the mail',
@@ -20420,6 +20710,50 @@ describe('createChatSessions swap', () => {
     line: { beforeTokens: 180_000, reason: 'Restart', startedAt: 1000 },
   };
   const UNRECORDED = hostedP1({ id: `${ROW_ID}-2-900` });
+
+  it('mail_WaitsInANewProcessTheRecoveryEnds_CallSettlesNull', async () => {
+    const test = setUp();
+    const settles: (number | null)[] = [];
+    test.harness.setHistory('host-a', []);
+    test.harness.scriptAttach('p2', {
+      outcome: 'process',
+      replay: (events) => {
+        events.messageWaiting('waiting-1', {
+          text: `${CARRIED_TEXT}\n\n${MAIL_FROM_PLANNER}`,
+          images: [],
+        });
+        void test.chat
+          .sendForReview(ROW_ID, {
+            text: MAIL_FROM_PLANNER,
+            images: [],
+            mail: [
+              {
+                id: 3,
+                from: 'Planner',
+                kind: 'note',
+                subject: 'run the tests',
+                copy: false,
+                event: false,
+              },
+            ],
+          })
+          .then((turn) => settles.push(turn));
+      },
+    });
+
+    restoreOne(
+      test,
+      hostedRecord({
+        hostSessionId: 'host-b',
+        sent: true,
+        swap: { ...SAVED_SWAP, to: 'host-b', toProcessId: 'p2' },
+      }),
+      [hostedP1({ id: 'p2' })],
+    );
+    await flushRestart();
+
+    expect(settles).toEqual([null]);
+  });
 
   it.each<{
     given: string;
