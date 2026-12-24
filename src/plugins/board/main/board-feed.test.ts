@@ -11,6 +11,7 @@ import {
   type BoardFeed,
   type BoardFeedDeps,
   createBoardFeed,
+  FRESHEN_WAIT_MS,
   GIT_READ_WINDOW_MS,
 } from './board-feed';
 import type { PathMatch } from './claims';
@@ -595,6 +596,66 @@ describe('createBoardFeed', () => {
     await advance(10_000);
 
     expect([before, after, gitReads]).toEqual([1, 0, []]);
+  });
+
+  it.each<{
+    name: string;
+    sinceRead: number;
+    isHeld: boolean;
+    reads: number;
+    warnings: number;
+  }>([
+    {
+      name: 'an old read is made again',
+      sinceRead: 2_000,
+      isHeld: false,
+      reads: 1,
+      warnings: 0,
+    },
+    {
+      name: 'a read inside the window stands',
+      sinceRead: 1_999,
+      isHeld: false,
+      reads: 0,
+      warnings: 1,
+    },
+    {
+      name: 'a slow read is not waited out',
+      sinceRead: 2_000,
+      isHeld: true,
+      reads: 1,
+      warnings: 1,
+    },
+  ])('freshen_AfterACommitByHand: $name', async (row) => {
+    changedByRoot['/r/c2'] = ['src/a.ts'];
+    const feed = createFeed();
+    await trackAll(feed, ['rA', 'rB']);
+    await advance(10_000);
+    feed.noteTouched('rA', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+    await advance(row.sinceRead);
+    changedByRoot['/r/c2'] = [];
+    gitReads = [];
+    const held = deferred<void>();
+    heldRead = row.isHeld ? held.promise : null;
+    let isDone = false;
+
+    void feed.freshen('/r/c2').then(() => {
+      isDone = true;
+    });
+    await advance(FRESHEN_WAIT_MS);
+    const found = feed.uncommittedByOthers(
+      'rB',
+      '/r/c2',
+      ['src/a.ts'],
+      'exact',
+    );
+    held.resolve();
+
+    expect([isDone, gitReads.length, found.length]).toEqual([
+      true,
+      row.reads,
+      row.warnings,
+    ]);
   });
 
   it('refresh_DropsTouchesTheReadShowsCommitted', async () => {

@@ -771,8 +771,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
   board/         manifest.ts (the `claimMinutes` setting), contract.ts (`BoardRow`, `BoardLock`, `Claim`,
                  `boardMainKey`, `BoardHookRequest`), main/ (the board fed from chat's session state, sessions' activity, workflow flows,
                  `unity-pool.snapshot`, `managers.everyRow` and git through `services.git`, read fresh at each `refresh`, else only for a
-                 clone holding a session's uncommitted write, after a write, a turn's start or end, a finished background task or a
-                 tool call that may change git, at most once per two seconds per root; claims in `claims.json`, advisory and timed, an expired one gone from every read at once;
+                 clone holding a session's uncommitted write, after a write, a session opened, a turn's start or end, a finished background task or a
+                 tool call that may change git, or before an edit warning names a file in it, at most once per two seconds per root; claims in `claims.json`, advisory and timed, an expired one gone from every read at once;
                  the ledger writer lock's live holder, read by running `decision lock-holder` at each refresh; the touches, each uncommitted file's writing session; the `read_board`, `claim` and `release_claim` tools; the
                  `board.pre` and `board.post` hook handlers through sessions' `addHookHandler`); `docs/features/board/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,

@@ -25,6 +25,8 @@ import { folderHolding, type RealPathDeps, realPathOf } from './real-paths';
 
 // The shortest time between the starts of two git reads of one clone.
 export const GIT_READ_WINDOW_MS = 2_000;
+// The longest `freshen` waits, inside the edit hook's own 3 s.
+export const FRESHEN_WAIT_MS = 1_000;
 
 const LEDGER_WRITER_LOCK = 'ledger writer lock';
 const OUTSIDE_HOLDER = 'a session outside the app';
@@ -99,6 +101,10 @@ export interface BoardFeed {
   // (every root for null); resolves once each root had a read that started at
   // or after the call. Never rejects.
   refresh(project: string | null): Promise<void>;
+  // Reads the git state of `root` unless its last read started within
+  // GIT_READ_WINDOW_MS, waiting for a read already running. Never rejects;
+  // resolves after FRESHEN_WAIT_MS at the latest, the last read then standing.
+  freshen(root: string): Promise<void>;
   // Records the agent's write now of each file, for a tracked row.
   noteTouched(
     rowId: string,
@@ -129,7 +135,8 @@ export interface BoardFeed {
 // The git reads of one root.
 interface RootReads {
   lastStartAt: number | null;
-  isReading: boolean;
+  // The read running now; it never rejects.
+  reading: Promise<void> | null;
   timer: number | null;
   // Resolved once the next read that starts settles.
   waiting: (() => void)[];
@@ -251,7 +258,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     if (rootReads === undefined) {
       rootReads = {
         lastStartAt: null,
-        isReading: false,
+        reading: null,
         timer: null,
         waiting: [],
       };
@@ -265,7 +272,6 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     rootReads.waiting = [];
     const readAt = clock.now();
     rootReads.lastStartAt = readAt;
-    rootReads.isReading = true;
     const read = readGitFolder(git, root, readAt)
       .then(
         (state) => {
@@ -277,19 +283,20 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
           log(`board git read failed for ${root}: ${errorText(error)}`),
       )
       .finally(() => {
-        rootReads.isReading = false;
+        rootReads.reading = null;
         for (const resolve of waiters) {
           resolve();
         }
         startWhenDue(root, rootReads);
       });
+    rootReads.reading = read;
     keepUntilSettled(read);
   };
 
   // Starts the root's next read for its waiting asks, now or at the end of
   // the window, once no read runs.
   function startWhenDue(root: string, rootReads: RootReads): void {
-    const isIdle = !rootReads.isReading && rootReads.timer === null;
+    const isIdle = rootReads.reading === null && rootReads.timer === null;
     if (isStopped || !isIdle || rootReads.waiting.length === 0) {
       return;
     }
@@ -317,6 +324,13 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       rootReads.waiting.push(resolve);
       startWhenDue(root, rootReads);
     });
+
+  const readUnlessRecent = (root: string): Promise<void> => {
+    const { reading, lastStartAt } = readsOf(root);
+    const isRecent =
+      lastStartAt !== null && clock.now() - lastStartAt < GIT_READ_WINDOW_MS;
+    return reading ?? (isRecent ? Promise.resolve() : readRoot(root));
+  };
 
   // Reads `project`'s roots once every lease clone is looked up.
   const readProjectRoots = async (project: string | null): Promise<void> => {
@@ -544,6 +558,14 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       }
       await Promise.all([readClaims(), readLock(), readProjectRoots(project)]);
     },
+    freshen: (root) =>
+      new Promise((resolve) => {
+        const giveUp = timers.set(resolve, FRESHEN_WAIT_MS);
+        void readUnlessRecent(root).then(() => {
+          timers.clear(giveUp);
+          resolve();
+        });
+      }),
     noteTouched(rowId, agentId, files) {
       if (!tracked.has(rowId)) {
         return;
