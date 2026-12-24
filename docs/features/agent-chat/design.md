@@ -562,7 +562,8 @@ interview on 2026-10-23; this file is the record of both.
   changes it, so a typed `/effort low` after a pick of High starts at Low. A report of no value for the control
   drops the pick: after `/effort auto`, or on a model with no effort, the next start passes none for it. A typed value
   Claude refused leaves the pick alone: the adapter goes by the choices and the result's text, because Claude answers a
-  value it refused with a `success` result too: `/effort hihg` after a pick of High keeps High. A model or
+  value it refused with a `success` result too: `/effort hihg` after a pick of High keeps High. One of the
+  choices counts as taken whatever the text says. A model or
   effort Claude only reported is not passed, so a profile's own model (`opus[1m]`, `opusplan`, a pinned id), which the
   chip shows as its alias, is never narrowed to the alias. So a row resumed after its process exits, or cleared, keeps
   its mode and the model and effort the user picked, and its chips show them from the start. A restored row, re-attached

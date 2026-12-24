@@ -272,6 +272,8 @@ function recordingEvents() {
   const timeline: [string, unknown][] = [];
   // Every event in order, `sessionId` included, which `heard` and `timeline` leave out.
   const sequence: [string, unknown][] = [];
+  // The typed values the controls reports named, in order.
+  const typedValues: Readonly<Record<string, string>>[] = [];
   const hear = (name: string, payload: unknown) => {
     heard.push([name, payload]);
     timeline.push([name, payload]);
@@ -280,7 +282,12 @@ function recordingEvents() {
   const events: AgentProcessEvents = {
     sessionId: (id) => sequence.push(['sessionId', id]),
     entry: (entry) => hear('entry', entry),
-    controls: (controls) => hear('controls', controls),
+    controls: (controls, typed) => {
+      hear('controls', controls);
+      if (typed !== undefined) {
+        typedValues.push(typed);
+      }
+    },
     activity: (activity) => hear('activity', activity),
     pid: (pid) => hear('pid', pid),
     commands: (names) => hear('commands', names),
@@ -304,7 +311,7 @@ function recordingEvents() {
     permission: (permissionRequest) => hear('permission', permissionRequest),
     ended: (end) => hear('ended', end),
   };
-  return { heard, agentEvents, timeline, sequence, events };
+  return { heard, agentEvents, timeline, sequence, typedValues, events };
 }
 
 // Measured lines, docs/features/agent-chat/claude-stream.md § Usage and § Other events.
@@ -402,9 +409,9 @@ function started(
       return `uuid-${uuidCount}`;
     },
   });
-  const { heard, agentEvents, timeline, events } = recordingEvents();
+  const { events, ...recorded } = recordingEvents();
   const agent = harness.start(startRequest, events);
-  return { ...fake, agent, heard, agentEvents, timeline, logged };
+  return { ...fake, ...recorded, agent, logged };
 }
 
 // A started process with its start events settled and cleared.
@@ -2063,6 +2070,7 @@ describe('createClaudeCodeHarness', () => {
       controls: liveControls,
       typed: { effort: 'high' },
     });
+    expect(run.typedValues).toEqual([{ effort: 'high' }]);
     expect(liveControls).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: 'mode', value: 'plan' }),

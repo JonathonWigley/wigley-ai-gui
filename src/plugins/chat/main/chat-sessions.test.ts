@@ -8061,6 +8061,37 @@ describe('createChatSessions restart', () => {
     });
   });
 
+  // Breaks if a pick the agent never took is confirmed by the report of the
+  // model a later typed value stands for.
+  it('restart_TypedAfterAnUnconfirmedPick_PassesTheTypedModel', async () => {
+    const test = await startedAndSent();
+    const { events } = test.harness.processes[0];
+    const report = events.controls;
+    events.controls = () => {};
+    test.chat.setControl(ROW_ID, 'model', 'fake-large');
+    await flush();
+    events.controls = report;
+    const controls = test.chat
+      .sessions()[0]
+      .controls.map((control) =>
+        control.id === 'model' ? { ...control, value: 'fake-large' } : control,
+      );
+
+    events.controls(
+      controls.map((control) =>
+        control.id === 'model' ? { ...control, value: 'fake-small' } : control,
+      ),
+      { model: 'fake-plan' },
+    );
+    events.controls(controls);
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+
+    expect(test.harness.processes.at(-1)?.request.controls.model).toBe(
+      'fake-plan',
+    );
+  });
+
   // A typed value outside the choices goes on as typed, not as the choice the
   // control shows for it.
   it('restart_TypedModel_PassedWithoutTheReportedValues', async () => {

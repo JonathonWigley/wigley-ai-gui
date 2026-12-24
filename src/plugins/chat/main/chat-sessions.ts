@@ -3600,6 +3600,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           dropPicksOfUnsetControls(controls, session.confirmedPicks);
           for (const [id, value] of Object.entries(typed)) {
             session.confirmedPicks.set(id, value);
+            session.pendingPicks.delete(id);
           }
           session.slots.setControls(controls);
           save();

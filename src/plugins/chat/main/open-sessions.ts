@@ -54,7 +54,8 @@ export interface SavedSession {
   // The controls the row held, as its process last reported them; [] when no
   // process reported any.
   controls: SessionControl[];
-  // Control id → the value the user picked in this row that a report confirmed.
+  // Control id → the value the user picked in this row that a report confirmed,
+  // or typed as a command the agent took.
   confirmedPicks: Record<string, string>;
   // The entry ids of the messages the last process dropped that chat has
   // already returned to the page.

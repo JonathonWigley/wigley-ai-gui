@@ -86,8 +86,8 @@ interface RowState {
   // A compaction failed or was stopped, and since then no turn has started and
   // no message has gone out.
   compactionFailed: boolean;
-  // Whether a message went out while the running compaction ran; null when none
-  // runs.
+  // Whether a message went out since the running compaction was asked for or
+  // started; null when none runs.
   sentInCompaction: boolean | null;
   isGone: boolean;
 }
@@ -532,8 +532,14 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
   // turn or a message: without that a compaction that keeps failing would run
   // for ever.
   function compactAfterFailure(run: Run, decision: Decision) {
-    if (!run.row.compactionFailed) {
-      deps.chat.compact(run.rowId, compactReason(decision));
+    const { row } = run;
+    if (row.compactionFailed) {
+      return;
+    }
+    // Counted from the ask: the agent tells the start a moment later, or never.
+    row.sentInCompaction = false;
+    if (!deps.chat.compact(run.rowId, compactReason(decision))) {
+      row.sentInCompaction = null;
     }
   }
 
@@ -651,7 +657,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     compactionStarted(rowId) {
       const row = rows.get(rowId);
       if (row !== undefined) {
-        row.sentInCompaction = false;
+        row.sentInCompaction ??= false;
       }
     },
     compactionFailed(rowId) {

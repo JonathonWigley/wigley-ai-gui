@@ -58,8 +58,8 @@ restart succeeds, on `/clear`, when the conversation is carried and when the row
 
 The `/restart` command asks a **restart gate**, chosen by the same rule as the send gate: `own-restart` first, then
 today's compaction gate where that rule asks `auto-compact`'s, and for a row whose switch is off. A `/restart` that ends
-the running process passes the next one every control value the old one last reported, as a swap does, so a model or
-effort the user set by a command goes on.
+the running process passes the next one what a swap does (§ The swap, step 5), so a model or effort the user set by a
+command goes on.
 
 ## The send gate
 

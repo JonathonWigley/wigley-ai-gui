@@ -1025,13 +1025,14 @@ describe('ownRestartMainPart', () => {
       compactions: 2,
     },
     {
-      given: 'a message sent before a compaction that fails',
+      given:
+        'a message sent before the agent tells the start of the compaction',
       events: [
         { event: 'messageSent', data: { sessionId: ROW, entryId: 'e1' } },
         COMPACTION_STARTED,
         compactionEnded('failed'),
       ],
-      compactions: 1,
+      compactions: 2,
     },
     {
       given: 'a failed compaction replayed',
