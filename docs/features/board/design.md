@@ -50,8 +50,9 @@ Inputs are read, never written: chat's session state, sessions' activity, workfl
 A `refresh` (`read_board` and the drive reads) reads git fresh. Otherwise a clone is read only while it holds an
 uncommitted write of a session: after a write there, and after a session in it, or one that wrote there, is opened,
 starts or ends a turn, finishes a background task or finishes a tool call that may change git (not a read-only tool or
-one of the app's own). So the board's last reads may lack, or hold old, git facts of a clone nobody wrote in. At most one
-read starts per two seconds per root. At most 200 paths are listed per row, with a count of the rest.
+one of the app's own), and before an edit warning names a file in it. So the board's last reads may lack, or hold old,
+git facts of a clone nobody wrote in. At most one read starts per two seconds per root. At most 200 paths are listed per
+row, with a count of the rest.
 
 ## Locks
 
@@ -100,8 +101,9 @@ and pathspecs), the `auri` plugin's PreToolUse hook (`agent-plugin/scripts/board
 warning lines to the agent's context. A commit in a folder the command line does not tell, such as after `cd -` or
 `cd "$(…)"`, is not checked. Each path is checked in the clone holding it, symlinks resolved: that clone's uncommitted
 files, and the claims of that clone's project. Before a warning names another session's uncommitted file, that clone's
-git is read again unless its last read started within two seconds, so a file committed by hand since is not named; the
-hook waits one second at most and then warns from the last read. A commit's glob pathspec is matched by the claim glob rules against
+git is read again, unless its last read started within two seconds or one is still running, which the hook waits for. So
+a file committed by hand before that read is not named. The hook waits one second at most and then warns from the last
+read. A commit's glob pathspec is matched by the claim glob rules against
 both. It never blocks. After an edit, `board.post` records the touch for a terminal
 session. When a claim overlaps another session's live claim, or a warning names another session's claim or
 uncommitted files, and the two sessions are workers of one manager, the board sends that manager a `claim-conflict`

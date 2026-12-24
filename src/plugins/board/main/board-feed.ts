@@ -85,10 +85,11 @@ export interface RootedFile {
 // At most one git read starts per root per GIT_READ_WINDOW_MS. A row's root is
 // its pool lease's clone, else the clone holding its folder; a write is kept
 // in the clone holding the written file, whichever clone that is. Outside
-// `refresh` a root is read only while it holds a kept touch: after a write in
-// it, and after a row whose root it is, or who wrote in it, is tracked, starts
-// or ends a turn, finishes a background task or finishes a tool call that may
-// change git (one not started as `readsOnly` or as an app tool).
+// `refresh` and `freshen` a root is read only while it holds a kept touch:
+// after a write in it, and after a row whose root it is, or who wrote in it,
+// is tracked, starts or ends a turn, finishes a background task or finishes a
+// tool call that may change git (one not started as `readsOnly` or as an app
+// tool).
 export interface BoardFeed {
   track(rowId: string, folder: string | null): void;
   untrack(rowId: string): void;

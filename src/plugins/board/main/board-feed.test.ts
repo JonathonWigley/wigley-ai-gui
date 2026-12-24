@@ -658,6 +658,31 @@ describe('createBoardFeed', () => {
     ]);
   });
 
+  it('freshen_WaitsForTheReadAlreadyRunning', async () => {
+    changedByRoot['/r/c2'] = ['src/a.ts'];
+    const feed = createFeed();
+    await trackAll(feed, ['rA', 'rB']);
+    feed.noteTouched('rA', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+    await advance(10_000);
+    changedByRoot['/r/c2'] = [];
+    gitReads = [];
+    const held = deferred<void>();
+    heldRead = held.promise;
+    agentEvent('rA', toolFinished('u1'));
+    await flush();
+
+    const warnings = feed
+      .freshen('/r/c2')
+      .then(
+        () =>
+          feed.uncommittedByOthers('rB', '/r/c2', ['src/a.ts'], 'exact').length,
+      );
+    await flush();
+    held.resolve();
+
+    expect([await warnings, gitReads.length]).toEqual([0, 1]);
+  });
+
   it('refresh_DropsTouchesTheReadShowsCommitted', async () => {
     changedByRoot['/r/c2'] = ['src/a.ts'];
     const feed = createFeed();
