@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- Open forms, primers and audio pickers come back by themselves after the app restarts, with what you had filled in, and answers a manager was reviewing go back to that manager.
+
 ## 1.141.3 — 2026-12-23
 
 ### Fixed

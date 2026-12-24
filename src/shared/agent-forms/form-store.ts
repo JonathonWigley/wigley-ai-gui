@@ -96,6 +96,10 @@ export interface SavedAgentForm {
   // The approval message the user's submit made reached a turn of the
   // session. A file written before the field existed reads false.
   message_posted: boolean;
+  // Epoch seconds the user submitted a form whose answers a review still
+  // holds; null on every other form, and in a file written before the field
+  // existed.
+  answers_held_at: number | null;
   // The form type's own fields, each written as a top-level key of the file
   // after the shared ones; a key named like a shared field is never written.
   // A file read back holds here every top-level key outside the shared ones.
@@ -127,6 +131,7 @@ const SHARED_FIELDS = [
   'at_once',
   'finished',
   'message_posted',
+  'answers_held_at',
 ] as const satisfies readonly (keyof SavedAgentForm)[];
 
 function isSharedField(key: string): boolean {
@@ -173,6 +178,10 @@ export interface AgentFormStore {
   // and the promise resolves. Rejects with an Error naming the form and the
   // disk's reason when the write fails.
   saveBody(record: SavedAgentForm, body: unknown): Promise<void>;
+  // Saves `body` as the answers the user submitted and a review holds, with
+  // `answers_held_at` stamped now; does nothing on a finished form. Rejects as
+  // saveBody does.
+  holdAnswers(record: SavedAgentForm, body: unknown): Promise<void>;
   // `answeredBy` defaults to `'user'`, `rework` and `cancelledBy` to null;
   // `finished` is stamped now.
   finish(
@@ -224,7 +233,9 @@ export interface AgentFormStore {
     formId: string,
     claims: PastIdClaims,
   ): SavedAgentForm | null;
-  // This owner's forms still open, oldest first by `created`.
+  // This owner's forms still open, oldest first by `created`, passing over
+  // each that a newer form of this owner with its fingerprint, in any state,
+  // replaced.
   openOwned(owner: AgentFormOwnerRef, claims: PastIdClaims): SavedAgentForm[];
   // The args of the newest forms by `updated` that were not auto-answered,
   // newest first: one per fingerprint, at most `limit`.
@@ -479,6 +490,8 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     at_once: data.at_once === true,
     finished: typeof data.finished === 'number' ? data.finished : null,
     message_posted: data.message_posted === true,
+    answers_held_at:
+      typeof data.answers_held_at === 'number' ? data.answers_held_at : null,
     fields: ownFieldsOf(data),
   };
 }
@@ -587,14 +600,19 @@ export function formQueries(
         (record) =>
           record.id === formId && isOwnedBy(record, owner, claims, paths),
       ) ?? null,
-    openOwned: (owner, claims) =>
-      readAll()
-        .filter(
-          (record) =>
-            record.outcome === 'open' &&
-            isOwnedBy(record, owner, claims, paths),
-        )
-        .toSorted((a, b) => a.created - b.created),
+    openOwned: (owner, claims) => {
+      const owned = readAll()
+        .filter((record) => isOwnedBy(record, owner, claims, paths))
+        .toSorted((a, b) => a.created - b.created);
+      const newest = new Map(
+        owned.map((record) => [record.fingerprint, record]),
+      );
+      return owned.filter(
+        (record) =>
+          record.outcome === 'open' &&
+          newest.get(record.fingerprint) === record,
+      );
+    },
     recentArgs: (limit) => recentArgsOf(readAll(), limit),
   };
 }
@@ -635,6 +653,7 @@ export function openRecord(
     at_once: atOnce,
     finished: null,
     message_posted: false,
+    answers_held_at: null,
     fields,
   };
 }
@@ -885,6 +904,14 @@ export function createFolderFormStore(deps: {
       record.body = body;
       return save(record);
     },
+    holdAnswers: (record, body) => {
+      if (isFinished(record)) {
+        return Promise.resolve();
+      }
+      record.body = body;
+      record.answers_held_at = clock.now() / 1000;
+      return save(record);
+    },
     finish: (
       record,
       outcome,
@@ -899,6 +926,7 @@ export function createFolderFormStore(deps: {
       record.rework = rework;
       record.cancelled_by = cancelledBy;
       record.finished = clock.now() / 1000;
+      record.answers_held_at = null;
       saveOrLog(record);
     },
     markReturned: (record) => {
@@ -911,6 +939,7 @@ export function createFolderFormStore(deps: {
     },
     sentBack: (record, body, callouts) => {
       record.sent_back.push(sentBackEntry(body, callouts, clock));
+      record.answers_held_at = null;
       saveOrLog(record);
     },
     reviewed: (record, review) => {

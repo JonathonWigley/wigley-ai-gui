@@ -108,6 +108,7 @@ function foreignForm(
     at_once: false,
     finished: null,
     message_posted: false,
+    answers_held_at: null,
   };
 }
 
@@ -203,6 +204,7 @@ describe('createFolderFormStore', () => {
       at_once: false,
       finished: null,
       message_posted: false,
+      answers_held_at: null,
     });
   });
 
@@ -249,6 +251,41 @@ describe('createFolderFormStore', () => {
     expect(saved.sent_back).toEqual(expected);
     expect(saved.updated).toBe(3000);
     expect(reloaded.newestFor('fp')?.sent_back).toEqual(expected);
+  });
+
+  // Breaks if answers under review are not saved as held, or stay held once
+  // the form finishes or goes back to the user.
+  it.each<{
+    case: string;
+    after: (store: AgentFormStore, record: SavedAgentForm) => void;
+    expected: number | null;
+  }>([
+    { case: 'held', after: () => {}, expected: 2000 },
+    {
+      case: 'then finished',
+      after: (store, record) =>
+        store.finish(record, 'submitted', withNote('done')),
+      expected: null,
+    },
+    {
+      case: 'then sent back',
+      after: (store, record) =>
+        store.sentBack(record, withNote('again'), ['c']),
+      expected: null,
+    },
+  ])('holdAnswers_ReadBack: $case', async ({ after, expected }) => {
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, null, null);
+    nowMs = 2_000_000;
+    await store.holdAnswers(record, withNote('answers'));
+    after(store, record);
+    await store.flushed();
+    const reloaded = storeIn(formsDir);
+
+    await reloaded.load();
+
+    expect((await savedForm(record.id)).answers_held_at).toBe(expected);
+    expect(reloaded.newestFor('fp')?.answers_held_at).toBe(expected);
   });
 
   // Breaks if a file from before the field, or one holding a stray entry,

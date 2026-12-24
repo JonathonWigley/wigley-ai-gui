@@ -176,9 +176,12 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  kept at the saved file's top level by `savedFormJson`), the service's `log` and `clock` deps
                  (`log` required when the type has any hook, `clock` when it has `fieldsAfterSave` or
                  `submitMessageSent`), the detach at an app quit (forms' and primer's `quit` stop: no waiting call is
-                 answered and no form closes, so the relay holds each call and sends it to the next app run,
-                 where a re-sent collect reopens the session's newest form an earlier connection left open and no
-                 live session holds, shown rather than held again once a review passed it),
+                 answered and no form closes, so the relay holds each call and sends it to the next app run), the reopen
+                 after a restart (`afterLoad`: once the saved forms are read and chat's and the presenter routes'
+                 loads settle, every open form of a session the wake can wake reopens by itself, oldest first,
+                 passing over one that was sent again; a form a review passed is shown rather than held again, and
+                 answers a review held (`answers_held_at`) are held again, or submitted when no route holds them now;
+                 a session the wake cannot wake reopens only as its re-sent call runs),
                  the saved-form folder and memory stores,
                  the routing seam (`AgentFormRouting`: a form's owning session, `ownerSessionId` and `ownerLabel`,
                  split from its presenting session, the popup's `sessionId`; a route shows the form in another
@@ -356,7 +359,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  count and hidden popups, `followRows`, and the row's `owner`: the plugin a row with no place in the side bar belongs to), session-title.ts (the title rules main and page share), main/ (the
                  session list — rows, their titles and project names (a registered namer's, chat's projects, else the origin repo's), the selected session, written to the `rows` and `selection` slots, tool routing — the
                  `set_session_title` tool, relay, the hook route (`addHookHandler`: a relay hello with a `hook` field is one request and one reply, opening no session), endpoint files, the offline table for the closed app (`offlineEnv`, the relay's offline env; `replayCalls`, the calls the relay logged while the app was closed), `holdConnects` (relay connects wait on a promise), `addStopPass` (a `stop` hook request a pass names is answered `{}`, unasked of its handler; chat passes a row in its note turn), MCP adapter → the only @modelcontextprotocol import,
-                 `presenter-routes.ts`: the presenter route (`addPresenterRoute`, `presenterOf`, `onPresenterChanged`:
+                 `presenter-routes.ts`: the presenter route (`addPresenterRoute`, `presenterOf`, `onPresenterChanged`,
+                 and `holdPresenters`/`presentersReady`, by which a plugin whose route answers only after a load holds
+                 back what would ask it too soon:
                  which session presents an owning session's forms, whether its agent reviews them, the hooks that
                  add lines to its hand-offs at `before-user`, `after-user` and `turn-end`, and the `sections` the `before-user` hand-off writes, each with a 5 s deadline), `closeRefusal` (asks every
                  close guard and closes nothing), `selftest-nesting-script.ts`: the nested rows' self-test),

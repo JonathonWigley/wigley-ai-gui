@@ -63,6 +63,7 @@ function savedForm(fields: Partial<SavedAgentForm>): SavedAgentForm {
     at_once: false,
     finished: 2,
     message_posted: true,
+    answers_held_at: null,
     fields: {},
     ...fields,
   };

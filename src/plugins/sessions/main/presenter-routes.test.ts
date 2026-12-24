@@ -144,6 +144,41 @@ describe('presenter routes', () => {
     },
   );
 
+  // Breaks if a form reopens before a held route can answer, a rejected load
+  // leaves every form waiting, or a later hold drops an earlier one.
+  it.each([
+    { case: 'both resolve', firstRejects: false },
+    { case: 'the first rejects', firstRejects: true },
+  ])('ready waits for every hold: $case', async ({ firstRejects }) => {
+    const presenters = createPresenterRoutes(() => undefined);
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    presenters.hold(first.promise);
+    presenters.hold(second.promise);
+    let isReady = false;
+    void presenters.ready().then(() => {
+      isReady = true;
+    });
+
+    if (firstRejects) {
+      first.reject(new Error('unread'));
+    } else {
+      first.resolve();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(isReady).toBe(false);
+    second.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(isReady).toBe(true);
+  });
+
+  it('ready settles at once with no hold', async () => {
+    const presenters = createPresenterRoutes(() => undefined);
+
+    await expect(presenters.ready()).resolves.toBeUndefined();
+  });
+
   // Breaks if a listener cannot tell a route's removal (its plugin stopping)
   // from a change, which would let a quit read as an unlink.
   it.each<{

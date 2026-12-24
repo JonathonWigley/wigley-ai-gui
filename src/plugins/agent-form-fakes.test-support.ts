@@ -238,6 +238,7 @@ export function previewSessions() {
     label: () => null,
     release() {},
     presenterOf: () => null,
+    presentersReady: () => Promise.resolve(),
     onPresenterChanged: () => consumer.track({ dispose() {} }),
     connect: (info: SessionInfo): ConnectedSession => ({
       session: { id: 'preview-row', info },
@@ -268,6 +269,7 @@ export function toolSessionsFake(
     started: Map<Start, ToolSession>;
   }[] = [];
   const listeners = new Set<(change: PresenterChange) => void>();
+  let presentersHeld: Promise<unknown> = Promise.resolve();
   const dependency = fakeDependency(sessionsMainKey, (consumer) => ({
     contributeTools: (tools: ToolDefinition[], contributed: Start) => {
       for (const tool of tools) {
@@ -300,6 +302,9 @@ export function toolSessionsFake(
     }),
     release() {},
     presenterOf: (owner: string) => routes.get(owner) ?? null,
+    presentersReady: async () => {
+      await presentersHeld;
+    },
     onPresenterChanged: (listener: (change: PresenterChange) => void) => {
       listeners.add(listener);
       return consumer.track({ dispose: () => listeners.delete(listener) });
@@ -308,6 +313,9 @@ export function toolSessionsFake(
   return {
     dependency,
     routes,
+    holdPresenters(until: Promise<unknown>) {
+      presentersHeld = until;
+    },
     changed() {
       // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
       for (const listener of [...listeners]) {

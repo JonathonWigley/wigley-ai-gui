@@ -547,6 +547,7 @@ async function startPart(options: PartOptions = {}) {
   let changes = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
+  const presenterHolds: Promise<unknown>[] = [];
   const launchLinks: LaunchLinkReader[] = [];
   const observers: WorkflowObserver[] = [];
   const restored = deferred<void>();
@@ -608,6 +609,9 @@ async function startPart(options: PartOptions = {}) {
             },
             dispose: () => undefined,
           });
+        },
+        holdPresenters(until: Promise<unknown>) {
+          presenterHolds.push(until);
         },
         contributeTools(
           tools: ToolDefinition[],
@@ -922,6 +926,7 @@ async function startPart(options: PartOptions = {}) {
     changes: () => changes,
     baseCalls: () => baseCalls,
     foldHolds: () => foldHolds,
+    presenterHolds: () => presenterHolds,
     foldPlan: async (
       sessionId: string,
       signal: FoldEvent['signal'],
@@ -3289,6 +3294,30 @@ describe('managersMainPart', () => {
       restoredOnly: 'pending',
       both: 'settled',
     });
+  });
+
+  // Breaks if forms can reopen before the manager's presenter route answers from managers.json.
+  it('holdPresenters_PendingUntilTheLoadSettles', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+      holdsRead: true,
+    });
+    let isSettled = false;
+    // startPart starts the part, then restarts it to read the file: the last hold is the live start's.
+    void part
+      .presenterHolds()
+      .at(-1)
+      ?.then(() => {
+        isSettled = true;
+      });
+
+    await flush();
+    const beforeRead = isSettled;
+    part.heldRead.resolve();
+    await flush();
+
+    expect([beforeRead, isSettled]).toEqual([false, true]);
   });
 
   // Breaks if the start does not seed the review reminder once the load and chat's restore settle.

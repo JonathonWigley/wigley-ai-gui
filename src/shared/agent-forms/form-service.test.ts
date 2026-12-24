@@ -2743,7 +2743,7 @@ describe('routing', () => {
     });
     void routed.session.open(NAMING_ARGS, null, live());
     const id = presenter.latest().formId;
-    vi.spyOn(store, 'saveBody').mockRejectedValue(
+    vi.spyOn(store, 'holdAnswers').mockRejectedValue(
       new Error('could not save form r: EACCES'),
     );
 
@@ -5277,6 +5277,224 @@ describe('afterLoad', () => {
       'The session ended before this open_form ran.',
     );
     expect(presenter.shown).toEqual([]);
+  });
+});
+
+describe('the reopen after an app restart', () => {
+  // A session of a new run whose saved forms are read when `loaded` settles.
+  function restart(
+    more: Parameters<typeof newService>[1] = {},
+    loaded: Promise<void> = Promise.resolve(),
+  ) {
+    const gated = afterLoad(
+      loaded,
+      newService(globalTimers, {
+        log: () => {},
+        clock: { now: () => nowMs },
+        ...more,
+      }),
+    );
+    const session = gated.startSession({ id: 'app-1', info: SESSION });
+    return { gated, session };
+  }
+
+  beforeEach(() => {
+    canWake = true;
+  });
+
+  // Breaks if only a call reopens a saved open form, or reopens them out of
+  // order or blank.
+  it('reopens every form left open, oldest first with its draft, before any call', async () => {
+    const { naming, placement } = saveTwoLeftOpen();
+
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(
+      presenter.shown.map(({ formId, draft }) => ({ formId, draft })),
+    ).toEqual([
+      { formId: naming.id, draft: HALF_BODY },
+      { formId: placement.id, draft: HALF_BODY },
+    ]);
+  });
+
+  // Breaks if a form reopens in a session nothing can wake or that is gone,
+  // for another session, or after it was sent again.
+  it.each<{
+    case: string;
+    arrange?: () => void;
+    act?: (restarted: ReturnType<typeof restart>) => void;
+    loadFails?: boolean;
+  }>([
+    {
+      case: 'the session cannot be woken',
+      arrange: () => {
+        canWake = false;
+      },
+    },
+    {
+      case: 'the session ended before the load',
+      act: ({ session }) => session.end(),
+    },
+    {
+      case: 'the service detached before the load',
+      act: ({ gated }) => void gated.detach(),
+    },
+    { case: 'the load fails', loadFails: true },
+    {
+      case: 'a newer copy was submitted',
+      arrange: () => {
+        nowMs += 1_000_000;
+        saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY);
+      },
+    },
+    {
+      case: 'a newer copy was cancelled',
+      arrange: () => {
+        nowMs += 1_000_000;
+        saveEarlier(NAMING_ARGS, 'cancelled', HALF_BODY);
+      },
+    },
+  ])('reopens nothing when $case', async ({ arrange, act, loadFails }) => {
+    saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    arrange?.();
+    const loaded = Promise.withResolvers<void>();
+    const restarted = restart({}, loaded.promise);
+
+    act?.(restarted);
+    if (loadFails === true) {
+      loaded.reject(new Error('unread'));
+    } else {
+      loaded.resolve();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(presenter.shown).toEqual([]);
+  });
+
+  it("reopens nothing of another session's", async () => {
+    saveEarlier(NAMING_ARGS, 'open', HALF_BODY, {
+      rowId: 'app-2',
+      sessionId: 'session-2',
+      projectDir: '/work/wigley',
+    });
+
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(presenter.shown).toEqual([]);
+  });
+
+  it('reopens only the newer of two open copies', async () => {
+    saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    nowMs += 1_000_000;
+    const newer = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shownIds()).toEqual([newer.id]);
+  });
+
+  // Breaks if one unreadable file stops the others, goes unlogged, or is
+  // never reported to the agent.
+  it('logs a file that no longer parses, reopens the others, and a collect naming it reports it', async () => {
+    const first = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    nowMs = 2_000_000;
+    const unreadable = store.create(
+      OWNER,
+      'unparseable',
+      { heading: 'Old review', items: [] },
+      HALF_BODY,
+      null,
+    );
+    nowMs = 3_000_000;
+    const last = saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
+    const logged: string[] = [];
+
+    const { session } = restart({ log: (line) => logged.push(line) });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shownIds()).toEqual([first.id, last.id]);
+    expect(logged).toEqual([expect.stringContaining(unreadable.id)]);
+    await expect(session.collect(unreadable.id, live())).rejects.toThrow(
+      `${unreadable.id}.json)`,
+    );
+  });
+
+  // Breaks if the logged failure counts as reported to the agent.
+  it('a later collect with no form named reports a file that alone failed to reopen', async () => {
+    const record = store.create(
+      OWNER,
+      'unparseable',
+      { heading: 'Old review', items: [] },
+      HALF_BODY,
+      null,
+    );
+    const { session } = restart();
+    await vi.advanceTimersByTimeAsync(0);
+
+    await expect(session.collect(null, live())).rejects.toThrow(
+      `${record.id}.json) was left open with no answer`,
+    );
+  });
+
+  // Breaks if a later call opens the reopened form a second time.
+  it.each<{
+    case: string;
+    call: (session: AgentFormSession<TestPayload>) => Promise<TestPayload>;
+  }>([
+    { case: 'a collect', call: (session) => session.collect(null, live()) },
+    {
+      case: 'a re-send',
+      call: (session) => session.open(NAMING_ARGS, null, live()),
+    },
+  ])('$case after it attaches to the reopened form', async ({ call }) => {
+    const earlier = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    const { session } = restart();
+
+    const payload = await call(session);
+
+    expect(payload.outcome).toBe('open');
+    expect(shownIds()).toEqual([earlier.id]);
+  });
+
+  // Breaks if answers under review show to the user again, or are lost.
+  it('holds answers under review again, not showing the form', async () => {
+    const record = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    await store.holdAnswers(record, body('reviewed'));
+    const held: unknown[] = [];
+
+    restart({
+      routing: {
+        ...routingTo({ hold: false, holdAnswers: true }),
+        answersHeld: (answers) => held.push(answers),
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(held).toMatchObject([
+      { formId: record.id, body: body('reviewed'), answeredAt: nowMs / 1000 },
+    ]);
+    expect(presenter.shown).toEqual([]);
+    expect((await savedFile(record.id)).outcome).toBe('open');
+    expect(wakes).toEqual([]);
+  });
+
+  it('submits held answers with one wake when no route holds them now', async () => {
+    const record = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    await store.holdAnswers(record, body('reviewed'));
+
+    restart({ routing: SHOWN_HERE });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await savedFile(record.id)).toMatchObject({
+      outcome: 'submitted',
+      body: body('reviewed'),
+      answers_held_at: null,
+    });
+    expect(presenter.shown).toEqual([]);
+    expect(wakes).toHaveLength(1);
   });
 });
 

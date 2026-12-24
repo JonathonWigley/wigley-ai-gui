@@ -73,6 +73,8 @@ export interface SessionList extends Omit<
   | 'addPresenterRoute'
   | 'presenterOf'
   | 'onPresenterChanged'
+  | 'holdPresenters'
+  | 'presentersReady'
 > {
   // `SessionsMainExports.activate`; true when it wrote the rows or the selection.
   activate(sessionId: string): boolean;

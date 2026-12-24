@@ -498,6 +498,10 @@ export interface SessionsMainExports {
   // Runs `listener` at each route's `changed()` (`removed: false`) and first `dispose` (`removed: true`); a listener
   // that throws is logged and the others still run. The `Disposable` stops it.
   onPresenterChanged(listener: (change: PresenterChange) => void): Disposable;
+  // A plugin whose route answers only once something is read passes that read, so `presentersReady` waits for it.
+  holdPresenters(until: Promise<unknown>): void;
+  // Settles once every `holdPresenters` promise passed so far has settled, resolved or rejected; at once with none.
+  presentersReady(): Promise<void>;
 }
 
 export const sessionsMainKey: DependencyKey<

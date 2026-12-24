@@ -138,9 +138,12 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       wake: createChatFormWake(chat, services.log),
       defaultDeadlineSeconds,
       timers: services.timers,
+      log: services.log,
     });
     const primer = afterLoad(
-      Promise.all([loaded, chat.restored()]).then(() => undefined),
+      Promise.all([loaded, chat.restored()]).then(() =>
+        sessions.presentersReady(),
+      ),
       primerForms,
     );
     forms.addOpenFormSource((sessionId) => primerForms.hasOpenForm(sessionId));

@@ -429,6 +429,8 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
       presenterOf: (ownerSessionId) =>
         presenterRoutes.presenterOf(ownerSessionId),
       onPresenterChanged: (listener) => presenterRoutes.onChanged(listener),
+      holdPresenters: (until) => presenterRoutes.hold(until),
+      presentersReady: () => presenterRoutes.ready(),
       holdConnects: (until) => hold.hold(until),
       offlineEnv: (): Readonly<Record<string, string>> =>
         opened === null ? {} : { [OFFLINE_ENV]: offlineCallsFolder },

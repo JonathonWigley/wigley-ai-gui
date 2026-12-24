@@ -5762,6 +5762,120 @@ describe('presenter route', () => {
   );
 });
 
+describe('open forms after an app restart', () => {
+  // Quits the app and starts it again; the function returned reads what the
+  // new run has shown.
+  async function restartApp(routed: ReturnType<typeof startRouted>) {
+    await routed.harness.stop('quit');
+    const shownBefore = routed.harness.sent.length;
+    await routed.harness.restart();
+    await flush();
+    return () =>
+      shownRounds(routed.harness.sent.slice(shownBefore)).map(
+        ({ formId, sessionId, draft }) => ({ formId, sessionId, draft }),
+      );
+  }
+
+  // Every row is one chat holds, so its round returns at once.
+  const HELD_BY_CHAT = { profileOf: () => 'p' };
+
+  // Breaks if only a collect reopens a saved open form: a round that returned
+  // at once has no waiting call to bring it back.
+  it("a session's own form comes back with its draft, and its answers wake the session once", async () => {
+    const routed = startRouted({ ...HELD_BY_CHAT, route: null });
+    await callAskRound(routed.worker).result;
+    const formId = shownRounds(routed.harness.sent)[0]?.formId ?? '';
+    await routed.harness.invoke('draft', formId, DENY_BODY);
+
+    const shown = await restartApp(routed);
+
+    expect(shown()).toEqual([
+      {
+        formId,
+        sessionId: WORKER,
+        draft: { ...DENY_BODY, memory_review_answers: [] },
+      },
+    ]);
+    routed.harness.invoke('finish', formId, {
+      kind: 'submitted',
+      body: DENY_BODY,
+    });
+    await flush();
+    expect(
+      routed.sent.filter(({ text }) => text.includes(formId)),
+    ).toHaveLength(1);
+    await routed.harness.stop();
+  });
+
+  it('a form held for its manager comes back held, never shown to the user', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    await callAskRound(routed.worker).result;
+    const roundId = heldRoundId(routed);
+    expect(roundId).not.toBe('');
+
+    const shown = await restartApp(routed);
+
+    expect(heldRoundId(routed)).toBe(roundId);
+    expect(shown()).toEqual([]);
+    await routed.harness.stop();
+  });
+
+  it('a form passed to the user comes back in the manager session', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    await callAskRound(routed.worker).result;
+    const formId = heldRoundId(routed);
+    await callTool(routed.presenter, 'pass_round', {
+      round_id: formId,
+      items: researchedItemsOf(FIRST_ROUND_ARGS),
+    });
+
+    const shown = await restartApp(routed);
+
+    expect(shown().map((form) => [form.formId, form.sessionId])).toEqual([
+      [formId, PRESENTER],
+    ]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if forms reopen before a held route can answer: the user would see
+  // the form before its manager is known.
+  it('a held form is not shown while its manager is not yet known', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    await callAskRound(routed.worker).result;
+    const roundId = heldRoundId(routed);
+    const route = routed.sessions.routes.get(WORKER) as PresenterRoute;
+    const read = Promise.withResolvers<void>();
+    routed.sessions.routes.delete(WORKER);
+    routed.sessions.holdPresenters(read.promise);
+
+    const shown = await restartApp(routed);
+    expect(shown()).toEqual([]);
+    routed.sessions.routes.set(WORKER, route);
+    read.resolve();
+    await flush();
+
+    expect(shown()).toEqual([]);
+    expect(heldRoundId(routed)).toBe(roundId);
+    await routed.harness.stop();
+  });
+
+  // Breaks if the submit is not saved as one: the user would be asked again.
+  it('answers under review come back to the manager, not to the user', async () => {
+    const routed = startRouted(HELD_BY_CHAT);
+    const { roundId } = await submitHeldAnswers(routed);
+
+    const shown = await restartApp(routed);
+    await callTool(routed.presenter, 'release_round', { round_id: roundId });
+
+    expect(shown()).toEqual([]);
+    expect(await savedRound(routed, roundId)).toMatchObject({
+      outcome: 'submitted',
+      body: DENY_BODY,
+    });
+    await routed.harness.stop();
+  });
+});
+
 describe('forms layouts registration', () => {
   it('writeLands_ThenDispose_RegistersThenDisposesIt', async () => {
     const { land, layouts, events } = registrationSetup();

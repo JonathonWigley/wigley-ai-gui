@@ -167,9 +167,12 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
       defaultDeadlineSeconds,
       timers: services.timers,
       autoAnswer: audioPickerAutoAnswer((id) => chat.isHeadless(id)),
+      log: services.log,
     });
     const service = afterLoad(
-      Promise.all([loaded, chat.restored()]).then(() => undefined),
+      Promise.all([loaded, chat.restored()]).then(() =>
+        sessions.presentersReady(),
+      ),
       pickerForms,
     );
     forms.addOpenFormSource((sessionId) => pickerForms.hasOpenForm(sessionId));

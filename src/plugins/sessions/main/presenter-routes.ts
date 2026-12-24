@@ -10,17 +10,20 @@ export interface PresenterRoutes {
   add(route: Route): PresenterRouteHandle;
   presenterOf(ownerSessionId: string): PresenterRoute | null;
   onChanged(listener: (change: PresenterChange) => void): Disposable;
+  hold(until: Promise<unknown>): void;
+  ready(): Promise<void>;
 }
 
 // The presenter routes other plugins register, by the rules of
-// `SessionsMainExports.addPresenterRoute`, `presenterOf` and
-// `onPresenterChanged`. Each call of `add` and `onChanged` is its own
+// `SessionsMainExports.addPresenterRoute`, `presenterOf`,
+// `onPresenterChanged`, `holdPresenters` and `presentersReady`. Each call of `add` and `onChanged` is its own
 // registration, so one function added twice is two.
 export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
   const routes: { route: Route }[] = [];
   const listeners = new Set<{
     listener: (change: PresenterChange) => void;
   }>();
+  let held = Promise.resolve();
   const fireListeners = (change: PresenterChange) => {
     // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
     for (const registration of [...listeners]) {
@@ -72,5 +75,9 @@ export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
       listeners.add(registration);
       return { dispose: () => listeners.delete(registration) };
     },
+    hold(until) {
+      held = Promise.allSettled([held, until]).then(() => undefined);
+    },
+    ready: () => held,
   };
 }

@@ -351,7 +351,11 @@ function createForms(
   });
   // The wake's `canWake` reads chat's rows, so no call runs before chat's
   // restore reopens them: a restored session's round would wait otherwise.
-  const ready = Promise.all([loaded, chat.restored()]).then(() => undefined);
+  // Saved rounds reopen then too, so it also waits for the presenter routes: a
+  // round held for a reviewer would show to the user before its route answers.
+  const ready = Promise.all([loaded, chat.restored()]).then(() =>
+    sessions.presentersReady(),
+  );
   return {
     forms: withAskRoundRules(
       withKnownLayouts(afterLoad(ready, agentsService), kinds, layoutNames),

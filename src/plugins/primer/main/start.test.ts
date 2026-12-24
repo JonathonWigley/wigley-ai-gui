@@ -194,6 +194,39 @@ describe('primer main part', () => {
     ).toEqual([]);
   });
 
+  // Breaks if a primer left open waits for a call to come back.
+  it('an open primer comes back after a quit and restart', async () => {
+    const sessions = toolSessionsFake();
+    const harness = startMainPart(primerMainPart, {
+      dependencies: [
+        fakeChat(undefined, { profileOf: () => 'p' }),
+        sessions.dependency,
+        fakeForms().dependency,
+      ],
+      services: {
+        homeDir: '/home/user',
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+    const shownIds = () =>
+      harness.sent
+        .filter((sent) => sent.message === 'formShown')
+        .map((sent) => (sent.data as { formId: string }).formId);
+    await sessions.connect('a').call('open_primer', SAMPLE_PRIMER_ARGS, {
+      toolUseId: null,
+      signal: new AbortController().signal,
+    });
+    const [formId] = shownIds();
+
+    await harness.stop('quit');
+    await harness.restart();
+    await flush();
+
+    expect(shownIds()).toEqual([formId, formId]);
+    await harness.stop();
+  });
+
   it('mayStop names the open primer until it resolves', async () => {
     const homeDir = '/home/user';
     const harness = startMainPart(primerMainPart, {

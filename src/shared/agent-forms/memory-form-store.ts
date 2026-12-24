@@ -77,6 +77,14 @@ export function createMemoryFormStore(
       }
       return Promise.resolve();
     },
+    holdAnswers: (record, body) => {
+      if (!isFinished(record)) {
+        record.body = body;
+        record.answers_held_at = clock.now() / 1000;
+        stamp(record);
+      }
+      return Promise.resolve();
+    },
     finish: (
       record,
       outcome,
@@ -91,6 +99,7 @@ export function createMemoryFormStore(
       record.rework = rework;
       record.cancelled_by = cancelledBy;
       record.finished = clock.now() / 1000;
+      record.answers_held_at = null;
       stamp(record);
     },
     markReturned: (record) => {
@@ -103,6 +112,7 @@ export function createMemoryFormStore(
     },
     sentBack: (record, body, callouts) => {
       record.sent_back.push(sentBackEntry(body, callouts, clock));
+      record.answers_held_at = null;
       stamp(record);
     },
     reviewed: (record, review) => {

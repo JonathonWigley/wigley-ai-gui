@@ -794,9 +794,9 @@ row shows it. The demo step's managers are not chat-only.
   running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
   ending) shows each held form where the new route says.
 - **Held until reviewed**: a held round stays held until the manager calls `pass_round`, `send_back_round` or
-  `answer_round` for it; a passed round left open over an app restart reopens shown to the user, not held again,
-  and held answers until it calls `release_round` or `return_round`, or until the manager's process stops. A turn
-  end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
+  `answer_round` for it. A round left open over an app restart reopens by itself: held again, or shown to the user
+  when a review had passed it, and held answers are held again. Held answers wait until it calls `release_round` or
+  `return_round`, or until the manager's process stops. A turn end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
   stops, a held round shows to the user in the manager's popup at once, as when the manager is not running, and held
   answers go on to the worker unchanged. A hand-off whose final receipt is `dropped` (the manager was closed or
   removed) or `recorded` releases its form at once, so a held form never waits with no way out. A `read` receipt
