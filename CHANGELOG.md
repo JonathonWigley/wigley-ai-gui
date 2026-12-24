@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.143.0 — 2026-12-24
+
 ### Changed
 
 - Own restart has a switch for worker sessions, `own-restart.workers`, and one for managers, `own-restart.managers`, in place of `own-restart.on`. Both are off by default, and a session whose switch is off is compacted as before. A session that is neither a worker nor a manager is always compacted.
