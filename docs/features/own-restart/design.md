@@ -42,16 +42,17 @@ holds the queue, and starts and ends processes. With `own-restart.on` off, every
 | `src/shared/agent-forms/` | the ownership rule |
 | `src/plugins/claude-code/` | the tier and size of a model, the cache lifetime, the end of a message |
 
-`own-restart` depends on chat. It drives it through `writeNote`, `swapConversation` and, after failed notes, `compact`,
+`own-restart` depends on chat. It drives it through `writeNote`, `swapConversation` and, after a failed restart, `compact`,
 and also uses `addSendGate`, `addRestartGate` and `restartFacts`. How a conversation
 starts stays behind `swapConversation`, so a fork can replace a fresh start later. Both hold the row for as long as
 their promise is open, the script call they are handed included, so no message slips between the note turn and the swap.
 Chat finishes or undoes a swap by itself after an app start, from its own record; `own-restart` is not asked. The
-note-ready state and the count of failed notes are `own-restart`'s own, saved in its data folder with the conversation
-id they belong to (`note-state.json`). Beside them `lastFailure` keeps when and why the last note or swap failed
-(`at`, `why`), the first reason given in that run; a refused swap, which counts as no failure, is kept too. A
-compaction resets the count and keeps `lastFailure`, which goes when a restart succeeds, on `/clear` and when the row
-closes.
+note-ready state, the count of notes that were never saved and `restartFailed` are `own-restart`'s own, saved in its data
+folder with the conversation id they belong to (`note-state.json`). Beside them `lastFailure` keeps when and why the last
+note or swap failed (`at`, `why`), the first reason given in that run; a refused swap's is kept
+too. An undone swap, a failed build and a refused swap set `restartFailed`. A finished compaction clears it and resets the
+count, and keeps `lastFailure`; a compaction that only starts leaves a state with `restartFailed` as it is. All of it goes
+when a restart succeeds, on `/clear`, when the conversation is carried and when the row closes.
 
 The `/restart` command asks a **restart gate**, chosen by the same rule as the send gate: `own-restart` first, then
 today's compaction gate where that rule asks `auto-compact`'s, and when the switch is off.
@@ -74,9 +75,12 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 
 ## The note turn
 
+- A rest takes no note while the row's stage goes on by clearing the chat: the clear would throw the note away. A send
+  there still asks for one.
 - Chat writes the prompt to the process directly. It asks no send prefix and emits no `messageSent`.
-- The `compaction` slot holds a `restart` trigger from the start of the note turn to the end of the swap. A compaction
-  Claude Code starts itself never overwrites it: that ends the note turn as failed, and its events go out as usual.
+- The `compaction` slot holds a `note` trigger in the note turn, and a `restart` trigger from the swap's start to its end.
+  A compaction Claude Code starts itself never overwrites it: that ends the note turn as failed, and its events go out as
+  usual.
 - Chat emits no `turnStarted` or `turnFinished`. Of the agent events it forwards `usage` and `sessionEnded`. It emits
   `noteTurnFinished` at the end.
 - The note is the text of the first main message that ends the turn. The adapter reports that point from the
@@ -92,7 +96,8 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 1. Mark the first waiting message and hold the rest.
 2. Run `carry-over build`, stopped after 60 seconds (`BUILD_TIMEOUT_MS`). It reads the whole transcript: a 303 MB one
    took 9 to 22 seconds, by how busy the machine was. The message waits meanwhile, and a send-now ends the wait. The other
-   three commands read no transcript and keep limits of 2 to 5 seconds. A failed build gives the swap up.
+   three commands read no transcript and keep limits of 2 to 5 seconds. A failed build gives the swap up: the message goes
+   to the old conversation at once, no second note is asked, and the compaction runs at the next rest.
 3. Save the swap record and take the message off the queue, in one awaited write of the row.
 4. End the old process and wait for its end. `running` stays true to the end of the swap or its undo. The process ends
    normally: its input closes, its `SessionEnd` hooks finish, and it exits, all before step 5 starts the new one, since
@@ -156,8 +161,11 @@ the box. When the new conversation's history shows it took the first message in,
 conversation instead. Undo ends the new process, sets the old id back as carried, resumes the old conversation and sends
 the message to it. The old conversation resumes only once no process of the swap runs: one whose end is not known is
 ended through the session host first. When the host cannot say so either, nothing starts: the row rests, the message
-goes to the box, and the next send asks the host again before it starts a process. An undone swap counts as a failed
-note, so a new process that never starts ends in a compaction rather than a note and a failed swap at every trigger.
+goes to the box, and the next send asks the host again before it starts a process.
+
+After a failed restart (an undone swap, a failed build or a refused swap) the app never asks for another note in that
+conversation. A send goes at once, and the ordinary compaction runs at the next rest. A note that a refused swap left
+ready is still used by the next send if no turn has run.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
 step 3 on the swap finishes, then the new turn stops.
@@ -243,8 +251,8 @@ a conversation is found by following its items back. No script reads it: the ses
 
 ## What Chat shows
 
-- From the note turn to the end of the swap the status reads `Restarting…`, and a waiting message reads
-  `sends after restart`.
+- From the swap's start to its end the status reads `Restarting…`, and a waiting message reads `sends after restart`. In
+  the note turn the row reads as in any turn, and a waiting message as any waiting message.
 - After it, one dim line: `Restarted 202k → 29k · auto · 9s`. A click opens the carried text, which the page asks main for
   by entry id; main reads the path saved with the entry. The look is `look/mock-closed.png` and `look/mock-open.png`,
   option 1, in the type and colour of `look/reference-compaction-line.png`.

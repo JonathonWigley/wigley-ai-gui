@@ -180,9 +180,16 @@ async function setUp(saved: Partial<NoteState> | null = null) {
   const row: {
     isCovered: boolean;
     hasQueued: boolean;
+    clearsNext: boolean;
     host: string;
     usage: UsageAgentEvent | null;
-  } = { isCovered: true, hasQueued: false, host: HOST, usage: USAGE };
+  } = {
+    isCovered: true,
+    hasQueued: false,
+    clearsNext: false,
+    host: HOST,
+    usage: USAGE,
+  };
   const gather = {
     decide: (input: DecideInput) => Promise.resolve(input),
     live: () => Promise.resolve(LIVE_INPUT),
@@ -250,6 +257,7 @@ async function setUp(saved: Partial<NoteState> | null = null) {
     log,
     isCovered: () => row.isCovered,
     hasQueued: () => row.hasQueued,
+    clearsNext: () => row.clearsNext,
     hostOf: () => row.host,
     contextTokensOf: (hostSessionId) =>
       hostSessionId === row.host ? (row.usage?.contextTokens ?? null) : null,
@@ -308,6 +316,7 @@ async function setUp(saved: Partial<NoteState> | null = null) {
         note && {
           isReady: note.isReady,
           failures: note.failures,
+          restartFailed: note.restartFailed,
         }
       );
     },
@@ -315,7 +324,7 @@ async function setUp(saved: Partial<NoteState> | null = null) {
 }
 
 type Test = Awaited<ReturnType<typeof setUp>>;
-type KeptNote = Pick<NoteState, 'isReady' | 'failures'>;
+type KeptNote = Pick<NoteState, 'isReady' | 'failures' | 'restartFailed'>;
 
 function answerOf(verdict: WaitVerdict | null): Promise<WaitOutcome> {
   if (verdict === null) {
@@ -621,18 +630,18 @@ describe('the swap', () => {
       kept: null,
     },
     {
-      given: 'undone, the first failure',
+      given: 'undone, with no failed note',
       failures: 0,
       act: answerSwap('undone'),
       answer: TAKEN,
-      kept: { isReady: false, failures: 1 },
+      kept: { isReady: false, failures: 0, restartFailed: true },
     },
     {
-      given: 'undone, after two failures',
+      given: 'undone, after two failed notes',
       failures: 2,
       act: answerSwap('undone'),
       answer: TAKEN,
-      kept: { isReady: false, failures: 3 },
+      kept: { isReady: false, failures: 2, restartFailed: true },
     },
     {
       given: 'refused, build answered null',
@@ -641,14 +650,14 @@ describe('the swap', () => {
         test.replies.build = () => Promise.resolve(null);
       },
       answer: SEND,
-      kept: { isReady: false, failures: 2 },
+      kept: { isReady: false, failures: 1, restartFailed: true },
     },
     {
       given: 'refused for another reason',
       failures: 1,
       act: answerSwap('refused'),
       answer: SEND,
-      kept: { isReady: true, failures: 1 },
+      kept: { isReady: true, failures: 1, restartFailed: true },
     },
     {
       given: 'refused for another reason, a turn started in it',
@@ -660,7 +669,7 @@ describe('the swap', () => {
         };
       },
       answer: SEND,
-      kept: { isReady: false, failures: 1 },
+      kept: { isReady: false, failures: 1, restartFailed: true },
     },
     {
       given: 'stopped',
@@ -681,7 +690,6 @@ describe('the swap', () => {
   it.each<{
     given: string;
     act: (test: Test) => void;
-    failures: number;
     why: string;
   }>([
     {
@@ -697,7 +705,6 @@ describe('the swap', () => {
           return 'refused';
         };
       },
-      failures: 1,
       why: 'swap: timed out',
     },
     {
@@ -708,18 +715,16 @@ describe('the swap', () => {
           return Promise.resolve('undone');
         };
       },
-      failures: 1,
       why: 'swap: its turn did not start',
     },
     {
-      given: 'a refused swap, which counts as no failure',
+      given: 'a refused swap',
       act: (test) => {
         test.replies.swap = (_build, onFailed) => {
           onFailed?.('not started: background work');
           return Promise.resolve('refused');
         };
       },
-      failures: 0,
       why: 'swap: not started: background work',
     },
   ])('swap_Failure_WhyOutlivesACompaction: $given', async (row) => {
@@ -733,8 +738,14 @@ describe('the swap', () => {
     await tick();
 
     const lastFailure = { at: NOW, why: row.why };
-    expect(failed).toMatchObject({ failures: row.failures, lastFailure });
-    expect(await test.storedNote()).toMatchObject({ failures: 0, lastFailure });
+    expect(failed).toMatchObject({
+      failures: 0,
+      restartFailed: true,
+      lastFailure,
+    });
+    const compacted = await test.storedNote();
+    expect(compacted).toMatchObject({ failures: 0, lastFailure });
+    expect(compacted).not.toHaveProperty('restartFailed');
   });
 });
 
@@ -827,6 +838,112 @@ describe('a rest', () => {
     await test.rest();
 
     expect(test.calls).toEqual(row.calls);
+  });
+
+  it('rest_ClearsNext_TakesNoNoteTheSendDoes', async () => {
+    const test = await setUp();
+    test.row.clearsNext = true;
+    test.replies.decide = () => Promise.resolve(NOTE);
+
+    await test.rest();
+    const callsAtRest = [...test.calls];
+    await expect(test.send()).resolves.toEqual(TAKEN);
+
+    expect(callsAtRest).toEqual(['decide']);
+    expect(test.calls).toEqual(['decide', ...NOTE_AND_SWAP]);
+  });
+});
+
+describe('a failed restart', () => {
+  const FAILED: Partial<NoteState> = {
+    failures: 1,
+    restartFailed: true,
+    lastFailure: { at: NOW, why: 'swap: timed out' },
+  };
+
+  it.each<{ given: string; isTaken: boolean }>([
+    { given: 'the compaction taken', isTaken: true },
+    { given: 'the compaction refused', isTaken: false },
+  ])('rest_NoteVerdict_CompactsUntilOneFinishes: $given', async (row) => {
+    const test = await setUp(FAILED);
+    test.replies.decide = () => Promise.resolve(NOTE);
+    test.replies.compact = () => row.isTaken;
+
+    await test.rest();
+
+    expect(test.calls).toEqual(['decide', 'compact']);
+    expect(test.compactReasons).toEqual(['large · 202k']);
+    await expect(test.keptNote()).resolves.toEqual({
+      isReady: false,
+      failures: 1,
+      restartFailed: true,
+    });
+
+    test.runs.compacted(ROW);
+    await tick();
+    await test.rest();
+
+    expect(test.calls).toEqual([
+      'decide',
+      'compact',
+      'decide',
+      'notePrompt',
+      'writeNote',
+      'checkNote',
+    ]);
+  });
+
+  it.each<{ given: string; ask: (test: Test) => Promise<WaitOutcome> }>([
+    { given: 'a send', ask: (test) => test.send() },
+    { given: '/restart', ask: (test) => test.restart() },
+  ])('gate_NoteVerdict_PassesOn: $given', async ({ ask }) => {
+    const test = await setUp(FAILED);
+    test.replies.decide = () => Promise.resolve(NOTE);
+
+    await expect(ask(test)).resolves.toEqual(NEXT);
+
+    expect(test.calls).toEqual(['decide']);
+  });
+
+  it.each<{
+    given: string;
+    ask: (test: Test) => unknown;
+    calls: Call[];
+  }>([
+    {
+      given: 'at rest',
+      ask: (test) => test.rest(),
+      calls: ['decide', 'compact'],
+    },
+    {
+      given: 'at a send',
+      ask: (test) => test.send(),
+      calls: ['decide'],
+    },
+  ])('compactVerdict_Started_StateKept: $given', async ({ ask, calls }) => {
+    const test = await setUp(FAILED);
+    test.replies.decide = () => Promise.resolve(COMPACT);
+
+    await ask(test);
+
+    expect(test.calls).toEqual(calls);
+    await expect(test.keptNote()).resolves.toEqual({
+      isReady: false,
+      failures: 1,
+      restartFailed: true,
+    });
+  });
+
+  it('failedBuild_LaterRest_CompactsWithNoSecondNote', async () => {
+    const test = await setUp({ isReady: true });
+    test.replies.build = () => Promise.resolve(null);
+    await expect(test.send()).resolves.toEqual(SEND);
+    test.runs.turnStarted(ROW);
+    test.replies.decide = () => Promise.resolve(NOTE);
+
+    await test.rest();
+
+    expect(test.calls).toEqual(['swap', 'build', 'decide', 'compact']);
   });
 });
 
@@ -1155,22 +1272,22 @@ describe('the note', () => {
       failures: 3,
     },
     {
-      given: 'an undone swap adds one',
+      given: 'an undone swap adds none',
       isReady: true,
       act: (test) => {
         answerSwap('undone')(test);
         return test.send();
       },
-      failures: 3,
+      failures: 2,
     },
     {
-      given: 'a failed build adds one',
+      given: 'a failed build adds none',
       isReady: true,
       act: (test) => {
         test.replies.build = () => Promise.resolve(null);
         return test.send();
       },
-      failures: 3,
+      failures: 2,
     },
     {
       given: 'a stopped note adds none',
@@ -1259,6 +1376,7 @@ describe('a gather that throws', () => {
     answer: WaitOutcome;
     calls: Call[];
     failures: number;
+    restartFailed?: true;
   }>([
     {
       script: 'decide',
@@ -1279,7 +1397,8 @@ describe('a gather that throws', () => {
       isReady: true,
       answer: SEND,
       calls: ['swap'],
-      failures: 2,
+      failures: 1,
+      restartFailed: true,
     },
   ])('gather_Throws_IsThatScriptsFailure: $script', async (row) => {
     const test = await setUp({ isReady: row.isReady, failures: 1 });
@@ -1298,6 +1417,7 @@ describe('a gather that throws', () => {
     await expect(test.keptNote()).resolves.toEqual({
       isReady: false,
       failures: row.failures,
+      restartFailed: row.restartFailed,
     });
   });
 });

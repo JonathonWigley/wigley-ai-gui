@@ -44,7 +44,12 @@ import {
 } from '../../managers/contract';
 import { initiativeOf } from '../../managers/contract.test-support';
 import { sessionsMainKey } from '../../sessions/contract';
-import { type SessionFlow, workflowFlowsSlot } from '../../workflow/contract';
+import {
+  type DeclaredWorkflow,
+  type SessionFlow,
+  workflowDeclaredSlot,
+  workflowFlowsSlot,
+} from '../../workflow/contract';
 import type { DecideFacts, LiveFacts, Verdict } from './carry-over';
 import type { NoteState } from './note-state';
 import { ownRestartMainPart } from './start';
@@ -975,6 +980,60 @@ describe('ownRestartMainPart', () => {
       expect(decideAsks(part).map((facts) => facts.event)).toEqual(
         Array<string>(asks).fill('rest'),
       );
+    },
+  );
+
+  it.each<{ kind: 'clearAndSend' | 'send'; calls: string[] }>([
+    { kind: 'clearAndSend', calls: ['decide'] },
+    { kind: 'send', calls: ['decide', 'note-prompt'] },
+  ])(
+    'rest_StageGoesOnBy_NoteUnlessItClears: $kind',
+    async ({ kind, calls }) => {
+      const part = startPart();
+      const { state, processes } = part.harness;
+      const workflow: DeclaredWorkflow = {
+        id: 'sample',
+        pluginName: 'wigley',
+        planFormat: null,
+        decl: {
+          id: 'sample',
+          label: 'Sample',
+          badge: 'S',
+          order: 1,
+          claims: [],
+          sidePane: { kind: 'plan', title: 'Plan' },
+          actions: { make: { kind, label: 'Make' } },
+          stages: [
+            {
+              id: 'plan',
+              label: 'Plan',
+              status: 'ready',
+              enter: [],
+              actions: ['make'],
+              auto: 'make',
+            },
+          ],
+        },
+      };
+      state.publish(workflowDeclaredSlot).set('sample', workflow);
+      state.publish(workflowFlowsSlot).set(ROW, flowOf(ROW));
+      processes.script('carry-over', ['decide'], {
+        code: 0,
+        stdout: JSON.stringify({
+          version: 1,
+          action: 'note',
+          reason: 'large',
+          checkAt: null,
+        }),
+        stderr: '',
+        timedOut: false,
+      });
+
+      emit(part, turnFinished('idle'));
+      part.harness.advance(0);
+      await flush();
+
+      expect(processes.runs.map(({ args }) => args[0])).toEqual(calls);
     },
   );
 

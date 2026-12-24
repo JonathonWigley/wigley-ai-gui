@@ -52,6 +52,7 @@ export interface RowRunsDeps {
   log: PluginLog;
   isCovered(rowId: string): boolean;
   hasQueued(rowId: string): boolean;
+  clearsNext(rowId: string): boolean;
   hostOf(rowId: string): string | null;
   contextTokensOf(hostSessionId: string): number | null;
   decideInput(rowId: string, ask: DecideAsk): Promise<DecideInput>;
@@ -226,6 +227,23 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     });
   }
 
+  function markRestartFailed(run: Run, notes: NoteStates) {
+    changeNoteOf(run, notes, (states, rowId, hostSessionId) => {
+      void states.save(rowId, {
+        hostSessionId,
+        isReady: false,
+        reason: '',
+        failures: states.of(rowId, hostSessionId)?.failures ?? 0,
+        restartFailed: true,
+        lastFailure: failureOf(run),
+      });
+    });
+  }
+
+  function hasRestartFailed(run: Run, notes: NoteStates): boolean {
+    return notes.of(run.rowId, run.hostSessionId)?.restartFailed === true;
+  }
+
   function failureOf(run: Run): NoteFailure {
     return {
       at: deps.clock.now(),
@@ -362,17 +380,21 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
         changeNoteOf(run, notes, forgetNote);
         return;
       case 'undone':
-        countFailure(run, notes);
+        markRestartFailed(run, notes);
         return;
       case 'refused':
         if (hasBuildFailed) {
-          countFailure(run, notes);
+          markRestartFailed(run, notes);
           return;
         }
         changeNoteOf(run, notes, (states, rowId, hostSessionId) => {
           const note = states.of(rowId, hostSessionId);
           if (note !== null) {
-            void states.save(rowId, { ...note, lastFailure: failureOf(run) });
+            void states.save(rowId, {
+              ...note,
+              restartFailed: true,
+              lastFailure: failureOf(run),
+            });
           }
         });
         if (run.sawTurnInSwap) {
@@ -438,10 +460,12 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       case 'none':
         return isBusyOrScheduled(facts) ? NEXT : SEND;
       case 'compact':
-        changeNoteOf(run, notes, forgetNote);
+        if (!hasRestartFailed(run, notes)) {
+          changeNoteOf(run, notes, forgetNote);
+        }
         return { action: 'compact', reason: compactReason(decision) };
       case 'note': {
-        if (isSlash) {
+        if (isSlash || hasRestartFailed(run, notes)) {
           return NEXT;
         }
         const { reason } = verdict;
@@ -471,10 +495,20 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       case 'none':
         return;
       case 'note':
+        if (deps.clearsNext(run.rowId)) {
+          return;
+        }
+        if (hasRestartFailed(run, notes)) {
+          deps.chat.compact(run.rowId, compactReason(decision));
+          return;
+        }
         await takeNote(run, notes, facts.role, verdict.reason);
         return;
       case 'compact':
-        if (deps.chat.compact(run.rowId, compactReason(decision))) {
+        if (
+          deps.chat.compact(run.rowId, compactReason(decision)) &&
+          !hasRestartFailed(run, notes)
+        ) {
           changeNoteOf(run, notes, forgetNote);
         }
         return;

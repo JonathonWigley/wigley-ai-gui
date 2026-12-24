@@ -11,7 +11,7 @@ import {
   type ManagersState,
   needsYou,
 } from '../../managers/contract';
-import type { SessionFlow } from '../../workflow/contract';
+import type { DeclaredWorkflow, SessionFlow } from '../../workflow/contract';
 import type { CarryRole, DecideFacts, LiveFacts } from './carry-over';
 import type { NoteState } from './note-state';
 
@@ -101,6 +101,18 @@ export function liveFacts(input: LiveInput): LiveFacts {
     configDir: input.configDir,
     cwd: facts.projectDir,
   };
+}
+
+export function clearsNext(
+  flow: SessionFlow | null,
+  workflow: DeclaredWorkflow | null,
+): boolean {
+  if (flow === null || flow.base !== null || workflow === null) {
+    return false;
+  }
+  const { stages, actions } = workflow.decl;
+  const auto = stages.find(({ id }) => id === flow.stage)?.auto;
+  return auto !== undefined && actions?.[auto]?.kind === 'clearAndSend';
 }
 
 export function carryRoleOf(rowId: string, managers: ManagersState): CarryRole {

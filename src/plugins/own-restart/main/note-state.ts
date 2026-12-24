@@ -15,6 +15,7 @@ export interface NoteState {
   isReady: boolean;
   reason: string;
   failures: number;
+  restartFailed?: true;
   lastFailure?: NoteFailure;
 }
 
@@ -39,6 +40,7 @@ function isNoteState(value: unknown): value is NoteState {
     typeof value.isReady === 'boolean' &&
     typeof value.reason === 'string' &&
     isWholeNumber(value.failures) &&
+    (value.restartFailed === undefined || value.restartFailed === true) &&
     (value.lastFailure === undefined || isNoteFailure(value.lastFailure))
   );
 }

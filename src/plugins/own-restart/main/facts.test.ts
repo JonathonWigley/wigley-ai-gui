@@ -5,9 +5,14 @@ import type { RestartFacts } from '../../chat/contract';
 import type { RowForm } from '../../forms/contract';
 import type { Initiative, ManagersState } from '../../managers/contract';
 import { initiativeOf as sampleInitiative } from '../../managers/contract.test-support';
-import type { SessionFlow, StageReview } from '../../workflow/contract';
+import type {
+  DeclaredWorkflow,
+  SessionFlow,
+  StageReview,
+} from '../../workflow/contract';
 import type { DecideFacts, LiveFacts } from './carry-over';
 import {
+  clearsNext,
   decideFacts,
   type DecideInput,
   liveFacts,
@@ -248,6 +253,88 @@ const MANAGER_INPUT: LiveInput = {
     ],
   ]),
 };
+
+const WORKFLOW: DeclaredWorkflow = {
+  id: 'wigley:feature',
+  pluginName: 'wigley',
+  planFormat: null,
+  decl: {
+    id: 'feature',
+    label: 'Feature',
+    badge: 'F',
+    order: 1,
+    claims: [],
+    sidePane: { kind: 'plan', title: 'Plan' },
+    actions: {
+      make: { kind: 'clearAndSend', label: 'Make' },
+      ask: { kind: 'send', label: 'Ask' },
+    },
+    stages: [
+      {
+        id: 'plan',
+        label: 'Plan',
+        status: 'ready',
+        enter: [],
+        actions: ['make'],
+        auto: 'make',
+      },
+      {
+        id: 'spec',
+        label: 'Spec',
+        status: 'ready',
+        enter: [],
+        actions: ['ask'],
+        auto: 'ask',
+      },
+      {
+        id: 'review',
+        label: 'Review',
+        status: 'ready',
+        enter: [],
+        actions: ['make'],
+      },
+    ],
+  },
+};
+
+describe('clearsNext', () => {
+  it.each<{
+    given: string;
+    flow: SessionFlow | null;
+    workflow?: null;
+    expected: boolean;
+  }>([
+    {
+      given: 'an auto action that clears',
+      flow: flowOf('row-1'),
+      expected: true,
+    },
+    {
+      given: 'an auto action of another kind',
+      flow: flowOf('row-1', { stage: 'spec' }),
+      expected: false,
+    },
+    {
+      given: 'no auto action',
+      flow: flowOf('row-1', { stage: 'review' }),
+      expected: false,
+    },
+    {
+      given: 'an unknown workflow',
+      flow: flowOf('row-1'),
+      workflow: null,
+      expected: false,
+    },
+    { given: 'no flow', flow: null, expected: false },
+    {
+      given: 'a flow with a base',
+      flow: flowOf('row-1', { base: MANAGER_BASE }),
+      expected: false,
+    },
+  ])('clearsNext_$given', ({ flow, workflow = WORKFLOW, expected }) => {
+    expect(clearsNext(flow, workflow)).toBe(expected);
+  });
+});
 
 describe('decideFacts', () => {
   it('decideFacts_Full_MatchesTheContract', () => {

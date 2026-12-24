@@ -16,6 +16,8 @@ const FAILED: NoteState = {
   lastFailure: { at: 1000, why: 'swap: carry-over build failed: timed out' },
 };
 
+const RESTART_FAILED: NoteState = { ...FAILED, restartFailed: true };
+
 describe('loadNoteStates', () => {
   it('load_SavedFile_ReadsGoodStatesOnly', async () => {
     const data = createMemoryFiles();
@@ -24,8 +26,10 @@ describe('loadNoteStates', () => {
       NOTE_STATE_FILE,
       JSON.stringify({
         'row-bad': { ...READY, failures: 'two' },
+        'row-bad-restart': { ...FAILED, restartFailed: false },
         'row-1': READY,
         'row-2': FAILED,
+        'row-3': RESTART_FAILED,
       }),
     );
 
@@ -33,7 +37,12 @@ describe('loadNoteStates', () => {
 
     expect(states.of('row-1', 'host-a')).toEqual(READY);
     expect(states.of('row-2', 'host-a')).toEqual(FAILED);
+    expect(states.of('row-3', 'host-a')).toEqual(RESTART_FAILED);
     expect(states.of('row-bad', 'host-a')).toBeNull();
-    expect(logged).toEqual([expect.stringContaining('row-bad')]);
+    expect(states.of('row-bad-restart', 'host-a')).toBeNull();
+    expect(logged).toEqual([
+      expect.stringContaining('row-bad'),
+      expect.stringContaining('row-bad-restart'),
+    ]);
   });
 });

@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A long session reads `Restarting…`, and a waiting message `sends after restart`, only while the restart itself runs, not while its note is being written.
+- A long session whose own restart failed is compacted at its next rest, and is never asked for a second note.
+- A long session writes no restart note just before its chat is cleared, as at the move into make.
+
 ## 1.141.1 — 2026-12-23
 
 ### Fixed

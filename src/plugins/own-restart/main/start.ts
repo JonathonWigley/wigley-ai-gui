@@ -28,11 +28,14 @@ import {
   managersStateSlot,
 } from '../../managers/contract';
 import { sessionsMainKey } from '../../sessions/contract';
-import { workflowFlowsSlot } from '../../workflow/contract';
+import {
+  workflowDeclaredSlot,
+  workflowFlowsSlot,
+} from '../../workflow/contract';
 import { ownRestartManifest } from '../manifest';
 import { createCarryOver } from './carry-over';
 import { addDriveActions } from './drive-actions';
-import type { DecideInput, LiveInput } from './facts';
+import { clearsNext, type DecideInput, type LiveInput } from './facts';
 import { loadNoteStates } from './note-state';
 import { createRowRuns, type DecideAsk } from './row-runs';
 import { ownRestartSelfTestScript } from './selftest-script';
@@ -57,6 +60,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     const queued = api.state.read(chatQueuedSlot);
     const sessions = api.state.read(chatSessionSlot);
     const flows = api.state.read(workflowFlowsSlot);
+    const declaredWorkflows = api.state.read(workflowDeclaredSlot);
     const managers = api.state.read(managersStateSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
     const domains = api.state.read(managersDomainsSlot);
@@ -168,6 +172,12 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
       log,
       isCovered,
       hasQueued: (rowId) => (queued.get(rowId) ?? []).length > 0,
+      clearsNext: (rowId) => {
+        const flow = flows.get(rowId) ?? null;
+        const workflow =
+          flow === null ? null : declaredWorkflows.get(flow.workflow);
+        return clearsNext(flow, workflow ?? null);
+      },
       hostOf: (rowId) => chat.restartFacts(rowId)?.hostSessionId ?? null,
       contextTokensOf: (hostSessionId) =>
         latest.get(hostSessionId)?.contextTokens ?? null,
