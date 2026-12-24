@@ -292,9 +292,10 @@ lines past the last `seq` it read.
   `sessionEnded` included, is not: that exit is real, so the agents log closes. The row still shows the session's current state.
 - Chat saves each session's queued messages with its record. A re-attached row shows them again and sends the oldest
   once its turn has ended, as a live queue does.
-- A permission prompt or form round waiting when the app quit stays waiting: the relay keeps the call and sends it
-  again to the relaunched app (`wigley-ai-marketplace`, forms README § The relay). A quit leaves such a call
-  unanswered, one still waiting on its row's attach included.
+- A form round waiting when the app quit stays waiting, and so does any tool call still held for its row's attach: the
+  quit leaves the call unanswered, and the relay keeps it and sends it again to the relaunched app
+  (`wigley-ai-marketplace`, forms README § The relay). A permission prompt already shown is answered as cancelled by a
+  normal quit; the relay sends it again only when the app ended without quitting, as in a crash.
 - The restore attaches the saved rows one at a time, each after the one before has settled, so the open chat does not
   wait for every other row's log. At each turn the order is: a row closed while it waited, so its process ends soon; the
   selected row; a row a held tool call waits on (a permission prompt or a form sent again by its relay), so what needs the user loads early; chat-only rows (managers'); the rest, in saved order. The rank is read at the turn, so a row selected

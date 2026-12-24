@@ -4195,29 +4195,6 @@ describe('createClaudeCodeHarness on the session host', () => {
 
   type AskingRun = Awaited<ReturnType<typeof askingProcess>>;
 
-  it.each<{ detach: string; act: (run: AskingRun) => void }>([
-    {
-      detach: 'the process detaches at a quit',
-      act: (run) => run.agent.detach({ keepsCalls: true }),
-    },
-    {
-      detach: 'the call aborts after that',
-      act: (run) => {
-        run.agent.detach({ keepsCalls: true });
-        run.abort.abort();
-      },
-    },
-  ])('permission_Unanswered when $detach', async ({ act }) => {
-    const run = await askingProcess();
-    run.timeline.length = 0;
-
-    act(run);
-    await settle();
-
-    expect(run.reply()).toBe('pending');
-    expect(permissionEntries(run.timeline)).toEqual([]);
-  });
-
   it.each<{ cancel: string; act: (run: AskingRun) => void; after: string[] }>([
     {
       cancel: 'the call aborts',

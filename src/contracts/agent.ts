@@ -590,9 +590,8 @@ export interface AgentProcess {
   kill(): void;
   // Stops this process object's events and timers and leaves the hosted process
   // running; a pending `end` settles, with no `ended`. Chat calls it on quit and on
-  // a chat plugin stop, in place of `kill`. With `keepsCalls`, waiting
-  // permission calls get no answer, so the relay sends them to the next app run.
-  detach(options?: { keepsCalls?: boolean }): void;
+  // a chat plugin stop, in place of `kill`.
+  detach(): void;
   // Answers the request `requestId` that `permission` raised. Does nothing for an id that is not waiting (answered,
   // cancelled or unknown), logging it; it does not throw after `end`, since an answer may race the process's end.
   answerPermission(requestId: string, decision: PermissionDecision): void;

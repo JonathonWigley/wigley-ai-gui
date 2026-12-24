@@ -729,8 +729,8 @@ export interface ChatSessions {
   // still waiting rejects, and a swap running stops where it is, its record
   // saved. A detach or kill that throws skips none of the
   // rest, and the returned promise rejects with the first such error once the
-  // save settles; `detachAll` itself never throws. With `isQuit` the tool calls
-  // still waiting are left unanswered.
+  // save settles; `detachAll` itself never throws. With `isQuit` the calls
+  // `callWaits` holds are left unanswered.
   detachAll(options?: { isQuit?: boolean }): Promise<void>;
   // Keeps every held row's owned session through chat's restart
   // (`OwnedSession.keep`), so the restarted chat's restore adopts the rows.
@@ -4886,7 +4886,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const { sessionId } = session;
     if (isDetached) {
       if (held.get(sessionId) === session) {
-        process.detach({ keepsCalls: isQuit });
+        process.detach();
       } else {
         process.kill();
       }
@@ -10511,7 +10511,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
                 session.swap?.call?.settle('stopped');
                 dropSendWait(session);
                 forgetRestart(session);
-                session.process?.detach({ keepsCalls: isQuit });
+                session.process?.detach();
               }),
             () => callEach(unheld, (process) => process.kill()),
           ],

@@ -310,7 +310,6 @@ type PermissionEntry = Extract<ChatEntry, { kind: 'permission' }>;
 interface WaitingPermission {
   entry: PermissionEntry;
   reply(text: string): void;
-  drop(): void;
 }
 
 // One `claude` process in stream-json mode, its state a fold over its pipe lines
@@ -345,7 +344,6 @@ function createClaudeSession(
   let isEndCalled = false;
   let hasClosed = false;
   let isDetached = false;
-  let keepsCalls = false;
   let endPromise: Promise<void> | null = null;
   const closeWaiters: (() => void)[] = [];
   const timers: ReturnType<typeof setTimeout>[] = [];
@@ -535,18 +533,8 @@ function createClaudeSession(
     }
   };
 
-  const dropWaitingPermissions = () => {
-    for (const waiting of waitingPermissions.values()) {
-      waiting.drop();
-    }
-    waitingPermissions.clear();
-  };
-
   const permissions: PermissionTarget = {
     ask(call, signal) {
-      if (keepsCalls) {
-        return new Promise<string>(() => {});
-      }
       if (signal.aborted || hasClosed || isDetached) {
         return Promise.resolve(permissionReplyText(CANCELLED, call.input));
       }
@@ -568,9 +556,6 @@ function createClaudeSession(
           reply(text) {
             signal.removeEventListener('abort', onAbort);
             resolve(text);
-          },
-          drop() {
-            signal.removeEventListener('abort', onAbort);
           },
         });
         signal.addEventListener('abort', onAbort, { once: true });
@@ -776,21 +761,17 @@ function createClaudeSession(
       return endPromise;
     },
     kill,
-    detach(options) {
+    detach() {
       if (hasClosed || isDetached) {
         return;
       }
       isDetached = true;
-      keepsCalls = options?.keepsCalls === true;
       try {
         callEach<() => void>(
           [
             () => pipe.detach(),
             stopTimers,
-            () =>
-              keepsCalls
-                ? dropWaitingPermissions()
-                : cancelWaitingPermissions(false),
+            () => cancelWaitingPermissions(false),
             releaseRoute,
           ],
           (step) => step(),
