@@ -76,6 +76,101 @@ describe('createProcessGit', () => {
     expect(await test.git.topLevel('/tmp/x')).toBeNull();
   });
 
+  // A memory clone at `ROOT` holding `docs/api`, `git` answering it for that
+  // folder, asked once.
+  async function setUpRemembered() {
+    const test = setUp();
+    const folder = `${ROOT}/docs/api`;
+    await test.files.write(`${ROOT}/.git/HEAD`, '');
+    await test.files.write(`${folder}/a.md`, '');
+    const answer = (result: ProcessResult) =>
+      test.processes.script(
+        'git',
+        ['-C', folder, 'rev-parse', '--show-toplevel'],
+        result,
+      );
+    answer(exited(0, `${ROOT}\n`));
+    await test.git.topLevel(folder);
+    return { ...test, folder, answer };
+  }
+
+  it('topLevel_AskedAgain_StartsNoGit', async () => {
+    const test = await setUpRemembered();
+
+    expect(await test.git.topLevel(test.folder)).toBe(ROOT);
+    expect(test.processes.runs).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      change: 'a clone made between the folder and its top',
+      apply: (files: ReturnType<typeof setUp>['files']) =>
+        files.write(`${ROOT}/docs/.git/HEAD`, ''),
+      result: exited(0, `${ROOT}/docs\n`),
+      top: `${ROOT}/docs`,
+    },
+    {
+      change: 'the clone removed',
+      apply: async (files: ReturnType<typeof setUp>['files']) =>
+        files.remove(`${ROOT}/.git`),
+      result: exited(128, '', 'fatal: not a git repository'),
+      top: null,
+    },
+  ])(
+    'topLevel_AfterARemembered_Sees $change',
+    async ({ apply, result, top }) => {
+      const test = await setUpRemembered();
+      await apply(test.files);
+      test.answer(result);
+
+      expect(await test.git.topLevel(test.folder)).toBe(top);
+    },
+  );
+
+  it('topLevel_NullAnswer_AskedAgain', async () => {
+    const test = await setUpRemembered();
+    await test.files.write(`${ROOT}/docs/.git/HEAD`, '');
+    test.answer(exited(128, '', 'fatal: not a git repository'));
+    await test.git.topLevel(test.folder);
+    test.answer(exited(0, `${ROOT}/docs\n`));
+
+    expect(await test.git.topLevel(test.folder)).toBe(`${ROOT}/docs`);
+  });
+
+  it('topLevel_EmptyGitFolderBelowTheTop_PassedOverUntilItHoldsHead', async () => {
+    const test = await setUpRemembered();
+    await test.files.makeFolder(`${ROOT}/docs/.git`);
+
+    expect(await test.git.topLevel(test.folder)).toBe(ROOT);
+    expect(test.processes.runs).toHaveLength(1);
+
+    await test.files.write(`${ROOT}/docs/.git/HEAD`, '');
+    test.answer(exited(0, `${ROOT}/docs\n`));
+
+    expect(await test.git.topLevel(test.folder)).toBe(`${ROOT}/docs`);
+  });
+
+  it('topLevel_LinkedWorktreeWhoseMainCloneIsDeleted_Null', async () => {
+    const test = setUp();
+    const main = '/Users/u/dev/main';
+    const answer = (result: ProcessResult) =>
+      test.processes.script('git', git('rev-parse', '--show-toplevel'), result);
+    await test.files.write(`${main}/.git/worktrees/m/HEAD`, '');
+    await test.files.write(
+      `${ROOT}/.git`,
+      'gitdir: ../main/.git/worktrees/m\n',
+    );
+    answer(exited(0, `${ROOT}\n`));
+    await test.git.topLevel(ROOT);
+    await test.git.topLevel(ROOT);
+    expect(test.processes.runs).toHaveLength(1);
+
+    test.files.remove(main);
+    answer(exited(128, '', 'fatal: not a git repository'));
+
+    expect(await test.git.topLevel(ROOT)).toBeNull();
+  });
+
   it.each([
     {
       case: 'scp-style with .git',

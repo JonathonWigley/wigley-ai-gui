@@ -75,10 +75,64 @@ interface ProcessGitDeps {
 // `headMoves` and `authoredCommit`, up to three for `countCommits`, `diffStat`
 // and `defaultRemoteBranch`, four for `worktreeContentId` and more with
 // submodules), each as `git -C <root> …`.
+// `topLevel` runs none for a folder whose top it remembers: an answer is kept
+// by the folder's real path and reused while the nearest folder at or above it
+// holding a usable `.git`, read through `files`, is the one found before git
+// ran: a folder with a `HEAD`, or a `gitdir:` file naming one; a folder without
+// `HEAD` is passed over. A null answer, a folder with no such `.git`, and one
+// under a `.git` file naming no `HEAD` are asked of git every time.
 export function createProcessGit(deps: ProcessGitDeps): Git {
   const { processes } = deps;
   // Numbers each `worktreeContentId` call's temp index in this process.
   let contentIdCalls = 0;
+  // `topLevel`'s answers by real folder, each with the nearest folder holding a
+  // usable `.git` when git was asked.
+  const tops = new Map<string, { gitFolder: string; top: string }>();
+  const holdsHead = async (gitDir: string): Promise<boolean> =>
+    (await deps.files.stat(deps.paths.join(gitDir, 'HEAD'))) !== null;
+  // Whether the `.git` file at `file`, in `folder`, names a folder with `HEAD`.
+  const namesGitDir = async (
+    file: string,
+    folder: string,
+  ): Promise<boolean> => {
+    const gitDir = /^gitdir: (.+)/.exec(await deps.files.read(file))?.[1];
+    if (gitDir === undefined) {
+      return false;
+    }
+    return holdsHead(
+      deps.paths.isAbsolute(gitDir) ? gitDir : deps.paths.join(folder, gitDir),
+    );
+  };
+  // `folder`'s real path and the nearest folder at or above it holding a usable
+  // `.git`; null when there is none, a `.git` file is not usable or the disk
+  // cannot be read.
+  const gitEntryAbove = async (
+    folder: string,
+  ): Promise<{ real: string; gitFolder: string } | null> => {
+    try {
+      const real = await deps.files.realPath(folder);
+      let at = real;
+      for (;;) {
+        const dotGit = deps.paths.join(at, '.git');
+        const found = await deps.files.stat(dotGit);
+        if (found?.isFolder === false) {
+          return (await namesGitDir(dotGit, at))
+            ? { real, gitFolder: at }
+            : null;
+        }
+        if (found !== null && (await holdsHead(dotGit))) {
+          return { real, gitFolder: at };
+        }
+        const parent = deps.paths.parent(at);
+        if (parent === at) {
+          return null;
+        }
+        at = parent;
+      }
+    } catch {
+      return null;
+    }
+  };
   // The full id of the `kind` object `ref` names, peeling a commit to its
   // tree for `tree`; null when it names none.
   const resolveObject = async (
@@ -215,15 +269,27 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
   };
   return {
     topLevel: async (folder) => {
+      const entry = await gitEntryAbove(folder);
+      if (entry !== null) {
+        const kept = tops.get(entry.real);
+        if (kept?.gitFolder === entry.gitFolder) {
+          return kept.top;
+        }
+      }
       const result = await processes.run('git', [
         '-C',
         folder,
         'rev-parse',
         '--show-toplevel',
       ]);
-      return result.code === 0
-        ? deps.paths.normalize(result.stdout.trim())
-        : null;
+      if (result.code !== 0) {
+        return null;
+      }
+      const top = deps.paths.normalize(result.stdout.trim());
+      if (entry !== null) {
+        tops.set(entry.real, { gitFolder: entry.gitFolder, top });
+      }
+      return top;
     },
     originRepoName: async (folder) => {
       const result = await processes.run('git', [

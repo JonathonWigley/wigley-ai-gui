@@ -1,18 +1,20 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileStat } from '../../contracts/files';
 import type {
   ProcessRunner,
@@ -24,7 +26,10 @@ import { windowsPaths } from '../../shared/paths/windows-paths';
 import { fakePlatform } from '../../shared/platform.test-support';
 import { shimLaunch } from '../../shared/program-lookup';
 import { createNodeProcesses, type StartProgram } from './node-processes';
-import { hostNodeProcesses } from './node-processes.test-support';
+import {
+  hostNodeProcesses,
+  recordingNodeProcesses,
+} from './node-processes.test-support';
 
 const processes = hostNodeProcesses();
 
@@ -531,6 +536,192 @@ describe('resolveProgram', () => {
     },
   );
 });
+
+describe.skipIf(process.platform === 'win32')(
+  'createNodeProcesses finding a bare name off Windows',
+  { timeout: 20_000 },
+  () => {
+    const folders: string[] = [];
+
+    afterEach(() => {
+      for (const folder of folders.splice(0)) {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    });
+
+    // A folder for a PATH holding `tool`, a link to the Node that runs the
+    // tests.
+    function toolFolder() {
+      const folder = mkdtempSync(path.join(tmpdir(), 'wigley-node-processes-'));
+      folders.push(folder);
+      const tool = path.join(folder, 'tool');
+      symlinkSync(process.execPath, tool);
+      return { folder, tool };
+    }
+
+    function runTool(runner: ProcessRunner, PATH: string) {
+      return runner.run('tool', ['-e', 'process.stdout.write(process.argv0)'], {
+        setEnv: { PATH },
+      });
+    }
+
+    // Runs `tool` over `PATH` until a start is of `file`.
+    async function runUntilFound(
+      setUp: ReturnType<typeof recordingNodeProcesses>,
+      PATH: string,
+      file: string,
+    ) {
+      await vi.waitFor(
+        async () => {
+          await runTool(setUp.runner, PATH);
+          expect(setUp.starts.at(-1)?.file).toBe(file);
+        },
+        { timeout: 8000 },
+      );
+    }
+
+    it.each<{
+      method: string;
+      start: (runner: ProcessRunner, PATH: string) => unknown;
+    }>([
+      { method: 'run', start: runTool },
+      {
+        method: 'spawn',
+        start: (runner, PATH) =>
+          runner.spawn('tool', ['-e', ''], {
+            cwd: tmpdir(),
+            env: { PATH },
+            events: { stdout() {}, stderr() {}, closed() {} },
+          }),
+      },
+      {
+        method: 'startDetached',
+        start: (runner, PATH) =>
+          runner.startDetached('tool', ['-e', ''], { setEnv: { PATH } }),
+      },
+    ])(
+      '$method starts the found file with the name as argv0',
+      async ({ start }) => {
+        const { folder, tool } = toolFolder();
+        const setUp = recordingNodeProcesses();
+        await runUntilFound(setUp, folder, tool);
+
+        await start(setUp.runner, folder);
+
+        expect(setUp.starts[0]).toEqual({ file: 'tool', argv0: undefined });
+        expect(setUp.starts.at(-1)).toEqual({ file: tool, argv0: 'tool' });
+      },
+    );
+
+    it('keeps the argv0 the program saw before its file was found', async () => {
+      const { folder, tool } = toolFolder();
+      const setUp = recordingNodeProcesses();
+      const before = await runTool(setUp.runner, folder);
+      await runUntilFound(setUp, folder, tool);
+
+      const after = await runTool(setUp.runner, folder);
+
+      expect([before.stdout, after.stdout]).toEqual(['tool', 'tool']);
+    });
+
+    it('looks again for another PATH', async () => {
+      const first = toolFolder();
+      const second = toolFolder();
+      const setUp = recordingNodeProcesses();
+      await runUntilFound(setUp, first.folder, first.tool);
+
+      await runTool(setUp.runner, second.folder);
+
+      expect(setUp.starts.at(-1)?.file).toBe('tool');
+      await runUntilFound(setUp, second.folder, second.tool);
+    });
+
+    it.each([
+      {
+        case: 'a file that is not executable',
+        entry: (folder: string) => folder,
+        mode: 0o644,
+      },
+      {
+        case: 'a file behind a relative PATH entry',
+        entry: (folder: string) => `no-such-folder:${folder}`,
+        mode: 0o755,
+      },
+    ])('never starts $case by its path', async ({ entry, mode }) => {
+      const blocked = mkdtempSync(
+        path.join(tmpdir(), 'wigley-node-processes-'),
+      );
+      folders.push(blocked);
+      writeFileSync(path.join(blocked, 'tool'), '#!/bin/sh\n');
+      chmodSync(path.join(blocked, 'tool'), mode);
+      // The executable a PATH search goes on to.
+      const { folder } = toolFolder();
+      const PATH = `${entry(blocked)}:${folder}`;
+      const setUp = recordingNodeProcesses();
+
+      // A second lookup starts only once the first ended keeping nothing.
+      await vi.waitFor(
+        async () => {
+          await runTool(setUp.runner, PATH);
+          expect(
+            setUp.statted.filter((file) => file === path.join(blocked, 'tool'))
+              .length,
+          ).toBeGreaterThan(1);
+        },
+        { timeout: 8000 },
+      );
+
+      expect(new Set(setUp.starts.map(({ file }) => file))).toEqual(
+        new Set(['tool']),
+      );
+    });
+
+    it('starts the bare name after a start of the found file fails', async () => {
+      const { folder, tool } = toolFolder();
+      const setUp = recordingNodeProcesses();
+      await runUntilFound(setUp, folder, tool);
+      rmSync(tool);
+      writeFileSync(tool, '', { mode: 0o644 });
+
+      await expect(runTool(setUp.runner, folder)).rejects.toThrow(
+        'Could not run tool',
+      );
+      rmSync(tool);
+      symlinkSync(process.execPath, tool);
+      await runTool(setUp.runner, folder);
+
+      expect(setUp.starts.at(-1)?.file).toBe('tool');
+    });
+
+    it('finds another copy in the same run when the found file is gone', async () => {
+      const first = toolFolder();
+      const second = toolFolder();
+      const PATH = `${first.folder}:${second.folder}`;
+      const setUp = recordingNodeProcesses();
+      await runUntilFound(setUp, PATH, first.tool);
+      rmSync(first.tool);
+
+      const result = await runTool(setUp.runner, PATH);
+
+      expect(result.stdout).toBe('tool');
+      expect(setUp.starts.at(-1)).toEqual({ file: 'tool', argv0: undefined });
+    });
+
+    it('starts a command holding a slash as given', async () => {
+      const { tool } = toolFolder();
+      const setUp = recordingNodeProcesses();
+
+      await setUp.runner.run(tool, ['-e', '']);
+      await setUp.runner.run(tool, ['-e', '']);
+
+      expect(setUp.starts).toEqual([
+        { file: tool, argv0: undefined },
+        { file: tool, argv0: undefined },
+      ]);
+      expect(setUp.statted).toEqual([]);
+    });
+  },
+);
 
 // A child the Windows branch starts in place of a real one: its stdin
 // records each write and end, and a kill records its signal.
