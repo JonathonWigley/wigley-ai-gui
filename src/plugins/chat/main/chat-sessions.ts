@@ -3213,8 +3213,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function takeAnsweredIn(session: HeldSession, text: string) {
     const ids = readMail(text)
-      .mail.filter((mail) =>
-        session.answeredMail.some((answered) => isSameJson(answered, mail)),
+      .mail.filter(({ header, body }) =>
+        session.answeredMail.some(
+          (answered) =>
+            isSameJson(answered.header, header) &&
+            (answered.body === body || answered.body.startsWith(`${body}\n\n`)),
+        ),
       )
       .map(({ header }) => header.id);
     takeRecordedMail(session, ids);

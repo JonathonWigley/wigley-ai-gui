@@ -468,9 +468,10 @@ interview on 2026-10-23; this file is the record of both.
       mail again. Chat emits `mailTakenInLate { sessionId, ids, turn }`, with the ids of the mail the text holds and the
       row's turn then, and the mailbox counts that mail delivered. It fires when an attach's replay, after a let-go or a
       relaunch, shows the process received mail, or left it waiting and the process then receives it; when a queued or
-      later message or prefix brings mail, equal in envelope line and body, that the saved conversation of a row with no
-      process, read once before its next start, holds answered; when a recovered swap finds its first message taken in;
-      and for each later message or prefix that brings mail found so, which is then not written, and a send prefix's reader that named it taken in is asked once more for the rest. A
+      later message or prefix brings mail that the saved conversation of a row with no process, read once before its next
+      start, holds answered under the same envelope line, its body equal or running on after a blank line; when a
+      recovered swap finds its first message taken in; and for each later message or prefix that brings mail found so,
+      which is then not written, and a send prefix's reader that named it taken in is asked once more for the rest. A
       message bringing mail the replay left waiting waits, unwritten, until that settles, and one already queued when
       the replay shows it leaves the queue unread. One id can come more than once.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row

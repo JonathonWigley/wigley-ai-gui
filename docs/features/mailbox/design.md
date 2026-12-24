@@ -273,7 +273,9 @@ process confirmed it. Chat then looks for the mail in the row's conversation bef
   already queued leaves its queue and returns unread too, to be sent again.
 - **The process is gone**: before the row's next start chat reads the saved conversation once. Mail that a reply of the
   agent followed there counts as received when a message queued or about to be written holds it with the same envelope
-  line and body: another app's mailbox may have used the same number. Such mail starts no process.
+  line and body, since another app's mailbox may have used the same number. The body there may also run on after a blank
+  line: text the app adds under a held result at its delivery is not saved, so the mail owed after a relaunch is without
+  it. Such mail starts no process.
 
 With no such evidence, or a saved conversation that cannot be read, the mail goes out: a message sent twice is better
 than one lost. A re-send that holds any mail found this way, or a lead that does, is not written. Once mail is found
@@ -299,9 +301,15 @@ owed again. Nothing a session was owed is lost across a restart (R6.4: Hermes' q
 
 A message written before a quit whose receipt was not is owed again too, and chat finds it in the replay or the saved
 conversation instead of writing it twice (§ The transport seam), so it stays single through a quit at any step. The
-exceptions, where it goes out again: a message the agent had not answered when its turn was refused or interrupted, its
-process ended or the conversation was compacted; one whose saved conversation cannot be read; and one written by a
-Claude version that does not report message progress, while its process still runs.
+exceptions, where it goes out again:
+
+- the agent had not answered it when its turn was refused or interrupted, its process ended or the conversation was
+  compacted;
+- its saved conversation cannot be read;
+- a Claude version that does not report message progress wrote it, and that process still runs;
+- its envelope line reads differently now, as its clock time does after a time zone change;
+- the agent answered it only through a "still to act on" line;
+- it is a forward with text added under it at delivery, which sits above the forwarded original.
 
 ## App senders
 

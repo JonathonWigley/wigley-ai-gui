@@ -946,13 +946,13 @@ export interface MailTurnReply {
 // `sendForReview` call or send prefix settled as taken in for it. It fires when
 // an attach's replay shows the process received mail, in this app run or an
 // earlier one, or left it waiting and the process then receives it, when a
-// queued or later message or prefix brings mail, equal in envelope line and
-// body, that the saved conversation of a row with no process holds answered,
-// when a recovered swap finds its first message was taken in, and for each
-// later message or prefix that brings mail found in one of these ways, which is
-// then not written. `turn` is the row's turn at that moment, 0 before
-// its first turn in this app run. One id can come more than once, for mail long
-// settled too.
+// queued or later message or prefix brings mail that the saved conversation of
+// a row with no process holds answered under the same envelope line, its body
+// equal or running on after a blank line, when a recovered swap finds its first
+// message was taken in, and for each later message or prefix that brings mail
+// found in one of these ways, which is then not written. `turn` is the row's
+// turn at that moment, 0 before its first turn in this app run. One id can
+// come more than once, for mail long settled too.
 // `mailKept`: a turn ended before the agent answered, and the conversation
 // still holds the mail `ids`; before the write's follower hears it was not
 // taken in, and in a replay too.

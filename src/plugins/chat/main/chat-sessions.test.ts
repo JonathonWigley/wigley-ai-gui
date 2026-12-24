@@ -15193,6 +15193,16 @@ describe('createChatSessions mail', () => {
       late: [8],
     },
     {
+      given: 'a result answered with the stop block added at its delivery',
+      arrange: (test) =>
+        test.harness.setAnsweredMessages('host-a', [
+          `${mailText(8)}\n\nStop of this turn: worker-ended`,
+        ]),
+      starts: 0,
+      texts: [],
+      late: [8],
+    },
+    {
       given: 'answered mail its log replayed as sent',
       arrange: (test) => {
         test.harness.setAnsweredMessages('host-a', [mailText(8)]);
@@ -15290,11 +15300,18 @@ describe('createChatSessions mail', () => {
     }
   });
 
-  it.each([
+  const OTHER_MAIL = [
     { given: 'another sender', other: mailText(8, { from: 'Worker c' }) },
     { given: 'another body', other: mailText(8, {}, 'tests fail 8') },
     { given: 'another time', other: mailText(8, { time: '14:03' }) },
-  ])(
+    {
+      given: 'a body running on with no blank line',
+      other: mailText(8, {}, 'tests pass 8 and lint'),
+    },
+    { given: 'a shorter body', other: mailText(8, {}, 'tests pass') },
+  ];
+
+  it.each(OTHER_MAIL)(
     'mail_AnsweredIdOfOtherMail_WrittenAndSettled: $given',
     async ({ other }) => {
       const test = setUp();
@@ -15317,11 +15334,7 @@ describe('createChatSessions mail', () => {
     },
   );
 
-  it.each([
-    { given: 'another sender', other: mailText(8, { from: 'Worker c' }) },
-    { given: 'another body', other: mailText(8, {}, 'tests fail 8') },
-    { given: 'another time', other: mailText(8, { time: '14:03' }) },
-  ])(
+  it.each(OTHER_MAIL)(
     'mail_AnsweredIdOfOtherMailThanALead_LeadWritten: $given',
     async ({ other }) => {
       const test = setUp();
@@ -15342,6 +15355,25 @@ describe('createChatSessions mail', () => {
       });
     },
   );
+
+  // Breaks if a row queued before the saved conversation was read is written
+  // though that conversation shows it answered.
+  it('mail_QueuedWhileTheConversationIsRead_AnsweredMailNotWritten', async () => {
+    const test = setUp({ restartCompacts: false });
+    test.harness.setAnsweredMessages('host-a', [mailText(8)]);
+    relaunch(test, []);
+    await flushRestart();
+
+    void test.chat.restart(ROW_ID);
+    const settles = settlesOf(test, mailMessage(8));
+    await flushRestart();
+
+    expect({
+      settles,
+      texts: textsSentBy(test),
+      late: lateIdsOf(test),
+    }).toEqual({ settles: [null], texts: [], late: [8] });
+  });
 
   it.each([
     {
