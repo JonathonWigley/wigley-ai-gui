@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.141.1 — 2026-12-23
+
 ### Fixed
 
 - A long session's own restart no longer fails because building the carried text took over 10 seconds: it now has 60. Why the last restart of a session failed is kept in `note-state.json` in the `own-restart` plugin's data folder.
