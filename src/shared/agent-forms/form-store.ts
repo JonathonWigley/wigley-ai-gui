@@ -100,6 +100,7 @@ export interface SavedAgentForm {
   // holds; null on every other form, and in a file written before the field
   // existed.
   answers_held_at: number | null;
+  shown_to_user: boolean;
   // The form type's own fields, each written as a top-level key of the file
   // after the shared ones; a key named like a shared field is never written.
   // A file read back holds here every top-level key outside the shared ones.
@@ -132,6 +133,7 @@ const SHARED_FIELDS = [
   'finished',
   'message_posted',
   'answers_held_at',
+  'shown_to_user',
 ] as const satisfies readonly (keyof SavedAgentForm)[];
 
 function isSharedField(key: string): boolean {
@@ -195,6 +197,7 @@ export interface AgentFormStore {
   markReturned(record: SavedAgentForm): void;
   // Sets `message_posted`. A failed write is logged, never thrown.
   markMessagePosted(record: SavedAgentForm): void;
+  markShown(record: SavedAgentForm): void;
   // Adds a return of the held answers `body` with `callouts` to `sent_back`,
   // stamped now. A failed write is logged, never thrown.
   sentBack(record: SavedAgentForm, body: unknown, callouts: unknown): void;
@@ -492,6 +495,7 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     message_posted: data.message_posted === true,
     answers_held_at:
       typeof data.answers_held_at === 'number' ? data.answers_held_at : null,
+    shown_to_user: data.shown_to_user === true,
     fields: ownFieldsOf(data),
   };
 }
@@ -654,6 +658,7 @@ export function openRecord(
     finished: null,
     message_posted: false,
     answers_held_at: null,
+    shown_to_user: false,
     fields,
   };
 }
@@ -932,6 +937,12 @@ export function createFolderFormStore(deps: {
     markReturned: (record) => {
       record.returned = true;
       saveOrLog(record);
+    },
+    markShown: (record) => {
+      if (!record.shown_to_user) {
+        record.shown_to_user = true;
+        saveOrLog(record);
+      }
     },
     markMessagePosted: (record) => {
       record.message_posted = true;

@@ -44,6 +44,7 @@ import {
   stringOrNull,
 } from './form-store';
 import { cancellerText } from './cancelled-by';
+import type { RestartGate } from './restart-gate';
 
 // A saved form as its file's JSON, which a type's `openFields` reads.
 export { savedFormJson };
@@ -99,7 +100,7 @@ interface FormFinish<Body> {
 interface HeldSubmit<Body> {
   presentIn: string;
   body: Body;
-  // Epoch seconds the submit was held; null with no clock.
+  // Epoch seconds the submit was held, as its file keeps it.
   at: number | null;
 }
 
@@ -217,6 +218,7 @@ interface SessionContext<Form, Body, Payload> {
   // Ids of the forms this connection showed or held, which a collect never
   // reopens.
   shownIds: Set<string>;
+  hasReopenFailure: boolean;
   detach: DetachState;
   // Every session of the service not yet ended, this one included.
   liveSessions: Set<SessionContext<Form, Body, Payload>>;
@@ -1395,7 +1397,8 @@ function heldFormOf<Form, Body, Payload>(
   };
 }
 
-// Shows the open form in `place` with `draft`; it is no longer held.
+// Shows the open form in `place` with `draft`, and marks its file shown; it is
+// no longer held.
 function showIn<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -1418,6 +1421,7 @@ function showIn<Form, Body, Payload>(
     },
     formListener(session, open),
   );
+  session.store.markShown(open.record);
 }
 
 function heldAnswersOf<Form, Body, Payload>(
@@ -1460,11 +1464,6 @@ function holdSubmit<Form, Body, Payload>(
   body: Body,
 ): void {
   open.latestBody = body;
-  open.heldSubmit = {
-    presentIn,
-    body,
-    at: session.clock === null ? null : session.clock.now() / 1000,
-  };
   open.shownIn = null;
   // Answers never released (an app quit, or the session ending, while they are
   // held) would otherwise be lost with no trace.
@@ -1474,8 +1473,10 @@ function holdSubmit<Form, Body, Payload>(
       `${session.type.noun} held answers not saved: ${errorText(error)}`,
     );
   });
+  const held = { presentIn, body, at: open.record.answers_held_at };
+  open.heldSubmit = held;
   session.presenter.close(open.record.id);
-  session.routing?.answersHeld(heldAnswersOf(session, open, open.heldSubmit));
+  session.routing?.answersHeld(heldAnswersOf(session, open, held));
 }
 
 // Ends the form submitted with the held answers, as the user's submit would.
@@ -1534,7 +1535,7 @@ function reholdSubmit<Form, Body, Payload>(
 }
 
 // Adds the form of `record` to the session's open forms with `draft`, then
-// holds it when its route holds and no saved review passed it already, or
+// holds it when its route holds and it is not past its review already, or
 // else shows it where its route says. A record whose submitted answers a
 // review held is neither: its submit is held again or released.
 function openForm<Form, Body, Payload>(
@@ -1563,8 +1564,12 @@ function openForm<Form, Body, Payload>(
   session.openForms.set(record.id, open);
   const route = routeOf(session, form);
   // Only a pass leaves a review on a form still open, and only a form the
-  // user answered has a return: either is past its review before the user.
-  const isPassedEarlier = record.review !== null || record.sent_back.length > 0;
+  // user answered has a return: either, like a form the user already saw
+  // unreviewed, is past its review before the user.
+  const isPassedEarlier =
+    record.review !== null ||
+    record.sent_back.length > 0 ||
+    record.shown_to_user;
   if (record.answers_held_at !== null) {
     reholdSubmit(session, open, route, record.answers_held_at);
   } else if (route !== null && route.hold && !isPassedEarlier) {
@@ -1677,12 +1682,14 @@ function isOpenInLiveSession<Form, Body, Payload>(
 // The session's saved forms an earlier connection left with no answer, open
 // again oldest first with their saved answers, shown or held as openForm
 // says. A form sent again since reopens only as its newer copy, and only a
-// file no live session holds and whose fingerprint no open form has reopens.
+// file no live session holds and whose fingerprint no open form has reopens;
+// with `only`, a file with that fingerprint alone.
 // A file that fails to reopen, as one that no longer parses does, is passed to
 // `onFailure`; if that throws, the forms before it stay open.
 function reopenFormsLeftOpen<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   onFailure: (record: SavedAgentForm, error: unknown) => void,
+  only: string | null = null,
 ): OpenForm<Form, Body>[] {
   const reopened: OpenForm<Form, Body>[] = [];
   const records = session.store.openOwned(
@@ -1691,6 +1698,7 @@ function reopenFormsLeftOpen<Form, Body, Payload>(
   );
   for (const record of records) {
     const isLeftOpenEarlier =
+      (only === null || record.fingerprint === only) &&
       !session.shownIds.has(record.id) &&
       !session.reportedUnreadable.has(record.id) &&
       !isOpenInLiveSession(session, record.id) &&
@@ -1709,36 +1717,74 @@ function reopenFormsLeftOpen<Form, Body, Payload>(
         ),
       );
     } catch (error) {
+      session.shownIds.delete(record.id);
+      session.openForms.delete(record.id);
       onFailure(record, error);
     }
   }
   return reopened;
 }
 
+function reopenOrReport<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+): OpenForm<Form, Body>[] {
+  const reopened = reopenFormsLeftOpen(session, (record, error) => {
+    session.reportedUnreadable.add(record.id);
+    throw error;
+  });
+  session.hasReopenFailure = false;
+  return reopened;
+}
+
 // Reopens the forms left open for a session its wake can wake, with no call
 // asking: a call that returned at once left none waiting to bring its form
-// back. In any other session the relay sends its waiting call again. A file
-// that fails is logged and left for a later collect to report. Never throws.
+// back. In any other session the relay sends its waiting call again. A session
+// with no host id yet reopens nothing: a file its project folder holds with
+// none is another conversation's. A file that fails is logged and left for a
+// later collect to report. Never throws.
 function reopenWithoutCall<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): void {
-  if (session.ended || session.detach.detached) {
+  const isGone = session.ended || session.detach.detached;
+  if (isGone || session.info.sessionId === null) {
     return;
   }
-  const logFailure = (subject: string, error: unknown) =>
-    session.log(`${subject} not reopened: ${errorText(error)}`);
   try {
     leaveFormsOfPastHost(session);
     if (!returnsAtOnce(session)) {
       return;
     }
-    reopenFormsLeftOpen(session, (record, error) => {
-      session.reportedUnreadable.delete(record.id);
-      logFailure(`saved ${session.type.noun} ${record.id}`, error);
-    });
+    reopenOrLog(session);
   } catch (error) {
-    logFailure(`saved ${session.type.noun}s`, error);
+    noteReopenFailure(session, `saved ${session.type.noun}s`, error);
   }
+}
+
+function noteReopenFailure<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  subject: string,
+  error: unknown,
+): void {
+  session.hasReopenFailure = true;
+  session.log(`${subject} not reopened: ${errorText(error)}`);
+}
+
+function reopenOrLog<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  only: string | null = null,
+): OpenForm<Form, Body>[] {
+  return reopenFormsLeftOpen(
+    session,
+    (record, error) => {
+      session.reportedUnreadable.delete(record.id);
+      noteReopenFailure(
+        session,
+        `saved ${session.type.noun} ${record.id}`,
+        error,
+      );
+    },
+    only,
+  );
 }
 
 // The draft a call returns when its form was never shown, so its answers are
@@ -2183,9 +2229,10 @@ function returnFirstUnreturnedFinished<Form, Body, Payload>(
 }
 
 // With no form named: the finished form that finished first and no reply
-// carried, the oldest open form, the last finished form again, then the
-// forms an earlier connection left open, reopened; else no form. Rejects when
-// one of those fails to reopen.
+// carried, the forms the reopen with no call failed to bring back, the oldest
+// open form, the last finished form again, then the forms an earlier
+// connection left open, reopened; else no form. Rejects when one of those
+// fails to reopen, once for each.
 async function collectLastForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   signal: AbortSignal,
@@ -2193,6 +2240,9 @@ async function collectLastForm<Form, Body, Payload>(
   const finished = returnFirstUnreturnedFinished(session);
   if (finished !== null) {
     return finished;
+  }
+  if (session.hasReopenFailure) {
+    reopenOrReport(session);
   }
   const open = oldestOpenForm(session);
   if (open !== null) {
@@ -2202,9 +2252,7 @@ async function collectLastForm<Form, Body, Payload>(
   if (last !== null) {
     return lastFinishedPayload(session, last);
   }
-  const [firstReopened] = reopenFormsLeftOpen(session, (_record, error) => {
-    throw error;
-  });
+  const [firstReopened] = reopenOrReport(session);
   if (firstReopened === undefined) {
     return session.type.noFormPayload();
   }
@@ -2224,7 +2272,8 @@ function collectForm<Form, Body, Payload>(
 
 // The checks a call outside the call queue runs first: its args parsed and
 // fingerprinted, a live caller, and the host id the session's forms were made
-// under; with its own form when that is open, else null.
+// under; with its own form when that is open, or was left open for a session
+// that can be woken and has not reopened yet, else null.
 function startUnqueuedCall<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   args: unknown,
@@ -2234,7 +2283,12 @@ function startUnqueuedCall<Form, Body, Payload>(
   const formFingerprint = session.type.fingerprint(form);
   requireLiveCaller(session, signal);
   leaveFormsOfPastHost(session);
-  const own = openFormWithFingerprint(session, formFingerprint);
+  const mayBeLeftOpen =
+    session.info.sessionId !== null && returnsAtOnce(session);
+  const own =
+    openFormWithFingerprint(session, formFingerprint) ??
+    (mayBeLeftOpen ? reopenOrLog(session, formFingerprint)[0] : undefined) ??
+    null;
   return { form, formFingerprint, own };
 }
 
@@ -2431,6 +2485,7 @@ function startSession<Form, Body, Payload>(
     ended: false,
     reportedUnreadable: new Set(),
     shownIds: new Set(),
+    hasReopenFailure: false,
     detach,
     liveSessions,
   };
@@ -2833,25 +2888,29 @@ export function cancelOpenForm(
   }
 }
 
-// `service` whose sessions reopen the forms left open for them once `loaded`
-// settles, ahead of the `open` and `collect` calls that waited for it; `end`
-// and `detach` run at once. A `loaded` that rejects reopens nothing.
+// `service` whose sessions reopen the forms left open for them once
+// `gate.ready` and the session's `gate.settled` settle; `open` and `collect`
+// wait only for `gate.ready`, and a form either reopened first is passed over.
+// `end` and `detach` run at once. A gate that rejects reopens nothing.
 export function afterLoad<Payload>(
-  loaded: Promise<void>,
+  gate: RestartGate,
   service: ReopeningFormService<Payload>,
 ): AgentFormService<Payload> {
+  const { ready } = gate;
   return {
     startSession: (owner) => {
       const session = service.startSession(owner);
-      void loaded.then(
-        () => session.reopenLeftOpen(),
-        () => {},
-      );
+      void ready
+        .then(() => gate.settled(owner.id))
+        .then(
+          () => session.reopenLeftOpen(),
+          () => {},
+        );
       return {
         open: (args, toolUseId, signal) =>
-          loaded.then(() => session.open(args, toolUseId, signal)),
+          ready.then(() => session.open(args, toolUseId, signal)),
         collect: (roundId, signal) =>
-          loaded.then(() => session.collect(roundId, signal)),
+          ready.then(() => session.collect(roundId, signal)),
         end: () => session.end(),
       };
     },

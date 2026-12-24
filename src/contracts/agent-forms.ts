@@ -104,7 +104,8 @@ export interface HeldAgentForm<Form> {
 // A form whose user's submit waits for review, with the submitted answers.
 export interface HeldAgentAnswers<Form, Body> extends HeldAgentForm<Form> {
   body: Body;
-  // Epoch seconds the user's submit was held; null in a service with no clock.
+  // Epoch seconds the user's submit was held, the same after an app restart;
+  // null on a form already finished.
   answeredAt: number | null;
 }
 

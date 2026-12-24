@@ -223,11 +223,15 @@ describe('audio-picker main part', () => {
   });
 
   // Breaks if a picker left open waits for a call to come back.
-  it('an open picker comes back after a quit and restart', async () => {
+  it('an open picker comes back after a quit and restart, once its row settles', async () => {
     const sessions = toolSessionsFake();
+    const settled = Promise.withResolvers<void>();
     const harness = startMainPart(audioPickerMainPart, {
       dependencies: [
-        fakeChat(undefined, { profileOf: () => 'p' }),
+        fakeChat(undefined, {
+          profileOf: () => 'p',
+          settled: () => settled.promise,
+        }),
         sessions.dependency,
         fakeForms().dependency,
       ],
@@ -249,6 +253,9 @@ describe('audio-picker main part', () => {
 
     await harness.stop('quit');
     await harness.restart();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(shownIds()).toEqual([formId]);
+    settled.resolve();
 
     await vi.waitFor(() => expect(shownIds()).toEqual([formId, formId]));
     await harness.stop();

@@ -34,6 +34,7 @@ import {
 } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
+import { createRestartGate } from '../../../shared/agent-forms/restart-gate';
 import { errorText } from '../../../shared/error-text';
 import {
   type ChatMainEvents,
@@ -277,6 +278,7 @@ function createForms(
       ),
     emit: (event, data) => api.events.emit(event, data),
     timers: services.timers,
+    clock: services.clock,
     log: services.log,
   });
   const agentsShows = withShownWaits(tracker.presenter(presenter));
@@ -352,13 +354,12 @@ function createForms(
   // The wake's `canWake` reads chat's rows, so no call runs before chat's
   // restore reopens them: a restored session's round would wait otherwise.
   // Saved rounds reopen then too, so it also waits for the presenter routes: a
-  // round held for a reviewer would show to the user before its route answers.
-  const ready = Promise.all([loaded, chat.restored()]).then(() =>
-    sessions.presentersReady(),
-  );
+  // round held for a reviewer would show to the user before its route answers,
+  // or before chat knows its reviewer runs.
+  const gate = createRestartGate({ loaded, chat, sessions });
   return {
     forms: withAskRoundRules(
-      withKnownLayouts(afterLoad(ready, agentsService), kinds, layoutNames),
+      withKnownLayouts(afterLoad(gate, agentsService), kinds, layoutNames),
       kinds,
       (owner) => [
         researchRequired(kinds, () => hold.reviewsFormsOf(owner)),
@@ -376,7 +377,7 @@ function createForms(
     lookVerdicts,
     formSendBacks,
     approvedActions: async (rowId, roundId) => {
-      await ready;
+      await gate.ready;
       const owned = agentsService.ownedForms(rowId) ?? [];
       const isOwned = owned.some(({ formId }) => formId === roundId);
       const record = store.all().find((saved) => saved.id === roundId);
@@ -385,7 +386,7 @@ function createForms(
         : approvedActionsOfRecord(kinds(), record);
     },
     formsOf: async (rowId) => {
-      await ready;
+      await gate.ready;
       const owned = agentsService.ownedForms(rowId) ?? [];
       const isHeldById = new Map(
         owned.map(({ formId, isHeld }) => [formId, isHeld]),

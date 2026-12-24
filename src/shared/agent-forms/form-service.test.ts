@@ -2712,7 +2712,7 @@ describe('routing', () => {
       ownerSessionId: 'app-1',
       form: parse(NAMING_ARGS),
       body: body(note),
-      answeredAt: null,
+      answeredAt: nowMs / 1000,
     };
   }
 
@@ -2743,15 +2743,13 @@ describe('routing', () => {
     });
     void routed.session.open(NAMING_ARGS, null, live());
     const id = presenter.latest().formId;
-    vi.spyOn(store, 'holdAnswers').mockRejectedValue(
-      new Error('could not save form r: EACCES'),
-    );
+    vi.spyOn(files, 'write').mockRejectedValue(new Error('EACCES'));
 
     presenter.submit(id, body('user pick'));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(logLines).toContain(
-      'form held answers not saved: could not save form r: EACCES',
+      `form held answers not saved: could not save form ${id}: EACCES`,
     );
     expect(routed.service.heldAnswers(id)).toEqual(naming('user pick'));
   });
@@ -5240,9 +5238,16 @@ describe('hasOpenForm', () => {
   );
 });
 
+function gateOf(
+  ready: Promise<void>,
+  settled: Promise<void> = Promise.resolve(),
+) {
+  return { ready, settled: () => settled };
+}
+
 describe('afterLoad', () => {
   function startLoadingSession(loaded: Promise<void>) {
-    return afterLoad(loaded, newService()).startSession({
+    return afterLoad(gateOf(loaded), newService()).startSession({
       id: 'app-1',
       info: SESSION,
     });
@@ -5285,16 +5290,21 @@ describe('the reopen after an app restart', () => {
   function restart(
     more: Parameters<typeof newService>[1] = {},
     loaded: Promise<void> = Promise.resolve(),
+    info: Partial<AgentFormOwnerInfo> = {},
+    settled?: Promise<void>,
   ) {
     const gated = afterLoad(
-      loaded,
+      gateOf(loaded, settled),
       newService(globalTimers, {
         log: () => {},
         clock: { now: () => nowMs },
         ...more,
       }),
     );
-    const session = gated.startSession({ id: 'app-1', info: SESSION });
+    const session = gated.startSession({
+      id: 'app-1',
+      info: { ...SESSION, ...info },
+    });
     return { gated, session };
   }
 
@@ -5385,6 +5395,19 @@ describe('the reopen after an app restart', () => {
     expect(presenter.shown).toEqual([]);
   });
 
+  it('reopens nothing in a session with no host id, whose folder holds a file with none', async () => {
+    saveEarlier(NAMING_ARGS, 'open', HALF_BODY, {
+      rowId: null,
+      sessionId: null,
+      projectDir: SESSION.projectDir,
+    });
+
+    restart({}, Promise.resolve(), { sessionId: null });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(presenter.shown).toEqual([]);
+  });
+
   it('reopens only the newer of two open copies', async () => {
     saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
     nowMs += 1_000_000;
@@ -5439,6 +5462,53 @@ describe('the reopen after an app restart', () => {
     );
   });
 
+  it.each<{ case: string; failing: number; showFails?: boolean }>([
+    { case: 'two files that no longer parse', failing: 2 },
+    { case: 'a form that fails to show', failing: 0, showFails: true },
+  ])(
+    'collects with no form named report $case once each, ahead of the form reopened beside them',
+    async ({ failing, showFails }) => {
+      const good = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+      const reported: string[] = [];
+      for (let i = 0; i < failing; i++) {
+        nowMs += 1_000_000;
+        const record = store.create(
+          OWNER,
+          `unparseable-${i}`,
+          { heading: 'Old review', items: [] },
+          HALF_BODY,
+          null,
+        );
+        reported.push(`${record.id}.json)`);
+      }
+      if (showFails === true) {
+        nowMs += 1_000_000;
+        saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
+        reported.push('no window');
+      }
+      const show = presenter.show.bind(presenter);
+      presenter.show = (form, listener) => {
+        if (form.form.heading === PLACEMENT_ARGS.heading) {
+          throw new Error('no window');
+        }
+        show(form, listener);
+      };
+      const { session } = restart();
+      await vi.advanceTimersByTimeAsync(0);
+
+      for (const message of reported) {
+        await expect(session.collect(null, live())).rejects.toThrow(message);
+      }
+      const payload = await session.collect(null, live());
+
+      expect(payload).toMatchObject({
+        outcome: 'open',
+        heading: NAMING_ARGS.heading,
+      });
+      expect(shownIds()).toEqual([good.id]);
+    },
+  );
+
   // Breaks if a later call opens the reopened form a second time.
   it.each<{
     case: string;
@@ -5458,6 +5528,46 @@ describe('the reopen after an app restart', () => {
     expect(payload.outcome).toBe('open');
     expect(shownIds()).toEqual([earlier.id]);
   });
+
+  it.each<{
+    case: string;
+    call: (session: AgentFormSession<TestPayload>) => Promise<TestPayload>;
+    shown: number;
+  }>([
+    {
+      case: 'a collect',
+      call: (session) => session.collect(null, live()),
+      shown: 1,
+    },
+    {
+      case: 'a re-send',
+      call: (session) => session.open(NAMING_ARGS, null, live()),
+      shown: 1,
+    },
+    {
+      case: 'a new form',
+      call: (session) => session.open(PLACEMENT_ARGS, null, live()),
+      shown: 2,
+    },
+  ])(
+    '$case does not wait for the row to settle, and no form shows twice once it does',
+    async ({ call, shown }) => {
+      saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+      const settled = Promise.withResolvers<void>();
+      const { session } = restart({}, Promise.resolve(), {}, settled.promise);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(presenter.shown).toEqual([]);
+
+      const payload = await call(session);
+      expect(presenter.shown).toHaveLength(1);
+      settled.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(payload.outcome).toBe('open');
+      expect(new Set(shownIds()).size).toBe(shown);
+      expect(presenter.shown).toHaveLength(shown);
+    },
+  );
 
   // Breaks if answers under review show to the user again, or are lost.
   it('holds answers under review again, not showing the form', async () => {
@@ -5479,6 +5589,20 @@ describe('the reopen after an app restart', () => {
     expect(presenter.shown).toEqual([]);
     expect((await savedFile(record.id)).outcome).toBe('open');
     expect(wakes).toEqual([]);
+  });
+
+  it('shows a form again under a holding route when an earlier run showed it unreviewed', async () => {
+    const shownBefore = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    const { gated } = restart({ routing: SHOWN_HERE });
+    await vi.advanceTimersByTimeAsync(0);
+    void gated.detach();
+    presenter = new ScriptedFormPresenter();
+    saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
+
+    restart({ routing: routingTo({ hold: true, holdAnswers: true }) });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shownIds()).toEqual([shownBefore.id]);
   });
 
   it('submits held answers with one wake when no route holds them now', async () => {

@@ -110,6 +110,12 @@ export function createMemoryFormStore(
       record.message_posted = true;
       stamp(record);
     },
+    markShown: (record) => {
+      if (!record.shown_to_user) {
+        record.shown_to_user = true;
+        stamp(record);
+      }
+    },
     sentBack: (record, body, callouts) => {
       record.sent_back.push(sentBackEntry(body, callouts, clock));
       record.answers_held_at = null;

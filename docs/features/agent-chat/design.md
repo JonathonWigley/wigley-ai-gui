@@ -532,7 +532,12 @@ interview on 2026-10-23; this file is the record of both.
   not started or a dropped link, may answer then), 5 s after a try the host's list refused (one shared timer,
   `HOST_LIST_RETRY_MS`, armed again only while a try still sees a refusal, since a reply timeout on a link that stays up
   brings no connect) and chat stop; `unreadable`, with the reason, while the row's unheld process runs in another app
-  version, since chat cannot see it end; and `gone` once chat no longer holds the row. The first message sent in a
+  version, since chat cannot see it end; and `gone` once chat no longer holds the row. A plugin that needs only the
+  row's process state (the reopen of agent forms) waits on the `settled` export, which reads no history: it resolves at
+  once for a row running, attaching or at rest, for one whose process runs in another app version, for one chat gave up
+  re-attaching (`UNHELD_ATTACH_LIMIT`) and for a session chat does not hold; for a row recovering a swap or a note turn,
+  waiting on its harness or a missing profile, or left unheld by a refused host list, once that clears or the row
+  closes. While it waits it lists the host itself, since the unheld check watches only a row with a saved turn. The first message sent in a
   resting row starts its process (`--resume` when a message was ever sent, else `--session-id`); app slash commands run
   without one, its controls show what the record held, and the agent's slash commands and the controls' current values
   fill in once it runs. Every process start in a row passes, in `AgentStart.controls`, the `mode` the row holds now as

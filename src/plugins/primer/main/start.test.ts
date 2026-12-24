@@ -195,11 +195,15 @@ describe('primer main part', () => {
   });
 
   // Breaks if a primer left open waits for a call to come back.
-  it('an open primer comes back after a quit and restart', async () => {
+  it('an open primer comes back after a quit and restart, once its row settles', async () => {
     const sessions = toolSessionsFake();
+    const settled = Promise.withResolvers<void>();
     const harness = startMainPart(primerMainPart, {
       dependencies: [
-        fakeChat(undefined, { profileOf: () => 'p' }),
+        fakeChat(undefined, {
+          profileOf: () => 'p',
+          settled: () => settled.promise,
+        }),
         sessions.dependency,
         fakeForms().dependency,
       ],
@@ -221,6 +225,9 @@ describe('primer main part', () => {
 
     await harness.stop('quit');
     await harness.restart();
+    await flush();
+    expect(shownIds()).toEqual([formId]);
+    settled.resolve();
     await flush();
 
     expect(shownIds()).toEqual([formId, formId]);

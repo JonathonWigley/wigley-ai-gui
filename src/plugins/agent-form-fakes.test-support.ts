@@ -29,10 +29,12 @@ import {
 // `reviewTurn` does, by default resolving turn 1; `profileOf` answers each
 // session's profile, none by default; `byUser` gains whether each of those
 // sends is marked the user's, in `sent` order; `restored` is what chat's
-// `restored` returns, settled by default.
+// `restored` returns, settled by default; `settled` answers chat's `settled`
+// for each session, at once by default.
 export interface FakeChatSends {
   sent?: { sessionId: string; text: string; into: boolean }[];
   restored?: Promise<void>;
+  settled?: (sessionId: string) => Promise<void>;
   byUser?: boolean[];
   intoTurn?: boolean;
   reviewTurn?: (
@@ -57,6 +59,8 @@ export function fakeChat(
     profileOf: sends.profileOf ?? (() => null),
     isHeadless,
     restored: () => sends.restored ?? Promise.resolve(),
+    settled: (sessionId: string) =>
+      sends.settled?.(sessionId) ?? Promise.resolve(),
     send: (sessionId: string, message: UserMessage) => {
       record(sessionId, message, false);
       return Promise.resolve();

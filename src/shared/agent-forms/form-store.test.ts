@@ -109,6 +109,7 @@ function foreignForm(
     finished: null,
     message_posted: false,
     answers_held_at: null,
+    shown_to_user: false,
   };
 }
 
@@ -205,6 +206,7 @@ describe('createFolderFormStore', () => {
       finished: null,
       message_posted: false,
       answers_held_at: null,
+      shown_to_user: false,
     });
   });
 
@@ -251,6 +253,31 @@ describe('createFolderFormStore', () => {
     expect(saved.sent_back).toEqual(expected);
     expect(saved.updated).toBe(3000);
     expect(reloaded.newestFor('fp')?.sent_back).toEqual(expected);
+  });
+
+  it('markShown_ReadBack: marked once, and an older file reads as not marked', async () => {
+    const store = storeIn(formsDir);
+    const record = store.create(MINE, 'fp', ARGS, null, null);
+    store.markShown(record);
+    nowMs = 2_000_000;
+    store.markShown(record);
+    await store.flushed();
+    await files.write(
+      formPath('900-older'),
+      JSON.stringify(foreignForm('900-older', 'fp-older'), (key, value) =>
+        key === 'shown_to_user' ? undefined : value,
+      ),
+    );
+    const reloaded = storeIn(formsDir);
+
+    await reloaded.load();
+
+    expect(await savedForm(record.id)).toMatchObject({
+      shown_to_user: true,
+      updated: 1000,
+    });
+    expect(reloaded.newestFor('fp')?.shown_to_user).toBe(true);
+    expect(reloaded.newestFor('fp-older')?.shown_to_user).toBe(false);
   });
 
   // Breaks if answers under review are not saved as held, or stay held once

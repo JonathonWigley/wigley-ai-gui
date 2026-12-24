@@ -905,6 +905,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       restored: () => restored,
       loadHistory: (sessionId) =>
         restored.then(() => chat.loadHistoryWhenReadable(sessionId)),
+      settled: (sessionId) => restored.then(() => chat.settled(sessionId)),
       send: async (sessionId, message) => {
         requireHeld(sessionId);
         return chat.send(sessionId, message);

@@ -537,10 +537,12 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `row_id`, `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, and
 `findings`, `memory_reviews` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
-`review`, `sent_back`, `rework`, `cancelled_by` and `answers_held_at`.
+`review`, `sent_back`, `rework`, `cancelled_by`, `answers_held_at` and `shown_to_user`.
 `answers_held_at` is the time (epoch seconds) the user submitted an open form whose answers a reviewing session
 holds, `body` being those answers; it is `null` otherwise, once the form finishes or goes back to the user, and
 absent on a file saved before the field existed.
+`shown_to_user` is `true` once the form was shown to the user, reviewed or not, so it is never held for a review
+before the user again; a file saved before the field existed counts as not shown.
 `answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
 `answer_round`, which answers every item or none; a file saved before the field existed
 reads `user`. `reviewed_by` and
@@ -669,8 +671,9 @@ only when the form holds no questions.
   or finished. A finished file's Don't ask me this presses are left out: a press belongs
   to the form it was made in.
 - **After a restart** — every open form of a session chat can wake reopens by itself, pre-filled from its file, once
-  the app has read the saved forms and its reviewing routes: a session's own form in its popup, a held form held
-  again for its reviewer, and answers a reviewer held (`answers_held_at`) held again, or submitted when nothing
+  the app has read the saved forms and its reviewing routes and chat knows whether the session's process, and its
+  reviewer's, runs: a session's own form in its popup, a held form held
+  again for its reviewer (unless the user already saw it, `shown_to_user`), and answers a reviewer held (`answers_held_at`) held again, or submitted when nothing
   holds them any more. A form that was sent again, so that a newer file of the same session has its fingerprint,
   open or finished, stays closed. A form of any other session reopens as its call is sent again, below.
   `collect_last_round`, or the next `ask_round` (plainly when it
@@ -685,7 +688,9 @@ only when the form holds no questions.
   form: the relay's re-sent call after an app quit ends up here.
   A form a reviewing session had already passed reopens shown to the user, its settled items left out, never held
   again.
-  An open form that no longer parses gets the error result below, naming it left open.
+  An open form that no longer parses gets the error result below, naming it left open: a `collect_last_round` with
+  no round named reports each such form once, ahead of the open forms that did reopen.
+  A session with no conversation id yet reopens nothing by itself.
 - **A finished, unreturned form the app can no longer parse** — its `args` fail the app's
   current parser (saved in an older shape): the form is not returned and not marked
   returned, and its file stays as it was. The first `collect_last_round`, or `ask_round`

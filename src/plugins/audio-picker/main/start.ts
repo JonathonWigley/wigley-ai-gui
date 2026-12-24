@@ -18,6 +18,7 @@ import {
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
+import { createRestartGate } from '../../../shared/agent-forms/restart-gate';
 import { createAgentFormToolSession } from '../../../shared/agent-forms/tool-session';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
@@ -170,9 +171,7 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
       log: services.log,
     });
     const service = afterLoad(
-      Promise.all([loaded, chat.restored()]).then(() =>
-        sessions.presentersReady(),
-      ),
+      createRestartGate({ loaded, chat, sessions }),
       pickerForms,
     );
     forms.addOpenFormSource((sessionId) => pickerForms.hasOpenForm(sessionId));

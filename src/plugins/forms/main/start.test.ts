@@ -1650,6 +1650,7 @@ interface RoutedSetup {
   // once they run out.
   handOffs?: readonly HandOffAnswer[];
   profileOf?: (sessionId: string) => string | null;
+  settled?: (sessionId: string) => Promise<void>;
   settings?: (typeof formsManifest)['settings'];
   // Registers the poll kind with `answerable: false`, so a round's `polls`
   // are items the user alone answers.
@@ -1689,6 +1690,7 @@ function startRouted(setup: RoutedSetup = {}) {
       fakeChat(undefined, {
         sent,
         byUser,
+        settled: setup.settled,
         profileOf:
           setup.profileOf ?? ((id) => (id.startsWith(PRESENTER) ? 'p' : null)),
       }),
@@ -5859,15 +5861,57 @@ describe('open forms after an app restart', () => {
     await routed.harness.stop();
   });
 
+  it.each([
+    { case: 'an unpassed form', answered: false },
+    { case: 'answers under review', answered: true },
+  ])(
+    '$case waits for its manager to settle, then is held for it again',
+    async ({ answered }) => {
+      const settled = Promise.withResolvers<void>();
+      const routed = startRouted({
+        ...HELD_BY_CHAT,
+        settled: (id) =>
+          id === PRESENTER ? settled.promise : Promise.resolve(),
+      });
+      await (answered
+        ? submitHeldAnswers(routed)
+        : callAskRound(routed.worker).result);
+      const roundId = heldRoundId(routed);
+      const sentBefore = routed.sent.length;
+      await routed.harness.stop('quit');
+      const shownBefore = shownRounds(routed.harness.sent).length;
+      routed.chatRows.set(PRESENTER, chatRow(PRESENTER, false));
+
+      await routed.harness.restart();
+      await flush();
+      expect(heldRoundId(routed)).toBe('');
+      routed.chatRows.set(PRESENTER, chatRow(PRESENTER, true));
+      settled.resolve();
+      await flush();
+
+      expect(heldRoundId(routed)).toBe(roundId);
+      expect(shownRounds(routed.harness.sent)).toHaveLength(shownBefore);
+      expect(routed.sent).toHaveLength(sentBefore);
+      await routed.harness.stop();
+    },
+  );
+
   // Breaks if the submit is not saved as one: the user would be asked again.
   it('answers under review come back to the manager, not to the user', async () => {
     const routed = startRouted(HELD_BY_CHAT);
     const { roundId } = await submitHeldAnswers(routed);
+    const handOffKey = routed.requests.at(-1)?.key;
+    const requestsBefore = routed.requests.length;
 
     const shown = await restartApp(routed);
+    const keysAfter = routed.requests
+      .slice(requestsBefore)
+      .map((request) => request.key);
     await callTool(routed.presenter, 'release_round', { round_id: roundId });
 
     expect(shown()).toEqual([]);
+    expect(handOffKey).toContain(roundId);
+    expect(keysAfter).toEqual([handOffKey]);
     expect(await savedRound(routed, roundId)).toMatchObject({
       outcome: 'submitted',
       body: DENY_BODY,
