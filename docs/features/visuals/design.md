@@ -74,7 +74,11 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
     by content, and the window's form names the copy. The saved args, the payloads and a manager's hand-off keep the
     path as sent, and the saved form's `pages` maps it to the copy: managers read the saved file, so it holds no page.
     The copies count in the form's fingerprint, so a send after the page changed is a new form. A page that cannot be
-    shown sends the call back, naming the file, so the user never opens a form with a hole in it.
+    shown sends the call back, naming the file, so the user never opens a form with a hole in it. A reviewing manager's
+    change may name no page file the form does not already hold.
+  - **Images to judge stay in the form's text.** A form's look check, and the `Images:` lines a reviewing manager gets,
+    read a field's own text and not the page files it names: they run where the form is parsed, which reads no file. A
+    look sign-off therefore shows its render and reference as images in the text.
   - **A file that cannot be shown leaves one line.** The layout's `error` part names the file and the reason, never an
     empty frame.
 - **Local images, by absolute path.** Agents show renders and screenshots they wrote to disk, and a `data:` URI

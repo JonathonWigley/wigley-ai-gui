@@ -16,6 +16,7 @@ import type { PluginLog } from '../../contracts/log';
 import type { Paths } from '../../contracts/paths';
 import { errorText } from '../error-text';
 import { isIndex, isJsonObject, isWholeNumber, type JsonObject } from '../json';
+import { withPageCopies } from '../page-block';
 import { createSerialQueue } from '../serial-queue';
 import { type FormOwner, ownsForm, type PastIdClaims } from './form-owner';
 
@@ -471,7 +472,8 @@ function ownFieldsOf(data: JsonObject): Record<string, unknown> {
   );
 }
 
-function savedPagesFrom(value: unknown): SavedFormPages {
+// The `pages` of a saved form's JSON; none when it holds no such field.
+export function savedPagesFrom(value: unknown): SavedFormPages {
   return isJsonObject(value)
     ? Object.fromEntries(
         Object.entries(value).filter(
@@ -580,7 +582,7 @@ function recentArgsOf(records: SavedAgentForm[], limit: number): unknown[] {
     }
     if (!seenFingerprints.has(record.fingerprint)) {
       seenFingerprints.add(record.fingerprint);
-      args.push(record.args);
+      args.push(withPageCopies(record.args, record.pages));
     }
   }
   return args;

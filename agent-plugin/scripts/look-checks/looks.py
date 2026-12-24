@@ -33,9 +33,11 @@ REFERENCE_PREFIXES = ("reference", "mock")
 HTML_MOCK_MARKER = "<!-- mock"
 # The app's own limit on a page file.
 MAX_PAGE_BYTES = 5 * 1024 * 1024
-# An html block whose only line is a page file's full path, as the app's src/shared/page-block.ts reads it.
-PAGE_BLOCK = re.compile(r"^[\s>*+-]*(?:`{3,}|~{3,})html\b[^\n]*\n[\s>]*((?:/|~/|[A-Za-z]:[\\/])[^\n]*\.html?)[ \t]*\n"
-                        r"[\s>]*(?:`{3,}|~{3,})", re.IGNORECASE | re.MULTILINE)
+# A code fence's opening and closing lines and a page file's full path, after the app's src/shared/fences.ts and
+# src/shared/page-block.ts.
+FENCE_CLOSE = re.compile(r"^[\s>]*(`{3,}|~{3,})\s*$")
+FENCE_OPEN = re.compile(r"^(?:\s*(?:>|[-*+]\s|\d+[.)]\s))*\s*(`{3,}|~{3,})(.*?)\r?$")
+PAGE_PATH = re.compile(r"(?:/(?![\\/])|~[\\/]|[A-Za-z]:[\\/](?![\\/]))[^\r\n]*\.html?", re.IGNORECASE)
 
 OPENING = "auri: fix the form's images before sending it again (forms skill, Questions):"
 RESEND_NOTE = ("Sent again unchanged, the look checks will not stop it again: the stale and uncropped checks may be "
@@ -181,12 +183,32 @@ def _lacks_reference(question: dict, texts: list[str], images: list[Image]) -> b
     return is_design and bool(images) and not has_reference_image and not has_html_mock
 
 
+def _page_paths(text: str) -> list[str]:
+    """The path of each closed html block in `text` whose only line is a page file's full path."""
+    paths = []
+    marker = info = None
+    body = []
+    for line in text.split("\n"):
+        fence = (FENCE_OPEN if marker is None else FENCE_CLOSE).match(line)
+        if marker is None:
+            if fence and not (fence[1][0] == "`" and "`" in fence[2]):
+                marker, info, body = fence[1], fence[2].split(), []
+        elif fence and fence[1][0] == marker[0] and len(fence[1]) >= len(marker):
+            path = "\n".join(body).strip()
+            if info and info[0].lower() == "html" and PAGE_PATH.fullmatch(path):
+                paths.append(path)
+            marker = None
+        else:
+            body.append(re.sub(r"^[\s>]*", "", line))
+    return paths
+
+
 def _named_pages(text: str) -> list[str]:
     """The text of each page file the html blocks in `text` name. A file the app would not show is left out: the app
     sends that form back itself."""
     pages = []
-    for match in PAGE_BLOCK.finditer(text):
-        page = Path(os.path.expanduser(match.group(1)))
+    for path in _page_paths(text):
+        page = Path(os.path.expanduser(path))
         try:
             if page.is_file() and page.stat().st_size <= MAX_PAGE_BYTES:
                 pages.append(page.read_text(encoding="utf-8", errors="replace"))

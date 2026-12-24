@@ -2,7 +2,8 @@ import path from 'node:path';
 import type { MarkdownImage } from '../contract';
 
 // The patterns of agent-plugin/scripts/look-checks/looks.py, so the app and
-// the look-checks hook read the same images.
+// the look-checks hook read the same images in a text. The hook also reads the
+// page files its html blocks name; the app's look check and hand-off do not.
 const MARKDOWN_IMAGE =
   /!\[(?<alt>[^\]]*)\]\(\s*(?:<(?<angled>[^>]*)>|(?<plain>[^\s)]+))(?:\s+"[^"]*")?\s*\)/g;
 const HTML_IMAGE =

@@ -38,6 +38,7 @@ import {
 } from './kinds/fields';
 import { lookOf, lookQuestions } from './kinds/question/question-look';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
+import { pagePathsIn } from '../../../shared/page-block';
 
 const LAYOUT_PATH: RoundErrorPath = { at: 'field', field: 'layout' };
 const CARDS_PATH: RoundErrorPath = { at: 'field', field: 'cards' };
@@ -1287,14 +1288,26 @@ function reviewOverrides(entry: ReviewedItem): Record<string, unknown> {
 // `round` as a reviewer passes it on: each item `items` names with its
 // recommendation changed, and `note`, when it trims non-empty, after the
 // overview as a review note. Every other field stays; `round` itself is not
-// changed. Throws a RoundError for an entry `itemsNamed` refuses or a field
-// the item's kind refuses.
+// changed. Throws a RoundError for an entry `itemsNamed` refuses, a field the
+// item's kind refuses, or an html block naming a page file the round does not:
+// the form holds copies only of the pages its agent sent.
 export function reviewedRound(
   kinds: readonly MainItemKind[],
   round: Round,
   items: readonly ReviewedItem[],
   note: string,
 ): Round {
+  const sentPages = pagePathsIn(round);
+  const newPage = pagePathsIn([items, note]).find(
+    (path) => !sentPages.includes(path),
+  );
+  if (newPage !== undefined) {
+    throw new RoundError({
+      path: { at: 'call' },
+      problem: `review names the page file ${newPage}, which the form does not hold.`,
+      detail: 'Write the page in the html block instead.',
+    });
+  }
   const changed: Record<string, unknown[]> = {};
   for (const named of itemsNamed(kinds, round, items, 'items')) {
     const overrides = reviewOverrides(named.entry);

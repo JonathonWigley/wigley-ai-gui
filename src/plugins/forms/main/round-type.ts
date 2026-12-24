@@ -5,7 +5,9 @@ import type {
 } from '../../../contracts/agent-forms';
 import type { Clock } from '../../../contracts/ambient';
 import { appNoteBlock } from '../../../shared/app-note';
+import { savedPagesFrom } from '../../../shared/agent-forms/form-store';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
+import { withPageCopies } from '../../../shared/page-block';
 import {
   approvalLine,
   type AnswersPayload,
@@ -399,7 +401,8 @@ function repeatEntryOf(
   };
 }
 
-// The question `entry` repeats, parsed as its saved round sent it; null when
+// The question `entry` repeats, parsed as its saved round sent it, naming that
+// round's own copies of its pages, so the user meets what they saw; null when
 // that round or question is gone or no longer parses.
 function sourceQuestionOf(
   entry: Omit<RoundRepeat, 'index'>,
@@ -407,7 +410,9 @@ function sourceQuestionOf(
 ): Question | null {
   const saved = savedById(entry.source_round);
   const args: JsonObject =
-    saved !== null && isJsonObject(saved.args) ? saved.args : {};
+    saved !== null && isJsonObject(saved.args)
+      ? withPageCopies(saved.args, savedPagesFrom(saved.pages))
+      : {};
   const questions = Array.isArray(args.questions) ? args.questions : [];
   if (entry.source_index >= questions.length) {
     return null;

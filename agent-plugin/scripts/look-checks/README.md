@@ -15,7 +15,8 @@ This hook stops a form whose images cannot be judged before the form opens, so t
 `hook.py` runs on `PreToolUse` for the `auri` server's `ask_round` tool. It reads the markdown fields of the form's
 questions (`summary`, `context`), findings (`finding`), memory reviews (`summary`, `intro`, `rule`, `evidence`,
 `if_discarded`, `replacement`, `sources`) for images, markdown `![alt](path)` and `<img>` alike,
-whose path is absolute after `~` expansion. A field that holds a list, such as a memory review's `evidence`, is read
+whose path is absolute after `~` expansion. A page file an html block names by its full path is read as if the block
+held it, so its images get the same checks; a file over 5 MB or that cannot be read is passed over. A field that holds a list, such as a memory review's `evidence`, is read
 through the `text` of each of its items. When a check fails, it denies the call with one line per
 failure under a short opening line, and the agent fixes the images and sends the form again. The checks live in
 `looks.py`.

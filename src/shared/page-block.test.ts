@@ -37,6 +37,30 @@ describe('the pages html blocks name', () => {
       copied: '> - ```HTML wide\n>   \n>   /copy/a.html\n>   ```',
     },
     {
+      name: 'text with Windows line endings',
+      text: '```html\r\n/w/a.html\r\n```\r\n',
+      paths: ['/w/a.html'],
+      copied: '```html\r\n/copy/a.html\r\n```\r\n',
+    },
+    {
+      name: 'a block after one whose body holds a list item of backticks',
+      text: `${block('- ```', '```', 'diff')}\n${block('/w/a.html')}`,
+      paths: ['/w/a.html'],
+      copied: `${block('- ```', '```', 'diff')}\n${block('/copy/a.html')}`,
+    },
+    {
+      name: 'a block after an unclosed one in a list item',
+      text: `- \`\`\`ts\n  let a;\n\n${block('/w/a.html')}`,
+      paths: ['/w/a.html'],
+      copied: `- \`\`\`ts\n  let a;\n\n${block('/copy/a.html')}`,
+    },
+    {
+      name: 'a block after an unclosed one in a quote',
+      text: `> \`\`\`ts\n> let a;\n${block('/w/a.html')}`,
+      paths: ['/w/a.html'],
+      copied: `> \`\`\`ts\n> let a;\n${block('/copy/a.html')}`,
+    },
+    {
       name: 'an inline page, whatever it holds',
       text: block('<p>\n/w/a.html\n</p>'),
       paths: [],

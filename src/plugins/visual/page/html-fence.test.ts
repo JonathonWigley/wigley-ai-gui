@@ -266,6 +266,26 @@ describe('createHtmlFence', () => {
     expect(test.opened.map((frame) => frame.disposed)).toEqual([true]);
   });
 
+  it('htmlFence_MountPagePathAgain_ReadsTheFileAgain', async () => {
+    const readPage = vi
+      .fn<() => Promise<PageRead>>()
+      .mockResolvedValueOnce({ html: '<p>first</p>' })
+      .mockResolvedValueOnce({ html: '<p>second</p>' });
+    const test = fenceFixture(readPage);
+
+    test.fence.contribution.mount('/work/flow.html', true);
+    await vi.waitFor(() => expect(test.opened).toHaveLength(1));
+    test.fence.contribution.mount('/work/flow.html', true);
+    await vi.waitFor(() => expect(test.opened).toHaveLength(2));
+
+    expect(
+      test.opened.map(({ source, disposed }) => ({ source, disposed })),
+    ).toEqual([
+      { source: '<p>first</p>', disposed: false },
+      { source: '<p>second</p>', disposed: false },
+    ]);
+  });
+
   it.each([
     {
       name: 'a page main cannot show',

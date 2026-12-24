@@ -1271,6 +1271,27 @@ describe('withProbes', () => {
     };
   }
 
+  it('shownForm repeats a question over the page copies its round kept', () => {
+    const page = (path: string) => `Look:\n\`\`\`html\n${path}\n\`\`\``;
+    const source = {
+      ...SOURCE,
+      args: {
+        heading: 'Old',
+        questions: [
+          question({ choices: ['a', 'b', 'c'], context: page('/w/a.html') }),
+        ],
+      },
+      pages: { '/w/a.html': '/copy/a.html' },
+    };
+    const shown = probeHooks([], byId([source])).shownForm;
+
+    const repeated = shown(roundWith([question()]), repeatFields());
+
+    expect(repeated.items.question[1]).toMatchObject({
+      context: page('/copy/a.html'),
+    });
+  });
+
   it('shownForm appends the repeat question with its choices in order and no recommendation', () => {
     const round = roundWith([question()]);
     const shown = probeHooks([], byId([SOURCE])).shownForm;

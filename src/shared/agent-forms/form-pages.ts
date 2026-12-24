@@ -31,7 +31,8 @@ export function createFormPages(
     if (problems.length > 0) {
       throw new Error(
         `Nothing was opened: an html block names a page that cannot be shown. ` +
-          `Fix its path or write the file, then send again. ${problems.join('; ')}.`,
+          `Fix its path or write the file, then send again; a form sent before ` +
+          `keeps its copy, so collect its answers instead. ${problems.join('; ')}.`,
       );
     }
     const pages: Record<string, string> = {};

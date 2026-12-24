@@ -219,6 +219,9 @@ interface SessionContext<Form, Body, Payload> {
   // Settles once every open call already made has returned; null when none
   // is pending.
   askTurn: Promise<void> | null;
+  // Settles once the latest open call that copies pages, or came after one,
+  // has been let through; null while none is copying.
+  copyTurn: Promise<void> | null;
   // Settles once the message the user's last submit sent ahead of its
   // answers was queued or given up on; null when none is on its way. Every
   // call starts and returns only after it.
@@ -2484,20 +2487,44 @@ function answerUnlessDetached<Payload>(
   });
 }
 
-// Runs `open` with the sent form once the pages it names are copied: at once
-// when it names none or the service keeps none. Rejects, opening nothing, when
-// a page cannot be copied; never settles once the service detached.
-async function withKeptPages<Payload>(
+// Runs `open` with the sent form once the pages it names are copied, calls in
+// the order they came: at once when it names none, or the service keeps none,
+// and no earlier call is copying. Rejects, opening nothing, when a page cannot
+// be copied or the session has since moved to another host id; never settles
+// once the service detached.
+async function withKeptPages<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
   keepPages: KeepFormPages | undefined,
-  detach: DetachState,
   args: unknown,
   open: (sent: SentForm) => Promise<Payload>,
 ): Promise<Payload> {
-  if (keepPages === undefined || pagePathsIn(args).length === 0) {
+  const copies = keepPages !== undefined && pagePathsIn(args).length > 0;
+  const earlier = session.copyTurn;
+  if (!copies && earlier === null) {
     return open({ args, pages: {} });
   }
-  const pages = await keepPages(args);
-  return detach.detached ? new Promise(() => {}) : open({ args, pages });
+  const callerHostId = session.info.sessionId;
+  const { promise: turn, resolve: endTurn } = Promise.withResolvers<void>();
+  session.copyTurn = turn;
+  try {
+    const [copied] = await Promise.allSettled([
+      copies ? keepPages(args) : {},
+      earlier,
+    ]);
+    if (session.detach.detached) {
+      return new Promise(() => {});
+    }
+    if (copied.status === 'rejected') {
+      throw copied.reason;
+    }
+    requireCallerHostId(session, callerHostId);
+    return open({ args, pages: copied.value });
+  } finally {
+    if (session.copyTurn === turn) {
+      session.copyTurn = null;
+    }
+    endTurn();
+  }
 }
 
 function startSession<Form, Body, Payload>(
@@ -2526,6 +2553,7 @@ function startSession<Form, Body, Payload>(
     openForms: new Map(),
     lastFinished: null,
     askTurn: null,
+    copyTurn: null,
     answersHeld: null,
     ended: false,
     reportedUnreadable: new Set(),
@@ -2555,7 +2583,7 @@ function startSession<Form, Body, Payload>(
             ? openFormAtOnce(session, sent, toolUseId, signal)
             : openFormInTurn(session, sent, toolUseId, signal);
         };
-        return withKeptPages(deps.keepPages, detach, args, (sent) =>
+        return withKeptPages(session, deps.keepPages, args, (sent) =>
           afterHeldAnswers(session, () => open(sent)),
         );
       }),

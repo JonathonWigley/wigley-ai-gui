@@ -2,7 +2,7 @@ import { type Files, isMissingFile } from '../contracts/files';
 import type { PageRead } from '../contracts/page-file';
 import type { Paths } from '../contracts/paths';
 import { errorText } from './error-text';
-import { pagePathOf } from './page-block';
+import { isPageFile, pagePathOf } from './page-block';
 
 // The largest page file the app reads.
 export const MAX_PAGE_BYTES = 5 * 1024 * 1024;
@@ -27,7 +27,8 @@ export async function readPageFile(
   }
   try {
     const real = await files.realPath(file);
-    if (pagePathOf(real) === null) {
+    // By its ending alone: a mapped Windows drive's real path is a network one.
+    if (!isPageFile(real)) {
       return { problem: 'a link to a file that is not html' };
     }
     const found = await files.stat(real);
@@ -37,6 +38,10 @@ export async function readPageFile(
     // Four bytes past the limit, so a character cut at the end still leaves
     // more than the limit.
     const html = await files.readStart(real, MAX_PAGE_BYTES + 4);
+    // UTF-16 text, which Windows tools write, holds zero bytes.
+    if (html.includes('\0')) {
+      return { problem: 'not saved as UTF-8 text' };
+    }
     return new TextEncoder().encode(html).length > MAX_PAGE_BYTES
       ? { problem: 'larger than 5 MB' }
       : { html };

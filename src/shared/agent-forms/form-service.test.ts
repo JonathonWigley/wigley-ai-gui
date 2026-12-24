@@ -384,6 +384,21 @@ describe('a form whose html block names a page file', () => {
     expect(await shownPage()).toBe('<p>second</p>');
   });
 
+  it('opens before a plain form sent right after it', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    const session = pageSession();
+
+    await Promise.all([
+      session.open(PAGE_ARGS, null, live()),
+      session.open({ heading: 'Plain', items: ['x'] }, null, live()),
+    ]);
+
+    expect(presenter.shown.map(({ form }) => form.heading)).toEqual([
+      PAGE_ARGS.heading,
+      'Plain',
+    ]);
+  });
+
   it('goes back naming a page that cannot be read, opening nothing', async () => {
     await expect(pageSession().open(PAGE_ARGS, null, live())).rejects.toThrow(
       PAGE,

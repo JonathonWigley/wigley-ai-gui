@@ -13,10 +13,13 @@ async function pageFiles(): Promise<Files> {
   await files.write('/work/limit.html', WIDE.repeat(MAX_PAGE_BYTES / 2));
   await files.write('/work/over.html', `${WIDE.repeat(MAX_PAGE_BYTES / 2)}x`);
   await files.write('/work/secret.key', 'secret');
+  await files.write('/work/utf-16.html', '<\0p\0>\0');
+  await files.write('//server/share/b.html', '<p>b</p>');
   await files.makeFolder('/work/folder.html');
   const links: Record<string, string> = {
     '/work/link.html': '/home/me/pages/a.html',
     '/work/sly.html': '/work/secret.key',
+    '/drive/b.html': '//server/share/b.html',
   };
   return {
     ...files,
@@ -28,12 +31,14 @@ describe('readPageFile', () => {
   it.each([
     { path: '~/pages/a.html', read: { html: '<p>a</p>' } },
     { path: '/work/link.html', read: { html: '<p>a</p>' } },
+    { path: '/drive/b.html', read: { html: '<p>b</p>' } },
     {
       path: '/work/limit.html',
       read: { html: WIDE.repeat(MAX_PAGE_BYTES / 2) },
     },
     { path: '/work/over.html', read: { problem: expect.any(String) } },
     { path: '/work/sly.html', read: { problem: expect.any(String) } },
+    { path: '/work/utf-16.html', read: { problem: expect.any(String) } },
     { path: '/work/secret.key', read: { problem: expect.any(String) } },
     { path: 'pages/a.html', read: { problem: expect.any(String) } },
     { path: '/work/folder.html', read: { problem: expect.any(String) } },

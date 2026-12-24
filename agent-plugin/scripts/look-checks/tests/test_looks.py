@@ -131,6 +131,12 @@ class ReferenceGateTests(LooksTestCase):
         plain_page.write_text("<div></div>\n", encoding="utf-8")
         rows = [
             ("html mock in a page file", question(f"![render]({render})\n```html\n{mock_page}\n```", "design"), False),
+            ("page file under a numbered item",
+             question(f"![render]({render})\n1. ```html\n   {mock_page}\n   ```", "design"), False),
+            ("page file in an example",
+             question(f"![render]({render})\n````md\n```html\n{mock_page}\n```\n````", "design"), True),
+            ("page file on a network path",
+             question(f"![render]({render})\n```html\n/{mock_page}\n```", "design"), True),
             ("page file, no mock", question(f"![render]({render})\n```html\n{plain_page}\n```", "design"), True),
             ("missing page file",
              question(f"![render]({render})\n```html\n{self.folder / 'gone.html'}\n```", "design"), True),

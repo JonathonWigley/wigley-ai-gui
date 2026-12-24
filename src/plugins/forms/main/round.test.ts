@@ -3135,6 +3135,17 @@ describe('reviewedRound', () => {
       text: 'Question 1: is listed twice in items.',
     },
     {
+      case: 'a page file the round does not name',
+      items: [
+        {
+          kind: 'question',
+          index: 1,
+          rationale: 'Look:\n```html\n/w/new.html\n```',
+        },
+      ],
+      text: '/w/new.html',
+    },
+    {
       case: 'an unknown kind',
       items: [{ kind: 'poll', index: 1, recommend: 1 }],
       text: 'ask_round items names no item kind "poll".',

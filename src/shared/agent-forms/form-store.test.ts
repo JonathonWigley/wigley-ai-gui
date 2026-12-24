@@ -1089,6 +1089,18 @@ describe('createFolderFormStore', () => {
     ]);
   });
 
+  it('recentArgs_NamesAFormsPageCopies', () => {
+    const store = storeIn(formsDir);
+    const args = { heading: '```html\n/w/a.html\n```' };
+    store.create(MINE, 'fp', args, null, null, {}, false, {
+      '/w/a.html': '/copy/a.html',
+    });
+
+    expect(store.recentArgs(1)).toEqual([
+      { heading: '```html\n/copy/a.html\n```' },
+    ]);
+  });
+
   it('recentArgs_SkipsUnreadableFile', async () => {
     const store = storeIn(formsDir);
     store.create(MINE, 'fp', ARGS, null, null);

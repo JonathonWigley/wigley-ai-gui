@@ -1,4 +1,4 @@
-import { closesFence, fenceOpenedBy } from './fences';
+import { fencedBlocks } from './fences';
 
 // An html block's language: the first word after its fence marker.
 const PAGE_LANGUAGE = 'html';
@@ -8,6 +8,11 @@ const PAGE_LANGUAGE = 'html';
 // in to the server it names.
 const PAGE_PATH =
   /^(?:\/(?![\\/])|~[\\/]|[A-Za-z]:[\\/](?![\\/]))[^\r\n]*\.html?$/i;
+
+// Whether `path` names an html file by its ending.
+export function isPageFile(path: string): boolean {
+  return /\.html?$/i.test(path);
+}
 
 // The file an html block whose text is `source` names, when its only line is
 // the full path of a page file; null when the block holds a page itself.
@@ -20,23 +25,11 @@ export function pagePathOf(source: string): string | null {
 // returns for its path instead; every other line as it was.
 function renamedPages(text: string, rename: (path: string) => string): string {
   const lines = text.split('\n');
-  let start = 0;
-  while (start < lines.length) {
-    const fence = fenceOpenedBy(lines[start]);
-    if (fence !== null) {
-      const from = start + 1;
-      const end = lines.findIndex(
-        (line, index) => index >= from && closesFence(line, fence),
-      );
-      if (end === -1) {
-        break;
-      }
-      if (fence.info.split(/\s+/)[0].toLowerCase() === PAGE_LANGUAGE) {
-        renameInBody(lines, from, end, rename);
-      }
-      start = end;
+  for (const { info, start, end, closed } of fencedBlocks(lines)) {
+    const language = info.split(/\s+/)[0].toLowerCase();
+    if (closed && language === PAGE_LANGUAGE) {
+      renameInBody(lines, start + 1, end, rename);
     }
-    start += 1;
   }
   return lines.join('\n');
 }
