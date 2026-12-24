@@ -368,7 +368,8 @@ interface MountRecord {
 // `placedReturned` holds each returned message's id once it is handed to the box:
 // `chat.returned` is the whole list, which still names them until main hears
 // `returnedPlaced`. `place` takes the tab's place on each change. `compactingMark`
-// is the box's mark while a chat-only row compacts.
+// is the box's mark while a chat-only row compacts. `wasShown` is set once the
+// tab is shown or its root has a size; its entries stay undrawn until then.
 interface HeldTab {
   sessionId: string;
   name: string;
@@ -395,6 +396,7 @@ interface HeldTab {
   placedReturned: Set<string>;
   place: TabPlace;
   compactingMark: CompactingMark;
+  wasShown: boolean;
 }
 
 // The session's state in the slots now, from `info`, the value of its key in
@@ -537,6 +539,13 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
     );
   };
 
+  // Draws the entries of a tab that is on screen, unless it replays.
+  const drawOnScreen = (tab: HeldTab) => {
+    tab.wasShown = true;
+    tab.entries.setDrawing(!tab.state.replaying);
+    tab.entries.scrollToFocus();
+  };
+
   const tabView: TabView = {
     isHeld: (heldTab) => tabs.get(heldTab.sessionId) === heldTab,
     // Chat keys act only on the visible Chat tab's session. Every Chat tab
@@ -552,13 +561,18 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
       lastShown = shownTab;
       log(`Chat tab shown in ${shownTab.name}`);
       drawStatusLine(shownTab);
-      shownTab.entries.scrollToFocus();
+      drawOnScreen(shownTab);
       focusIfRevealed(shownTab);
       writeFocus(shownTab);
     },
     focusChanged: () => writeFocus(),
     beforeClose: (closing, atOnce) => mayClose(closing, deps, atOnce),
-    resized: leaveUnreachableHub,
+    resized: (resizedTab) => {
+      leaveUnreachableHub(resizedTab);
+      if (!resizedTab.wasShown && resizedTab.root.offsetWidth > 0) {
+        drawOnScreen(resizedTab);
+      }
+    },
   };
 
   // Builds the session's tab, attached by `attach`, and holds it.
@@ -619,6 +633,9 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
   const applyInfo = (tab: HeldTab, info: ChatSessionInfo) => {
     const before = tab.state;
     tab.state = { ...before, ...info };
+    if (info.replaying) {
+      tab.entries.setDrawing(false);
+    }
     if (info.chatOnly !== before.chatOnly) {
       tab.entries.setChatOnly(info.chatOnly);
       drawComposer(tab);
@@ -648,6 +665,11 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
     }
     if (!isSameJson(info.compaction, before.compaction)) {
       showCompaction(tab, log);
+    }
+    const hasReplayEnded = before.replaying && !info.replaying;
+    if (hasReplayEnded) {
+      tab.entries.setDrawing(tab.wasShown);
+      drawTurn(tab);
     }
   };
 
@@ -1460,6 +1482,7 @@ function createTab(
     placedReturned: new Set(),
     place,
     compactingMark: createCompactingMark(boxElement),
+    wasShown: false,
   };
   tab.rootSize.observe(root);
   // The dock's input carries the compaction's time, sent again each second.
@@ -1469,6 +1492,7 @@ function createTab(
       hubToEntries(tab, deps);
     }
   });
+  entries.setDrawing(false);
   entries.setChatOnly(state.chatOnly);
   entries.rebuild(state.entries);
   entries.setRestarting(isRestarting(state));
@@ -1615,6 +1639,9 @@ function putEntry(tab: HeldTab, entry: ChatEntry, log: PluginLog) {
   const applied = applyEntry(tab.state.entries, entry);
   tab.state = { ...tab.state, entries: applied.entries };
   tab.entries.put(entry, applied.entries);
+  if (tab.state.replaying) {
+    return;
+  }
   drawTurn(tab);
   if (applied.added) {
     log(`${entry.kind} entry added in ${tab.name}`);
@@ -1629,7 +1656,9 @@ function replaceEntries(
   const entries = [...items];
   tab.state = { ...tab.state, entries };
   tab.entries.rebuild(entries);
-  drawTurn(tab);
+  if (!tab.state.replaying) {
+    drawTurn(tab);
+  }
   log(`${entries.length} entries read in ${tab.name}`);
 }
 

@@ -544,6 +544,7 @@ describe('workflow page part', () => {
       endedTurn: false,
       blocked: null,
       chatOnly: false,
+      replaying: false,
       ...fields,
     };
   }

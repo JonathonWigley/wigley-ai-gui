@@ -681,6 +681,7 @@ function chatHeld(sessionId: string, profile: string): ChatSessionInfo {
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
   };
 }
 

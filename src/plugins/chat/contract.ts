@@ -512,6 +512,10 @@ export interface ChatSessionInfo {
   // (`mail-turns.ts`), such a turn's end marks nothing, and its composer is the
   // attachments and the box alone. Not saved.
   chatOnly: boolean;
+  // True from the start of an attach until it settles either way, the wait for
+  // its turn included: the row's entries, state and usage may still be catching
+  // up, and the page draws the entries once when it ends. Not saved.
+  replaying: boolean;
 }
 
 // What the slots add up to for one session.

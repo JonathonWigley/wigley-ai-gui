@@ -12,6 +12,15 @@ changes for the user.
 - A long session whose own restart failed is compacted at its next rest, and is asked for no second note before that compaction.
 - A long session writes no restart note just before its chat is cleared, as at the move into make.
 
+## 1.141.3 — 2026-12-23
+
+### Fixed
+
+- With many long sessions running, the app now opens on the open chat within seconds instead of minutes.
+- At app start the other sessions load after the open chat one by one, and a session you click loads next.
+- A message you send while a session is still loading is kept if you quit before it is sent.
+- Stop all now also stops a session that is still loading.
+
 ## 1.141.2 — 2026-12-23
 
 ### Fixed

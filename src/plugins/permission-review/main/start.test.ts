@@ -96,6 +96,7 @@ function chatSession(
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
     ...session,
   };
 }

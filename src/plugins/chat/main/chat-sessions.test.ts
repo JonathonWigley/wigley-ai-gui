@@ -407,6 +407,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
   };
 }
 
@@ -1193,6 +1194,7 @@ describe('createChatSessions', () => {
         endedTurn: false,
         blocked: null,
         chatOnly: false,
+        replaying: false,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -10158,6 +10160,283 @@ describe('createChatSessions restoring hosted processes', () => {
   });
 });
 
+const QUEUED = [1, 2, 3];
+
+function restoreQueued(
+  test: ReturnType<typeof setUp>,
+  selectedHostSessionId: string | null = null,
+) {
+  const asked: string[] = [];
+  const gates = new Map<string, () => void>();
+  const attach = test.harness.attach.bind(test.harness);
+  test.harness.attach = async (request, events) => {
+    asked.push(request.processId);
+    await new Promise<void>((resolve) => gates.set(request.processId, resolve));
+    return attach(request, events);
+  };
+  for (const n of QUEUED) {
+    test.harness.scriptAttach(`p${n}`, {
+      outcome: 'process',
+      turns: 0,
+      replay() {},
+    });
+  }
+  test.chat.restore(
+    {
+      sessions: QUEUED.map((n) => record(`host-${n}`, { processId: `p${n}` })),
+      selectedHostSessionId,
+    },
+    QUEUED.map((n) => hostedP1({ id: `p${n}` })),
+  );
+  const release = async (processId: string) => {
+    gates.get(processId)?.();
+    await flush();
+    await flush();
+  };
+  return { asked, release };
+}
+
+const replayingOf = (test: ReturnType<typeof setUp>) =>
+  test.chat.sessions().map(({ replaying }) => replaying);
+
+describe('createChatSessions restore attach order', () => {
+  it('restore_SelectedRow_AttachesFirstAndTheNextOnceItSettles', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test, 'host-3');
+    await flush();
+    const askedFirst = [...asked];
+    const replayingWhileWaiting = replayingOf(test);
+
+    await release('p3');
+    const askedSecond = [...asked];
+    const replayingAfterOne = replayingOf(test);
+    await release('p1');
+    await release('p2');
+
+    expect(askedFirst).toEqual(['p3']);
+    expect(replayingWhileWaiting).toEqual([true, true, true]);
+    expect(askedSecond).toEqual(['p3', 'p1']);
+    expect(replayingAfterOne).toEqual([true, true, false]);
+    expect(replayingOf(test)).toEqual([false, false, false]);
+  });
+
+  it('restore_RowSelectedWhileWaiting_GoesNext', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.chat.selected('row-3');
+    await release('p1');
+
+    expect(asked).toEqual(['p1', 'p3']);
+  });
+
+  it('restore_ChatOnlyRow_GoesBeforeAPlainOne', async () => {
+    const test = setUp();
+    test.chat.addChatOnly(({ rowId }) => rowId === 'row-3');
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    await release('p3');
+
+    expect(asked).toEqual(['p3', 'p1']);
+  });
+
+  it.each([
+    { given: 'a null attach', script: { outcome: 'null' as const } },
+    {
+      given: 'a rejected attach',
+      script: { outcome: 'reject' as const, message: 'no' },
+    },
+  ])('restore_Replaying_EndsAfter $given', async ({ script }) => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    test.harness.scriptAttach('p1', script);
+    await flush();
+
+    await release('p1');
+
+    expect(replayingOf(test)).toEqual([false, true, true]);
+    expect(asked).toEqual(['p1', 'p2']);
+  });
+
+  it('closed_WaitingRow_GoesNextAndEndsItsProcess', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.chat.closed('row-3', 'user');
+    await release('p1');
+    await release('p3');
+
+    expect(asked).toEqual(['p1', 'p3', 'p2']);
+    expect(attachedOf(test)[1].calls).toEqual([{ method: 'end' }]);
+  });
+
+  it('detachAll_RowsWaiting_AttachesNoneAndKeepsTheirProcesses', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.chat.detachAll();
+    await release('p1');
+
+    expect(asked).toEqual(['p1']);
+    expect(
+      test.saved.last()?.sessions.map(({ processId }) => processId),
+    ).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('send_WaitingRow_WrittenOnceAfterItsAttach', async () => {
+    const test = setUp();
+    const { release } = restoreQueued(test);
+    await flush();
+
+    const sending = test.chat.send('row-2', LATER);
+    await release('p1');
+    await release('p2');
+    await sending;
+    await flush();
+
+    expect(attachedOf(test)[0].calls).toEqual([]);
+    expect(attachedOf(test)[1].calls).toEqual([sendCall(LATER)]);
+  });
+
+  it('harnessLeft_RowsWaiting_AsksNoneAndTheyWait', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.leave(FAKE_HARNESS_ID);
+    await release('p1');
+
+    expect(asked).toEqual(['p1']);
+    expect(replayingOf(test)).toEqual([false, false, false]);
+    expect(test.chat.sessions()[1].running).toBe(false);
+    expect(noticesOf(test, 1).at(-1)?.text).toBe(WAITING_NOTICE);
+  });
+});
+
+describe('createChatSessions attach waits', () => {
+  it('callWaits_WaitingRow_GoesBeforeAChatOnlyOne', async () => {
+    const test = setUp();
+    test.chat.addChatOnly(({ rowId }) => rowId === 'row-2');
+    const { asked, release } = restoreQueued(test, 'host-1');
+    await flush();
+    let isResolved = false;
+    void test.chat.callWaits('row-3').then(() => {
+      isResolved = true;
+    });
+
+    await release('p1');
+    const whileAttaching = isResolved;
+    await release('p3');
+
+    expect(asked).toEqual(['p1', 'p3', 'p2']);
+    expect(whileAttaching).toBe(false);
+    expect(isResolved).toBe(true);
+  });
+
+  it('callWaits_RowNotAttaching_ResolvesAtOnce', async () => {
+    const test = setUp();
+
+    await expect(test.chat.callWaits('row-9')).resolves.toBeUndefined();
+  });
+
+  const savedQueued = (test: ReturnType<typeof setUp>) =>
+    test.saved
+      .last()
+      ?.sessions.find(({ processId }) => processId === 'p2')
+      ?.queued.map(({ text }) => text);
+
+  const byUser = { ...LATER, byUser: true as const };
+  const WAITING_SENDS = [
+    {
+      route: 'send',
+      act: (test: ReturnType<typeof setUp>) => test.chat.send('row-2', byUser),
+    },
+    {
+      route: 'sendAllNow',
+      act: (test: ReturnType<typeof setUp>) =>
+        test.chat.sendAllNow('row-2', byUser),
+    },
+  ];
+
+  it.each(WAITING_SENDS)(
+    'waitingRowThenQuit_SavedOnce: $route',
+    async ({ act }) => {
+      const test = setUp();
+      const { release } = restoreQueued(test);
+      await flush();
+      const sending = act(test);
+      await flush();
+
+      test.chat.detachAll({ isQuit: true });
+      await release('p1');
+      await release('p2');
+      await sending;
+      await flush();
+
+      expect(savedQueued(test)).toEqual(['later']);
+    },
+  );
+
+  it.each(WAITING_SENDS)(
+    'waitingRowThenAttached_SentOnceAndNoLongerSaved: $route',
+    async ({ act }) => {
+      const test = setUp();
+      const { release } = restoreQueued(test);
+      await flush();
+      const sending = act(test);
+      await flush();
+      const whileWaiting = savedQueued(test);
+
+      await release('p1');
+      await release('p2');
+      await sending;
+      await flush();
+
+      expect(whileWaiting).toEqual(['later']);
+      expect(attachedOf(test)[1].calls).toHaveLength(1);
+      expect(savedQueued(test)).toEqual([]);
+    },
+  );
+
+  it.each([
+    { stop: 'a quit', options: { isQuit: true }, resolves: false },
+    { stop: 'a restart', options: undefined, resolves: true },
+  ])(
+    'callWaits_ThenDetach_ResolvesOnlyWithoutAQuit: $stop',
+    async ({ options, resolves }) => {
+      const test = setUp();
+      const { release } = restoreQueued(test);
+      await flush();
+      const resolved: string[] = [];
+      void test.chat.callWaits('row-3').then(() => resolved.push('held'));
+
+      test.chat.detachAll(options);
+      void test.chat.callWaits('row-9').then(() => resolved.push('new'));
+      await release('p1');
+      await flush();
+
+      expect(resolved.toSorted()).toEqual(resolves ? ['held', 'new'] : []);
+    },
+  );
+
+  it('send_NotByUserToAWaitingRow_NotSaved', async () => {
+    const test = setUp();
+    restoreQueued(test);
+    await flush();
+
+    void test.chat.send('row-2', LATER);
+    await flush();
+    test.chat.detachAll();
+    await flush();
+
+    expect(savedQueued(test)).toEqual([]);
+  });
+});
+
 describe('createChatSessions attaching', () => {
   it.each([
     {
@@ -10214,6 +10493,7 @@ describe('createChatSessions attaching', () => {
         },
       });
       restoreOne(test, hostedRecord(), [hostedP1()]);
+      await Promise.resolve();
       let seenAtOwnedEnd: unknown[] = [];
       test.setOnOwnedEnd(() => {
         seenAtOwnedEnd = [...attachedOf(test)[0].calls];
@@ -10645,8 +10925,10 @@ describe('createChatSessions attaching', () => {
       };
 
       restoreOne(test, hostedRecord({ busy: true, sent: true }), [hostedP1()]);
+      await Promise.resolve();
       expect(test.chat.sessions()[0].background).toBe(1);
       expect(test.harness.lastUsageCalls).toEqual([]);
+      await flush();
       await flush();
 
       expect(test.chat.sessions()[0].background).toBe(0);
@@ -10787,6 +11069,43 @@ describe('createChatSessions unheld processes', () => {
 
   const ARRANGEMENTS = ['profileBack', 'attachRejected'] as const;
   const message = { text: 'c', images: [] };
+
+  it.each([
+    { stop: 'a quit', isQuit: true, saved: ['c'], sent: 0 },
+    { stop: 'no quit', isQuit: false, saved: [], sent: 1 },
+  ])(
+    'unheldGuard_UsersSendStaysSavedUntilSent: $stop',
+    async ({ isQuit, saved, sent }) => {
+      const { test, held } = await unheldRow('attachRejected');
+      const lists: ((hosted: HostedProcessInfo[]) => void)[] = [];
+      held.list = () => new Promise((resolve) => lists.push(resolve));
+      test.harness.scriptAttach('p1', {
+        outcome: 'process',
+        turns: 0,
+        replay() {},
+      });
+      const savedTexts = () =>
+        test.saved.last()?.sessions[0].queued.map(({ text }) => text);
+
+      const sending = test.chat.send(ROW_ID, { ...message, byUser: true });
+      await flush();
+      const whileListing = savedTexts();
+      if (isQuit) {
+        test.chat.detachAll({ isQuit });
+      }
+      lists.forEach((resolve) => resolve([hostedP1()]));
+      await sending;
+      await flush();
+
+      expect(whileListing).toEqual(['c']);
+      expect(savedTexts()).toEqual(saved);
+      expect(
+        test.harness.processes
+          .flatMap((process) => process.calls)
+          .filter(({ method }) => method === 'send'),
+      ).toHaveLength(sent);
+    },
+  );
 
   it.each(
     ARRANGEMENTS.flatMap((arrangement) => [
@@ -11620,7 +11939,7 @@ describe('createChatSessions stopAll', () => {
     ]);
   });
 
-  it('stopAll_SkipsAnAttachingRow', async () => {
+  it('stopAll_AttachingRow_StoppedOnceAttached', async () => {
     const test = await started();
     test.harness.scriptAttach('p1', {
       outcome: 'process',
@@ -11633,9 +11952,12 @@ describe('createChatSessions stopAll', () => {
     await flush();
 
     expect(test.process.calls).toEqual([{ method: 'kill' }]);
-    expect(test.logged).toContain('session row-2 still attaching; not stopped');
+    expect(test.logged).toContain(
+      'session row-2 still attaching; stopped after',
+    );
     expect(test.logged).toContain('stopped 1 session process(es)');
-    expect(attachedOf(test)[0].calls).toEqual([]);
+    expect(attachedOf(test)[0].calls).toEqual([{ method: 'kill' }]);
+    expect(test.chat.sessions()[1].running).toBe(false);
   });
 
   it.each([
@@ -16840,6 +17162,7 @@ describe('createChatSessions harness leave and return', () => {
     const test = setUp();
     test.harness.scriptAttach('p1', { outcome: 'process', replay() {} });
     restoreOne(test, hostedRecord(), [hostedP1()]);
+    await Promise.resolve();
 
     test.leave(FAKE_HARNESS_ID);
     await flush();

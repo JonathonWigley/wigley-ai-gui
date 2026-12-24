@@ -66,6 +66,7 @@ function chatInfo(
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
     ...fields,
   };
 }

@@ -63,6 +63,7 @@ const STATE: ChatSessionState = {
   endedTurn: false,
   blocked: null,
   chatOnly: false,
+  replaying: false,
 };
 
 function writersOf(store: SlotStore): ChatSlotWriters {

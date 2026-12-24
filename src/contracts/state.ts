@@ -75,9 +75,11 @@ export interface ListSlotWriter<V> extends Disposable {
 // A slot no owner has written reads `undefined`, or `[]` for a list. `on` hears
 // changes told after it is added, a delete of an absent key being none, so a listener
 // added inside another listener hears a change still queued; and a listener's throw is
-// logged under the listening plugin as `<id> listener failed: <error>`. `all`
-// returns a new map in first-set order, and `get` of a list an array no later write
-// changes.
+// logged under the listening plugin as `<id> listener failed: <error>`. On the page,
+// of the sets main makes to a value slot or one keyed entry in one synchronous run,
+// a listener hears the first and the last; a delete starts that count again, and
+// every delete and list change is heard. `all` returns a new map in first-set order,
+// and `get` of a list an array no later write changes.
 export interface SlotReader<V> {
   get(): V | undefined;
   on(listener: (value: V | undefined) => void): Disposable;

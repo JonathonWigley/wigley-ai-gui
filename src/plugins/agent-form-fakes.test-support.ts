@@ -168,6 +168,7 @@ export function chatRow(sessionId: string, running: boolean): ChatSessionInfo {
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
   };
 }
 

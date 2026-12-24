@@ -3,6 +3,7 @@ import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { Timers } from '../../../contracts/ambient';
 import type { GuardedToolCall } from '../../sessions/contract';
 import {
+  attachGuard,
   CALLER_WAIT_MS,
   callerGuard,
   createToolCallers,
@@ -264,4 +265,42 @@ describe('callerGuard', () => {
       await expect(answer).resolves.toEqual(verdict);
     },
   );
+});
+
+describe('attachGuard', () => {
+  it.each([
+    { case: 'LiveCall_WaitsForTheAttach', replayed: false, asked: ['r1'] },
+    { case: 'ReplayedCall_AsksNothing', replayed: true, asked: [] },
+  ])('attachGuard_$case', async ({ replayed, asked }) => {
+    const calls: string[] = [];
+    let settle = () => {};
+    const guard = attachGuard({
+      callWaits: (sessionId) => {
+        calls.push(sessionId);
+        return new Promise<void>((resolve) => {
+          settle = resolve;
+        });
+      },
+    });
+    let isAnswered = false;
+
+    const answer = guard({
+      sessionId: 'r1',
+      tool: 'set_workflow_step',
+      toolUseId: 't1',
+      mainAgentOnly: false,
+      replayed,
+    });
+    void Promise.resolve(answer).then(() => {
+      isAnswered = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const wasAnswered = isAnswered;
+    settle();
+
+    await expect(answer).resolves.toEqual({ kind: 'run' });
+    expect(calls).toEqual(asked);
+    expect(wasAnswered).toBe(replayed);
+  });
 });

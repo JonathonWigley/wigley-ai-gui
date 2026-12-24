@@ -106,6 +106,21 @@ export interface CallerGuardDeps {
   owns(sessionId: string): boolean;
 }
 
+// Holds a live call until its row's attach has settled, and runs every call: a
+// relay sends a call held across a quit again as soon as it joins, before the
+// row's attach has recorded the row's permission route or named the call's
+// agent.
+export function attachGuard(deps: {
+  callWaits(sessionId: string): Promise<void>;
+}): ToolCallGuard {
+  return async ({ sessionId, replayed }) => {
+    if (!replayed) {
+      await deps.callWaits(sessionId);
+    }
+    return { kind: 'run' };
+  };
+}
+
 // Answers a subagent's call of a main-agent-only tool with SUBAGENT_CALL_TEXT,
 // and runs every other call. A live call whose agent the stream never names in
 // CALLER_WAIT_MS runs. A replayed call reads the notes with no wait and runs

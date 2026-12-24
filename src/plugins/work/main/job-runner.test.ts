@@ -97,6 +97,7 @@ function sessionInfo(
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
   };
 }
 
@@ -443,6 +444,12 @@ describe('isJobDone', () => {
     {
       case: 'working',
       info: sessionInfo('r1', 'working'),
+      hasStarted: true,
+      done: false,
+    },
+    {
+      case: 'replaying',
+      info: { ...sessionInfo('r1', 'idle'), replaying: true },
       hasStarted: true,
       done: false,
     },
@@ -1003,6 +1010,12 @@ describe('createJobRunner', () => {
     expect(part.last()).toBeNull();
     expect(part.lastQueueWrite()?.running?.hostSessionId).toBe(host);
     expect(part.lastQueueWrite()?.running?.rowId).toBe(rowId);
+
+    part.info.set(rowId, { ...sessionInfo(rowId, 'idle'), replaying: true });
+    part.advance(SETTLE_MS);
+    await flush();
+
+    expect(part.closes).toEqual([]);
 
     part.info.set(rowId, sessionInfo(rowId, 'idle'));
     part.advance(SETTLE_MS);

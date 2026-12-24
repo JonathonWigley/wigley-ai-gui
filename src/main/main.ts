@@ -143,6 +143,7 @@ import { createNoLoginStart } from './login-start/no-login-start';
 import { resolveCloneDir } from './resolve-clone-dir';
 import { wireRuntime } from './runtime-wiring';
 import { createSlotHolder, type SlotHolder } from './state/slot-holder';
+import { createSlotPushes } from './state/slot-pushes';
 import { startWindowFocusSlot } from './state/window-focus-slot';
 import {
   createSessionHostClient,
@@ -1017,16 +1018,32 @@ function serveUiState(filePath: string, log: Log) {
 
 // The slots of the app run, held in main and served to the window's page. With no
 // page to send to, `seq` still moves and the next snapshot holds the change.
-function serveSlots(window: BrowserWindow, log: Log): SlotHolder {
-  const holder = createSlotHolder(log, (seq, change) => {
+// Every send to the page but the log takes it from `page`, which first sends the
+// held slot changes, so the page hears them ahead of what main sends after them.
+function serveSlots(
+  window: BrowserWindow,
+  log: Log,
+): { holder: SlotHolder; page(): WebContents | null } {
+  const pushes = createSlotPushes((seq, change) => {
     const page = hasQuitStarted ? null : livePage(window);
-    page?.send(BRIDGE_CHANNELS.stateChanged, seq, change);
+    try {
+      page?.send(BRIDGE_CHANNELS.stateChanged, seq, change);
+    } catch (error) {
+      log('state', `${change.id} not sent to the page: ${errorText(error)}`);
+    }
   });
+  const holder = createSlotHolder(log, pushes.push);
   ipcMain.handle(BRIDGE_CHANNELS.stateSnapshot, () => holder.snapshot());
   ipcMain.on(BRIDGE_CHANNELS.stateWrite, (_event, change: SlotChange) =>
     holder.applyPageWrite(change),
   );
-  return holder;
+  return {
+    holder,
+    page() {
+      pushes.flush();
+      return livePage(window);
+    },
+  };
 }
 
 // The core layouts service over the layouts folder in `homeDir`, each
@@ -1040,6 +1057,7 @@ function serveLayouts(
   repoDir: string | null,
   catalog: PluginCatalog,
   log: Log,
+  page: () => WebContents | null,
 ): LayoutService {
   if (repoDir === null) {
     log(
@@ -1055,7 +1073,7 @@ function serveLayouts(
     userPluginFolder: (owner) => catalog.entry(owner)?.folder ?? null,
     kitTypes,
     send: (owner, set) =>
-      livePage(window)?.send(BRIDGE_CHANNELS.layoutsChanged, owner, set),
+      page()?.send(BRIDGE_CHANNELS.layoutsChanged, owner, set),
     namesChanged: () => layoutNamesChanged.tell(),
     log,
   });
@@ -1253,14 +1271,15 @@ function createWindow(
   // The page loads only once every driven window over it exists, so its
   // navigation count numbers the first load 1.
   loadAppPage(window);
+  const { holder, page } = serveSlots(window, log);
   const layouts = serveLayouts(
     window,
     inputs.homeDir,
     inputs.repoDir,
     catalog,
     log,
+    page,
   );
-  const holder = serveSlots(window, log);
   const slots = holder.store;
   startWindowFocusSlot(slots, {
     isFocused: () => window.isFocused(),
@@ -1277,7 +1296,7 @@ function createWindow(
   );
   const pageCatalog = slots.read(coreRuntimePageSlot, 'core');
   const pageCommands = createPageCommands({
-    page: () => (hasQuitStarted ? null : livePage(window)),
+    page: () => (hasQuitStarted ? null : page()),
     isStarted: () => pageCatalog.get()?.started === true,
     ipc: ipcMain,
     log,
@@ -1332,7 +1351,7 @@ function createWindow(
   // The stops a quit runs end the rows the next start restores, and a page told
   // of it would save them as gone: panes, recency.
   const channels = createPluginChannels(ipcMain, () =>
-    hasQuitStarted ? null : livePage(window),
+    hasQuitStarted ? null : page(),
   );
   const host = startMainParts(
     channels,
@@ -1503,7 +1522,7 @@ function createWindow(
   );
   // The push to the page runs ahead of the keymap step `wireRuntime` adds.
   store.onChanged(() => {
-    livePage(window)?.send(BRIDGE_CHANNELS.configChanged, served());
+    page()?.send(BRIDGE_CHANNELS.configChanged, served());
   });
   let hasPageLoaded = false;
   const runtime = wireRuntime({
@@ -1523,7 +1542,7 @@ function createWindow(
   });
   window.webContents.on('render-process-gone', () => runtime.pageProcessGone());
   const pageParts = createPageParts({
-    page: () => (hasQuitStarted ? null : livePage(window)),
+    page: () => (hasQuitStarted ? null : page()),
     catalog: pageCatalog,
     ipc: ipcMain,
     log,
@@ -1541,7 +1560,7 @@ function createWindow(
     offByDefault: coreDefaultSettings().plugins.disabled,
     problem: (message) => store.setPluginsProblem(message),
     servedChanged() {
-      livePage(window)?.send(BRIDGE_CHANNELS.configChanged, served());
+      page()?.send(BRIDGE_CHANNELS.configChanged, served());
       runtime.servedChanged();
     },
     timers,

@@ -4396,3 +4396,82 @@ describe('mail', () => {
     ).toEqual(['Received']);
   });
 });
+
+describe('drawing held', () => {
+  beforeEach(() => {
+    installFakeDom((name, value) => vi.stubGlobal(name, value));
+    vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingBottom: '0px' }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const drawn = (list: EntryList) =>
+    drawnSlots(list.element).map(
+      (slot) =>
+        `${slot.className}${slot.hidden ? ' hidden' : ''}: ${slot.textContent}`,
+    );
+
+  it.each([
+    {
+      case: 'a chat-only list',
+      chatOnly: true,
+      entries: [
+        userText('u0', 'hi'),
+        userText('u1', mailText('tests pass')),
+        tool('t1'),
+        assistant('done'),
+      ],
+      pending: [queued('q1'), queuedMail('q2', mailText('build done'))],
+      working: false,
+    },
+    {
+      case: 'a queued message',
+      chatOnly: false,
+      entries: [user('u1'), notice('n1')],
+      pending: [queued('q1')],
+      working: false,
+    },
+    {
+      case: 'a working run',
+      chatOnly: false,
+      entries: [user('u1'), tool('t1'), tool('t2')],
+      pending: [],
+      working: true,
+    },
+  ])(
+    'setDrawing_TurnedOn_DrawsAsAListThatDrewAllAlong: $case',
+    ({ chatOnly, entries, pending, working }) => {
+      const drawing = setUpList(activityShown());
+      const held = setUpList(activityShown());
+      held.list.setDrawing(false);
+
+      for (const { list, put } of [drawing, held]) {
+        list.setChatOnly(chatOnly);
+        entries.forEach(put);
+        list.rebuild(entries);
+      }
+      const whileOff = drawn(held.list);
+      for (const { list } of [drawing, held]) {
+        list.setQueued(pending);
+        list.setRestarting(false);
+        list.setWorking(working);
+      }
+      held.list.setDrawing(true);
+
+      expect(whileOff).toEqual([]);
+      expect(drawn(held.list)).toEqual(drawn(drawing.list));
+    },
+  );
+
+  it('setDrawing_NothingChangedWhileOff_KeepsTheSlots', () => {
+    const { list, put } = setUpList(defaultShown());
+    put(notice('n1'));
+    const [before] = drawnSlots(list.element);
+
+    list.setDrawing(false);
+    list.setDrawing(true);
+
+    expect(drawnSlots(list.element)[0]).toBe(before);
+  });
+});
