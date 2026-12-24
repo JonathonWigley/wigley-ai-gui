@@ -15308,6 +15308,10 @@ describe('createChatSessions mail', () => {
       given: 'a body running on with no blank line',
       other: mailText(8, {}, 'tests pass 8 and lint'),
     },
+    {
+      given: 'a body running on after a single line break',
+      other: mailText(8, {}, 'tests pass 8\nand lint'),
+    },
     { given: 'a shorter body', other: mailText(8, {}, 'tests pass') },
   ];
 

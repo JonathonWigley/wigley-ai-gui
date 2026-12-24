@@ -309,6 +309,7 @@ exceptions, where it goes out again:
 - a Claude version that does not report message progress wrote it, and that process still runs;
 - its envelope line reads differently now, as its clock time does after a time zone change;
 - the agent answered it only through a "still to act on" line;
+- its body holds a `<command-name>` tag, which the reader of the saved conversation takes for a slash command;
 - it is a forward with text added under it at delivery, which sits above the forwarded original.
 
 ## App senders
