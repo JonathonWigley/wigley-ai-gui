@@ -755,6 +755,12 @@ function answerSwap(outcome: SwapOutcome): (test: Test) => void {
   };
 }
 
+const FAILED: Partial<NoteState> = {
+  failures: 1,
+  restartFailed: true,
+  lastFailure: { at: NOW, why: 'swap: timed out' },
+};
+
 describe('a rest', () => {
   it.each<{
     given: string;
@@ -840,27 +846,39 @@ describe('a rest', () => {
     expect(test.calls).toEqual(row.calls);
   });
 
-  it('rest_ClearsNext_TakesNoNoteTheSendDoes', async () => {
-    const test = await setUp();
+  it.each<{
+    given: string;
+    saved: Partial<NoteState> | null;
+    answer: WaitOutcome;
+    calls: Call[];
+  }>([
+    {
+      given: 'no failure',
+      saved: null,
+      answer: TAKEN,
+      calls: ['decide', ...NOTE_AND_SWAP],
+    },
+    {
+      given: 'after a failed restart',
+      saved: FAILED,
+      answer: NEXT,
+      calls: ['decide', 'decide'],
+    },
+  ])('rest_ClearsNext_TakesNoNoteTheSendDoes: $given', async (row) => {
+    const test = await setUp(row.saved);
     test.row.clearsNext = true;
     test.replies.decide = () => Promise.resolve(NOTE);
 
     await test.rest();
     const callsAtRest = [...test.calls];
-    await expect(test.send()).resolves.toEqual(TAKEN);
+    await expect(test.send()).resolves.toEqual(row.answer);
 
     expect(callsAtRest).toEqual(['decide']);
-    expect(test.calls).toEqual(['decide', ...NOTE_AND_SWAP]);
+    expect(test.calls).toEqual(row.calls);
   });
 });
 
 describe('a failed restart', () => {
-  const FAILED: Partial<NoteState> = {
-    failures: 1,
-    restartFailed: true,
-    lastFailure: { at: NOW, why: 'swap: timed out' },
-  };
-
   it.each<{ given: string; isTaken: boolean }>([
     { given: 'the compaction taken', isTaken: true },
     { given: 'the compaction refused', isTaken: false },
@@ -955,30 +973,45 @@ describe('a failed restart', () => {
     },
   );
 
-  it.each<{ given: string; at: number; restartFailed: true | undefined }>([
-    { given: 'before the failure', at: NOW - 1, restartFailed: true },
-    { given: 'after the failure', at: NOW + 1, restartFailed: undefined },
+  it.each<{
+    given: string;
+    saved: Partial<NoteState>;
+    at: number;
+    expected: Pick<Partial<NoteState>, 'isReady' | 'restartFailed'>;
+  }>([
+    {
+      given: 'before the failure',
+      saved: FAILED,
+      at: NOW - 1,
+      expected: { isReady: false, restartFailed: true },
+    },
+    {
+      given: 'after the failure',
+      saved: FAILED,
+      at: NOW + 1,
+      expected: { isReady: false, restartFailed: undefined },
+    },
+    {
+      given: 'a note taken since',
+      saved: { isReady: true, lastFailure: FAILED.lastFailure },
+      at: NOW + 1,
+      expected: { isReady: true, restartFailed: undefined },
+    },
   ])(
-    'compactedWhileClosed_LaterThanTheFailure_ForgetsIt: $given',
-    async ({ at, restartFailed }) => {
-      const test = await setUp(FAILED);
+    'compactedWhileClosed_ForgetsOnlyAnEarlierFailure: $given',
+    async ({ saved, at, expected }) => {
+      const test = await setUp(saved);
 
       test.runs.compactedWhileClosed(ROW, at);
       await tick();
 
-      expect((await test.storedNote())?.restartFailed).toBe(restartFailed);
+      const note = await test.storedNote();
+      expect({
+        isReady: note?.isReady,
+        restartFailed: note?.restartFailed,
+      }).toEqual(expected);
     },
   );
-
-  it('compactedWhileClosed_NoteTakenSince_StaysReady', async () => {
-    const { lastFailure } = FAILED;
-    const test = await setUp({ isReady: true, lastFailure });
-
-    test.runs.compactedWhileClosed(ROW, NOW + 1);
-    await tick();
-
-    expect((await test.storedNote())?.isReady).toBe(true);
-  });
 
   it('failedBuild_LaterRest_CompactsWithNoSecondNote', async () => {
     const test = await setUp({ isReady: true });

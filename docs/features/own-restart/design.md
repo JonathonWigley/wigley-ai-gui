@@ -42,8 +42,8 @@ holds the queue, and starts and ends processes. With `own-restart.on` off, every
 | `src/shared/agent-forms/` | the ownership rule |
 | `src/plugins/claude-code/` | the tier and size of a model, the cache lifetime, the end of a message |
 
-`own-restart` depends on chat. It drives it through `writeNote`, `swapConversation` and, after a failed restart, `compact`,
-and also uses `addSendGate`, `addRestartGate` and `restartFacts`. How a conversation
+`own-restart` depends on chat. It drives it through `writeNote`, `swapConversation` and, after failed notes or a failed
+restart, `compact`, and also uses `addSendGate`, `addRestartGate` and `restartFacts`. How a conversation
 starts stays behind `swapConversation`, so a fork can replace a fresh start later. Both hold the row for as long as
 their promise is open, the script call they are handed included, so no message slips between the note turn and the swap.
 Chat finishes or undoes a swap by itself after an app start, from its own record; `own-restart` is not asked. The
@@ -162,11 +162,11 @@ the message to it. The old conversation resumes only once no process of the swap
 ended through the session host first. When the host cannot say so either, nothing starts: the row rests, the message
 goes to the box, and the next send asks the host again before it starts a process.
 
-After a failed restart (an undone swap, a failed build or a refused swap) the app never asks for another note in that
-conversation. The message that waited goes at once, and chat's later gates decide about any later send. The ordinary
-compaction runs at the next rest, or, while the row's stage goes on by clearing the chat, at the first rest after it. When
-that compaction fails or is stopped, it is tried again only after another turn. A note that a refused swap left ready is
-still used by the next send if no turn has run.
+After a failed restart (an undone swap, a failed build or a refused swap) the app asks for no other note until a
+compaction finishes. The message that waited goes at once, and a later send that would take a note passes on to chat's
+later gates. The ordinary compaction runs at the next rest; a rest that would take a note while the row's stage goes on
+by clearing the chat does nothing. When that compaction fails or is stopped, it is tried again only after another turn.
+A note that a refused swap left ready is still used by the next send if no turn has run.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
 step 3 on the swap finishes, then the new turn stops.

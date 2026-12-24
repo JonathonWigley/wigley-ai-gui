@@ -933,6 +933,16 @@ describe('ownRestartMainPart', () => {
       ended: compactionEnded('failed'),
       compactions: 1,
     },
+    {
+      given: 'a failed compaction replayed',
+      ended: compactionEnded('failed', true),
+      compactions: 2,
+    },
+    {
+      given: 'a compaction finished while the app was closed',
+      ended: compactionEnded('done', true),
+      compactions: 1,
+    },
   ])(
     'failedRestart_RestAfterAnEnd_CompactsAgain: $given → $compactions',
     async ({ ended, compactions }) => {
