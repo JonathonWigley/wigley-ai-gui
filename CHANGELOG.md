@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.141.5 — 2026-12-23
+
 ### Fixed
 
 - The app starts far fewer short-lived processes: on macOS it finds a program such as `git` once instead of trying every folder of the search path at each run, and it asks git which clone a folder is in only when the folders on disk changed.
