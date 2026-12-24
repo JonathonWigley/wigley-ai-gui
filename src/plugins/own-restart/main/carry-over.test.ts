@@ -9,6 +9,7 @@ import {
   createCarryOver,
   type DecideFacts,
   type LiveFacts,
+  type OnFailed,
 } from './carry-over';
 
 const PRIVATE = 'private words';
@@ -73,11 +74,19 @@ const BUILT = {
 
 type Method = 'decide' | 'notePrompt' | 'checkNote' | 'build';
 
-const CALLS: Record<Method, (carryOver: CarryOver) => Promise<unknown>> = {
+const unheard: OnFailed = () => undefined;
+
+const CALLS: Record<
+  Method,
+  (carryOver: CarryOver, onFailed?: OnFailed) => Promise<unknown>
+> = {
   decide: (carryOver) => carryOver.decide(DECIDE_FACTS),
-  notePrompt: (carryOver) => carryOver.notePrompt('manager'),
-  checkNote: (carryOver) => carryOver.checkNote(LIVE_FACTS, NOTE),
-  build: (carryOver) => carryOver.build(LIVE_FACTS),
+  notePrompt: (carryOver, onFailed = unheard) =>
+    carryOver.notePrompt('manager', onFailed),
+  checkNote: (carryOver, onFailed = unheard) =>
+    carryOver.checkNote(LIVE_FACTS, NOTE, onFailed),
+  build: (carryOver, onFailed = unheard) =>
+    carryOver.build(LIVE_FACTS, onFailed),
 };
 
 const ARGS: Record<Method, string[]> = {
@@ -167,7 +176,7 @@ describe('createCarryOver', () => {
       method: 'build',
       result: answered({ ...BUILT, extra: true }),
       input: undefined,
-      timeoutMs: 10000,
+      timeoutMs: 60000,
       expected: {
         text: PRIVATE,
         path: '/carried/3.md',
@@ -338,16 +347,20 @@ describe('createCarryOver', () => {
       result: answered({ ...BUILT, approvals: [{ roundId: 'r1' }] }),
       logged: 'approvals',
     },
-  ])('calls_Failure_AnswersNullAndLogsOnce: $given', async (row) => {
+  ])('calls_Failure_AnswersNullAndTellsWhyOnce: $given', async (row) => {
     const test = setUp();
     test.processes.script('carry-over', ARGS[row.method], row.result);
+    const whys: string[] = [];
 
-    const answer = await CALLS[row.method](test.carryOver);
+    const answer = await CALLS[row.method](test.carryOver, (why) =>
+      whys.push(why),
+    );
 
     expect(answer).toBe(row.method === 'checkNote' ? false : null);
     expect(test.logged).toEqual([expect.stringContaining(row.logged)]);
     expect(test.logged[0]).toContain(`carry-over ${ARGS[row.method][0]} `);
     expect(test.logged[0]).not.toContain(PRIVATE);
+    expect(whys).toEqual(row.method === 'decide' ? [] : test.logged);
     expect(test.carryOver.isMissing()).toBe(false);
   });
 
@@ -355,15 +368,22 @@ describe('createCarryOver', () => {
     const test = setUp();
     test.processes.scriptProgram('carry-over', null);
     expect(test.carryOver.isMissing()).toBe(false);
+    const whys: string[] = [];
+    const tell = (why: string) => {
+      whys.push(why);
+    };
 
     const answers = [
       await test.carryOver.decide(DECIDE_FACTS),
-      await test.carryOver.build(LIVE_FACTS),
-      await test.carryOver.notePrompt('none'),
-      await test.carryOver.checkNote(LIVE_FACTS, NOTE),
+      await test.carryOver.build(LIVE_FACTS, tell),
+      await test.carryOver.notePrompt('none', tell),
+      await test.carryOver.checkNote(LIVE_FACTS, NOTE, tell),
     ];
 
     expect(answers).toEqual([null, null, null, false]);
+    expect(whys).toEqual(
+      Array.from({ length: 3 }, () => programNotFoundMessage('carry-over')),
+    );
     expect(test.carryOver.isMissing()).toBe(true);
     expect(test.looked.count).toBe(1);
     expect(test.processes.runs).toEqual([]);
@@ -432,7 +452,7 @@ describe('createCarryOver', () => {
     const args = ['build', '--live', '/data/own-restart-u1/live.json'];
     test.processes.script('carry-over', args, answered(BUILT));
 
-    const built = await test.carryOver.build(LIVE_FACTS);
+    const built = await test.carryOver.build(LIVE_FACTS, unheard);
 
     expect(built?.path).toBe('/carried/3.md');
     await expect(test.files.stat('/data/own-restart-u1')).resolves.toBeNull();
@@ -450,7 +470,7 @@ describe('createCarryOver', () => {
       answered({ ...BUILT, unread }),
     );
 
-    const built = await test.carryOver.build(LIVE_FACTS);
+    const built = await test.carryOver.build(LIVE_FACTS, unheard);
 
     expect(built?.unread).toEqual(unread);
     expect(test.logged).toHaveLength(1);

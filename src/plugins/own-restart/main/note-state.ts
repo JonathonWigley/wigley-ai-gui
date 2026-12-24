@@ -5,11 +5,17 @@ import { loadRowStore, type RowStore } from './row-store';
 
 export const NOTE_STATE_FILE = 'note-state.json';
 
+export interface NoteFailure {
+  at: number;
+  why: string;
+}
+
 export interface NoteState {
   hostSessionId: string;
   isReady: boolean;
   reason: string;
   failures: number;
+  lastFailure?: NoteFailure;
 }
 
 export type NoteStates = RowStore<NoteState>;
@@ -32,6 +38,15 @@ function isNoteState(value: unknown): value is NoteState {
     typeof value.hostSessionId === 'string' &&
     typeof value.isReady === 'boolean' &&
     typeof value.reason === 'string' &&
-    isWholeNumber(value.failures)
+    isWholeNumber(value.failures) &&
+    (value.lastFailure === undefined || isNoteFailure(value.lastFailure))
+  );
+}
+
+function isNoteFailure(value: unknown): value is NoteFailure {
+  return (
+    isJsonObject(value) &&
+    typeof value.at === 'number' &&
+    typeof value.why === 'string'
   );
 }

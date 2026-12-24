@@ -921,11 +921,16 @@ describe('swapConversation', () => {
         test.changeTheRules();
         arrange?.(test);
 
-        const outcomes = await sendIntoASwap(test);
+        const whys: string[] = [];
+        const outcomes = await sendIntoASwap(test, {
+          onFailed: (why) => whys.push(why),
+        });
         act?.(test);
         await flush(600);
 
         expect(outcomes).toEqual(['undone']);
+        expect(whys).toHaveLength(1);
+        expect(test.logged).toContain(`swap of ${ROW_ID} undone: ${whys[0]}`);
         expect(textsTo(test, OLD_ID)).toEqual([
           'earlier',
           `${RULES_NOTE}\n\nwork`,

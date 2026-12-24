@@ -22,6 +22,7 @@ export interface SwapRequest {
   reason: string;
   beforeTokens: () => number | null;
   goOnText: string;
+  onFailed?: (why: string) => void;
 }
 
 export interface SwapRecord {

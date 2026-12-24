@@ -48,7 +48,10 @@ starts stays behind `swapConversation`, so a fork can replace a fresh start late
 their promise is open, the script call they are handed included, so no message slips between the note turn and the swap.
 Chat finishes or undoes a swap by itself after an app start, from its own record; `own-restart` is not asked. The
 note-ready state and the count of failed notes are `own-restart`'s own, saved in its data folder with the conversation
-id they belong to.
+id they belong to (`note-state.json`). Beside them `lastFailure` keeps when and why the last note or swap failed
+(`at`, `why`), the first reason given in that run; a refused swap, which counts as no failure, is kept too. A
+compaction resets the count and keeps `lastFailure`, which goes when a restart succeeds, on `/clear` and when the row
+closes.
 
 The `/restart` command asks a **restart gate**, chosen by the same rule as the send gate: `own-restart` first, then
 today's compaction gate where that rule asks `auto-compact`'s, and when the switch is off.
@@ -87,7 +90,9 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 ## The swap
 
 1. Mark the first waiting message and hold the rest.
-2. Run `carry-over build`.
+2. Run `carry-over build`, stopped after 60 seconds (`BUILD_TIMEOUT_MS`). It reads the whole transcript: a 303 MB one
+   took 9 to 22 seconds, by how busy the machine was. The message waits meanwhile, and a send-now ends the wait. The other
+   three commands read no transcript and keep limits of 2 to 5 seconds. A failed build gives the swap up.
 3. Save the swap record and take the message off the queue, in one awaited write of the row.
 4. End the old process and wait for its end. `running` stays true to the end of the swap or its undo. The process ends
    normally: its input closes, its `SessionEnd` hooks finish, and it exits, all before step 5 starts the new one, since

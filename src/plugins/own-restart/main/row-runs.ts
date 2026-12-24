@@ -25,7 +25,7 @@ import {
   type LiveInput,
   liveFacts,
 } from './facts';
-import type { NoteStates } from './note-state';
+import type { NoteFailure, NoteStates } from './note-state';
 
 export const GO_ON_TEXT = appNoteBlock(
   'own-restart',
@@ -88,6 +88,7 @@ interface Run {
   row: RowState;
   openChatCall: 'note' | 'swap' | null;
   sawTurnInSwap: boolean;
+  whyFailed: string | null;
 }
 
 interface Decision {
@@ -124,6 +125,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       row,
       openChatCall: null,
       sawTurnInSwap: false,
+      whyFailed: null,
     };
     row.newest = run;
     return run;
@@ -166,32 +168,36 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     }, ms);
   }
 
+  // The first reason is the cause: a later one only follows from it.
+  function whyKeeper(run: Run, step: 'note' | 'swap'): (why: string) => void {
+    return (why) => {
+      run.whyFailed ??= `${step}: ${why}`;
+    };
+  }
+
   async function gathered<T>(
-    rowId: string,
+    run: Run,
     script: string,
     gather: () => Promise<T>,
   ): Promise<T | null> {
     try {
       return await gather();
     } catch (error) {
-      deps.log(
-        `facts of ${rowId} for ${script} not gathered: ${errorText(error)}`,
-      );
+      const why = `facts of ${run.rowId} for ${script} not gathered: ${errorText(error)}`;
+      deps.log(why);
+      run.whyFailed ??= why;
       return null;
     }
   }
 
-  function gatheredLive(
-    { rowId }: Run,
-    script: string,
-  ): Promise<LiveFacts | null> {
-    return gathered(rowId, script, async () =>
-      liveFacts(await deps.liveInput(rowId)),
+  function gatheredLive(run: Run, script: string): Promise<LiveFacts | null> {
+    return gathered(run, script, async () =>
+      liveFacts(await deps.liveInput(run.rowId)),
     );
   }
 
   async function decide(run: Run, ask: DecideAsk): Promise<Decision | null> {
-    const facts = await gathered(run.rowId, 'decide', async () =>
+    const facts = await gathered(run, 'decide', async () =>
       decideFacts(await deps.decideInput(run.rowId, ask)),
     );
     if (facts === null || !isNewest(run)) {
@@ -216,7 +222,15 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       isReady: false,
       reason: '',
       failures: failures + 1,
+      lastFailure: failureOf(run),
     });
+  }
+
+  function failureOf(run: Run): NoteFailure {
+    return {
+      at: deps.clock.now(),
+      why: run.whyFailed ?? 'no reason given',
+    };
   }
 
   function changeNoteOf(run: Run, notes: NoteStates, change: NoteChange) {
@@ -250,16 +264,21 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     if (live === null || !mayStore(run)) {
       return false;
     }
-    const isAccepted = await deps.carryOver.checkNote(live, text);
+    const isAccepted = await deps.carryOver.checkNote(
+      live,
+      text,
+      whyKeeper(run, 'note'),
+    );
     if (!isAccepted || !mayStore(run)) {
       return false;
     }
     const { rowId, hostSessionId } = run;
     await notes.save(rowId, {
+      failures: 0,
+      ...notes.of(rowId, hostSessionId),
       hostSessionId,
       isReady: true,
       reason,
-      failures: notes.of(rowId, hostSessionId)?.failures ?? 0,
     });
     return mayStore(run);
   }
@@ -284,7 +303,10 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     role: CarryRole,
     reason: string,
   ): Promise<NoteOutcome | 'uncovered'> {
-    const prompt = await deps.carryOver.notePrompt(role);
+    const prompt = await deps.carryOver.notePrompt(
+      role,
+      whyKeeper(run, 'note'),
+    );
     if (!isNewest(run)) {
       return 'stopped';
     }
@@ -302,6 +324,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       const outcome = await deps.chat.writeNote(run.rowId, {
         prompt,
         save: (text) => saveNote(run, notes, reason, text),
+        onFailed: whyKeeper(run, 'note'),
       });
       settleNote(run, notes, outcome);
       return outcome;
@@ -320,7 +343,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     if (live === null || isStopped) {
       return null;
     }
-    const built = await deps.carryOver.build(live);
+    const built = await deps.carryOver.build(live, whyKeeper(run, 'swap'));
     if (built === null || isStopped) {
       return null;
     }
@@ -344,7 +367,15 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       case 'refused':
         if (hasBuildFailed) {
           countFailure(run, notes);
-        } else if (run.sawTurnInSwap) {
+          return;
+        }
+        changeNoteOf(run, notes, (states, rowId, hostSessionId) => {
+          const note = states.of(rowId, hostSessionId);
+          if (note !== null) {
+            void states.save(rowId, { ...note, lastFailure: failureOf(run) });
+          }
+        });
+        if (run.sawTurnInSwap) {
           changeNoteOf(run, notes, dropReadyNote);
         }
         return;
@@ -374,6 +405,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
         reason,
         beforeTokens: () => deps.contextTokensOf(run.hostSessionId),
         goOnText: GO_ON_TEXT,
+        onFailed: whyKeeper(run, 'swap'),
       });
       settleSwap(run, notes, outcome, hasBuildFailed);
       const isDelivered = outcome === 'swapped' || outcome === 'undone';
@@ -567,15 +599,26 @@ function dropReadyNote(
   if (note === null || !note.isReady) {
     return;
   }
-  void (note.failures === 0
+  void (note.failures === 0 && note.lastFailure === undefined
     ? notes.drop(rowId)
     : notes.save(rowId, { ...note, isReady: false }));
 }
 
 function forgetNote(notes: NoteStates, rowId: string, hostSessionId: string) {
-  if (notes.of(rowId, hostSessionId) !== null) {
-    void notes.drop(rowId);
+  const note = notes.of(rowId, hostSessionId);
+  if (note === null) {
+    return;
   }
+  const { lastFailure } = note;
+  void (lastFailure === undefined
+    ? notes.drop(rowId)
+    : notes.save(rowId, {
+        hostSessionId,
+        isReady: false,
+        reason: '',
+        failures: 0,
+        lastFailure,
+      }));
 }
 
 function isBusyOrScheduled({ busy, scheduledRun }: DecideFacts): boolean {

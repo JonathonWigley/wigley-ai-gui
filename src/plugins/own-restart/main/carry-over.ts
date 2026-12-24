@@ -19,7 +19,7 @@ const CONTRACT_VERSION = 1;
 const DECIDE_TIMEOUT_MS = 2_000;
 const NOTE_PROMPT_TIMEOUT_MS = 2_000;
 const NOTE_TIMEOUT_MS = 5_000;
-const BUILD_TIMEOUT_MS = 10_000;
+const BUILD_TIMEOUT_MS = 60_000;
 
 export type CarryRole = 'worker' | 'manager' | 'none';
 
@@ -97,11 +97,17 @@ export interface LiveFacts {
   cwd: string;
 }
 
+export type OnFailed = (why: string) => void;
+
 export interface CarryOver {
   decide(facts: DecideFacts): Promise<Verdict | null>;
-  notePrompt(role: CarryRole): Promise<string | null>;
-  checkNote(live: LiveFacts, note: string): Promise<boolean>;
-  build(live: LiveFacts): Promise<BuiltText | null>;
+  notePrompt(role: CarryRole, onFailed: OnFailed): Promise<string | null>;
+  checkNote(
+    live: LiveFacts,
+    note: string,
+    onFailed: OnFailed,
+  ): Promise<boolean>;
+  build(live: LiveFacts, onFailed: OnFailed): Promise<BuiltText | null>;
   isMissing(): boolean;
 }
 
@@ -136,13 +142,20 @@ export function createCarryOver(deps: CarryOverDeps): CarryOver {
 
   const attempt = async <T>(
     subcommand: Subcommand,
+    onFailed: OnFailed | null,
     work: (program: ProgramCandidate) => Promise<T>,
   ): Promise<T | null> => {
     try {
       const program = await findProgram();
-      return program === null ? null : await work(program);
+      if (program === null) {
+        onFailed?.(programNotFoundMessage('carry-over'));
+        return null;
+      }
+      return await work(program);
     } catch (error) {
-      deps.log(`carry-over ${subcommand} failed: ${errorText(error)}`);
+      const why = `carry-over ${subcommand} failed: ${errorText(error)}`;
+      deps.log(why);
+      onFailed?.(why);
       return null;
     }
   };
@@ -167,7 +180,7 @@ export function createCarryOver(deps: CarryOverDeps): CarryOver {
 
   return {
     decide: (facts) =>
-      attempt('decide', async (program) =>
+      attempt('decide', null, async (program) =>
         verdictOf(
           await outputOf(deps.processes, program, ['decide'], {
             timeoutMs: DECIDE_TIMEOUT_MS,
@@ -175,8 +188,8 @@ export function createCarryOver(deps: CarryOverDeps): CarryOver {
           }),
         ),
       ),
-    notePrompt: (role) =>
-      attempt('note-prompt', async (program) => {
+    notePrompt: (role, onFailed) =>
+      attempt('note-prompt', onFailed, async (program) => {
         const prompt = await outputOf(
           deps.processes,
           program,
@@ -188,8 +201,8 @@ export function createCarryOver(deps: CarryOverDeps): CarryOver {
         }
         return prompt;
       }),
-    async checkNote(live, note) {
-      const isAccepted = await attempt('note', (program) =>
+    async checkNote(live, note, onFailed) {
+      const isAccepted = await attempt('note', onFailed, (program) =>
         withLiveFile(live, async (livePath) => {
           await outputOf(
             deps.processes,
@@ -202,8 +215,8 @@ export function createCarryOver(deps: CarryOverDeps): CarryOver {
       );
       return isAccepted === true;
     },
-    async build(live) {
-      const built = await attempt('build', (program) =>
+    async build(live, onFailed) {
+      const built = await attempt('build', onFailed, (program) =>
         withLiveFile(live, async (livePath) =>
           builtTextOf(
             await outputOf(

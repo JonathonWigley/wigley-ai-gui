@@ -274,6 +274,7 @@ export type ChatOnlyReader = (row: { rowId: string }) => boolean;
 export interface NoteRequest {
   prompt: string;
   save: (text: string) => Promise<boolean>;
+  onFailed?: (why: string) => void;
 }
 
 export interface ChatSessions {
@@ -933,6 +934,7 @@ interface SwapState {
   call: SwapCall | null;
   lead: string;
   goOnText: string | null;
+  onFailed: ((why: string) => void) | null;
   first: SwapFirstMessage | null;
   firstEntryId: string | null;
   firstMessage: FirstMessage | null;
@@ -1843,6 +1845,7 @@ function swapStateOf(
     call: null,
     lead: '',
     goOnText: null,
+    onFailed: null,
     first: null,
     firstEntryId: null,
     firstMessage: null,
@@ -6277,7 +6280,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       !prompt.isCalledOff;
     if (mayWrite) {
       prompt.isWritten = true;
-      writeNotePrompt(sessionId, process, turn, note.prompt);
+      writeNotePrompt(sessionId, process, turn, note);
     } else {
       turn.processEnded();
     }
@@ -6307,13 +6310,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     sessionId: string,
     process: AgentProcess,
     turn: NoteTurn,
-    text: string,
+    note: NoteRequest,
   ) {
     try {
-      process.send({ text, images: [] });
+      process.send({ text: note.prompt, images: [] });
     } catch (error) {
       const reason = errorText(error);
       log(`note prompt not sent in ${sessionId}: ${reason}`);
+      note.onFailed?.(`its prompt was not sent: ${reason}`);
       turn.processEnded();
     }
   }
@@ -6333,6 +6337,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (end.kind === 'failed') {
       log(`note turn in ${sessionId} failed: ${end.why}`);
+      note.onFailed?.(end.why);
     }
     const isSaved =
       end.kind === 'text' && (await saveNote(sessionId, note, end.text));
@@ -6358,7 +6363,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     try {
       return await note.save(text);
     } catch (error) {
-      log(`note of ${sessionId} not saved: ${errorText(error)}`);
+      const why = `not saved: ${errorText(error)}`;
+      log(`note of ${sessionId} ${why}`);
+      note.onFailed?.(why);
       return false;
     }
   }
@@ -6434,6 +6441,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       refusal !== null
     ) {
       log(`swap of ${sessionId} not started: ${refusal}`);
+      request.onFailed?.(`not started: ${refusal}`);
       return Promise.resolve('refused');
     }
     const { compaction } = session.slots.info();
@@ -6444,6 +6452,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       ...swapStateOf(sessionId, 'building', null, queuedId),
       call,
       goOnText: request.goOnText,
+      onFailed: request.onFailed ?? null,
     };
     session.swap = swap;
     if (compaction === null) {
@@ -6596,6 +6605,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     log(`swap of ${session.sessionId} given up: ${why}`);
+    swap.onFailed?.(why);
     releaseSwap(session, swap.stopAsked ? 'stopped' : 'refused');
   }
 
@@ -6819,6 +6829,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     swap.isUndoing = true;
     log(`swap of ${session.sessionId} undone: ${why}`);
+    swap.onFailed?.(why);
     try {
       await takeSwapBack(session, swap, record, why);
     } catch (error) {

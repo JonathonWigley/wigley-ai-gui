@@ -1303,7 +1303,11 @@ export interface ChatMainExports {
   restartFacts(rowId: string): RestartFacts | null;
   writeNote(
     rowId: string,
-    note: { prompt: string; save: (text: string) => Promise<boolean> },
+    note: {
+      prompt: string;
+      save: (text: string) => Promise<boolean>;
+      onFailed?: (why: string) => void;
+    },
   ): Promise<NoteOutcome>;
   swapConversation(
     rowId: string,
@@ -1312,6 +1316,7 @@ export interface ChatMainExports {
       reason: string;
       beforeTokens: () => number | null;
       goOnText: string;
+      onFailed?: (why: string) => void;
     },
   ): Promise<SwapOutcome>;
   // Compacts an idle session chat holds (trigger `app`), its dock showing

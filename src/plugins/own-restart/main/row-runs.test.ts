@@ -17,6 +17,7 @@ import type {
   CarryOver,
   CarryRole,
   DecideFacts,
+  OnFailed,
   Verdict,
 } from './carry-over';
 import type { DecideInput, LiveInput } from './facts';
@@ -122,9 +123,12 @@ interface Replies {
   decide(): Promise<Verdict | null>;
   notePrompt(): Promise<string | null>;
   checkNote(): Promise<boolean>;
-  build(): Promise<BuiltText | null>;
+  build(onFailed: OnFailed): Promise<BuiltText | null>;
   writeNote(save: (text: string) => Promise<boolean>): Promise<NoteOutcome>;
-  swap(build: () => Promise<CarriedStart | null>): Promise<SwapOutcome>;
+  swap(
+    build: () => Promise<CarriedStart | null>,
+    onFailed?: OnFailed,
+  ): Promise<SwapOutcome>;
   compact(): boolean;
 }
 
@@ -209,9 +213,9 @@ async function setUp(saved: Partial<NoteState> | null = null) {
       checkedNotes.push(note);
       return replies.checkNote();
     },
-    build() {
+    build(_live, onFailed) {
       calls.push('build');
-      return replies.build();
+      return replies.build(onFailed);
     },
     isMissing: () => false,
   };
@@ -225,14 +229,14 @@ async function setUp(saved: Partial<NoteState> | null = null) {
         prompts.push(prompt);
         return replies.writeNote(save);
       },
-      swapConversation(rowId, { build, ...ask }) {
+      swapConversation(rowId, { build, onFailed, ...ask }) {
         calls.push('swap');
         return replies.swap(async () => {
           const start = await build();
           builtStarts.push(start);
           swaps.push({ rowId, ...ask, beforeTokens: ask.beforeTokens() });
           return start;
-        });
+        }, onFailed);
       },
       compact(_rowId, reason) {
         calls.push('compact');
@@ -672,6 +676,65 @@ describe('the swap', () => {
     await expect(test.send()).resolves.toEqual(row.answer);
 
     await expect(test.keptNote()).resolves.toEqual(row.kept);
+  });
+
+  it.each<{
+    given: string;
+    act: (test: Test) => void;
+    failures: number;
+    why: string;
+  }>([
+    {
+      given: "a failed build, not chat's word for it",
+      act: (test) => {
+        test.replies.build = (onFailed) => {
+          onFailed('timed out');
+          return Promise.resolve(null);
+        };
+        test.replies.swap = async (build, onFailed) => {
+          await build();
+          onFailed?.('nothing was built to carry');
+          return 'refused';
+        };
+      },
+      failures: 1,
+      why: 'swap: timed out',
+    },
+    {
+      given: 'an undone swap',
+      act: (test) => {
+        test.replies.swap = (_build, onFailed) => {
+          onFailed?.('its turn did not start');
+          return Promise.resolve('undone');
+        };
+      },
+      failures: 1,
+      why: 'swap: its turn did not start',
+    },
+    {
+      given: 'a refused swap, which counts as no failure',
+      act: (test) => {
+        test.replies.swap = (_build, onFailed) => {
+          onFailed?.('not started: background work');
+          return Promise.resolve('refused');
+        };
+      },
+      failures: 0,
+      why: 'swap: not started: background work',
+    },
+  ])('swap_Failure_WhyOutlivesACompaction: $given', async (row) => {
+    const test = await setUp({ isReady: true });
+    row.act(test);
+
+    await test.send();
+    await tick();
+    const failed = await test.storedNote();
+    test.runs.compacted(ROW);
+    await tick();
+
+    const lastFailure = { at: NOW, why: row.why };
+    expect(failed).toMatchObject({ failures: row.failures, lastFailure });
+    expect(await test.storedNote()).toMatchObject({ failures: 0, lastFailure });
   });
 });
 
