@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.142.2 — 2026-12-24
+
 ### Fixed
 
 - A manager is no longer told that a worker went silent while a subagent the worker woke with a message still works, or while the worker compacts just before its next turn.
