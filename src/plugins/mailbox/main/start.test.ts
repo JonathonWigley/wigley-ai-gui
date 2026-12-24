@@ -66,6 +66,7 @@ function restingInfo(sessionId: string): ChatSessionInfo {
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
   };
 }
 

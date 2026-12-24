@@ -203,6 +203,7 @@ export interface EntryList {
   // updating a row whose message it already holds and removing the rest.
   setQueued(queued: readonly QueuedMessage[]): void;
   setRestarting(restarting: boolean): void;
+  setDrawing(drawing: boolean): void;
   // Whether the session works on its turn: only then is a last run live.
   setWorking(working: boolean): void;
   // Whether the row is chat-only: `shownEntries` draws the entries, and a
@@ -435,6 +436,8 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   // The pending messages as last given, those drawn no row included.
   let queuedMessages: readonly QueuedMessage[] = [];
   let chatOnly = false;
+  let isDrawing = true;
+  let isStale = false;
   let restarting = false;
   let working = false;
   let rows: ListRow[] = [];
@@ -926,6 +929,10 @@ export function createEntryList(deps: EntryListDeps): EntryList {
 
   const rebuild = (next: readonly ChatEntry[]) => {
     lastEntries = next;
+    isStale = !isDrawing;
+    if (isStale) {
+      return;
+    }
     activityInTranscript = isActivityInTranscript(deps.layouts.shown());
     leftOutTurnIds = leftOutTurnIdsOf(next, chatOnly, deps.isMessageTool);
     const shown = shownEntries(
@@ -977,7 +984,18 @@ export function createEntryList(deps: EntryListDeps): EntryList {
 
   return {
     element: list,
+    setDrawing(next) {
+      isDrawing = next;
+      if (isDrawing && isStale) {
+        rebuild(lastEntries!);
+      }
+    },
     put(entry, next) {
+      if (!isDrawing) {
+        lastEntries = next;
+        isStale = true;
+        return;
+      }
       const leftOutBefore = leftOutTurnIds;
       const heldBefore = lastEntries ?? [];
       const leftOutNow = leftOutTurnIdsOf(next, chatOnly, deps.isMessageTool);

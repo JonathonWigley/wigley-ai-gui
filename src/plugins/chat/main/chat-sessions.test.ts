@@ -407,6 +407,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
   };
 }
 
@@ -1193,6 +1194,7 @@ describe('createChatSessions', () => {
         endedTurn: false,
         blocked: null,
         chatOnly: false,
+        replaying: false,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -10158,6 +10160,163 @@ describe('createChatSessions restoring hosted processes', () => {
   });
 });
 
+const QUEUED = [1, 2, 3];
+
+function restoreQueued(
+  test: ReturnType<typeof setUp>,
+  selectedHostSessionId: string | null = null,
+) {
+  const asked: string[] = [];
+  const gates = new Map<string, () => void>();
+  const attach = test.harness.attach.bind(test.harness);
+  test.harness.attach = async (request, events) => {
+    asked.push(request.processId);
+    await new Promise<void>((resolve) => gates.set(request.processId, resolve));
+    return attach(request, events);
+  };
+  for (const n of QUEUED) {
+    test.harness.scriptAttach(`p${n}`, {
+      outcome: 'process',
+      turns: 0,
+      replay() {},
+    });
+  }
+  test.chat.restore(
+    {
+      sessions: QUEUED.map((n) => record(`host-${n}`, { processId: `p${n}` })),
+      selectedHostSessionId,
+    },
+    QUEUED.map((n) => hostedP1({ id: `p${n}` })),
+  );
+  const release = async (processId: string) => {
+    gates.get(processId)?.();
+    await flush();
+    await flush();
+  };
+  return { asked, release };
+}
+
+const replayingOf = (test: ReturnType<typeof setUp>) =>
+  test.chat.sessions().map(({ replaying }) => replaying);
+
+describe('createChatSessions restore attach order', () => {
+  it('restore_SelectedRow_AttachesFirstAndTheNextOnceItSettles', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test, 'host-3');
+    await flush();
+    const askedFirst = [...asked];
+    const replayingWhileWaiting = replayingOf(test);
+
+    await release('p3');
+    const askedSecond = [...asked];
+    const replayingAfterOne = replayingOf(test);
+    await release('p1');
+    await release('p2');
+
+    expect(askedFirst).toEqual(['p3']);
+    expect(replayingWhileWaiting).toEqual([true, true, true]);
+    expect(askedSecond).toEqual(['p3', 'p1']);
+    expect(replayingAfterOne).toEqual([true, true, false]);
+    expect(replayingOf(test)).toEqual([false, false, false]);
+  });
+
+  it('restore_RowSelectedWhileWaiting_GoesNext', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.chat.selected('row-3');
+    await release('p1');
+
+    expect(asked).toEqual(['p1', 'p3']);
+  });
+
+  it('restore_ChatOnlyRow_GoesBeforeAPlainOne', async () => {
+    const test = setUp();
+    test.chat.addChatOnly(({ rowId }) => rowId === 'row-3');
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    await release('p3');
+
+    expect(asked).toEqual(['p3', 'p1']);
+  });
+
+  it.each([
+    { given: 'a null attach', script: { outcome: 'null' as const } },
+    {
+      given: 'a rejected attach',
+      script: { outcome: 'reject' as const, message: 'no' },
+    },
+  ])('restore_Replaying_EndsAfter $given', async ({ script }) => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    test.harness.scriptAttach('p1', script);
+    await flush();
+
+    await release('p1');
+
+    expect(replayingOf(test)).toEqual([false, true, true]);
+    expect(asked).toEqual(['p1', 'p2']);
+  });
+
+  it('closed_WaitingRow_GoesNextAndEndsItsProcess', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.chat.closed('row-3', 'user');
+    await release('p1');
+    await release('p3');
+
+    expect(asked).toEqual(['p1', 'p3', 'p2']);
+    expect(attachedOf(test)[1].calls).toEqual([{ method: 'end' }]);
+  });
+
+  it('detachAll_RowsWaiting_AttachesNoneAndKeepsTheirProcesses', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.chat.detachAll();
+    await release('p1');
+
+    expect(asked).toEqual(['p1']);
+    expect(
+      test.saved.last()?.sessions.map(({ processId }) => processId),
+    ).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('send_WaitingRow_WrittenOnceAfterItsAttach', async () => {
+    const test = setUp();
+    const { release } = restoreQueued(test);
+    await flush();
+
+    const sending = test.chat.send('row-2', LATER);
+    await release('p1');
+    await release('p2');
+    await sending;
+    await flush();
+
+    expect(attachedOf(test)[0].calls).toEqual([]);
+    expect(attachedOf(test)[1].calls).toEqual([sendCall(LATER)]);
+  });
+
+  it('harnessLeft_RowsWaiting_AsksNoneAndTheyWait', async () => {
+    const test = setUp();
+    const { asked, release } = restoreQueued(test);
+    await flush();
+
+    test.leave(FAKE_HARNESS_ID);
+    await release('p1');
+
+    expect(asked).toEqual(['p1']);
+    expect(replayingOf(test)).toEqual([false, false, false]);
+    expect(test.chat.sessions()[1].running).toBe(false);
+    expect(noticesOf(test, 1).at(-1)?.text).toBe(WAITING_NOTICE);
+  });
+});
+
 describe('createChatSessions attaching', () => {
   it.each([
     {
@@ -10214,6 +10373,7 @@ describe('createChatSessions attaching', () => {
         },
       });
       restoreOne(test, hostedRecord(), [hostedP1()]);
+      await Promise.resolve();
       let seenAtOwnedEnd: unknown[] = [];
       test.setOnOwnedEnd(() => {
         seenAtOwnedEnd = [...attachedOf(test)[0].calls];
@@ -10645,8 +10805,10 @@ describe('createChatSessions attaching', () => {
       };
 
       restoreOne(test, hostedRecord({ busy: true, sent: true }), [hostedP1()]);
+      await Promise.resolve();
       expect(test.chat.sessions()[0].background).toBe(1);
       expect(test.harness.lastUsageCalls).toEqual([]);
+      await flush();
       await flush();
 
       expect(test.chat.sessions()[0].background).toBe(0);
@@ -11620,7 +11782,7 @@ describe('createChatSessions stopAll', () => {
     ]);
   });
 
-  it('stopAll_SkipsAnAttachingRow', async () => {
+  it('stopAll_AttachingRow_StoppedOnceAttached', async () => {
     const test = await started();
     test.harness.scriptAttach('p1', {
       outcome: 'process',
@@ -11633,9 +11795,12 @@ describe('createChatSessions stopAll', () => {
     await flush();
 
     expect(test.process.calls).toEqual([{ method: 'kill' }]);
-    expect(test.logged).toContain('session row-2 still attaching; not stopped');
+    expect(test.logged).toContain(
+      'session row-2 still attaching; stopped after',
+    );
     expect(test.logged).toContain('stopped 1 session process(es)');
-    expect(attachedOf(test)[0].calls).toEqual([]);
+    expect(attachedOf(test)[0].calls).toEqual([{ method: 'kill' }]);
+    expect(test.chat.sessions()[1].running).toBe(false);
   });
 
   it.each([
@@ -16840,6 +17005,7 @@ describe('createChatSessions harness leave and return', () => {
     const test = setUp();
     test.harness.scriptAttach('p1', { outcome: 'process', replay() {} });
     restoreOne(test, hostedRecord(), [hostedP1()]);
+    await Promise.resolve();
 
     test.leave(FAKE_HARNESS_ID);
     await flush();

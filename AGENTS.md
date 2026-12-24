@@ -244,7 +244,8 @@ src/main/        core main process; main.ts is its composition root
   page-parts.ts  asks the page's plugin host to stop, start or check its parts, over `bridge:plugin-parts`
   quit-wait.ts   the quit's hold in every mode and its `quit is waiting on …` log
   state/         the slot holder (`slot-holder.ts`): every slot's value, page-owned ones included, in main's memory, each
-                 change numbered for the page mirror; `window-focus-slot.ts` writes `core.windowFocused`
+                 change numbered for the page mirror; `slot-pushes.ts` groups the pushes of one synchronous run;
+                 `window-focus-slot.ts` writes `core.windowFocused`
   runtime-wiring.ts the runtime commands' wiring: each process's catalog slot merged into the served config, the
                  command router's remote hop to the page
   page-commands.ts runs a page command from main and resolves when the page says it settled
@@ -961,7 +962,10 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   or keyed lists whose items are added or replaced by id. `api.state.publish(key)` gives the owner the only writer, and
   `api.state.read(key)` gives any plugin `get` and a disposable `on`; a layout reads through `kit.state.read(id)`. The
   core holds every slot in main's memory and mirrors it to the page, page-owned slots included, so the value outlives an
-  owner's restart and a page reload, not an app restart. A plugin the switch turns off has its slots cleared
+  owner's restart and a page reload, not an app restart. The page gets main's changes one synchronous run at a time:
+  of the sets to a value slot or one keyed entry, the first and the last, and every delete, clear and list change,
+  all ahead of any later message main sends it, the log aside. So a page listener never counts on a value between
+  them. A plugin the switch turns off has its slots cleared
   (`clearOwner`); a restart keeps them. A page plugin keeps what a reload restores — a draft, a selected row, a view —
   in a `<id>.place` slot it writes as the state changes and reads at start (`chat.place` with `chat.draftImages`,
   `forms.place`, `primer.place`, `docs.place`, `sessions.place`, among others). A restore that settles after the part's

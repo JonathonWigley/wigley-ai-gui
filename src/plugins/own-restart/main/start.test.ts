@@ -151,6 +151,7 @@ const IDLE_INFO: ChatSessionInfo = {
   endedTurn: false,
   blocked: null,
   chatOnly: false,
+  replaying: false,
 };
 
 const PROCESS_STARTED: ChatEmit = {

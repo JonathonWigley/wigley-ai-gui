@@ -151,6 +151,7 @@ function session(
     endedTurn: false,
     blocked: null,
     chatOnly: false,
+    replaying: false,
     ...stateFields,
   };
   const entries = {

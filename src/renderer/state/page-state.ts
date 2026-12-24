@@ -3,12 +3,12 @@ import type { Log } from '../../contracts/log';
 import type { SlotChange } from '../../contracts/state';
 import { createSlotStore, type SlotStore } from '../../shared/state/slot-store';
 
-// The page load's store: main's snapshot, every later push of a main writer, and
-// each page write sent back to main, which does not echo it. It listens before it
-// asks, since a push sent between the snapshot and the listener would be lost, and
-// holds that listener for the page load. A push at or below the last `seq` taken is
-// dropped; `seq` has gaps, since main does not push the page's own writes. Rejects
-// when the snapshot does.
+// The page load's store: main's snapshot, every later push main sends, and each
+// page write sent back to main, which does not echo it. It listens before it asks,
+// since a push sent between the snapshot and the listener would be lost, and holds
+// that listener for the page load. A push at or below the last `seq` taken is
+// dropped; `seq` has gaps, since main pushes neither the page's own writes nor a
+// write superseded within one synchronous run. Rejects when the snapshot does.
 export async function createPageState(
   bridge: Pick<Bridge, 'stateSnapshot' | 'stateWrite' | 'onStateChange'>,
   log: Log,

@@ -177,6 +177,7 @@ import {
   worktreeNameOf,
   worktreesInCommand,
 } from './worktree-name';
+import { createAttachQueue } from './attach-queue';
 
 export interface ChatSessionsDeps {
   // Read at each start, resume and row lookup: a row runs on the harness
@@ -705,8 +706,9 @@ export interface ChatSessions {
   // id does nothing.
   closed(sessionId: string, reason: SessionCloseReason): void;
   // Kills every process chat holds, a closed session's still ending included,
-  // and rests its row with a notice. A row still attaching or an unheld row's
-  // process is not stopped. A swap running ends: the row rests on the old
+  // and rests its row with a notice. A row still attaching is stopped once its
+  // attach holds the process, unless it recovers a swap or note turn; an unheld
+  // row's process is not stopped. A swap running ends: the row rests on the old
   // conversation with its message returned, or on the new one when that took
   // the message in.
   stopAll(): void;
@@ -1656,6 +1658,13 @@ function shownActivity(held: HeldSession): ProcessActivity {
   return held.pending.size > 0 ? 'waiting' : held.harnessActivity;
 }
 
+type RunAttach = (
+  session: HeldSession,
+  attach: () => Promise<AgentProcess | null>,
+) => Promise<AgentProcess | null>;
+
+const attachAtOnce: RunAttach = (_session, attach) => attach();
+
 function processEndReasonOf(
   isStopRequested: boolean,
   isCleanExit: boolean,
@@ -1900,6 +1909,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   const running = new Set<AgentProcess>();
   // Row id of the last row chat holds that was selected.
   let selectedRowId: string | null = null;
+  const attachQueue = createAttachQueue(attachRankOf);
   // Saving waits for the restore, so no save overwrites the saved records
   // before they are read; it stops for good at `detachAll`.
   let isRestored = false;
@@ -4042,6 +4052,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         endedTurn: false,
         blocked: null,
         chatOnly: chatOnlyOf(sessionId),
+        replaying: false,
       }),
       owned,
       hostId,
@@ -4723,9 +4734,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     harness: AgentHarness,
     profile: HarnessProfile,
     hosted: HostedProcessInfo,
+    runAttach: RunAttach = attachAtOnce,
   ): Promise<string | null> {
     const { sessionId, projectDir } = session.slots.info();
     beginProcess(session);
+    const { processStarts } = session;
     session.replayedCrossings = 0;
     session.exit = null;
     session.processId = hosted.id;
@@ -4733,15 +4746,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       processIdsOfHost.set(session.hostId, hosted.id);
     }
     session.historyBefore = hosted.startedAt;
-    session.slots.setInfo({ running: true, pid: null });
+    session.slots.setInfo({ running: true, pid: null, replaying: true });
     const started: { process: AgentProcess | null } = { process: null };
     const replay = { isReplaying: true };
     session.replay = replay;
     const profileDir = profileDirOf(profile);
     session.processProfileDir = profileDir;
-    const role = startRoleOf(session.role, false);
-    const attaching = harness
-      .attach(
+    const { label } = harness.info();
+    const attaching = runAttach(session, () => {
+      const role = startRoleOf(session.role, false);
+      return harness.attach(
         {
           processId: hosted.id,
           sessionId: session.hostId,
@@ -4757,50 +4771,85 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         },
         processEvents(
           session,
-          session.processStarts,
+          processStarts,
           started,
           profileDir,
-          harness.info().label,
+          label,
           replay,
         ),
-      )
-      .then(
-        (process) => {
-          session.attaching = null;
-          if (process === null) {
-            // The replay stays on while the row rests, so clearing its
-            // background count does not start the clock.
-            restAfterFailedAttach(
-              session,
-              profile,
-              `process ${hosted.id} is not running`,
-            );
-            replay.isReplaying = false;
-          } else {
-            replay.isReplaying = false;
-            session.attachRejections = 0;
-            session.nextControls = null;
-            endUnheldTurn(session);
-            holdAttached(session, process, started);
-          }
-          return null;
-        },
-        (error: unknown) => {
-          session.attaching = null;
-          const reason = errorText(error);
-          // The host may still run the process, whatever the row does next, so
-          // the turn may still run and is not told lost.
-          if (!isDetached && session.exit === null) {
-            session.unheldProcessId = hosted.id;
-            noteAttachRejected(session);
-          }
-          restAfterFailedAttach(session, profile, reason);
-          replay.isReplaying = false;
-          return reason;
-        },
       );
+    }).then(
+      (process) => {
+        session.attaching = null;
+        endReplaying(session);
+        if (process === null) {
+          // The replay stays on while the row rests, so clearing its
+          // background count does not start the clock.
+          restAfterFailedAttach(
+            session,
+            profile,
+            `process ${hosted.id} is not running`,
+          );
+          replay.isReplaying = false;
+        } else {
+          replay.isReplaying = false;
+          session.attachRejections = 0;
+          session.nextControls = null;
+          endUnheldTurn(session);
+          holdAttached(session, process, started);
+        }
+        return null;
+      },
+      (error: unknown) => {
+        session.attaching = null;
+        endReplaying(session);
+        const reason = errorText(error);
+        // The host may still run the process, whatever the row does next, so
+        // the turn may still run and is not told lost.
+        if (!isDetached && session.exit === null) {
+          session.unheldProcessId = hosted.id;
+          noteAttachRejected(session);
+        }
+        restAfterFailedAttach(session, profile, reason);
+        replay.isReplaying = false;
+        return reason;
+      },
+    );
     session.attaching = attaching;
     return attaching;
+  }
+
+  function endReplaying(session: HeldSession) {
+    if (!isDetached) {
+      session.slots.setInfo({ replaying: false });
+    }
+  }
+
+  function attachInTurn(
+    session: HeldSession,
+    attach: () => Promise<AgentProcess | null>,
+  ): Promise<AgentProcess | null> {
+    return attachQueue.add(session.sessionId, () => {
+      const isHeld = held.get(session.sessionId) === session;
+      if (isHeld && isDetached) {
+        return Promise.resolve(null);
+      }
+      if (isHeld && session.waiting !== null) {
+        return Promise.reject(new Error('its harness left'));
+      }
+      return attach();
+    });
+  }
+
+  function attachRankOf(rowId: string): number {
+    const session = held.get(rowId);
+    if (session === undefined) {
+      return -1;
+    }
+    if (rowId === selectedRowId) {
+      return 0;
+    }
+    return session.slots.info().chatOnly ? 1 : 2;
   }
 
   // An `ended` during the replay already rested the row, and the hosted process
@@ -4825,8 +4874,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.exit !== null) {
       return;
     }
+    const isHeld = held.get(sessionId) === session;
     const waitsOnHarness =
-      session.waiting !== null && held.get(sessionId) === session;
+      session.waiting !== null && isHeld && !session.isStopRequested;
     if (waitsOnHarness) {
       cancelWaitingCards(session);
       restDetached(session, process);
@@ -4835,7 +4885,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     started.process = process;
     session.process = process;
     running.add(process);
-    if (held.get(sessionId) !== session) {
+    if (!isHeld) {
+      return;
+    }
+    if (session.isStopRequested) {
+      process.kill();
       return;
     }
     log(`session ${sessionId} re-attached to process ${session.processId}`);
@@ -8569,7 +8623,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     takeSavedMessages(session, [record]);
-    attachOrRest(session, record, harness, profile, hosted);
+    attachOrRest(session, record, harness, profile, hosted, attachInTurn);
   }
 
   function restoreForRecovery(
@@ -8644,6 +8698,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     harness: AgentHarness | null,
     profile: HarnessProfile | undefined,
     hosted: readonly HostedProcessInfo[] | null,
+    runAttach: RunAttach = attachAtOnce,
   ) {
     const entry = hosted?.find((listed) => listed.id === record.processId);
     const runsHere = entry !== undefined && entry.running && entry.current;
@@ -8655,7 +8710,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.unheldTurn = runsElsewhere ? 'elsewhere' : 'quit';
     }
     if (runsHere && harness !== null && profile !== undefined) {
-      void attachProcess(session, harness, profile, entry);
+      void attachProcess(session, harness, profile, entry, runAttach);
       return;
     }
     if (runsHere || runsElsewhere || isListUnknown) {
@@ -10316,11 +10371,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     stopAll() {
       for (const session of held.values()) {
         endSwapForStop(session);
-        if (session.process !== null) {
+        const isStoppedOnceAttached =
+          session.attaching !== null && !isRecovering(session);
+        if (session.process !== null || isStoppedOnceAttached) {
           session.isStopRequested = true;
         }
-        if (session.attaching !== null) {
-          log(`session ${session.sessionId} still attaching; not stopped`);
+        if (isStoppedOnceAttached) {
+          log(`session ${session.sessionId} still attaching; stopped after`);
         }
       }
       const stopped = running.size;

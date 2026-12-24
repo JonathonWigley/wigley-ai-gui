@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- With many long sessions running, the app now opens on the open chat within seconds instead of minutes.
+- At app start the other sessions load after the open chat one by one, and a session you click loads next.
+
 ## 1.141.2 — 2026-12-23
 
 ### Fixed

@@ -7,7 +7,9 @@
 - **Flow** — start, quit, relaunch and re-attach, idle end.
 - **The host** — what it does, what it knows nothing about, its folder, channel and lifetime, what a host death leaves, one host per channel, its pending runs, and its terminals.
 - **Protocol** — the operations, which of them never change, the queue messages, and the pipe log format.
-- **Re-attach** — replay through the harness's pipe fold, the history cut, replayed events, queued messages.
+- **Re-attach** — replay through the harness's pipe fold, the history cut, replayed events, queued messages, the
+  restore's attach order.
+- **Start time** — what a measured app start spent its time on.
 - **Older hosts** — drain after an update that changed the protocol.
 - **Platforms** — the RunAsNode fuse, macOS, the Windows per-version install, login start.
 - **Rejected approaches** — the host running the harness, waiting for turns on quit, auto-continue.
@@ -292,6 +294,25 @@ lines past the last `seq` it read.
   once its turn has ended, as a live queue does.
 - A permission prompt or form round waiting when the app quit stays waiting: the relay keeps the call and sends it
   again to the relaunched app (`wigley-ai-marketplace`, forms README § The relay).
+- The restore attaches the saved rows one at a time, each after the one before has settled, so the open chat does not
+  wait for every other row's log. At each turn the order is: a row closed while it waited, so its process ends soon; the
+  selected row; chat-only rows (managers'); the rest, in saved order. The rank is read at the turn, so a row selected
+  while it waits goes next. Attaches the restore does not start (adopt, resume, recovery, the harness's return) run at
+  once.
+- A row is marked `replaying` from the start of its attach, the wait included, until it settles. The replay is whole in
+  the main process: checks, forms, mail and the playtest watch hear each entry. The page draws the entries once, when
+  the mark ends.
+- A waiting row refuses a clear or control change as still attaching, and a send waits for its attach. Stop all stops it
+  once its attach holds the process. A quit starts no further attach and the saved record keeps the process. A row
+  whose harness left before its turn waits on the harness.
+
+## Start time
+
+Measured 2026-12-23 on a copy of 18 running sessions, 584 MB of logs and about 49,000 events. Before 1.141.0's fix the
+open chat was complete after about 2 minutes, with one page freeze of 102 to 107 s: of about 108 busy seconds, 98 were
+the page redrawing for each replayed entry. Reading and folding all the logs costs only about 4 s. So the remaining
+20 s or so until every row is loaded is the main process reading, folding and reporting whole logs, which only a saved
+current state plus a log tail would remove (input for the backend rework).
 
 ## Older hosts
 

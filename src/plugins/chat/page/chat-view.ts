@@ -394,6 +394,7 @@ interface HeldTab {
   placedReturned: Set<string>;
   place: TabPlace;
   compactingMark: CompactingMark;
+  wasShown: boolean;
 }
 
 // The session's state in the slots now, from `info`, the value of its key in
@@ -551,6 +552,8 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
       lastShown = shownTab;
       log(`Chat tab shown in ${shownTab.name}`);
       drawStatusLine(shownTab);
+      shownTab.wasShown = true;
+      shownTab.entries.setDrawing(!shownTab.state.replaying);
       shownTab.entries.scrollToFocus();
       focusIfRevealed(shownTab);
       writeFocus(shownTab);
@@ -618,6 +621,9 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
   const applyInfo = (tab: HeldTab, info: ChatSessionInfo) => {
     const before = tab.state;
     tab.state = { ...before, ...info };
+    if (info.replaying) {
+      tab.entries.setDrawing(false);
+    }
     if (info.chatOnly !== before.chatOnly) {
       tab.entries.setChatOnly(info.chatOnly);
       drawComposer(tab);
@@ -647,6 +653,11 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
     }
     if (!isSameJson(info.compaction, before.compaction)) {
       showCompaction(tab, log);
+    }
+    const hasReplayEnded = before.replaying && !info.replaying;
+    if (hasReplayEnded) {
+      tab.entries.setDrawing(tab.wasShown);
+      drawTurn(tab);
     }
   };
 
@@ -1459,6 +1470,7 @@ function createTab(
     placedReturned: new Set(),
     place,
     compactingMark: createCompactingMark(boxElement),
+    wasShown: false,
   };
   tab.rootSize.observe(root);
   // The dock's input carries the compaction's time, sent again each second.
@@ -1468,6 +1480,7 @@ function createTab(
       hubToEntries(tab, deps);
     }
   });
+  entries.setDrawing(false);
   entries.setChatOnly(state.chatOnly);
   entries.rebuild(state.entries);
   entries.setRestarting(isRestarting(state));
@@ -1614,6 +1627,9 @@ function putEntry(tab: HeldTab, entry: ChatEntry, log: PluginLog) {
   const applied = applyEntry(tab.state.entries, entry);
   tab.state = { ...tab.state, entries: applied.entries };
   tab.entries.put(entry, applied.entries);
+  if (tab.state.replaying) {
+    return;
+  }
   drawTurn(tab);
   if (applied.added) {
     log(`${entry.kind} entry added in ${tab.name}`);
@@ -1628,7 +1644,9 @@ function replaceEntries(
   const entries = [...items];
   tab.state = { ...tab.state, entries };
   tab.entries.rebuild(entries);
-  drawTurn(tab);
+  if (!tab.state.replaying) {
+    drawTurn(tab);
+  }
   log(`${entries.length} entries read in ${tab.name}`);
 }
 

@@ -68,6 +68,7 @@ const SESSION: ChatSessionState = {
   endedTurn: false,
   blocked: null,
   chatOnly: false,
+  replaying: false,
 };
 
 const notice = (id: string): ChatEntry => ({
@@ -687,7 +688,7 @@ describe('chat page part', () => {
     const tabs: HTMLElement[] = [];
     const harness = startChatPage(
       () => undefined,
-      () => false,
+      () => true,
       () => undefined,
       (element) => tabs.push(element),
     );
