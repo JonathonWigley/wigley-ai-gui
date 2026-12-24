@@ -62,6 +62,7 @@ import {
   chatToggleRunCommand,
   type QueuedMessage,
   type ReturnedMessage,
+  type SessionCompaction,
 } from '../contract';
 import {
   type AttachReport,
@@ -1691,11 +1692,18 @@ function showCompaction(tab: HeldTab, log: PluginLog) {
   drawTurn(tab);
   drawStatusLine(tab);
   showCompactingMark(tab);
-  log(
-    compaction === null
-      ? `${tab.name} compaction ended`
-      : `${tab.name} ${isRestarting(tab.state) ? 'restarting' : 'compacting'}: ${compactionLabel(compaction)}`,
-  );
+  log(`${tab.name} ${compactionLogText(compaction)}`);
+}
+
+function compactionLogText(compaction: SessionCompaction | null): string {
+  if (compaction === null) {
+    return 'compaction ended';
+  }
+  if (compaction.trigger === 'note') {
+    return 'writing a restart note';
+  }
+  const word = compaction.trigger === 'restart' ? 'restarting' : 'compacting';
+  return `${word}: ${compactionLabel(compaction)}`;
 }
 
 function showCompactingMark(tab: HeldTab) {

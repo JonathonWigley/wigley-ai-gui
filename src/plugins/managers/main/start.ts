@@ -17,6 +17,7 @@ import {
   chatEntriesSlot,
   chatMainKey,
   chatSessionSlot,
+  isOwnRestartTrigger,
   type PinnedBlock,
 } from '../../chat/contract';
 import { checksMainKey, type SessionCommits } from '../../checks/contract';
@@ -887,8 +888,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       unmarkReminded: (managerId, items) =>
         reminder.unmarkReminded(managerId, items),
       unremind: (managerId) => reminder.unremind(managerId),
-      isRestarting: (rowId) =>
-        chatSessions.get(rowId)?.compaction?.trigger === 'restart',
+      isRestarting: (rowId) => {
+        const trigger = chatSessions.get(rowId)?.compaction?.trigger;
+        return trigger !== undefined && isOwnRestartTrigger(trigger);
+      },
       mailbox,
     });
     const carriedPrefixReader = chat.addSendPrefix((row) =>

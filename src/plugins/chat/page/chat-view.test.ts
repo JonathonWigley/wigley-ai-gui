@@ -1253,6 +1253,16 @@ describe('mountChatView chat-only rows', () => {
       hint: 'Restarting… 0:42',
     },
     {
+      case: 'ChatOnlyRestartNote_NeitherShows',
+      chatOnly: true,
+      act: (view) =>
+        view.setInfo('row-1', {
+          compaction: { ...COMPACTING, trigger: 'note' },
+        }),
+      marked: false,
+      hint: null,
+    },
+    {
       case: 'ChatOnlyCompactionEnded_NeitherShows',
       chatOnly: true,
       act: (view) => view.setInfo('row-1', { compaction: null }),
@@ -1353,7 +1363,15 @@ describe('mountChatView restart', () => {
     written?: SessionCompaction | null;
     label: string;
     dockState: string | null;
+    activity?: ChatSessionState['activity'];
   }>([
+    {
+      case: 'NoteStep',
+      mountedWith: { trigger: 'note', reason: null, startedAt: 4000 },
+      activity: 'working',
+      label: 'pending',
+      dockState: 'Thinking…',
+    },
     {
       case: 'MountedWithOne',
       mountedWith: RESTARTING,
@@ -1376,7 +1394,7 @@ describe('mountChatView restart', () => {
     },
   ])(
     'restarting_$case_ShowsOnTheDockAndPendingRows',
-    ({ mountedWith, written, label, dockState }) => {
+    ({ mountedWith, written, label, dockState, activity = 'idle' }) => {
       const view = mounted();
       const queued: QueuedMessage = {
         id: 'queued-1',
@@ -1388,6 +1406,7 @@ describe('mountChatView restart', () => {
       view.pageLoad([
         stateOf([], {
           running: true,
+          activity,
           queued: [queued],
           compaction: mountedWith,
         }),

@@ -16,9 +16,10 @@ type ResultEntry = Extract<ChatEntry, { kind: 'result' }>;
 // entry; with neither, it is every entry. A turn with no entries starts at
 // `now`. Steps leave out subagents' steps and the message tool entries
 // `isMessageTool` makes (`messageToolText`), and the state reads the main
-// agent's entries only. While `compaction` is not null
-// the state is `compacting`, or `restarting` for a restart, and the time counts
-// from the compaction's start, whatever the turn does.
+// agent's entries only. While `compaction` is not null the time counts from its
+// start, and the state is `compacting`, or `restarting` for a restart, whatever
+// the turn does; for `note`, the note step before a restart, the state is the
+// turn's and the input names no compaction.
 export function workingInput(
   entries: readonly ChatEntry[],
   now: number,
@@ -27,7 +28,7 @@ export function workingInput(
 ): LiveWorkingInput {
   const turn = entries.slice(turnStart(entries));
   const steps = dockSteps(turn, isMessageTool);
-  if (compaction !== null) {
+  if (compaction !== null && compaction.trigger !== 'note') {
     return {
       state: compaction.trigger === 'restart' ? 'restarting' : 'compacting',
       steps,
@@ -39,16 +40,18 @@ export function workingInput(
   return {
     state: turnState(turn),
     steps,
-    startedAt: turn.length > 0 ? turn[0].at : now,
+    startedAt: compaction?.startedAt ?? (turn.length > 0 ? turn[0].at : now),
     now,
     compaction: null,
   };
 }
 
-// What started the compaction, as the dock reads it.
+// What started the compaction, as the dock reads it; the dock never draws
+// `note`'s.
 export function compactionLabel(compaction: SessionCompaction): string {
   switch (compaction.trigger) {
     case 'app':
+    case 'note':
     case 'restart':
       return compaction.reason ?? 'auto';
     case 'manual':

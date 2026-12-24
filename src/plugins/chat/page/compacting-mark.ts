@@ -7,7 +7,7 @@ import { dockSummary } from './working-turn';
 // compacts the box takes `is-compacting`, and while the box also holds
 // no text, its `chat-box-compacting-hint` reads `Compacting… <m:ss>`, or
 // `Restarting… <m:ss>` for a restart, where the draft starts. A full row draws
-// neither.
+// neither, and no row does in the note step before a restart.
 export interface CompactingMark {
   // Shows the mark for the row's state, the activity dock's input, whose time
   // the hint reads, and the box's text.
@@ -24,7 +24,10 @@ export function createCompactingMark(box: HTMLElement): CompactingMark {
   box.append(hint);
   return {
     show(state, dock, text) {
-      const isCompacting = state.chatOnly && state.compaction !== null;
+      const isCompacting =
+        state.chatOnly &&
+        state.compaction !== null &&
+        state.compaction.trigger !== 'note';
       box.classList.toggle('is-compacting', isCompacting);
       const time = isCompacting ? dockSummary(dock) : null;
       const isHintShown = time !== null && text === '';

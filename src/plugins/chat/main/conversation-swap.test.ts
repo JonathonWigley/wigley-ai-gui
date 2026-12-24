@@ -628,6 +628,37 @@ function endByItself(process: FakeAgentProcessRecord) {
 }
 
 describe('swapConversation', () => {
+  it('swap_AfterANoteInItsWait_MovesTheSlotToRestart', async () => {
+    const test = await startedAndSent();
+    test.chat.addSendGate(() => ({
+      action: 'wait',
+      run: async () => {
+        await test.chat.writeNote(ROW_ID, {
+          prompt: 'write the note',
+          save: () => {
+            test.setNow(9000);
+            return Promise.resolve(true);
+          },
+        });
+        await test.chat.swapConversation(ROW_ID, {
+          ...REQUEST,
+          build: () => new Promise(() => undefined),
+        });
+        return { action: 'taken' };
+      },
+    }));
+    test.setNow(4000);
+
+    await test.chat.send(ROW_ID, WORK);
+    await flush();
+
+    expect(test.row().compaction).toEqual({
+      trigger: 'restart',
+      reason: REQUEST.reason,
+      startedAt: 4000,
+    });
+  });
+
   it('swap_WholeRun_WritesOneFirstMessage', async () => {
     const test = await startedAndSent({
       ...EARLIER,

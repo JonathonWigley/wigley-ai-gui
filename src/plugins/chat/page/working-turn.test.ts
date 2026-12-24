@@ -317,6 +317,13 @@ describe('workingInput', () => {
       startedAt: 700,
     },
     {
+      given: 'note',
+      compaction: { trigger: 'note', reason: null, startedAt: 700 },
+      state: 'working',
+      label: null,
+      startedAt: 700,
+    },
+    {
       given: 'none',
       compaction: null,
       state: 'working',

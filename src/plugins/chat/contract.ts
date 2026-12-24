@@ -315,13 +315,20 @@ export function carriesMail(message: { mail?: readonly MailNote[] }): boolean {
   return (message.mail?.length ?? 0) > 0;
 }
 
-// A compaction or an own restart running in a session. `reason` is the reason
-// of an app compaction, the send gate's for a hold's or the caller's for chat
-// main's `compact`, or a restart's; null for any other.
+// A compaction or an own restart running in a session; an own restart is
+// `note`, the note step before it, then `restart`, the swap. `reason` is the
+// reason of an app compaction, the send gate's for a hold's or the caller's for
+// chat main's `compact`, or a swap's; null for any other, `note` among them.
 export interface SessionCompaction {
-  trigger: CompactionTrigger | 'restart';
+  trigger: CompactionTrigger | 'note' | 'restart';
   reason: string | null;
   startedAt: number;
+}
+
+export function isOwnRestartTrigger(
+  trigger: SessionCompaction['trigger'],
+): trigger is 'note' | 'restart' {
+  return trigger === 'note' || trigger === 'restart';
 }
 
 // What a send gate reads about a send to an idle session. `sessionId` is the

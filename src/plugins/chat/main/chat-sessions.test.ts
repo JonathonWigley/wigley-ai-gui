@@ -12767,7 +12767,7 @@ describe('createChatSessions send gate and hold', () => {
       ends: [],
     },
     {
-      given: 'a clear while a restart shows in the slot',
+      given: 'a clear while a restart note shows in the slot',
       arrange: async () => {
         const test = await startedAndSent();
         test.chat.addSendGate(() => ({
@@ -12784,7 +12784,7 @@ describe('createChatSessions send gate and hold', () => {
         await flushRestart();
         return test;
       },
-      running: 'restart',
+      running: 'note',
       end: (test) => test.chat.clear(ROW_ID),
       ends: [],
     },
@@ -18997,7 +18997,7 @@ describe('createChatSessions note turn', () => {
       1, 2,
     ]);
     expect(test.sent('compaction').map(({ compaction }) => compaction)).toEqual(
-      [{ trigger: 'restart', reason: null, startedAt: 1000 }, null],
+      [{ trigger: 'note', reason: null, startedAt: 1000 }, null],
     );
   });
 
@@ -19273,7 +19273,7 @@ describe('createChatSessions note turn', () => {
       await flushRestart();
 
       expect(test.outcomes).toEqual([outcome]);
-      expect(test.triggersAfterTheNote).toEqual(['restart']);
+      expect(test.triggersAfterTheNote).toEqual(['note']);
       expect(test.harness.processes.map(sentTexts)).toEqual(textsByProcess);
       expect(test.chat.sessions()[0].compaction).toBeNull();
     },

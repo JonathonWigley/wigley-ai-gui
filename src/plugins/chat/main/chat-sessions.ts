@@ -78,6 +78,7 @@ import {
   type ChatSessionState,
   HEADLESS_NOTE,
   type HistoryLoad,
+  isOwnRestartTrigger,
   type LaunchRequest,
   type NoteOutcome,
   type OutgoingMessage,
@@ -2096,7 +2097,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function isProcessWorking(session: HeldSession): boolean {
     const { compaction } = session.slots.info();
     const isCompacting =
-      (compaction !== null && compaction.trigger !== 'restart') ||
+      (compaction !== null && !isOwnRestartTrigger(compaction.trigger)) ||
       session.compactionReason !== null;
     const hasWriteNotTakenIn =
       session.writtenMessages.size > 0 ||
@@ -2926,14 +2927,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Forgets the compaction of a process chat is letting go of, whose own
   // `compactionEnded` fails `isLive`, and emits its end in that one's place;
   // a null `profileDir`, a row that never ran a process, emits nothing, and
-  // neither does a restart, which ran no compaction.
+  // neither does an own restart's step, which ran no compaction.
   function clearCompaction(session: HeldSession, profileDir: string | null) {
     const compactionRunning = session.slots.info().compaction;
     const { hostId } = session;
     forgetCompaction(session);
     if (
       compactionRunning === null ||
-      compactionRunning.trigger === 'restart' ||
+      isOwnRestartTrigger(compactionRunning.trigger) ||
       hostId === null ||
       profileDir === null
     ) {
@@ -6176,7 +6177,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   function clearRestartSlot(session: HeldSession) {
-    if (session.slots.info().compaction?.trigger === 'restart') {
+    const { compaction } = session.slots.info();
+    if (compaction !== null && isOwnRestartTrigger(compaction.trigger)) {
       setCompaction(session, null);
     }
   }
@@ -6266,7 +6268,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     });
     session.noteTurn = turn;
     setCompaction(session, {
-      trigger: 'restart',
+      trigger: 'note',
       reason: null,
       startedAt: turn.from,
     });
@@ -6455,7 +6457,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       onFailed: request.onFailed ?? null,
     };
     session.swap = swap;
-    if (compaction === null) {
+    if (compaction === null || compaction.trigger === 'note') {
       setCompaction(session, {
         trigger: 'restart',
         reason: request.reason,
