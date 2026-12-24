@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A manager is no longer told that a worker went silent while a subagent the worker woke with a message still works, or while the worker compacts just before its next turn.
+- A subagent that starts again on a message it got while working is shown as running until it ends.
+
 ## 1.142.1 — 2026-12-24
 
 ### Fixed
@@ -48,8 +53,6 @@ changes for the user.
 ### Fixed
 
 - Open forms, primers and audio pickers come back by themselves after the app restarts, with what you had filled in, and answers a manager was reviewing go back to that manager.
-- A manager is no longer told that a worker went silent while a subagent the worker woke with a message still works, or while the worker compacts just before its next turn.
-- A subagent that starts again on a message it got while working is shown as running until it ends.
 
 ## 1.141.3 — 2026-12-23
 
