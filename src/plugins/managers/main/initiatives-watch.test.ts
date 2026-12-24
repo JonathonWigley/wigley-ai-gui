@@ -129,6 +129,8 @@ function startWatch(
   const published: InitiativesSnapshot[] = [];
   // Each `renamed` call as `<old> → <new>` per entry, and `published <n>` at each `changed`, in order.
   const events: string[] = [];
+  // Each `domainFilesChanged` call, in order.
+  const filesChanged: (string | null)[] = [];
   const watch = createInitiativesWatch({
     processes: {
       resolveProgram: (name) => processes.resolveProgram(name),
@@ -147,6 +149,7 @@ function startWatch(
       published.push(snapshot);
       events.push(`published ${published.length}`);
     },
+    domainFilesChanged: (ledger) => filesChanged.push(ledger),
     renamed: (renamed) => {
       events.push(
         [...renamed].map(([from, to]) => `${from} → ${to}`).join(', '),
@@ -167,6 +170,7 @@ function startWatch(
     processes,
     logs,
     events,
+    filesChanged,
     keptSeqs,
     // Each snapshot `changed` heard, in order.
     published,
@@ -516,6 +520,76 @@ describe('createInitiativesWatch', () => {
       });
     },
   );
+
+  // Breaks if a card write or a tool's lock file tells of a domain's own files, a change of one domain's files tells of
+  // another's or of none, a change that may be any domain's names one or none, or the first scan tells of any.
+  it.each<{
+    case: string;
+    act: (started: Started) => void;
+    told: (string | null)[];
+    runs: string[];
+  }>([
+    { case: 'the first scan', act: () => undefined, told: [], runs: [] },
+    {
+      case: 'a card write',
+      act: ({ change }) => change('harness/intake.jsonl'),
+      told: [],
+      runs: ['show harness'],
+    },
+    {
+      case: "a domain's decisions",
+      act: ({ change }) => change('harness/decisions.jsonl'),
+      told: ['harness'],
+      runs: ['show harness'],
+    },
+    {
+      case: "a domain's charter",
+      act: ({ change }) => change('factory/domain.json'),
+      told: ['factory'],
+      runs: ['ledgers', 'show factory'],
+    },
+    {
+      case: "a domain's folder",
+      act: ({ change }) => change('factory'),
+      told: ['factory'],
+      runs: ['ledgers', 'show factory'],
+    },
+    {
+      case: 'a file beside the domains',
+      act: ({ change }) => change('pins-only'),
+      told: [null],
+      runs: ['ledgers'],
+    },
+    {
+      case: 'a lock file beside the domains',
+      act: ({ change }) => change('.decisions.lock'),
+      told: [],
+      runs: [],
+    },
+    {
+      case: 'missed changes',
+      act: ({ lastOptions }) => lastOptions()?.onMissed?.(),
+      told: [null],
+      runs: START_RUNS,
+    },
+    {
+      case: 'a watch error',
+      act: ({ lastOptions }) => lastOptions()?.onError?.(new Error('died')),
+      told: [null],
+      runs: START_RUNS,
+    },
+  ])('domainFilesChanged ($case)', async ({ act, told, runs }) => {
+    const started = startWatch(scriptedProcesses());
+    await settled();
+
+    act(started);
+    await settled();
+
+    expect({
+      told: started.filesChanged,
+      runs: started.observed().runs.slice(START_RUNS.length),
+    }).toEqual({ told, runs });
+  });
 
   // Breaks if the chain, the owner or the folder loses a node whose intake read failed, a folder is not the one holding
   // the ledger's file, or a non-domain ledger joins the tree.

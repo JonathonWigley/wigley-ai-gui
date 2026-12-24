@@ -71,7 +71,7 @@ export function withStandInIntake<
 // 0 and appends its argument list as one JSON line to `writes.jsonl` beside the domains folder, changing nothing
 // `show` prints; `capture`, `add`, `update`, `close`, `link` and `unlink` print intake's version 1 `written` outcome
 // line, on the id they name, or for `capture` and `add` on `I<n>`, n one more than the captures and adds already
-// written.
+// written. A `batch` appends its ops after its arguments and prints one such outcome per op.
 function standInIntake(
   ledgerPath: string,
   writesPath: string,
@@ -88,6 +88,17 @@ MANAGER = ${JSON.stringify(managerTitle)}
 WRITE_COMMANDS = {"capture", "link", "unlink", "update", "close", "add", "relay", "pick", "park"}
 OUTCOME_COMMANDS = {"capture", "add", "update", "close", "link", "unlink"}
 NEW_ID_COMMANDS = {"capture", "add"}
+
+
+def ops_of(line):
+    if line[:1] == ["batch"]:
+        return [op["op"] for op in line[-1]]
+    return line[:1]
+
+
+def outcome(ledger, command, item):
+    event = "add" if command in NEW_ID_COMMANDS else command
+    return {"version": 1, "outcome": "written", "ledger": ledger, "id": item, "events": [event], "reasons": []}
 
 
 def written():
@@ -111,16 +122,23 @@ def main(args):
                           "manager_session": MANAGER, "items": [],
                           "renamed": []}))
         return 0
+    made = sum(1 for line in written() for op in ops_of(line) if op in NEW_ID_COMMANDS)
+    if args and args[0] == "batch":
+        ops = json.load(sys.stdin)
+        with open(WRITES, "a", encoding="utf-8") as lines:
+            lines.write(json.dumps([*args, ops]) + "\\n")
+        outcomes = []
+        for op in ops:
+            made += op["op"] in NEW_ID_COMMANDS
+            outcomes.append(outcome(args[1], op["op"], op.get("id", "I" + str(made))))
+        print(json.dumps({"version": 1, "outcomes": outcomes}))
+        return 0
     if args and args[0] in WRITE_COMMANDS:
-        made = sum(1 for each in written() if each[:1] and each[0] in NEW_ID_COMMANDS)
         with open(WRITES, "a", encoding="utf-8") as lines:
             lines.write(json.dumps(args) + "\\n")
         if args[0] in OUTCOME_COMMANDS:
-            is_new = args[0] in NEW_ID_COMMANDS
-            item = "I" + str(made + 1) if is_new else args[2]
-            print(json.dumps({"version": 1, "outcome": "written", "ledger": args[1],
-                              "id": item, "events": ["add" if is_new else args[0]],
-                              "reasons": []}))
+            item = "I" + str(made + 1) if args[0] in NEW_ID_COMMANDS else args[2]
+            print(json.dumps(outcome(args[1], args[0], item)))
         return 0
     print("self-test intake: unknown command " + " ".join(args), file=sys.stderr)
     return 1

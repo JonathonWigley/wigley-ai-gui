@@ -71,7 +71,7 @@ export interface InitiativesSnapshot {
 // it never writes a ledger and never reads its files. It watches each folder holding the ledgers' folders: a change
 // under a ledger's folder shows that ledger again, the folder itself or its `domain.json` changing, or a change naming
 // a folder no ledger has, lists the ledgers again, a watch error rescans, and missed changes list and show every ledger
-// again. A list that changes a domain's parent, manager session, folder or aliases publishes a snapshot. One `show`
+// again. A dot-file beside the ledgers' folders, where the tools keep their locks, changing does nothing. A list that changes a domain's parent, manager session, folder or aliases publishes a snapshot. One `show`
 // runs per ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers
 // an unknown version shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a
 // failed `ledgers` run or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute
@@ -132,6 +132,9 @@ export function createInitiativesWatch(deps: {
   timers: Timers;
   log: PluginLog;
   changed(snapshot: InitiativesSnapshot): void;
+  // A file of the domain ledger's folder other than its item ledger changed; null when any domain's may have: a change
+  // beside the ledgers' folders, or a scan or missed changes after the first scan.
+  domainFilesChanged(ledger: string | null): void;
   // One renumber per call: the old card id to the new.
   renamed(renamed: ReadonlyMap<CardId, CardId>): void;
   // The last renumber seq applied per ledger, null for none kept.
@@ -350,6 +353,7 @@ export function createInitiativesWatch(deps: {
   // roots moved, and shows what the request asked for.
   const list = async (current: Scan): Promise<void> => {
     const request = current.next;
+    const isFirstScan = !hasScanned;
     current.next = { every: false, ledgers: new Set() };
     current.listing = true;
     const read = await readLedgerList(current);
@@ -371,6 +375,9 @@ export function createInitiativesWatch(deps: {
     } else if (!isSameFolders(roots, watchedRoots, paths)) {
       rescan();
       return;
+    }
+    if (request.every && !isFirstScan) {
+      deps.domainFilesChanged(null);
     }
     const held = new Set(ledgers.filter(isDomain).map((entry) => entry.ledger));
     takeLedgers(read);
@@ -523,7 +530,7 @@ export function createInitiativesWatch(deps: {
   const onChange = (current: Scan, root: string, changedPath: string) => {
     const segments = changedPath.split('/');
     const folder = segments[0];
-    if (scan !== current || folder === '') {
+    if (scan !== current || folder === '' || folder.startsWith('.')) {
       return;
     }
     const entry = ledgers.find((each) =>
@@ -532,10 +539,20 @@ export function createInitiativesWatch(deps: {
     const isCharter = segments.length === 2 && segments[1] === CHARTER_FILE;
     if (entry === undefined) {
       relist(current);
-    } else if (segments.length === 1 || isCharter) {
+      deps.domainFilesChanged(null);
+      return;
+    }
+    if (segments.length === 1 || isCharter) {
       relist(current, { ledger: entry.ledger });
     } else if (isDomain(entry)) {
       requestShow(current, entry.ledger);
+    }
+    const isItemLedger = paths.samePath(
+      entry.path,
+      paths.join(root, ...segments),
+    );
+    if (isDomain(entry) && !isItemLedger) {
+      deps.domainFilesChanged(entry.ledger);
     }
   };
 

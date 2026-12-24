@@ -65,6 +65,7 @@ describe('createWorkerBriefs', () => {
       files,
       paths: posixPaths,
       folderOf: (node) => FOLDERS[node] ?? null,
+      now: () => 0,
       log: () => {},
       changed: () => {
         changes += 1;
@@ -99,6 +100,7 @@ describe('createWorkerBriefs', () => {
       files,
       paths: posixPaths,
       folderOf: (node) => FOLDERS[node] ?? null,
+      now: () => 0,
       log: () => {},
       endedUnread: () => {
         ended += 1;
@@ -175,6 +177,7 @@ describe('createWorkerBriefs', () => {
         },
         paths: posixPaths,
         folderOf: (node) => FOLDERS[node] ?? null,
+        now: () => 0,
         log: () => {},
       });
 

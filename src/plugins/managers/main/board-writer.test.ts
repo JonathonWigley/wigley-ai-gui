@@ -31,6 +31,18 @@ function outcomeLine(fields: Record<string, unknown> = {}): string {
   })}\n`;
 }
 
+// What `intake batch --json` prints for one outcome per op, each `written` with `fields` over the defaults; it exits 1
+// when an op is refused.
+function batchAnswer(...ops: Record<string, unknown>[]): ProcessResult {
+  return exited(
+    ops.some(({ outcome }) => outcome === 'refused') ? 1 : 0,
+    `${JSON.stringify({
+      version: 1,
+      outcomes: ops.map((fields) => JSON.parse(outcomeLine(fields))),
+    })}\n`,
+  );
+}
+
 // A writer whose renumber seq per ledger is `state.seqs`. `answer` settles each run, which rejects with
 // `Stopped intake` once its signal aborts, and by default prints `written` for the item the args name; `programs` are
 // the lookups' answers in turn, the last one repeated.
@@ -692,6 +704,7 @@ describe('createBoardWriter', () => {
       args.includes('I7') ? held.promise : answer(args);
 
     const first = writer.write({ card: I7, kind: 'start' });
+    await settled();
     const second = writer.write({ card: I8, kind: 'start' });
     const captured = writer.capture('managers', 'hello', 'chat:m1');
     await settled();
@@ -709,6 +722,167 @@ describe('createBoardWriter', () => {
     });
   });
 
+  // Breaks if moves waiting for one run take a run each, an op drops or misnames a field or carries the actor, a move
+  // joins another ledger's batch or passes a write queued before it, or an outcome reaches another move than its own.
+  it('writes_WaitingForOneRun_AreOneBatchPerLedger', async () => {
+    const { writer, runs, options, state } = startWriter();
+    const answer = state.answer;
+    state.answer = (args) =>
+      args[0] === 'batch'
+        ? Promise.resolve(
+            batchAnswer(
+              { id: 'I7' },
+              { id: 'I8', outcome: 'unchanged' },
+              { id: 'I7' },
+              { id: 'I8' },
+              { id: 'I12' },
+            ),
+          )
+        : answer(args);
+    state.seqs = { managers: 3 };
+
+    const outcomes = await Promise.all([
+      writer.write({
+        card: I7,
+        kind: 'waits',
+        waits: { kind: 'input', text: 'a form' },
+      }),
+      writer.write({ card: I8, kind: 'clearWaits', clears: 'review' }),
+      writer.write({ card: I7, kind: 'unlink', row: 'w1', stopped: '-- off' }),
+      writer.write({ card: I8, kind: 'plan', folder: null }),
+      writer.write({ card: I7, kind: 'install', text: 'install Auri 1.79.0' }),
+      writer.write({ card: 'docs/I1', kind: 'start' }),
+      writer.write({
+        card: I7,
+        kind: 'verdict',
+        verdict: { kind: 'confirmed', measured: '3 s', source: 'report.md' },
+      }),
+      writer.write({ card: I8, kind: 'start' }),
+    ]);
+
+    expect({
+      runs: runs.map((args) => args.slice(0, 3).join(' ')),
+      batch: runs[0],
+      ops: JSON.parse(options[0].input ?? ''),
+      others: options.slice(1).map(({ input }) => input),
+      outcomes: outcomes.slice(0, 5),
+    }).toEqual({
+      runs: [
+        'batch managers --actor',
+        'update docs I1',
+        'verdict managers I7',
+        'update managers I8',
+      ],
+      batch: ['batch', 'managers', '--actor', 'app', '--json'],
+      ops: [
+        {
+          op: 'update',
+          id: 'I7',
+          waits: ['input', 'a form'],
+          'since-renumber': '3',
+        },
+        {
+          op: 'update',
+          id: 'I8',
+          'clear-waits': 'review',
+          'since-renumber': '3',
+        },
+        {
+          op: 'unlink',
+          id: 'I7',
+          row: 'w1',
+          stopped: '-- off',
+          'since-renumber': '3',
+        },
+        { op: 'update', id: 'I8', plan: 'none', 'since-renumber': '3' },
+        {
+          op: 'add',
+          request: 'install Auri 1.79.0',
+          title: 'Install Auri 1.79.0',
+          route: 'follow-up',
+          source: I7,
+          waits: ['install', 'install Auri 1.79.0'],
+        },
+      ],
+      others: [undefined, undefined, undefined],
+      outcomes: [
+        { kind: 'written', card: I7 },
+        { kind: 'unchanged', card: I8 },
+        { kind: 'written', card: I7 },
+        { kind: 'written', card: I8 },
+        { kind: 'written', card: 'managers/I12' },
+      ],
+    });
+  });
+
+  // Breaks if a refused move costs the others of its batch their write, or a batch that may have been written is
+  // written again: only a batch intake says wrote nothing runs its moves alone.
+  it.each<{
+    case: string;
+    batch: ProcessResult;
+    outcomes: WriteOutcome['kind'][];
+    runs: string[];
+  }>([
+    {
+      case: 'one move refused',
+      batch: batchAnswer(
+        { id: 'I7', outcome: 'refused', reasons: ['done'] },
+        { id: 'I8', outcome: 'not-written' },
+      ),
+      outcomes: ['refused', 'written'],
+      runs: ['batch', 'update', 'link'],
+    },
+    {
+      case: 'an input error',
+      batch: exited(2, '', 'intake: op 1: update takes no colour\n'),
+      outcomes: ['refused', 'written'],
+      runs: ['batch', 'update', 'link'],
+    },
+    {
+      case: 'the lock not taken in time',
+      batch: exited(1, '', 'intake: the writer lock is held\n'),
+      outcomes: ['failed', 'failed'],
+      runs: ['batch'],
+    },
+    {
+      case: 'a timeout',
+      batch: { code: -1, stdout: '', stderr: '', timedOut: true },
+      outcomes: ['failed', 'failed'],
+      runs: ['batch'],
+    },
+    {
+      case: 'an outcome missing',
+      batch: batchAnswer({ id: 'I7' }),
+      outcomes: ['failed', 'failed'],
+      runs: ['batch'],
+    },
+  ])('writes_BatchWroteNothing ($case)', async (row) => {
+    const { writer, runs, state, logs } = startWriter();
+    state.answer = (args) =>
+      Promise.resolve(
+        args[0] === 'batch'
+          ? row.batch
+          : args[0] === 'update'
+            ? exited(1, outcomeLine({ outcome: 'refused', reasons: ['done'] }))
+            : exited(0, outcomeLine({ id: 'I8' })),
+      );
+
+    const outcomes = await Promise.all([
+      writer.write({ card: I7, kind: 'start' }),
+      writer.write({ card: I8, kind: 'link', row: 'w1' }),
+    ]);
+
+    expect({
+      outcomes: outcomes.map(({ kind }) => kind),
+      runs: runs.map(([command]) => command),
+      logs: logs.length,
+    }).toEqual({
+      outcomes: row.outcomes,
+      runs: row.runs,
+      logs: row.outcomes.includes('failed') ? 1 : 0,
+    });
+  });
+
   it('write_SendsTheSeqReadWhenTheMoveWasHandedIn', async () => {
     const { writer, runs, state } = startWriter();
     const held = deferred<ProcessResult>();
@@ -718,6 +892,7 @@ describe('createBoardWriter', () => {
     state.seqs = { managers: 3 };
 
     const first = writer.write({ card: I7, kind: 'start' });
+    await settled();
     const second = writer.write({ card: I8, kind: 'start' });
     await settled();
     state.seqs = { managers: 4 };

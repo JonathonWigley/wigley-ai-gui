@@ -245,8 +245,12 @@ reason tag for each entry, so a card waiting on a review and an answer shows bot
 
 `BoardWriter` (`src/plugins/managers/main/board-writer.ts`) is the one place the app runs a card write. It has two
 calls: `capture(ledger, text, source)`, which returns the new card's id, and `write(move)`, which runs one `CardMove`
-and returns the tool's outcome for it. It runs every write as an `intake` command with `--json`, one at a time in call
-order, and decides nothing: it skips no move, keeps no record of what it wrote, and reads no card.
+and returns the tool's outcome for it. It runs every write as an `intake` command with `--json`, one run at a time in
+call order, and decides nothing: it skips no move, keeps no record of what it wrote, and reads no card. Moves on one
+ledger that wait for the same run, as a form closing over several cards makes, go out as one `intake batch`: one run,
+one ledger change and so one re-read. A batch writes all its moves or none, so when the tool refused one, each move of
+the batch runs alone and gets its own outcome. A batch that may have been written is `failed` for each of its moves.
+A batch takes no `verdict` or `capture`, so each runs alone.
 
 **The rule: the app never decides a ledger write from its own read.** The app's read of a ledger, the last `intake
 show`, lags the ledger: a manager's write, another clone's merge or the app's own earlier write may not be in it yet.
@@ -1261,7 +1265,7 @@ goes through. The close is the user's own close: it ends the link and queues the
   each record shows once across the blocks. Its `Not shown:` line (Handoff, Pinned and open decisions) adds the two
   reads' counts and names `decision show <node>`, with `--passed-down` for an ancestor. A node with no record in force
   gives no block. Main reads the decisions of the nodes on the chains of every real manager's owned domains and of its
-  workers' card domains ahead of a start, and again at each change the initiatives watch hears; a launch the launch
+  workers' card domains ahead of a start, and again as the standing instructions are (Handoff); a launch the launch
   check lets through starts the read of each node on its cards' chains, so its first start rarely meets that read in
   flight. A failed read keeps the last good one. A node whose read has ended with no good one held, or that was last
   read with no `decision` program, gives the block's heading and, under it, the line
@@ -1401,8 +1405,11 @@ The app does three things:
   holds the node's own records; an ancestor is read with `--own --passed-down`, so it holds only what the ancestor
   passes down.
   A `process` record passes down by default, and `--no-inherit` keeps it to its node. Main reads them with the
-  `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps the last good
-  read, so the row-instructions reader stays synchronous; a node with no `process` record in force has no block.
+  `decision` tool on PATH and keeps the last good read, so the row-instructions reader stays synchronous; a node with
+  no `process` record in force has no block. A read is one or two processes per block, so main reads a node again only
+  when what it prints may have changed: a file in the node's own folder other than `intake.jsonl` changed, a file
+  beside the domain folders did (every node), changes were missed (every node), or, looked at when any ledger changes,
+  a record's own end passed or the last read failed. A card write reads no node again.
 - **Pinned and open decisions** (`decisions-beyond-standing.ts`, `decision-blocks.ts`): after the standing blocks, a
   manager row's start holds one `Pinned and open decisions (<node>)` block per node on its chains, root first, from the
   standing reads with `--not-kind process` in place of `--kind process`. For a domain its tool lists as pins-only,

@@ -819,6 +819,7 @@ async function startPart(options: PartOptions = {}) {
       })),
     ],
   });
+  const intakeBatches = runBatchesAsCalls(harness.processes);
   showWrittenMoves(harness.processes);
   await flush();
   if (options.pinnedRules === true) {
@@ -881,7 +882,7 @@ async function startPart(options: PartOptions = {}) {
     setMail: (next: readonly RowMail[]) => {
       mail = next;
     },
-    // Each `intake` run that writes the board, as its args.
+    // Each write of the board, as the args of the `intake` call that makes it alone, whether it ran alone or in a batch.
     intakeWrites: () =>
       harness.processes.runs
         .filter(
@@ -889,6 +890,8 @@ async function startPart(options: PartOptions = {}) {
             command === 'intake' && args[0] !== 'ledgers' && args[0] !== 'show',
         )
         .map(({ args }) => args),
+    // Each `intake batch` run, as its args.
+    intakeBatches,
     // A role change another path makes, the start prompt's or `start_session`'s.
     changeRole: async (rowId: string, role: string | null) => {
       setRole(rowId, role);
@@ -1901,6 +1904,66 @@ function itemAfterWrite(item: ShownItem, args: readonly string[]) {
   }
 }
 
+// The flags whose value the app gives as `--name=value`.
+const JOINED_FLAGS = [
+  'request',
+  'title',
+  'source',
+  'plan',
+  'evidence',
+  'stopped',
+];
+
+// The args of each `intake` call an `intake batch` run stands for, or the run's own args for any other.
+function callsOf(args: string[], input: string | undefined): string[][] {
+  if (args[0] !== 'batch') {
+    return [args];
+  }
+  const ops = JSON.parse(input ?? '') as Record<string, string | string[]>[];
+  return ops.map(({ op, id, 'since-renumber': seq, ...flags }) => [
+    ...[op, args[1], id ?? []].flat(),
+    ...Object.entries(flags).flatMap(([name, value]) =>
+      JOINED_FLAGS.includes(name)
+        ? [`--${name}=${String(value)}`]
+        : [`--${name}`, ...[value].flat()],
+    ),
+    ...(op === 'link' || op === 'unlink' ? [] : ['--actor', 'app']),
+    ...(seq === undefined ? [] : ['--since-renumber', String(seq)]),
+    '--json',
+  ]);
+}
+
+// Answers each `intake batch` from what its calls are scripted to answer, as intake does: none written when one is
+// refused, a run that rejects when one's is scripted to, else all written. `runs` holds the calls of a batch in its
+// place, and none of a refused one; each batch's args go to the returned list.
+function runBatchesAsCalls(processes: FakeProcesses): string[][] {
+  const batches: string[][] = [];
+  const realRun = processes.run.bind(processes);
+  processes.run = async (command, args, options) => {
+    if (command !== 'intake' || args[0] !== 'batch') {
+      return realRun(command, args, options);
+    }
+    batches.push(args);
+    const at = processes.runs.length;
+    const calls = callsOf(args, options?.input);
+    const runs = calls.map((call) => realRun(command, call, options));
+    const settledRuns = await Promise.allSettled(runs);
+    const refused = settledRuns.flatMap((run) =>
+      run.status === 'fulfilled' && run.value.code !== 0 ? [run.value] : [],
+    );
+    const answers = refused.length === 0 ? await Promise.all(runs) : refused;
+    const outcomes = answers.map(({ stdout }) => JSON.parse(stdout) as object);
+    if (refused.length > 0) {
+      processes.runs.splice(at, calls.length);
+    }
+    return {
+      ...exitedZero(JSON.stringify({ version: 1, outcomes })),
+      code: refused.length > 0 ? 1 : 0,
+    };
+  };
+  return batches;
+}
+
 function showWrittenMoves(processes: FakeProcesses) {
   const shows = new Map<string, ProcessResult>();
   const realScript = processes.script.bind(processes);
@@ -1927,8 +1990,11 @@ function showWrittenMoves(processes: FakeProcesses) {
         command === 'intake' && result.stdout.includes('"outcome":"written"');
       if (isWritten && show !== undefined) {
         const printed = JSON.parse(show.stdout) as { items: ShownItem[] };
+        const calls = callsOf(args, options?.input);
         const items = printed.items.map((item) =>
-          item.id === args[2] ? itemAfterWrite(item, args) : item,
+          calls
+            .filter((call) => call[2] === item.id)
+            .reduce<ShownItem>(itemAfterWrite, item),
         );
         processes.script(
           'intake',
@@ -5396,6 +5462,7 @@ describe('managersMainPart', () => {
     scriptQuiet('D1 One\nD2 Two\n');
     await list('Write the longer guide');
     await part.harness.files.write('/domains/docs/decisions.jsonl', '1\n');
+    await part.harness.files.write('/domains/other/decisions.jsonl', '1\n');
     await part.harness.files.write('/domains/other/intake.jsonl', '1\n');
     await settleChecks(part);
 
@@ -5697,8 +5764,9 @@ describe('managersMainPart', () => {
     }).toEqual({ firstMoved: 3, failed: true, mailed: [], moved: [] });
   });
 
-  // Breaks if a node one manager owns and another inherits is read through one source for both, or read once per
-  // manager, or a node's worker rules are read once per source.
+  // Breaks if a card write reads any node's blocks again, a change of a node's own files reads another node's, a node
+  // one manager owns and another inherits is read through one source for both, or read once per manager, or a node's
+  // worker rules are read once per source.
   it('realManagerNodes_SharedNodeReadOnceBySource', async () => {
     const part = await startPart({
       rows: ROWS,
@@ -5707,39 +5775,44 @@ describe('managersMainPart', () => {
     });
     await flush();
     scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
     scriptNoDecisionsInForce(part, ['managers', 'tiki-smash']);
     await scriptTree(part, [
       { ledger: 'managers', managerSession: 'Docs', parent: null },
       { ledger: 'tiki-smash', managerSession: 'Plain', parent: 'managers' },
     ]);
     const { processes } = part.harness;
-    processes.runs.length = 0;
-
-    await part.harness.files.write(
-      '/domains/tiki-smash/decisions.jsonl',
-      '{}\n',
-    );
-    await settleRuns();
-
-    expect(
-      processes.runs
+    const readsAfter = async (path: string) => {
+      processes.runs.length = 0;
+      await part.harness.files.write(path, `${path}\n`);
+      await settleRuns();
+      return processes.runs
         .filter(({ command }) => command === 'decision')
         .map(({ args }) => args.join(' '))
-        .toSorted(),
-    ).toEqual(
-      [
+        .toSorted();
+    };
+    const sorted = (runs: string[][]) =>
+      runs.map((args) => args.join(' ')).toSorted();
+
+    expect({
+      card: await readsAfter('/domains/tiki-smash/intake.jsonl'),
+      decision: await readsAfter('/domains/tiki-smash/decisions.jsonl'),
+      rules: await readsAfter('/domains/managers/worker-rules.md'),
+    }).toEqual({
+      card: [],
+      decision: sorted([
+        ...bothRuns(ownArgs('tiki-smash')),
+        ...bothRuns(beyondArgs('tiki-smash')),
+        workerRulesArgs('tiki-smash'),
+      ]),
+      rules: sorted([
         ...bothRuns(ownArgs('managers')),
         ...bothRuns(passedDownArgs('managers')),
-        ...bothRuns(ownArgs('tiki-smash')),
         ...bothRuns(beyondArgs('managers')),
         ...bothRuns(passedDownBeyondArgs('managers')),
-        ...bothRuns(beyondArgs('tiki-smash')),
         workerRulesArgs('managers'),
-        workerRulesArgs('tiki-smash'),
-      ]
-        .map((args) => args.join(' '))
-        .toSorted(),
-    );
+      ]),
+    });
   });
 
   // Breaks if a manager renamed to its domain's title waits for a file change before its standing instructions,
@@ -7857,6 +7930,46 @@ describe('managersMainPart', () => {
     if (row.asked !== undefined) {
       expect(asked).toEqual(row.asked);
     }
+  });
+
+  // Breaks if a form opening or closing over several cards runs `intake` once per card.
+  it('boardWiring_FormOverThreeCards_OneIntakeRunAsItOpensAndCloses', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const ids = ['I3', 'I4', 'I5'];
+    await scriptLedger(
+      part,
+      'docs',
+      'Docs',
+      ids.map((id) => ledgerItem(id, 'routed')),
+    );
+    await settleRuns();
+    const opens = ids.map((id) => waitsArgs(id, 'answer', 'Pick a plan'));
+    const closes = ids.map((id) => clearArgs(id, 'answer'));
+    for (const args of [...opens, ...closes]) {
+      scriptWrite(part, args, 'written');
+    }
+    const rounds = part.state.publish(formsCardsSlot);
+
+    rounds.set('m', [
+      {
+        roundId: 'r1',
+        heading: 'Pick a plan',
+        cards: ids.map((id) => `docs/${id}` as const),
+      },
+    ]);
+    await settleRuns();
+    rounds.set('m', []);
+    await settleRuns();
+
+    expect({
+      writes: part.intakeWrites(),
+      batches: part.intakeBatches.length,
+    }).toEqual({ writes: [...opens, ...closes], batches: 2 });
   });
 
   // Breaks if a stray held-kind mark is cleared on a ledger no manager row of this app manages, or left on one that does.

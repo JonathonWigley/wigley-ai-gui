@@ -66,6 +66,7 @@ function startBlocks(
   const logs: string[] = [];
   const signals: AbortSignal[] = [];
   const calls: ChangedCall[] = [];
+  const clock = { now: 0 };
   const blocks = createDomainBlocks({
     processes: {
       resolveProgram: (name) => processes.resolveProgram(name),
@@ -78,6 +79,7 @@ function startBlocks(
     },
     log: (line) => logs.push(line),
     source,
+    now: () => clock.now,
     changed: (domain, before, after) => {
       calls.push([domain, before, after]);
       onChanged?.();
@@ -88,6 +90,7 @@ function startBlocks(
     processes,
     logs,
     calls,
+    clock,
     runs: () => processes.runs.map(({ args }) => args.join(' ')),
     aborted: () => signals.some((signal) => signal.aborted),
   };
@@ -239,6 +242,88 @@ describe('createDomainBlocks', () => {
       harness: started.blocks.textOf('harness'),
       docs: started.blocks.textOf('docs'),
     }).toEqual({ harness: HARNESS_BLOCK, docs: null });
+  });
+
+  // Breaks if a block outlives a record that ends by itself, its end is read at the wrong moment, a record in words
+  // counts as one that ends, a record only the full run prints is missed, or a missing program or an unknown domain
+  // is never read again.
+  it.each<{
+    case: string;
+    shown: string;
+    every?: string;
+    last: string | null;
+    first: string | null;
+  }>([
+    {
+      case: 'a date, held through its UTC day',
+      shown: 'D1 A (until 2027-01-05)\nD2 B (until 2026-12-31)\n',
+      last: '2026-12-31T23:59:59Z',
+      first: '2027-01-01T00:00:00Z',
+    },
+    {
+      case: 'a UTC time',
+      shown: 'D1 A (until 2026-12-31T10:30Z)\n',
+      last: '2026-12-31T10:29:59Z',
+      first: '2026-12-31T10:30:00Z',
+    },
+    {
+      case: 'only in the full run',
+      shown: 'D1 A\n',
+      every: 'D1 A\nD2 B (until 2026-12-31T10:30:15Z)\n',
+      last: '2026-12-31T10:30:14Z',
+      first: '2026-12-31T10:30:15Z',
+    },
+    {
+      case: 'words, and an end already past',
+      shown: 'D1 A (until the app ships)\nD2 B (until 2026-12-01)\n',
+      last: '2030-01-01T00:00:00Z',
+      first: null,
+    },
+  ])('follow_ReadsAgainOnceARecordEnds ($case)', async (row) => {
+    const started = startBlocks();
+    started.clock.now = Date.parse('2026-12-23T12:00:00Z');
+    scriptShow(started, 'harness', ok(row.shown), ok(row.every ?? row.shown));
+    const runsAt = async (time: string) => {
+      started.clock.now = Date.parse(time);
+      started.processes.runs.length = 0;
+      started.blocks.follow(['harness']);
+      await settled();
+      return started.runs().length;
+    };
+    started.blocks.follow(['harness']);
+    await settled();
+
+    expect({
+      last: row.last === null ? 0 : await runsAt(row.last),
+      first: row.first === null ? 2 : await runsAt(row.first),
+    }).toEqual({ last: 0, first: 2 });
+  });
+
+  it.each<{ case: string; fails: (processes: FakeProcesses) => void }>([
+    {
+      case: 'no program',
+      fails: (processes) => processes.scriptProgram('decision', null),
+    },
+    {
+      case: 'an unknown domain',
+      fails: (processes) =>
+        processes.script('decision', showArgs('harness'), UNKNOWN_DOMAIN),
+    },
+  ])('follow_AfterNoBlock_ReadsAgain ($case)', async ({ fails }) => {
+    const started = startBlocks();
+    fails(started.processes);
+    started.blocks.follow(['harness']);
+    await settled();
+
+    started.processes.scriptProgram('decision', {
+      command: 'decision',
+      args: [],
+    });
+    scriptShow(started, 'harness', ok(TWO_LINES));
+    started.blocks.follow(['harness']);
+    await settled();
+
+    expect(started.blocks.textOf('harness')).toBe(HARNESS_BLOCK);
   });
 
   // Breaks if every row change reruns domains already read, or misses a domain new to the list.

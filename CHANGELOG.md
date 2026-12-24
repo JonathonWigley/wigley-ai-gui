@@ -12,6 +12,12 @@ changes for the user.
 - A long session whose own restart failed is compacted at its next rest, and is never asked for a second note.
 - A long session writes no restart note just before its chat is cleared, as at the move into make.
 
+## 1.141.2 — 2026-12-23
+
+### Fixed
+
+- A card change no longer makes the app read every domain's decisions and worker rules again, about 45 processes each time: it reads only a domain whose own files changed. A form that opens or closes over several cards writes them in one `intake` run instead of one each.
+
 ## 1.141.1 — 2026-12-23
 
 ### Fixed

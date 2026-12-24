@@ -61,6 +61,7 @@ export function createWorkerBriefs(deps: {
   paths: Pick<Paths, 'join'>;
   // The node's domain folder; null when none is known for it.
   folderOf(node: string): string | null;
+  now(): number;
   log: PluginLog;
   changed?: () => void;
   endedUnread?: () => void;
@@ -87,6 +88,7 @@ export function createWorkerBriefs(deps: {
     }),
     name: (node) => `worker brief ${node}`,
     isSame: (before, after) => before === after,
+    now: () => deps.now(),
     log,
     changed(node, _before, after) {
       log(`worker brief ${node}: ${ruleLineCount(after)} lines`);
