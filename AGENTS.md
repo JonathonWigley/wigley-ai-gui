@@ -145,6 +145,10 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
   layout-url.ts  the `wigley-layout:` URLs that serve layout files to the page
   visual-url.ts  the `wigley-visual:` URLs that serve a visual's document by its source hash, and a local image or
                  video by its absolute path (`localMediaOf`, `localMediaPathOf`)
+  page-block.ts  which html blocks name a page file instead of holding the page (`pagePathOf`), and a value's text with
+                 each such path swapped for a copy's (`withPageCopies`) → pure, over `fences.ts`, the fence line reader
+  page-file.ts   `readPageFile`, the one place the app opens a page file an html block names → through `services.files`;
+                 `docs/features/visuals/design.md`
   visual-messages.ts the messages between a visual's frame and the page: theme in, height and `Esc` out
   sample-visuals.ts the sample UI mockup and flowchart the fake harness's `fake: visual` reply and the chat layout
                  preview draw
@@ -172,7 +176,8 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  payload says whether it was posted; with no call waiting the wake carries the message instead, and a turn that takes the message in after the queue timeout, through the wake or through `sendIntoTurn` while a call waits, still marks it posted, even when the session has since ended; the type's
                  `submitMessageSent` then gives fields to merge into the file, forms' `settle_audit_posted` once
                  the agent queued its line), a type's own fields (`openFields` as a new form opens,
-                 `shownForm` to show the form from them, `fieldsAfterSave` on each save; `SavedAgentForm.fields`,
+                 `shownForm` to show the form from them, the page files its html blocks name (`form-pages.ts`: copied
+                 into the saved forms' `pages` folder as the form is sent, the window's form naming the copies), `fieldsAfterSave` on each save; `SavedAgentForm.fields`,
                  kept at the saved file's top level by `savedFormJson`), the service's `log` and `clock` deps
                  (`log` required when the type has any hook, `clock` when it has `fieldsAfterSave` or
                  `submitMessageSent`), the detach at an app quit (forms' and primer's `quit` stop: no waiting call is
@@ -841,7 +846,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `docs/features/app-update/design.md`
   visual/        manifest.ts, contract.ts, main/ (the session note it hands chat's `addInstructions`, the layout
                  registration), page/ (`html-fence.ts`, the `html` fence contribution: the "drawing visual…" card for
-                 an open block, a visual frame for a closed one; `visual-registry.ts` the source of each closed
+                 an open block, a visual frame for a closed one, its page read through main's `readPage` when the block names
+                 a file; `visual-registry.ts` the source of each closed
                  visual on the page; `visual-width.ts` a visual's width, the agent's wide mark and its flip;
                  `visual-overlay.ts` and `visual-commands.ts` the full-size overlay and its `v` key on chat's
                  focused entry, opening at the first visual in the cursor's block, `h`/`l` between visuals and `Esc` to

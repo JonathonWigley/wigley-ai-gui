@@ -1,5 +1,6 @@
 import type { CommandKey } from '../../contracts/commands';
 import type { EventShape } from '../../contracts/plugin';
+import type { PageRead } from '../../contracts/page-file';
 
 // Opens the full-size overlay on the one visual whose HTML source is the arg,
 // as its expand control does.
@@ -12,9 +13,10 @@ export interface VisualPageEvents extends EventShape {
   visualOpened: { count: number; index: number };
 }
 
-// The visual plugin's channel between its main and page parts, which carries
-// nothing: main only registers the layouts and the session note.
+// The visual plugin's channel between its main and page parts. `readPage` reads
+// the page file an html block names, by its path as written: the window never
+// reads one itself, since it may not share a computer with the files.
 export interface VisualChannel {
-  invoke: Record<never, never>;
+  invoke: { readPage(path: string): Promise<PageRead> };
   messages: Record<never, never>;
 }

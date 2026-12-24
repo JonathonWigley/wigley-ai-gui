@@ -12,6 +12,18 @@
   font-size: var(--wg-text-12);
 }
 
+/* The line in place of a page file that cannot be shown. */
+[data-layout-owner='visual'][data-layout='default'].visual-error {
+  color: var(--wg-status-error);
+  font-size: var(--wg-text-12);
+  margin: 0 0 var(--wg-space-1);
+  overflow-wrap: anywhere;
+}
+
+[data-layout-owner='visual'][data-layout='default'] .visual-error-path {
+  font-family: var(--wg-font-mono);
+}
+
 /* A closed block: the frame in a box as wide as its column. */
 [data-layout-owner='visual'][data-layout='default'].visual {
   border-radius: var(--wg-radius-md);

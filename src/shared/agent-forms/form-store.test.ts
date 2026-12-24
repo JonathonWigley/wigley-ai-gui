@@ -110,6 +110,7 @@ function foreignForm(
     message_posted: false,
     answers_held_at: null,
     shown_to_user: false,
+    pages: {},
   };
 }
 
@@ -184,6 +185,7 @@ describe('createFolderFormStore', () => {
 
     expect(saved).toEqual({
       id: '1000-00000001',
+      pages: {},
       fingerprint: 'fp',
       args: { heading: 'h' },
       body: { note: 'n' },
@@ -1398,6 +1400,29 @@ describe('createFolderFormStore', () => {
     expect(await formFiles()).toEqual([`${recent.id}.json`]);
     expect(store.newestFor('old')).toBeNull();
     expect(store.newestFor('recent')?.id).toBe(recent.id);
+  });
+
+  it('prunes a page copy past the window only when no form left names it', async () => {
+    const copy = (name: string) => `${formsDir}/pages/${name}.html`;
+    nowMs = 2_000_000_000_000 - (RETENTION_SECONDS + 60) * 1000;
+    for (const name of ['named', 'unnamed']) {
+      await files.write(copy(name), name);
+    }
+    nowMs = 2_000_000_000_000;
+    await files.write(copy('new'), 'new');
+    const writer = storeIn(formsDir);
+    writer.create(MINE, 'recent', ARGS, null, null, {}, false, {
+      '/work/a.html': copy('named'),
+    });
+    await writer.flushed();
+
+    await storeIn(formsDir).load();
+
+    const left = await files.list(`${formsDir}/pages`);
+    expect(left.map((entry) => entry.path).toSorted()).toEqual([
+      'named.html',
+      'new.html',
+    ]);
   });
 
   it('retains saved forms for at least the 90 days retro backfills', () => {

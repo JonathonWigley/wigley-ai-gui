@@ -5,6 +5,7 @@ import type { Layout } from '../../layouts/layout';
 const LAYOUT_PARTS: Record<keyof Layout, true> = {
   card: true,
   visual: true,
+  error: true,
   overlay: true,
 };
 

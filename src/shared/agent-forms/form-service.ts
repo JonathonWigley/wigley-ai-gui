@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
   type AgentFormAnswerEndKind,
@@ -31,6 +32,8 @@ import type { Clock, Timers } from '../../contracts/ambient';
 import type { PluginLog } from '../../contracts/log';
 import { appNoteBlock } from '../app-note';
 import { errorText } from '../error-text';
+import { pagePathsIn, withPageCopies } from '../page-block';
+import type { KeepFormPages } from './form-pages';
 import { holdsHostId, ownsForm, type PastIdClaims } from './form-owner';
 import {
   type AgentFormOwnerRef,
@@ -39,6 +42,7 @@ import {
   finishedAt,
   isFinished,
   type SavedAgentForm,
+  type SavedFormPages,
   type SavedReview,
   savedFormJson,
   stringOrNull,
@@ -68,6 +72,11 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // Shows an owner's forms in another session's popup, or holds them or the
   // user's answers for review; none shows every form in its owner's own popup.
   routing?: AgentFormRouting<Form, Body>;
+  // Copies the page files a sent form's html blocks name, before the form
+  // opens: the window shows the copies, while the saved args, every payload
+  // and the routing keep the paths as sent, and the same args over a changed
+  // page are another form. None leaves the window to read each file itself.
+  keepPages?: KeepFormPages;
   // Stamps the `nowSeconds` the type's `fieldsAfterSave` and
   // `submitMessageSent` get; required when the type has either, read only
   // then.
@@ -77,6 +86,13 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // `fieldsAfterSave`, `submitMessage`, `submitApprovals` or
   // `submitMessageSent`.
   log?: PluginLog;
+}
+
+// An open tool's arguments as sent, with the copies kept of the page files
+// they name.
+interface SentForm {
+  args: unknown;
+  pages: SavedFormPages;
 }
 
 // Who ended a form: the user in a popup, the closing session's cancel, or the
@@ -279,6 +295,21 @@ function sessionDeadlineSeconds<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): number {
   return deadlineSeconds(session.info, session.defaultDeadlineSeconds());
+}
+
+// The type's fingerprint of `form`, over the content of the pages it names
+// too when it names any: each copy is named by its content.
+function fingerprintOf<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  form: Form,
+  pages: SavedFormPages,
+): string {
+  const own = type.fingerprint(form);
+  return Object.keys(pages).length === 0
+    ? own
+    : createHash('sha256')
+        .update(JSON.stringify([own, pages]))
+        .digest('hex');
 }
 
 function formLabel(projectDir: string | null, heading: string): string {
@@ -1425,7 +1456,7 @@ function showIn<Form, Body, Payload>(
       ownerSessionId: session.sessionId,
       label: place.label,
       ownerLabel: ownLabel(session, open.form),
-      form: open.form,
+      form: withPageCopies(open.form, open.record.pages),
       draft,
       ...(lastSubmitted === null ? {} : { lastSubmitted }),
     },
@@ -1641,7 +1672,7 @@ function openNewForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   form: Form,
   formFingerprint: string,
-  args: unknown,
+  sent: SentForm,
   toolUseId: string | null,
   atOnce: boolean,
 ): OpenForm<Form, Body> {
@@ -1658,11 +1689,12 @@ function openNewForm<Form, Body, Payload>(
   const record = store.create(
     owner,
     formFingerprint,
-    args,
+    sent.args,
     draft,
     toolUseId,
     fields,
     atOnce,
+    sent.pages,
   );
   return openForm(session, shownFormOf(session, form, fields), record, draft);
 }
@@ -1852,7 +1884,7 @@ async function openParsedForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   form: Form,
   formFingerprint: string,
-  args: unknown,
+  sent: SentForm,
   toolUseId: string | null,
   signal: AbortSignal,
   host: AbortSignal = signal,
@@ -1893,7 +1925,7 @@ async function openParsedForm<Form, Body, Payload>(
     session,
     form,
     formFingerprint,
-    args,
+    sent,
     toolUseId,
     false,
   );
@@ -1988,7 +2020,7 @@ async function openFormWhenFree<Form, Body, Payload>(
   earlier: Promise<void>,
   form: Form,
   formFingerprint: string,
-  args: unknown,
+  sent: SentForm,
   toolUseId: string | null,
   callerHostId: string | null,
   signal: AbortSignal,
@@ -2023,7 +2055,7 @@ async function openFormWhenFree<Form, Body, Payload>(
       session,
       form,
       formFingerprint,
-      args,
+      sent,
       toolUseId,
       callSignal,
       signal,
@@ -2040,12 +2072,12 @@ async function openFormWhenFree<Form, Body, Payload>(
 async function openFormQueuedOrNow<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   earlier: Promise<void> | null,
-  args: unknown,
+  sent: SentForm,
   toolUseId: string | null,
   signal: AbortSignal,
 ): Promise<Payload> {
-  const form = session.type.parse(args);
-  const formFingerprint = session.type.fingerprint(form);
+  const form = session.type.parse(sent.args);
+  const formFingerprint = fingerprintOf(session.type, form, sent.pages);
   const callerHostId = session.info.sessionId;
   leaveFormsOfPastHost(session);
   const runsNow =
@@ -2055,7 +2087,7 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
       session,
       form,
       formFingerprint,
-      args,
+      sent,
       toolUseId,
       signal,
     );
@@ -2065,7 +2097,7 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
     earlier ?? Promise.resolve(),
     form,
     formFingerprint,
-    args,
+    sent,
     toolUseId,
     callerHostId,
     signal,
@@ -2099,12 +2131,12 @@ function endOnceBothSettle(
 // not shown, never frees a later call while an earlier one is pending.
 function openFormInTurn<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-  args: unknown,
+  sent: SentForm,
   toolUseId: string | null,
   signal: AbortSignal,
 ): Promise<Payload> {
   const earlier = session.askTurn;
-  const asking = openFormQueuedOrNow(session, earlier, args, toolUseId, signal);
+  const asking = openFormQueuedOrNow(session, earlier, sent, toolUseId, signal);
   const endTurn = () => {
     if (session.askTurn === turn) {
       session.askTurn = null;
@@ -2271,11 +2303,11 @@ function collectForm<Form, Body, Payload>(
 // that can be woken and has not reopened yet, else null.
 function startUnqueuedCall<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-  args: unknown,
+  sent: SentForm,
   signal: AbortSignal,
 ): { form: Form; formFingerprint: string; own: OpenForm<Form, Body> | null } {
-  const form = session.type.parse(args);
-  const formFingerprint = session.type.fingerprint(form);
+  const form = session.type.parse(sent.args);
+  const formFingerprint = fingerprintOf(session.type, form, sent.pages);
   requireLiveCaller(session, signal);
   leaveFormsOfPastHost(session);
   const mayBeLeftOpen =
@@ -2295,13 +2327,13 @@ function startUnqueuedCall<Form, Body, Payload>(
 // waits.
 async function openFormAtOnce<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-  args: unknown,
+  sent: SentForm,
   toolUseId: string | null,
   signal: AbortSignal,
 ): Promise<Payload> {
   const { form, formFingerprint, own } = startUnqueuedCall(
     session,
-    args,
+    sent,
     signal,
   );
   if (own !== null) {
@@ -2319,7 +2351,7 @@ async function openFormAtOnce<Form, Body, Payload>(
     session,
     form,
     formFingerprint,
-    args,
+    sent,
     toolUseId,
     true,
   );
@@ -2342,7 +2374,7 @@ async function openFormAtOnce<Form, Body, Payload>(
 async function autoAnswerForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload>,
-  args: unknown,
+  sent: SentForm,
   toolUseId: string | null,
   signal: AbortSignal,
   atOnce: boolean,
@@ -2351,13 +2383,13 @@ async function autoAnswerForm<Form, Body, Payload>(
     form,
     formFingerprint,
     own: open,
-  } = startUnqueuedCall(session, args, signal);
+  } = startUnqueuedCall(session, sent, signal);
   if (atOnce && open !== null) {
     return openFormPayload(session, open, 'open');
   }
   const resendsUnfinishedOpen = open !== null && open.end === null;
   if (resendsUnfinishedOpen) {
-    return openFormInTurn(session, args, toolUseId, signal);
+    return openFormInTurn(session, sent, toolUseId, signal);
   }
   const unreturned = unreturnedFinishedPayload(session, formFingerprint);
   if (unreturned !== null) {
@@ -2380,9 +2412,11 @@ async function autoAnswerForm<Form, Body, Payload>(
   const record = session.store.createAutoAnswered(
     formOwnerOf(session),
     formFingerprint,
-    args,
+    sent.args,
     body,
     toolUseId,
+    {},
+    sent.pages,
   );
   session.lastFinished = {
     formId: record.id,
@@ -2450,6 +2484,22 @@ function answerUnlessDetached<Payload>(
   });
 }
 
+// Runs `open` with the sent form once the pages it names are copied: at once
+// when it names none or the service keeps none. Rejects, opening nothing, when
+// a page cannot be copied; never settles once the service detached.
+async function withKeptPages<Payload>(
+  keepPages: KeepFormPages | undefined,
+  detach: DetachState,
+  args: unknown,
+  open: (sent: SentForm) => Promise<Payload>,
+): Promise<Payload> {
+  if (keepPages === undefined || pagePathsIn(args).length === 0) {
+    return open({ args, pages: {} });
+  }
+  const pages = await keepPages(args);
+  return detach.detached ? new Promise(() => {}) : open({ args, pages });
+}
+
 function startSession<Form, Body, Payload>(
   owner: AgentFormOwner,
   deps: AgentFormServiceDeps<Form, Body, Payload>,
@@ -2489,22 +2539,25 @@ function startSession<Form, Body, Payload>(
     open: (args, toolUseId, signal) =>
       answerUnlessDetached(detach, () => {
         const { autoAnswer } = session;
-        return afterHeldAnswers(session, () => {
+        const open = (sent: SentForm) => {
           const atOnce = returnsAtOnce(session);
           if (autoAnswer?.isOn(session.sessionId)) {
             return autoAnswerForm(
               session,
               autoAnswer,
-              args,
+              sent,
               toolUseId,
               signal,
               atOnce,
             );
           }
           return atOnce
-            ? openFormAtOnce(session, args, toolUseId, signal)
-            : openFormInTurn(session, args, toolUseId, signal);
-        });
+            ? openFormAtOnce(session, sent, toolUseId, signal)
+            : openFormInTurn(session, sent, toolUseId, signal);
+        };
+        return withKeptPages(deps.keepPages, detach, args, (sent) =>
+          afterHeldAnswers(session, () => open(sent)),
+        );
       }),
     collect: (roundId, signal) =>
       answerUnlessDetached(detach, () =>

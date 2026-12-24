@@ -72,6 +72,7 @@ export const visualPagePart: PagePart<typeof visualManifest> = {
       parts,
       registry,
       log: services.log,
+      readPage: (path) => api.channel.invoke('readPage', path),
       expand: (source) => void api.commands.run(visualExpandCommand, source),
     });
     services.markdown.addFence(fence.contribution);

@@ -31,6 +31,8 @@ agent reply ── ```html … ``` ──► markdown adapter (MarkdownRenderer)
                        visual plugin's html fence contribution
                          open block  → "drawing visual…" card
                          closed block→ visual frames service.open(source)
+                         closed block naming a page file
+                                     → the card, while main reads the file (readPage) → open(the page)
                                           │
                                           ▼
                      core page: visual frames ── Bridge.serveVisual(source) ──► core main: wigley-visual scheme
@@ -53,6 +55,28 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
   scheme, since CSP does not cover navigation. WebRTC is the one route CSP and the sandbox leave open; it stays open
   because a frame holds nothing but its own source, local images its scripts cannot read, and whether a guessed
   image path exists (below).
+- **A page from a file, by its full path.** An agent had to type a whole page out to show it, and a form with pages
+  passed 110,000 characters on its way to a reviewing manager. So a closed html block whose only line is the full path
+  (`~` included) of an `.html` or `.htm` file draws that file's page, exactly as if the block held it.
+  `pagePathOf` in `src/shared/page-block.ts` reads the block. The path sits in the body, not on the fence's opening
+  line, so it shows where nothing draws the block and the markdown adapter needs no change.
+  - **Main reads the file.** The window asks over the visual plugin's channel (`readPage`), since it may not share a
+    computer with the files. `readPageFile` in `src/shared/page-file.ts` is the one place the app opens a page file.
+  - **Any html file, and nothing else.** The path is text an agent or a doc's writer chose, so a block can put any
+    html file on the user's screen, as an image path can. The page runs in the same frame, with the same rights: it
+    reads no other file. Only a file whose real path, its links followed, ends in `.html` or `.htm` is read, up to
+    5 MB, so a link cannot pass off a key file as a page. A network path (`//server/…`) is no page path, since
+    opening one on Windows signs in to that server.
+  - **Steady while it shows.** Each mount reads the file once, so a page stays as drawn while its file changes and is
+    the file as it then is at the next draw, as images are.
+  - **A form keeps its own copy.** As a form is sent, before it opens or is held, `createFormPages` in
+    `src/shared/agent-forms/form-pages.ts` copies each page it names into the `pages` folder of its saved forms, named
+    by content, and the window's form names the copy. The saved args, the payloads and a manager's hand-off keep the
+    path as sent, and the saved form's `pages` maps it to the copy: managers read the saved file, so it holds no page.
+    The copies count in the form's fingerprint, so a send after the page changed is a new form. A page that cannot be
+    shown sends the call back, naming the file, so the user never opens a form with a hole in it.
+  - **A file that cannot be shown leaves one line.** The layout's `error` part names the file and the reason, never an
+    empty frame.
 - **Local images, by absolute path.** Agents show renders and screenshots they wrote to disk, and a `data:` URI
   meant transcribing the file's base64 into the reply by hand: 16k characters for a few renders, which came out
   corrupt and drew black squares. So the visual scheme also serves a local image by its absolute path:
@@ -87,7 +111,7 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
 - **A served document, not `srcdoc`.** A `srcdoc`, `data:` or `blob:` frame inherits the page's CSP, which forbids
   inline script. A document served on its own scheme carries its own CSP header.
 - **Kept by content hash, in memory.** The same source always gets the same URL, so a redraw or a page reload
-  serves it again with no state to sync. Nothing is written to disk.
+  serves it again with no state to sync. Nothing is written to disk but a form's copies of the page files it names.
 - **Everywhere markdown renders, except the user's own messages.** Agent replies, forms rounds, the primer and the
   docs browser all render visuals, since an agent may put a mockup in any of them. A user message and a
   non-markdown file in the docs browser keep their html block as code (`liveFences: false`), so pasting a snippet into

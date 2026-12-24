@@ -66,6 +66,7 @@ function savedForm(fields: Partial<SavedAgentForm>): SavedAgentForm {
     answers_held_at: null,
     shown_to_user: false,
     fields: {},
+    pages: {},
     ...fields,
   };
 }

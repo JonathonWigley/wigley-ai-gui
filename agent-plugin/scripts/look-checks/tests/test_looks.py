@@ -125,7 +125,15 @@ class ReferenceGateTests(LooksTestCase):
     def test_reference_gate(self):
         render = self.clean("render.png")
         reference = self.clean("reference.png")
+        mock_page = self.folder / "mock.html"
+        mock_page.write_text("<!-- Mock: grid -->\n<div></div>\n", encoding="utf-8")
+        plain_page = self.folder / "plain.html"
+        plain_page.write_text("<div></div>\n", encoding="utf-8")
         rows = [
+            ("html mock in a page file", question(f"![render]({render})\n```html\n{mock_page}\n```", "design"), False),
+            ("page file, no mock", question(f"![render]({render})\n```html\n{plain_page}\n```", "design"), True),
+            ("missing page file",
+             question(f"![render]({render})\n```html\n{self.folder / 'gone.html'}\n```", "design"), True),
             ("render, no reference", question(f"![render]({render})", "design"), True),
             ("Reference image", question(f"![render]({render}) ![Reference: x]({reference})", "design"), False),
             ("mock image", question(f"![render]({render}) ![mock 1]({reference})", "design"), False),

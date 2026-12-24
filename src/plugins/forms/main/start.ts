@@ -32,6 +32,7 @@ import {
   type SavedAgentForm,
   savedFormJson,
 } from '../../../shared/agent-forms/form-store';
+import { createFormPages } from '../../../shared/agent-forms/form-pages';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
 import { createRestartGate } from '../../../shared/agent-forms/restart-gate';
@@ -303,6 +304,12 @@ function createForms(
     routing: hold.routing,
     store,
     wake: createChatFormWake(chat, services.log),
+    keepPages: createFormPages({
+      files: services.files,
+      paths: services.paths,
+      homeDir: services.homeDir,
+      dir: services.paths.join(services.homeDir, SAVED_ROUNDS_FOLDER),
+    }),
     defaultDeadlineSeconds,
     timers: services.timers,
     clock: services.clock,

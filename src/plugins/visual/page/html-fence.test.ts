@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FenceView } from '../../../contracts/markdown';
+import type { PageRead } from '../../../contracts/page-file';
 import { fakeVisualFrames } from '../../../shared/page/fake-visual-frames';
 import {
   recordingAnchors,
@@ -30,8 +31,12 @@ const MINE: Layout = {
 };
 
 // An html fence over fake frames, its log lines kept in `logs` and each source
-// its expand ran with in `expanded`.
-function fenceFixture() {
+// its expand ran with in `expanded`. `readPage` reads page files, none by
+// default.
+function fenceFixture(
+  readPage: (path: string) => Promise<PageRead> = () =>
+    Promise.resolve({ problem: 'no such file' }),
+) {
   const { frames, opened } = fakeVisualFrames();
   const logs: string[] = [];
   const expanded: string[] = [];
@@ -61,6 +66,7 @@ function fenceFixture() {
     parts,
     registry,
     log: (message: string) => logs.push(message),
+    readPage,
     expand: (source) => expanded.push(source),
   });
   return { fence, parts, registry, opened, logs, expanded };
@@ -237,6 +243,65 @@ describe('createHtmlFence', () => {
       'visual width: wide',
       'visual width: reading',
     ]);
+  });
+
+  it('htmlFence_MountPagePath_DrawsTheFilesPageAsInline', async () => {
+    const html = '<title>Flow</title><meta name="visual-width" content="wide">';
+    const readPage = vi.fn(() => Promise.resolve({ html }));
+    const test = fenceFixture(readPage);
+
+    const view = test.fence.contribution.mount('/work/flow.html\n', true);
+    expect(partRoot(view).classList.contains('visual-card')).toBe(true);
+    await vi.waitFor(() => expect(test.opened).toHaveLength(1));
+    test.fence.redraw();
+    controlOf(view, 'Expand')?.click();
+
+    expect(readPage.mock.calls).toEqual([['/work/flow.html']]);
+    expect(test.opened.map((frame) => frame.source)).toEqual([html]);
+    expect(partRoot(view).classList.contains('visual')).toBe(true);
+    expect(asFake(view.element).classList.contains('is-wide')).toBe(true);
+    expect(sourcesAround(test.registry, view)).toEqual([html]);
+    expect(test.expanded).toEqual([html]);
+    view.dispose();
+    expect(test.opened.map((frame) => frame.disposed)).toEqual([true]);
+  });
+
+  it.each([
+    {
+      name: 'a page main cannot show',
+      readPage: () => Promise.resolve({ problem: 'no such file' }),
+    },
+    {
+      name: 'a read that fails',
+      readPage: () => Promise.reject(new Error('main is gone')),
+    },
+  ])('htmlFence_MountPagePath_NamesTheFile $name', async ({ readPage }) => {
+    const test = fenceFixture(readPage);
+
+    const view = test.fence.contribution.mount('/work/gone.html', true);
+
+    await vi.waitFor(() =>
+      expect(partRoot(view).classList.contains('visual-error')).toBe(true),
+    );
+    expect(partRoot(view).textContent).toContain('/work/gone.html');
+    expect(test.opened).toEqual([]);
+  });
+
+  it('htmlFence_DisposeBeforeThePageIsRead_OpensNoFrame', async () => {
+    let answer: (read: PageRead) => void = () => undefined;
+    const read = new Promise<PageRead>((resolve) => {
+      answer = resolve;
+    });
+    const test = fenceFixture(() => read);
+    const view = test.fence.contribution.mount('/work/flow.html', true);
+
+    view.dispose();
+    answer({ html: '<p>late</p>' });
+    await read;
+    await Promise.resolve();
+
+    expect(test.opened).toEqual([]);
+    expect(sourcesAround(test.registry, view)).toEqual([]);
   });
 
   it('htmlFence_DisposeClosedView_DisposesTheFrame', () => {

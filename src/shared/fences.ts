@@ -1,11 +1,14 @@
 const FENCE_LINE = /^(?:\s*(?:>|[-*+]\s|\d+[.)]\s))*\s*(`{3,}|~{3,})(.*)$/;
 
-interface Fence {
+// An open code fence: its marker run and the text after it on its line.
+export interface Fence {
   marker: string;
   info: string;
 }
 
-function fenceOpenedBy(line: string): Fence | null {
+// The fence `line` opens, any list or quote prefix passed over; null when it
+// opens none.
+export function fenceOpenedBy(line: string): Fence | null {
   const match = FENCE_LINE.exec(line);
   if (match === null) {
     return null;
@@ -16,7 +19,8 @@ function fenceOpenedBy(line: string): Fence | null {
     : { marker, info: rest.trim() };
 }
 
-function closesFence(line: string, fence: Fence): boolean {
+// Whether `line` closes `fence`.
+export function closesFence(line: string, fence: Fence): boolean {
   const match = FENCE_LINE.exec(line);
   if (match === null) {
     return false;

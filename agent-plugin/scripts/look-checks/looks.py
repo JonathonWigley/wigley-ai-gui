@@ -31,6 +31,11 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 REFERENCE_PREFIXES = ("reference", "mock")
 HTML_MOCK_MARKER = "<!-- mock"
+# The app's own limit on a page file.
+MAX_PAGE_BYTES = 5 * 1024 * 1024
+# An html block whose only line is a page file's full path, as the app's src/shared/page-block.ts reads it.
+PAGE_BLOCK = re.compile(r"^[\s>*+-]*(?:`{3,}|~{3,})html\b[^\n]*\n[\s>]*((?:/|~/|[A-Za-z]:[\\/])[^\n]*\.html?)[ \t]*\n"
+                        r"[\s>]*(?:`{3,}|~{3,})", re.IGNORECASE | re.MULTILINE)
 
 OPENING = "auri: fix the form's images before sending it again (forms skill, Questions):"
 RESEND_NOTE = ("Sent again unchanged, the look checks will not stop it again: the stale and uncropped checks may be "
@@ -128,6 +133,7 @@ def _failures(tool_input: dict, checks: _ImageChecks) -> list[Failure]:
             if not isinstance(item, dict):
                 continue
             texts = [text for field in fields for text in _field_texts(item.get(field))]
+            texts += [page for text in texts for page in _named_pages(text)]
             images = [image for text in texts for image in _images(text)]
             has_crops = sum(1 for image in images if not image.is_reference) > 1
             if key == "questions" and _lacks_reference(item, texts, images):
@@ -173,6 +179,20 @@ def _lacks_reference(question: dict, texts: list[str], images: list[Image]) -> b
     has_reference_image = any(image.is_reference for image in images)
     has_html_mock = any(HTML_MOCK_MARKER in text.lower() for text in texts)
     return is_design and bool(images) and not has_reference_image and not has_html_mock
+
+
+def _named_pages(text: str) -> list[str]:
+    """The text of each page file the html blocks in `text` name. A file the app would not show is left out: the app
+    sends that form back itself."""
+    pages = []
+    for match in PAGE_BLOCK.finditer(text):
+        page = Path(os.path.expanduser(match.group(1)))
+        try:
+            if page.is_file() and page.stat().st_size <= MAX_PAGE_BYTES:
+                pages.append(page.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+    return pages
 
 
 @dataclass

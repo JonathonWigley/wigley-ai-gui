@@ -32,6 +32,7 @@ export function createMemoryFormStore(
       toolUseId,
       fields = {},
       atOnce = false,
+      pages = {},
     ) => {
       const record = openRecord(
         owner,
@@ -43,6 +44,7 @@ export function createMemoryFormStore(
         clock,
         randomHex,
         atOnce,
+        pages,
       );
       records.push(record);
       return record;
@@ -54,6 +56,7 @@ export function createMemoryFormStore(
       body,
       toolUseId,
       fields = {},
+      pages = {},
     ) => {
       const record = autoAnsweredRecord(
         openRecord(
@@ -65,6 +68,8 @@ export function createMemoryFormStore(
           fields,
           clock,
           randomHex,
+          false,
+          pages,
         ),
       );
       records.push(record);

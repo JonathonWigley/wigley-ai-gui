@@ -8,8 +8,8 @@ export interface VisualDemoPageDeps {
   activate: SessionsPageExports['activate'];
 }
 
-// The visuals step: a session whose agent wrote visuals inline, then one
-// showing a render on disk by its absolute path, then one playing a clip.
+// The visuals step: a session whose agent wrote visuals inline, then one whose
+// agent named a page on disk, then one showing a render on disk by its absolute path, then one playing a clip.
 export function registerDemoSteps(
   services: PageServices,
   deps: VisualDemoPageDeps,
@@ -23,16 +23,18 @@ export function registerDemoSteps(
       order: 110,
       title: 'Visuals',
       caption:
-        'HTML an agent writes draws as a live visual, with a full-size view, and an image or video on disk shows by its path.',
+        'HTML an agent writes, or a page on disk it names, draws as a live visual, with a full-size view, and an image or video on disk shows by its path.',
       files: [
         'src/plugins/visual/page/html-fence.ts',
         'src/plugins/visual/page/visual-overlay.ts',
+        'src/shared/page-file.ts',
         'src/shared/sample-visuals.ts',
         'src/shared/visual-url.ts',
       ],
       enter: async ({ sessions }: DemoPageContext) => ({
         beats: [
           { name: 'visuals', show: () => activate(sessions.visual) },
+          { name: 'page', show: () => activate(sessions.page) },
           { name: 'image', show: () => activate(sessions.image) },
           { name: 'video', show: () => activate(sessions.video) },
         ],

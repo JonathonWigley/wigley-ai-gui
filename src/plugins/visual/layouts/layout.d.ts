@@ -1,5 +1,6 @@
 // The visual layout contract: the parts a visual layout draws for an agent's html block, the card while the block is
-// still streaming, the visual once it closes and the full-size overlay over one, and the kit each part gets. The app
+// still streaming, the visual once it closes, the line in place of a page file that cannot be shown and the full-size
+// overlay over one, and the kit each part gets. The app
 // keeps the frame (its document, sandbox and theme), its height and focus, and every key.
 import type { BaseKit } from '../../../shared/page/layout-host/kit';
 
@@ -29,6 +30,12 @@ export interface OverlayInput {
   count: number;
 }
 
+// A page file an html block names that cannot be shown: its `path` as written, and `problem`, a few words saying why.
+export interface ErrorInput {
+  path: string;
+  problem: string;
+}
+
 // The kit the `overlay` part gets.
 export interface OverlayKit extends BaseKit {
   // Appends the overlay's own frame element to `parent` and returns it, as `VisualKit.frame` does: `parent` must
@@ -39,10 +46,12 @@ export interface OverlayKit extends BaseKit {
 // Each part comes from the first layout that defines it among the `visual.layout` setting and `default`; a part that
 // throws, returns no element appended to `parent`, or appends other nodes beside it is drawn by `default` instead.
 // Every part appends one element to `parent` and returns it. `card` draws an html block whose closing fence has not
-// arrived, `visual` a closed block around its frame, and `overlay` one visual full size over the window.
+// arrived or whose page file is being read, `visual` a closed block around its frame, `error` a closed block whose page
+// file cannot be shown, and `overlay` one visual full size over the window.
 export interface Layout {
   card?(parent: HTMLElement, kit: BaseKit): HTMLElement;
   visual?(parent: HTMLElement, kit: VisualKit): HTMLElement;
+  error?(parent: HTMLElement, input: ErrorInput, kit: BaseKit): HTMLElement;
   overlay?(
     parent: HTMLElement,
     input: OverlayInput,

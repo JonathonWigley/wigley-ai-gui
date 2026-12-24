@@ -7,7 +7,7 @@ import {
   RoundError,
   combinedRoundError,
 } from '../contract';
-import { linesOutsideFences } from './fences';
+import { linesOutsideFences } from '../../../shared/fences';
 import { eitherList } from './kinds/fields';
 import { findingKind } from './kinds/finding/finding-format';
 import {

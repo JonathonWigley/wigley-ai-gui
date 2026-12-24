@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- An agent can show a page from an html file on this computer by naming its full path in an `html` block, in chat, a form or a doc. It looks and works like a page written in the block, a form keeps its own copy of the page as it was sent, and a file that cannot be shown leaves one line naming it.
+
 ## 1.141.6 — 2026-12-23
 
 ### Fixed

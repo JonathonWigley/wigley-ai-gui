@@ -537,7 +537,11 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `row_id`, `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, and
 `findings`, `memory_reviews` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
-`review`, `sent_back`, `rework`, `cancelled_by`, `answers_held_at` and `shown_to_user`.
+`review`, `sent_back`, `rework`, `cancelled_by`, `answers_held_at`, `shown_to_user` and `pages`.
+`pages` maps each page file an html block in `args` names, by its path as written, to the form's own copy of it in
+`~/.agents/wigley-forms/rounds/pages/`, the page as it was when the form was sent and as the user saw it. It is `{}`
+on a form that names none, and absent on a file saved before the field existed. A copy no saved form names is deleted
+at an app start once it is 90 days old.
 `answers_held_at` is the time (epoch seconds) the user submitted an open form whose answers a reviewing session
 holds, `body` being those answers; it is `null` otherwise, once the form finishes or goes back to the user, and
 absent on a file saved before the field existed.

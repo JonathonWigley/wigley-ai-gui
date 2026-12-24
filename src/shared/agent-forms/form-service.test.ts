@@ -23,6 +23,7 @@ import { isJsonObject } from '../json';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
 import { posixPaths } from '../paths/posix-paths';
 import { NO_CLAIMS } from './form-owner.test-support';
+import { createFormPages, type KeepFormPages } from './form-pages';
 import {
   afterLoad,
   cancelOpenForm,
@@ -122,6 +123,7 @@ function newService(
     log?: PluginLog;
     autoAnswer?: AgentFormAutoAnswer<TestForm, TestBody, TestPayload>;
     clock?: { now: () => number };
+    keepPages?: KeepFormPages;
   } = {},
 ) {
   return createAgentFormService({
@@ -300,6 +302,96 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('a form whose html block names a page file', () => {
+  const PAGE = '/work/page.html';
+  const PAGE_ARGS = {
+    heading: 'Pick a look',
+    items: [`Two looks:\n\`\`\`html\n${PAGE}\n\`\`\``],
+  };
+
+  function pageSession(
+    routing?: AgentFormRouting<TestForm, TestBody>,
+  ): AgentFormSession<TestPayload> {
+    canWake = true;
+    return sessionOf({
+      ...(routing === undefined ? {} : { routing }),
+      keepPages: createFormPages({
+        files,
+        paths: posixPaths,
+        homeDir: '/home/me',
+        dir: formsDir,
+      }),
+    });
+  }
+
+  // The page the latest shown form's block names, as the window reads it.
+  function shownPage(): Promise<string> {
+    return files.read(presenter.latest().form.items[0].split('\n')[2]);
+  }
+
+  it('shows the page as it was when sent, and saves the args as sent', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    await pageSession().open(PAGE_ARGS, null, live());
+    await files.write(PAGE, '<p>later</p>');
+
+    const { formId } = presenter.latest();
+    expect(await shownPage()).toBe('<p>first</p>');
+    const saved = await savedFile(formId);
+    expect(saved.args).toEqual(PAGE_ARGS);
+    expect(JSON.stringify(saved)).not.toContain('<p>');
+  });
+
+  it('shows the same copy when an app restart reopens the form', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    await pageSession().open(PAGE_ARGS, null, live());
+    await store.flushed();
+    files.remove(PAGE);
+    presenter = new ScriptedFormPresenter();
+    store = newStore();
+    await store.load();
+
+    await pageSession().collect(null, live());
+
+    expect(await shownPage()).toBe('<p>first</p>');
+  });
+
+  it('hands a held form over with the path as sent', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    const held: HeldAgentForm<TestForm>[] = [];
+    const session = pageSession({
+      ...routingTo({ hold: true, holdAnswers: false }),
+      held: (form) => held.push(form),
+    });
+
+    await session.open(PAGE_ARGS, null, live());
+
+    expect(held.map(({ form }) => form)).toEqual([parse(PAGE_ARGS)]);
+  });
+
+  it('re-attaches the same send, and opens another form once the page changed', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    const session = pageSession();
+    await session.open(PAGE_ARGS, null, live());
+    await session.open(PAGE_ARGS, null, live());
+    expect(presenter.shown).toHaveLength(1);
+
+    await files.write(PAGE, '<p>second</p>');
+    await session.open(PAGE_ARGS, null, live());
+
+    expect(presenter.shown).toHaveLength(2);
+    expect(await shownPage()).toBe('<p>second</p>');
+  });
+
+  it('goes back naming a page that cannot be read, opening nothing', async () => {
+    await expect(pageSession().open(PAGE_ARGS, null, live())).rejects.toThrow(
+      PAGE,
+    );
+
+    expect(presenter.shown).toEqual([]);
+    expect(store.all()).toEqual([]);
+  });
 });
 
 describe('open', () => {

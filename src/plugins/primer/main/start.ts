@@ -15,6 +15,7 @@ import {
   cancelOpenForm,
   createAgentFormService,
 } from '../../../shared/agent-forms/form-service';
+import { createFormPages } from '../../../shared/agent-forms/form-pages';
 import { createFolderFormStore } from '../../../shared/agent-forms/form-store';
 import { createMemoryFormStore } from '../../../shared/agent-forms/memory-form-store';
 import { presenterRouting } from '../../../shared/agent-forms/presenter-routing';
@@ -137,6 +138,12 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       }),
       store,
       wake: createChatFormWake(chat, services.log),
+      keepPages: createFormPages({
+        files: services.files,
+        paths: services.paths,
+        homeDir: services.homeDir,
+        dir: services.paths.join(services.homeDir, SAVED_PRIMERS_FOLDER),
+      }),
       defaultDeadlineSeconds,
       timers: services.timers,
       log: services.log,

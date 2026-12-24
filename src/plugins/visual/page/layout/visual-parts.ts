@@ -12,6 +12,7 @@ import { createLayoutParts } from '../../../../shared/page/layout-host/layout-pa
 import { iconButton } from '../../../../shared/page/ui/icon-button';
 import type {
   CompleteLayout,
+  ErrorInput,
   Layout,
   OverlayInput,
 } from '../../layouts/layout';
@@ -47,8 +48,8 @@ export interface VisualPartsDeps {
 // also places an expand button whose click runs `actions.expand`, where the
 // part calls `kit.expand`, and a widen button whose click runs
 // `actions.widen`, where it calls `kit.widen`, else each at its root's end
-// after the frame, expand first. `card` and `overlay` anchor keys in no scope
-// and the overlay's scope, `visual` in chat's.
+// after the frame, expand first. `card` and `error` anchor keys in no scope,
+// `overlay` in the overlay's scope, `visual` in chat's.
 // `setLayouts` only stores the set; the fence and the overlay draw again.
 export interface VisualParts {
   card(parent: HTMLElement): Drawn;
@@ -57,6 +58,7 @@ export interface VisualParts {
     frame: HTMLElement,
     actions: VisualActions,
   ): Drawn;
+  error(parent: HTMLElement, input: ErrorInput): Drawn;
   overlay(parent: HTMLElement, frame: HTMLElement, input: OverlayInput): Drawn;
   setLayouts(shown: ShownLayouts<Layout>): void;
 }
@@ -162,6 +164,11 @@ export function createVisualParts(deps: VisualPartsDeps): VisualParts {
         widenSlot.placeIfLeftOut(root);
         return root;
       });
+    },
+    error(parent, input) {
+      return draw('error', parent, (error, slot, rollback) =>
+        error(slot, input, createVisualBaseKit(deps.kit, rollback, null)),
+      );
     },
     overlay(parent, frame, input) {
       return draw('overlay', parent, (overlay, slot, rollback) => {

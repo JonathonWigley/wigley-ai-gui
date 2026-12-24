@@ -1,6 +1,6 @@
 import { RoundError } from '../contract';
 import type { RuleMemory } from './ask-round-rules';
-import { linesOutsideFences } from './fences';
+import { linesOutsideFences } from '../../../shared/fences';
 
 export interface RecordId {
   id: string;
