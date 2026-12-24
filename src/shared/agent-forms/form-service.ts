@@ -2487,6 +2487,32 @@ function answerUnlessDetached<Payload>(
   });
 }
 
+// Past this, one page that never reads (a dead network drive) would hold back
+// every later form of its session.
+const COPY_LIMIT_MS = 10_000;
+
+// The copies `keepPages` makes for `args`; rejects past COPY_LIMIT_MS, naming
+// the pages.
+function copiedInTime(
+  timers: Timers,
+  keepPages: KeepFormPages,
+  args: unknown,
+): Promise<SavedFormPages> {
+  const { promise, resolve, reject } = Promise.withResolvers<SavedFormPages>();
+  const timer = timers.set(() => {
+    reject(
+      new Error(
+        `Nothing was opened: a page an html block names took too long to ` +
+          `read. Move it to a folder on this computer, then send again: ` +
+          `${pagePathsIn(args).join('; ')}.`,
+      ),
+    );
+  }, COPY_LIMIT_MS);
+  const settled = keepPages(args).finally(() => timers.clear(timer));
+  settled.then(resolve, reject);
+  return promise;
+}
+
 // Runs `open` with the sent form once the pages it names are copied, calls in
 // the order they came: at once when it names none, or the service keeps none,
 // and no earlier call is copying. Rejects, opening nothing, when a page cannot
@@ -2508,7 +2534,7 @@ async function withKeptPages<Form, Body, Payload>(
   session.copyTurn = turn;
   try {
     const [copied] = await Promise.allSettled([
-      copies ? keepPages(args) : {},
+      copies ? copiedInTime(session.timers, keepPages, args) : {},
       earlier,
     ]);
     if (session.detach.detached) {
@@ -2525,6 +2551,25 @@ async function withKeptPages<Form, Body, Payload>(
     }
     endTurn();
   }
+}
+
+// Runs `collect` once the forms sent before it opened: at once when no call is
+// copying pages. Rejects when the session has since moved to another host id;
+// never settles once the service detached.
+async function afterCopies<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  collect: () => Promise<Payload>,
+): Promise<Payload> {
+  if (session.copyTurn === null) {
+    return collect();
+  }
+  const callerHostId = session.info.sessionId;
+  await session.copyTurn;
+  if (session.detach.detached) {
+    return new Promise(() => {});
+  }
+  requireCallerHostId(session, callerHostId);
+  return collect();
 }
 
 function startSession<Form, Body, Payload>(
@@ -2589,7 +2634,11 @@ function startSession<Form, Body, Payload>(
       }),
     collect: (roundId, signal) =>
       answerUnlessDetached(detach, () =>
-        afterHeldAnswers(session, () => collectForm(session, roundId, signal)),
+        afterCopies(session, () =>
+          afterHeldAnswers(session, () =>
+            collectForm(session, roundId, signal),
+          ),
+        ),
       ),
     end: () => endSession(session),
     reopenLeftOpen: () => reopenWithoutCall(session),

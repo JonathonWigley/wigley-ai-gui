@@ -61,6 +61,36 @@ describe('the pages html blocks name', () => {
       copied: `> \`\`\`ts\n> let a;\n${block('/copy/a.html')}`,
     },
     {
+      name: 'a block after an unclosed one below a list item’s first line',
+      text: `1. text\n   \`\`\`ts\n   let a;\n${block('/w/a.html')}`,
+      paths: ['/w/a.html'],
+      copied: `1. text\n   \`\`\`ts\n   let a;\n${block('/copy/a.html')}`,
+    },
+    {
+      name: 'a block in a list item indented with tabs',
+      text: '1.\t```html\n\t/w/a.html\n\t```',
+      paths: ['/w/a.html'],
+      copied: '1.\t```html\n\t/copy/a.html\n\t```',
+    },
+    {
+      name: 'a block after indented code that shows a fence',
+      text: `Say:\n\n    \`\`\`ts\n\n${block('/w/a.html')}`,
+      paths: ['/w/a.html'],
+      copied: `Say:\n\n    \`\`\`ts\n\n${block('/copy/a.html')}`,
+    },
+    {
+      name: 'a block in a list item whose text runs on outside it',
+      text: '- text\nruns on\n  ```html\n  /w/a.html\n  ```',
+      paths: ['/w/a.html'],
+      copied: '- text\nruns on\n  ```html\n  /copy/a.html\n  ```',
+    },
+    {
+      name: 'a block whose body starts with a quote mark',
+      text: block('> /w/a.html'),
+      paths: [],
+      copied: block('> /w/a.html'),
+    },
+    {
       name: 'an inline page, whatever it holds',
       text: block('<p>\n/w/a.html\n</p>'),
       paths: [],

@@ -154,6 +154,7 @@ function newStore(): AgentFormStore {
 function sessionOf(
   more: Parameters<typeof newService>[1],
   appId = 'app-1',
+  info: AgentFormOwnerInfo = SESSION,
 ): AgentFormSession<TestPayload> {
   return newService(globalTimers, {
     log: () => {},
@@ -161,7 +162,7 @@ function sessionOf(
     ...more,
   }).startSession({
     id: appId,
-    info: SESSION,
+    info,
   });
 }
 
@@ -313,9 +314,10 @@ describe('a form whose html block names a page file', () => {
 
   function pageSession(
     routing?: AgentFormRouting<TestForm, TestBody>,
+    info?: AgentFormOwnerInfo,
   ): AgentFormSession<TestPayload> {
     canWake = true;
-    return sessionOf({
+    const more = {
       ...(routing === undefined ? {} : { routing }),
       keepPages: createFormPages({
         files,
@@ -323,7 +325,8 @@ describe('a form whose html block names a page file', () => {
         homeDir: '/home/me',
         dir: formsDir,
       }),
-    });
+    };
+    return sessionOf(more, 'app-1', info);
   }
 
   // The page the latest shown form's block names, as the window reads it.
@@ -397,6 +400,46 @@ describe('a form whose html block names a page file', () => {
       PAGE_ARGS.heading,
       'Plain',
     ]);
+  });
+
+  it('opens before a collect sent right after it', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    const session = pageSession();
+
+    const [, collected] = await Promise.all([
+      session.open(PAGE_ARGS, null, live()),
+      session.collect(null, live()),
+    ]);
+
+    expect(collected).toMatchObject({ outcome: 'open' });
+  });
+
+  it('goes back when its session moved to a new host id during the copy', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    const info = { ...SESSION };
+    const session = pageSession(undefined, info);
+
+    const pending = session.open(PAGE_ARGS, null, live());
+    info.sessionId = 'host-moved';
+
+    await expect(pending).rejects.toThrow(/new host id/);
+    expect(presenter.shown).toEqual([]);
+  });
+
+  it('goes back naming a page that never reads, and lets the next form open', async () => {
+    vi.spyOn(files, 'readStart').mockReturnValue(new Promise(() => {}));
+    await files.write(PAGE, '<p>first</p>');
+    const session = pageSession();
+
+    const stuck = expect(session.open(PAGE_ARGS, null, live())).rejects.toThrow(
+      PAGE,
+    );
+    const next = session.open({ heading: 'Plain', items: ['x'] }, null, live());
+    await vi.runOnlyPendingTimersAsync();
+
+    await stuck;
+    await next;
+    expect(presenter.shown.map(({ form }) => form.heading)).toEqual(['Plain']);
   });
 
   it('goes back naming a page that cannot be read, opening nothing', async () => {

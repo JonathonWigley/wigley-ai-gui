@@ -1,104 +1,191 @@
-// The quote marks, list markers and indent before a line's fence marker, then
-// the marker and the text after it.
-const OPENING = /^((?:\s*(?:>|[-*+]\s|\d+[.)]\s))*\s*)(`{3,}|~{3,})(.*?)\r?$/;
-// The quote marks and the indent before a line's text, then the text.
-const MARGIN = /^((?:\s*>)*)(\s*)([^\n]*)$/;
-const LIST_MARKER = /(?:[-*+]|\d+[.)])\s/;
-const CLOSING = /^(`{3,}|~{3,})\s*$/;
+// Finds a text's code fences the way the app's markdown parser does, by the
+// CommonMark rules for the quotes and list items a line sits in.
 
-// A code fence's opening line: its marker run, the text after it, the quotes it
-// sits in, its marker's column after the last quote mark, and whether a list
-// item starts on its line.
-interface Fence {
-  marker: string;
-  info: string;
-  quotes: number;
-  column: number;
-  startsItem: boolean;
-}
+const TAB_WIDTH = 4;
+// The indent at which a line is indented code, or runs on a paragraph, and
+// starts nothing else.
+const CODE_INDENT = 4;
+const FENCE = /^(`{3,}|~{3,})(.*)$/;
+const CLOSING = /^(`{3,}|~{3,})\s*$/;
+const LIST_MARKER = /^(?:[-*+]|(\d{1,9})[.)])(?=\s|$)/;
+const RULE = /^(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$/;
+const HEADING = /^#{1,6}(?:\s|$)/;
+const HEADING_UNDERLINE = /^(?:-+|=+) *$/;
+
+// A quote, or a list item whose text starts `width` columns past its holder's.
+type Container = { kind: 'quote' } | { kind: 'item'; width: number };
 
 // A fenced block of `lines`: `lines[start]` opens it, and its body ends before
 // `end`, the line that closes it when `closed`; otherwise the first line past
-// the quote or list item that held it, or the end of the text.
+// the quote or list item that held it, or the end of the text. `text` is that
+// body without the quote marks and list indent around it, its tabs as spaces.
 export interface FencedBlock {
   info: string;
   start: number;
   end: number;
   closed: boolean;
+  text: string;
 }
 
-function quoteCount(prefix: string): number {
-  return prefix.split('>').length - 1;
+interface OpenFence {
+  marker: string;
+  info: string;
+  start: number;
+  body: string[];
 }
 
-function fenceOpenedBy(line: string): Fence | null {
-  const match = OPENING.exec(line);
-  if (match === null) {
+// `line` with each tab as the spaces to its next stop, so an index is a column.
+function withoutTabs(line: string): string {
+  let text = '';
+  for (const char of line.replace(/\r$/, '')) {
+    text +=
+      char === '\t' ? ' '.repeat(TAB_WIDTH - (text.length % TAB_WIDTH)) : char;
+  }
+  return text;
+}
+
+function indentOf(text: string): number {
+  return text.length - text.trimStart().length;
+}
+
+// The text past a quote mark that starts `text`, and one space after it.
+function pastQuoteMark(text: string): string | null {
+  const indent = indentOf(text);
+  return indent < CODE_INDENT && text[indent] === '>'
+    ? text.slice(indent + 1).replace(/^ /, '')
+    : null;
+}
+
+// How many of `containers`, from the outermost, `line` still sits in, and its
+// text past them.
+function insideContainers(
+  containers: readonly Container[],
+  line: string,
+): { depth: number; text: string } {
+  let text = line;
+  for (const [depth, container] of containers.entries()) {
+    let rest: string | null;
+    if (container.kind === 'quote') {
+      rest = pastQuoteMark(text);
+    } else if (text.trim() === '' || indentOf(text) >= container.width) {
+      rest = text.slice(container.width);
+    } else {
+      rest = null;
+    }
+    if (rest === null) {
+      return { depth, text };
+    }
+    text = rest;
+  }
+  return { depth: containers.length, text };
+}
+
+// The quote or list item `text` starts, and the text inside it. A list item
+// that would cut into a paragraph starts only with text, and at number one.
+function containerStartedBy(
+  text: string,
+  cutsParagraph: boolean,
+): { container: Container; text: string } | null {
+  const quoted = pastQuoteMark(text);
+  if (quoted !== null) {
+    return { container: { kind: 'quote' }, text: quoted };
+  }
+  const indent = indentOf(text);
+  const marked = text.slice(indent);
+  const marker = LIST_MARKER.exec(marked);
+  if (indent >= CODE_INDENT || marker === null || RULE.test(marked)) {
     return null;
   }
-  const [, prefix, marker, rest] = match;
-  if (marker[0] === '`' && rest.includes('`')) {
+  const after = marked.slice(marker[0].length);
+  const isEmpty = after.trim() === '';
+  if (cutsParagraph && (isEmpty || Number(marker[1] ?? 1) !== 1)) {
     return null;
   }
-  const inner = prefix.slice(prefix.lastIndexOf('>') + 1);
-  return {
-    marker,
-    info: rest.trim(),
-    quotes: quoteCount(prefix),
-    column: inner.length,
-    startsItem: LIST_MARKER.test(inner),
-  };
+  // Five spaces or more after the marker are one, then indented code.
+  const gap = isEmpty || indentOf(after) > CODE_INDENT ? 1 : indentOf(after);
+  const width = indent + marker[0].length + gap;
+  return { container: { kind: 'item', width }, text: text.slice(width) };
 }
 
-// What `line` does to the open `fence`: closes it, ends it by leaving the quote
-// or list item that holds it, or neither. A closing line starts no list item
-// and sits less than four columns past the opening one.
-function effectOn(fence: Fence, line: string): 'closes' | 'leaves' | null {
-  const [, quoted = '', indent = '', text = ''] = MARGIN.exec(line) ?? [];
-  const quotes = quoteCount(quoted);
-  const isPastItem =
-    fence.startsItem &&
-    quotes === fence.quotes &&
-    text !== '' &&
-    indent.length < fence.column;
-  if (quotes < fence.quotes || isPastItem) {
-    return 'leaves';
-  }
-  const marker = CLOSING.exec(text)?.[1];
-  const closes =
+function fenceOpenedBy(text: string, start: number): OpenFence | null {
+  const [, marker, rest] = FENCE.exec(text.trimStart()) ?? [];
+  const isFence =
     marker !== undefined &&
-    quotes === fence.quotes &&
-    indent.length < fence.column + 4 &&
-    marker[0] === fence.marker[0] &&
-    marker.length >= fence.marker.length;
-  return closes ? 'closes' : null;
+    indentOf(text) < CODE_INDENT &&
+    !(marker[0] === '`' && rest.includes('`'));
+  return isFence ? { marker, info: rest.trim(), start, body: [] } : null;
 }
 
-// The fenced code blocks of `lines`, in order, any list or quote prefix passed
-// over.
+function blockOf(fence: OpenFence, end: number, closed: boolean): FencedBlock {
+  const { info, start, body } = fence;
+  return { info, start, end, closed, text: body.join('\n') };
+}
+
+function closesFence(text: string, fence: OpenFence): boolean {
+  const marker = CLOSING.exec(text.trimStart())?.[1];
+  return (
+    marker !== undefined &&
+    indentOf(text) < CODE_INDENT &&
+    marker[0] === fence.marker[0] &&
+    marker.length >= fence.marker.length
+  );
+}
+
+// Whether `text`, which opens no fence, is a paragraph's; `runsOn` when it
+// follows a paragraph's line, `staysInside` in the same quote or list item.
+function isParagraph(
+  text: string,
+  runsOn: boolean,
+  staysInside: boolean,
+): boolean {
+  const plain = text.trim();
+  if (plain === '' || indentOf(text) >= CODE_INDENT) {
+    return plain !== '' && runsOn;
+  }
+  const underlines = runsOn && staysInside && HEADING_UNDERLINE.test(plain);
+  return !HEADING.test(plain) && !RULE.test(plain) && !underlines;
+}
+
+// The fenced code blocks of `lines`, in order, those in lists and quotes
+// included.
 export function fencedBlocks(lines: readonly string[]): FencedBlock[] {
   const blocks: FencedBlock[] = [];
-  let at = 0;
-  while (at < lines.length) {
-    const start = at;
-    const fence = fenceOpenedBy(lines[start]);
-    at += 1;
-    if (fence === null) {
-      continue;
-    }
-    let effect: 'closes' | 'leaves' | null = null;
-    while (at < lines.length) {
-      effect = effectOn(fence, lines[at]);
-      if (effect !== null) {
-        break;
+  const containers: Container[] = [];
+  let fence: OpenFence | null = null;
+  let inParagraph = false;
+  for (const [at, line] of lines.entries()) {
+    const inside = insideContainers(containers, withoutTabs(line));
+    const staysInside = inside.depth === containers.length;
+    let { text } = inside;
+    if (fence !== null) {
+      const closed = staysInside && closesFence(text, fence);
+      if (staysInside && !closed) {
+        fence.body.push(text);
+        continue;
       }
-      at += 1;
+      blocks.push(blockOf(fence, at, closed));
+      fence = null;
+      if (closed) {
+        continue;
+      }
     }
-    const closed = effect === 'closes';
-    blocks.push({ info: fence.info, start, end: at, closed });
-    if (closed) {
-      at += 1;
+    const started: Container[] = [];
+    let next = containerStartedBy(text, inParagraph && staysInside);
+    while (next !== null) {
+      started.push(next.container);
+      ({ text } = next);
+      next = containerStartedBy(text, false);
     }
+    fence = fenceOpenedBy(text, at);
+    const runsOn: boolean = inParagraph && started.length === 0;
+    inParagraph = fence === null && isParagraph(text, runsOn, staysInside);
+    // A paragraph may run on outside the quote or list item it started in.
+    if (!(runsOn && inParagraph)) {
+      containers.splice(inside.depth, containers.length, ...started);
+    }
+  }
+  if (fence !== null) {
+    blocks.push(blockOf(fence, lines.length, false));
   }
   return blocks;
 }

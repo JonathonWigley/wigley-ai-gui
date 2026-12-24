@@ -7,7 +7,7 @@ const PAGE_LANGUAGE = 'html';
 // (`//server/share`, `\\server\share`) is none: opening one on Windows signs
 // in to the server it names.
 const PAGE_PATH =
-  /^(?:\/(?![\\/])|~[\\/]|[A-Za-z]:[\\/](?![\\/]))[^\r\n]*\.html?$/i;
+  /^(?:\/(?![\\/])|~[\\/]|[A-Za-z]:[\\/](?![\\/]))[^\r\n\t]*\.html?$/i;
 
 // Whether `path` names an html file by its ending.
 export function isPageFile(path: string): boolean {
@@ -25,35 +25,17 @@ export function pagePathOf(source: string): string | null {
 // returns for its path instead; every other line as it was.
 function renamedPages(text: string, rename: (path: string) => string): string {
   const lines = text.split('\n');
-  for (const { info, start, end, closed } of fencedBlocks(lines)) {
+  for (const { info, start, end, closed, text: body } of fencedBlocks(lines)) {
     const language = info.split(/\s+/)[0].toLowerCase();
-    if (closed && language === PAGE_LANGUAGE) {
-      renameInBody(lines, start + 1, end, rename);
+    const path = closed && language === PAGE_LANGUAGE ? pagePathOf(body) : null;
+    if (path !== null) {
+      const at = lines.findIndex(
+        (line, index) => index > start && index < end && line.includes(path),
+      );
+      lines[at] = lines[at].replace(path, () => rename(path));
     }
   }
   return lines.join('\n');
-}
-
-// Renames the page the block body `lines[start..end)` names, in place; a body
-// that names none stays. Its lines may carry a quote's `>` markers.
-function renameInBody(
-  lines: string[],
-  start: number,
-  end: number,
-  rename: (path: string) => string,
-): void {
-  const texts = lines
-    .slice(start, end)
-    .map((line) => line.replace(/^[\s>]*/, ''));
-  const path = pagePathOf(texts.join('\n'));
-  if (path === null) {
-    return;
-  }
-  const at = start + texts.findIndex((text) => text !== '');
-  const line = lines[at];
-  const from = line.indexOf(path);
-  lines[at] =
-    line.slice(0, from) + rename(path) + line.slice(from + path.length);
 }
 
 // `value`, plain JSON data, with every string in it, at any depth, put through
