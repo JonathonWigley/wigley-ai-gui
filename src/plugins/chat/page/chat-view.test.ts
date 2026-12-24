@@ -2809,6 +2809,53 @@ describe('mountChatView replay', () => {
     expect(rowsOf(view)).toEqual(['n1', 'n2']);
   });
 
+  // Stubs ResizeObserver and returns a resize of the tab to `width`, which
+  // runs each observer of its root.
+  const resizable = () => {
+    const observed = new Map<unknown, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: () => void) {}
+        observe(target: unknown) {
+          observed.set(target, this.callback);
+        }
+        disconnect() {}
+      },
+    );
+    return (view: ReturnType<typeof mounted>, width: number) => {
+      const root = view.tab.element!;
+      Object.assign(root, { offsetWidth: width });
+      observed.get(root)?.();
+    };
+  };
+
+  it.each([
+    { case: 'a size', width: 800, rows: ['n1'] },
+    { case: 'no size', width: 0, rows: [] },
+  ])('unshownTab_ResizedTo_DrawsWithASize: $case', ({ width, rows }) => {
+    const resize = resizable();
+    const view = mounted();
+    view.open(stateOf([], { entries: [note('n1')] }));
+
+    resize(view, width);
+
+    expect(rowsOf(view)).toEqual(rows);
+  });
+
+  it('laidOutWhileReplaying_DrawsOnceTheReplayEnds', () => {
+    const resize = resizable();
+    const view = mounted();
+    view.pageLoad([stateOf([], { replaying: true, entries: [note('n1')] })]);
+    resize(view, 800);
+    const whileReplaying = rowsOf(view);
+
+    view.setInfo('row-1', { replaying: false });
+
+    expect(whileReplaying).toEqual([]);
+    expect(rowsOf(view)).toEqual(['n1']);
+  });
+
   it('shownTab_Hidden_StillDrawsALivePut', () => {
     const view = mounted();
     view.open(stateOf([], { entries: [note('n1')] }));

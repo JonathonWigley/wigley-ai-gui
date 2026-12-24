@@ -447,6 +447,12 @@ describe('isJobDone', () => {
       hasStarted: true,
       done: false,
     },
+    {
+      case: 'replaying',
+      info: { ...sessionInfo('r1', 'idle'), replaying: true },
+      hasStarted: true,
+      done: false,
+    },
   ])('$case → $done', ({ info, hasStarted, done }) => {
     expect(isJobDone(info, hasStarted)).toBe(done);
   });
@@ -1004,6 +1010,12 @@ describe('createJobRunner', () => {
     expect(part.last()).toBeNull();
     expect(part.lastQueueWrite()?.running?.hostSessionId).toBe(host);
     expect(part.lastQueueWrite()?.running?.rowId).toBe(rowId);
+
+    part.info.set(rowId, { ...sessionInfo(rowId, 'idle'), replaying: true });
+    part.advance(SETTLE_MS);
+    await flush();
+
+    expect(part.closes).toEqual([]);
 
     part.info.set(rowId, sessionInfo(rowId, 'idle'));
     part.advance(SETTLE_MS);

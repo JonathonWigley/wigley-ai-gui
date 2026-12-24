@@ -58,12 +58,13 @@ const NOT_LAUNCHED_NOTE = 'Not launched: this run launches no worker.';
 
 // True once a job row that has started its first turn rests with nothing running: its process ended, or its turn is
 // idle with no subagent, task or compaction still running. `hasStarted` false is a row whose first turn has not
-// begun, which reads idle too.
+// begun, which reads idle too. A replaying row is not done: what it reads is
+// not yet its present state.
 export function isJobDone(
   info: ChatSessionInfo | undefined,
   hasStarted: boolean,
 ): boolean {
-  if (info === undefined || !hasStarted) {
+  if (info === undefined || !hasStarted || info.replaying) {
     return false;
   }
   if (!info.running) {

@@ -10,6 +10,7 @@ changes for the user.
 
 - With many long sessions running, the app now opens on the open chat within seconds instead of minutes.
 - At app start the other sessions load after the open chat one by one, and a session you click loads next.
+- A message you send while a session is still loading is kept if you quit before it is sent.
 
 ## 1.141.2 — 2026-12-23
 

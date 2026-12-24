@@ -430,6 +430,11 @@ export interface ChatSessions {
   // another app version or the host cannot be listed, and while the row waits to
   // recover a swap or a note turn. It waits out a recovery that runs.
   loadHistory(sessionId: string): Promise<void>;
+  // Resolves at once for a row that is not attaching or not held. For an
+  // attaching row, marks it as holding a call, so the restore attaches it right
+  // after the selected row, and resolves once its attach has settled. Never
+  // rejects.
+  callWaits(sessionId: string): Promise<void>;
   // `loadHistory`, tried again each time the history may have turned readable
   // (a read ended, a harness returned or published new profiles, a row
   // closed or was cleared, the session host connected again, chat stopped)
@@ -1149,6 +1154,10 @@ interface HeldSession {
   // The running attach; resolves after its result is applied, to the
   // rejection's error text, or null when it did not reject. Never rejects.
   attaching: Promise<string | null> | null;
+  // Set while a held tool call waits on the running attach.
+  holdsCall: boolean;
+  // The user's messages waiting on the running attach, saved as queued.
+  attachWaits: Set<OutgoingMessage>;
   // The latest attach's replay, over once its attach settles.
   replay: { isReplaying: boolean };
   // `stopAll` killed the running process, so its `ended` says so.
@@ -1742,12 +1751,15 @@ function savedSessionOf(
     titles,
     // A clear's fresh process runs a conversation other than `hostId`.
     processId: session.pendingClear === null ? session.processId : null,
-    queued: session.slots
-      .queued()
-      .filter(
-        (row) => isUnsent(row) && !carriesMail(row) && row.id !== carriedRowId,
-      )
-      .map(userMessageOf),
+    queued: [
+      ...session.slots
+        .queued()
+        .filter(
+          (row) =>
+            isUnsent(row) && !carriesMail(row) && row.id !== carriedRowId,
+        ),
+      ...session.attachWaits,
+    ].map(userMessageOf),
     returned: session.slots
       .returned()
       .filter((row) => !carriesMail(row))
@@ -4122,6 +4134,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       forgottenEntryIds: new Set(),
       historyBefore: null,
       attaching: null,
+      holdsCall: false,
+      attachWaits: new Set(),
       replay: { isReplaying: false },
       isStopRequested: false,
       unheldProcessId: null,
@@ -4849,7 +4863,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (rowId === selectedRowId) {
       return 0;
     }
-    return session.slots.info().chatOnly ? 1 : 2;
+    if (session.holdsCall) {
+      return 1;
+    }
+    return session.slots.info().chatOnly ? 2 : 3;
   }
 
   // An `ended` during the replay already rested the row, and the hosted process
@@ -5857,9 +5874,30 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     message: OutgoingMessage,
     review: ReviewCall | null,
   ) {
-    await afterAttach(held.get(sessionId), () =>
-      sendSettled(sessionId, message, review),
-    );
+    const session = held.get(sessionId);
+    const isSaved =
+      session !== undefined &&
+      session.attaching !== null &&
+      message.byUser === true &&
+      review === null &&
+      !carriesMail(message);
+    if (isSaved) {
+      session.attachWaits.add(message);
+      save();
+    }
+    await afterAttach(session, () => {
+      if (!isSaved) {
+        return sendSettled(sessionId, message, review);
+      }
+      // The record written at the detach keeps the message for the next start.
+      if (isDetached) {
+        return;
+      }
+      session.attachWaits.delete(message);
+      const sending = sendSettled(sessionId, message, review);
+      save();
+      return sending;
+    });
   }
 
   function retryGivenUpRecovery(session: HeldSession) {
@@ -10151,6 +10189,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     projectPastSessions,
     restore,
     loadHistory,
+    callWaits(sessionId) {
+      const session = held.get(sessionId);
+      if (session !== undefined && session.attaching !== null) {
+        session.holdsCall = true;
+      }
+      return Promise.resolve(afterAttach(session, () => undefined));
+    },
     loadHistoryWhenReadable,
     titleChanged(sessionId) {
       if (held.has(sessionId)) {

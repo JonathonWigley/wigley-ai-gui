@@ -10317,6 +10317,86 @@ describe('createChatSessions restore attach order', () => {
   });
 });
 
+describe('createChatSessions attach waits', () => {
+  it('callWaits_WaitingRow_GoesBeforeAChatOnlyOne', async () => {
+    const test = setUp();
+    test.chat.addChatOnly(({ rowId }) => rowId === 'row-2');
+    const { asked, release } = restoreQueued(test, 'host-1');
+    await flush();
+    let isResolved = false;
+    void test.chat.callWaits('row-3').then(() => {
+      isResolved = true;
+    });
+
+    await release('p1');
+    const whileAttaching = isResolved;
+    await release('p3');
+
+    expect(asked).toEqual(['p1', 'p3', 'p2']);
+    expect(whileAttaching).toBe(false);
+    expect(isResolved).toBe(true);
+  });
+
+  it('callWaits_RowNotAttaching_ResolvesAtOnce', async () => {
+    const test = setUp();
+
+    await expect(test.chat.callWaits('row-9')).resolves.toBeUndefined();
+  });
+
+  const savedQueued = (test: ReturnType<typeof setUp>) =>
+    test.saved
+      .last()
+      ?.sessions.find(({ processId }) => processId === 'p2')
+      ?.queued.map(({ text }) => text);
+
+  it('send_WaitingRowThenDetach_SavedOnce', async () => {
+    const test = setUp();
+    const { release } = restoreQueued(test);
+    await flush();
+    const sending = test.chat.send('row-2', { ...LATER, byUser: true });
+    await flush();
+
+    test.chat.detachAll();
+    await release('p1');
+    await release('p2');
+    await sending;
+    await flush();
+
+    expect(savedQueued(test)).toEqual(['later']);
+  });
+
+  it('send_WaitingRowThenAttached_LeavesTheSavedQueue', async () => {
+    const test = setUp();
+    const { release } = restoreQueued(test);
+    await flush();
+    const sending = test.chat.send('row-2', { ...LATER, byUser: true });
+    await flush();
+    const whileWaiting = savedQueued(test);
+
+    await release('p1');
+    await release('p2');
+    await sending;
+    await flush();
+
+    expect(whileWaiting).toEqual(['later']);
+    expect(attachedOf(test)[1].calls).toHaveLength(1);
+    expect(savedQueued(test)).toEqual([]);
+  });
+
+  it('send_NotByUserToAWaitingRow_NotSaved', async () => {
+    const test = setUp();
+    restoreQueued(test);
+    await flush();
+
+    void test.chat.send('row-2', LATER);
+    await flush();
+    test.chat.detachAll();
+    await flush();
+
+    expect(savedQueued(test)).toEqual([]);
+  });
+});
+
 describe('createChatSessions attaching', () => {
   it.each([
     {

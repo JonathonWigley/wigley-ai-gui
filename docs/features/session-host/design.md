@@ -296,13 +296,15 @@ lines past the last `seq` it read.
   again to the relaunched app (`wigley-ai-marketplace`, forms README § The relay).
 - The restore attaches the saved rows one at a time, each after the one before has settled, so the open chat does not
   wait for every other row's log. At each turn the order is: a row closed while it waited, so its process ends soon; the
-  selected row; chat-only rows (managers'); the rest, in saved order. The rank is read at the turn, so a row selected
+  selected row; a row a held tool call waits on (a permission prompt or a form sent again by its relay), so what needs the user loads early; chat-only rows (managers'); the rest, in saved order. The rank is read at the turn, so a row selected
   while it waits goes next. Attaches the restore does not start (adopt, resume, recovery, the harness's return) run at
   once.
 - A row is marked `replaying` from the start of its attach, the wait included, until it settles. The replay is whole in
-  the main process: checks, forms, mail and the playtest watch hear each entry. The page draws the entries once, when
-  the mark ends.
-- A waiting row refuses a clear or control change as still attaching, and a send waits for its attach. Stop all stops it
+  the main process: checks, forms, mail and the playtest watch hear each entry. The page draws a tab's entries once the
+  tab is laid out on screen, focused or not, and once when the mark ends.
+- A waiting row refuses a clear or control change as still attaching, and a send waits for its attach; a user's message
+  is saved meanwhile, so a quit does not lose it. A tool call its relay sends again waits until the row's attach has
+  settled. Stop all stops it
   once its attach holds the process. A quit starts no further attach and the saved record keeps the process. A row
   whose harness left before its turn waits on the harness.
 

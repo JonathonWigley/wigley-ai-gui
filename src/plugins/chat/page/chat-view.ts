@@ -367,7 +367,8 @@ interface MountRecord {
 // `placedReturned` holds each returned message's id once it is handed to the box:
 // `chat.returned` is the whole list, which still names them until main hears
 // `returnedPlaced`. `place` takes the tab's place on each change. `compactingMark`
-// is the box's mark while a chat-only row compacts.
+// is the box's mark while a chat-only row compacts. `wasShown` is set once the
+// tab is shown or its root has a size; its entries stay undrawn until then.
 interface HeldTab {
   sessionId: string;
   name: string;
@@ -537,6 +538,13 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
     );
   };
 
+  // Draws the entries of a tab that is on screen, unless it replays.
+  const drawOnScreen = (tab: HeldTab) => {
+    tab.wasShown = true;
+    tab.entries.setDrawing(!tab.state.replaying);
+    tab.entries.scrollToFocus();
+  };
+
   const tabView: TabView = {
     isHeld: (heldTab) => tabs.get(heldTab.sessionId) === heldTab,
     // Chat keys act only on the visible Chat tab's session. Every Chat tab
@@ -552,15 +560,18 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
       lastShown = shownTab;
       log(`Chat tab shown in ${shownTab.name}`);
       drawStatusLine(shownTab);
-      shownTab.wasShown = true;
-      shownTab.entries.setDrawing(!shownTab.state.replaying);
-      shownTab.entries.scrollToFocus();
+      drawOnScreen(shownTab);
       focusIfRevealed(shownTab);
       writeFocus(shownTab);
     },
     focusChanged: () => writeFocus(),
     beforeClose: (closing, atOnce) => mayClose(closing, deps, atOnce),
-    resized: leaveUnreachableHub,
+    resized: (resizedTab) => {
+      leaveUnreachableHub(resizedTab);
+      if (!resizedTab.wasShown && resizedTab.root.offsetWidth > 0) {
+        drawOnScreen(resizedTab);
+      }
+    },
   };
 
   // Builds the session's tab, attached by `attach`, and holds it.

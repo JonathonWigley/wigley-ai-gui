@@ -1879,7 +1879,7 @@ describe('chat main part', () => {
       tool: 'mcp__plugin_auri_auri__set_workflow_step',
       summary: '',
     });
-    const [guard] = chat.toolCallGuards;
+    const [, guard] = chat.toolCallGuards;
     const call = {
       sessionId: 'row-1',
       tool: 'set_workflow_step',
@@ -2281,7 +2281,7 @@ describe('chat main part', () => {
         role: null,
       });
       await settle();
-      const [guard] = chat.toolCallGuards;
+      const [, guard] = chat.toolCallGuards;
       void guard({
         sessionId: 'row-1',
         tool: 'set_workflow_step',

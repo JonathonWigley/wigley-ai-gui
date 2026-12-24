@@ -92,7 +92,7 @@ import {
   setHeadlessToolSession,
 } from './set-headless-tool';
 import { launchTitleGuard } from './launch-title-guard';
-import { callerGuard, createToolCallers } from './tool-callers';
+import { attachGuard, callerGuard, createToolCallers } from './tool-callers';
 import {
   createLaunchChecks,
   START_SESSION_TOOL,
@@ -543,6 +543,9 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     // True for a row whose stream chat reads, which names its calls' agents.
     const readsStreamOf = (sessionId: string) =>
       chat.activeTimeOf(sessionId) !== null;
+    sessions.addToolCallGuard(
+      attachGuard({ callWaits: (sessionId) => chat.callWaits(sessionId) }),
+    );
     sessions.addToolCallGuard(
       callerGuard({ callers: toolCallers, owns: readsStreamOf }),
     );
