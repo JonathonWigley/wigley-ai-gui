@@ -179,6 +179,7 @@ function turnFinished(
     how: 'idle',
     turn: 4,
     stopped: false,
+    compactionOnly: false,
     mailOnly: true,
     mailTurnReply: 'Merged it.',
     mailIds: [2, 3],

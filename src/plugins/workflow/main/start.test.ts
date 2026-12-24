@@ -2825,6 +2825,7 @@ describe('workflowMainPart', () => {
           how: 'idle',
           turn: 1,
           stopped: false,
+          compactionOnly: false,
           mailOnly: false,
           mailTurnReply: null,
           mailIds: [],

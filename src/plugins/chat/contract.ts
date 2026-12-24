@@ -941,7 +941,10 @@ export interface MailTurnReply {
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
 // `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
 // when the user's interrupt stopped the running turn that ended idle; false for
-// every other end, `rested` included.
+// every other end, `rested` included. Its `compactionOnly` is true when an
+// app compaction ran since the last idle and no message was written to the
+// process: the agent did no work of a turn, and a turn it owes, such as the one
+// a finished subagent starts, may still follow.
 // `mailTakenInLate`: the row's conversation holds the mail `ids`, though no
 // `sendForReview` call or send prefix settled as taken in for it. It fires when
 // an attach's replay shows the process received mail, in this app run or an
@@ -1051,6 +1054,7 @@ export interface ChatMainEvents extends EventShape {
     how: 'idle' | 'rested';
     turn: number;
     stopped: boolean;
+    compactionOnly: boolean;
     mailOnly: boolean;
     mailTurnReply: string | null;
     mailIds: readonly number[];

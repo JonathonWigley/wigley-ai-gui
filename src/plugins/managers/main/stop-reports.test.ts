@@ -420,7 +420,12 @@ const SETTLED_FLOW: FlowFields = { ...PLAN_READY, turnRunning: false };
 
 interface FinishedRow {
   given: string;
-  event: { sessionId: string; how: 'idle' | 'rested'; turn: number };
+  event: {
+    sessionId: string;
+    how: 'idle' | 'rested';
+    turn: number;
+    compactionOnly: boolean;
+  };
   managerRunning?: boolean;
   held?: readonly HeldRound[];
   // The worker's presenter route is gone.
@@ -543,7 +548,12 @@ const OWN_WORK_FLOW_REPORT = stopReportText({
   flow: PLAN_READY,
 });
 
-const WORKER_IDLE = { sessionId: 'row-w', how: 'idle', turn: 3 } as const;
+const WORKER_IDLE = {
+  sessionId: 'row-w',
+  how: 'idle',
+  turn: 3,
+  compactionOnly: false,
+} as const;
 
 const SENT_LINE = 'stop report: Docs audit → Boss';
 
@@ -787,7 +797,12 @@ describe('createStopReports', () => {
   it.each<FinishedRow>([
     {
       given: 'a row that is no worker',
-      event: { sessionId: 'row-x', how: 'idle', turn: 3 },
+      event: {
+        sessionId: 'row-x',
+        how: 'idle',
+        turn: 3,
+        compactionOnly: false,
+      },
       sends: [],
       log: [],
     },
@@ -836,20 +851,35 @@ describe('createStopReports', () => {
     },
     {
       given: 'an ended process',
-      event: { sessionId: 'row-w', how: 'rested', turn: 3 },
+      event: {
+        sessionId: 'row-w',
+        how: 'rested',
+        turn: 3,
+        compactionOnly: false,
+      },
       sends: [ended(RESTED_REPORT)],
       log: [SENT_LINE],
     },
     {
       given: 'an ended process while its own work ran',
-      event: { sessionId: 'row-w', how: 'rested', turn: 3 },
+      event: {
+        sessionId: 'row-w',
+        how: 'rested',
+        turn: 3,
+        compactionOnly: false,
+      },
       background: 2,
       sends: [ended(RESTED_REPORT)],
       log: [SENT_LINE],
     },
     {
       given: 'an ended process with an open form',
-      event: { sessionId: 'row-w', how: 'rested', turn: 3 },
+      event: {
+        sessionId: 'row-w',
+        how: 'rested',
+        turn: 3,
+        compactionOnly: false,
+      },
       held: [HELD_ROUND],
       sends: [ended(RESTED_OPEN_FORM_REPORT, false, OPEN_FORM)],
       log: [SENT_LINE],
@@ -1020,6 +1050,7 @@ describe('createStopReports', () => {
       sessionId: 'row-w',
       how: row.how ?? 'idle',
       turn: 3,
+      compactionOnly: false,
     } as const;
     reports.started('row-w');
 
@@ -1333,7 +1364,12 @@ describe('createStopReports', () => {
       reports.forget('row-w');
     }
     if (row.before === 'rested') {
-      reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
+      reports.finished({
+        sessionId: 'row-w',
+        how: 'rested',
+        turn: 3,
+        compactionOnly: false,
+      });
       await flush();
     }
     fake.background = row.backgroundAtStallTime;
@@ -1607,7 +1643,13 @@ describe('createStopReports', () => {
 
   it.each<{
     given: string;
-    before?: 'turn started' | 'form opened' | 'held' | 'changed twice';
+    before?:
+      | 'turn started'
+      | 'form opened'
+      | 'held'
+      | 'changed twice'
+      | 'compacted'
+      | 'compacted, then turn started';
     armed: number[];
     sends: SendCall[];
   }>([
@@ -1640,6 +1682,18 @@ describe('createStopReports', () => {
       armed: [1_800_000, 60_000],
       sends: [],
     },
+    {
+      given: 'only a compaction ends after it',
+      before: 'compacted',
+      armed: [1_800_000, 60_000],
+      sends: [needsManager(ENDED_WAIT_REPORT)],
+    },
+    {
+      given: 'a compaction ends after it, then a turn starts',
+      before: 'compacted, then turn started',
+      armed: [1_800_000],
+      sends: [],
+    },
   ])('waitEnded_IsSentAfterTheSettleTime: $given', async (row) => {
     const { reports, sends, fake, setFlow, chatChanged } = reportsFixture();
     fake.background = 2;
@@ -1651,7 +1705,11 @@ describe('createStopReports', () => {
     if (row.before === 'changed twice') {
       chatChanged();
     }
-    if (row.before === 'turn started') {
+    if (row.before?.startsWith('compacted') === true) {
+      reports.finished({ ...WORKER_IDLE, compactionOnly: true });
+      await flush();
+    }
+    if (row.before?.endsWith('turn started') === true) {
       fake.activity = 'working';
       chatChanged();
     }
@@ -2504,7 +2562,12 @@ describe('createStopReports', () => {
     {
       given: 'a process end',
       drop: (reports) =>
-        reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 }),
+        reports.finished({
+          sessionId: 'row-w',
+          how: 'rested',
+          turn: 3,
+          compactionOnly: false,
+        }),
       sends: [ended(RESTED_FLOW_REPORT)],
     },
     {
@@ -2853,7 +2916,12 @@ describe('createStopReports', () => {
       await flush();
     }
 
-    reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
+    reports.finished({
+      sessionId: 'row-w',
+      how: 'rested',
+      turn: 3,
+      compactionOnly: false,
+    });
     await flush();
 
     expect(sends().at(-1)).toEqual(row.send);
@@ -2923,7 +2991,12 @@ describe('createStopReports', () => {
       settle = resolve;
     });
 
-    reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
+    reports.finished({
+      sessionId: 'row-w',
+      how: 'rested',
+      turn: 3,
+      compactionOnly: false,
+    });
     row.between(fixture);
     settle([]);
     await flush();
@@ -3101,7 +3174,12 @@ describe('createStopReports', () => {
     {
       given: 'a process end',
       async act({ reports }) {
-        reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
+        reports.finished({
+          sessionId: 'row-w',
+          how: 'rested',
+          turn: 3,
+          compactionOnly: false,
+        });
         await flush();
       },
       turn: null,

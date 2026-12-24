@@ -1129,12 +1129,20 @@ probes 1, 2, 4, 6 and 7), plus three top-level keys the main agent's lines lack:
 - The subagent's own lines keep its **first Agent call's id** as `parent_tool_use_id`, and carry the `task_id` as
   `agent_id`, the one pair that links the two ids in a process that never saw that call. Its `task_progress` lines
   carry the `SendMessage` call's id.
-- Its end is a `task_notification` with the same `task_id` and the `SendMessage` call's id as `tool_use_id`.
+- Its end is a `task_notification` with the same `task_id` and the `SendMessage` call's id as `tool_use_id`. Each of the
+  27 revives in this Mac's pipe logs on 2026-12-23 had one.
+- A revive made inside the subagent's own hand-back turn is still running when that turn's `result` comes, and the
+  `result` names that same subagent: it did so in 14 of the logs' hand-back turns. That `result` is about the run
+  before the revive.
+- A message sent while the subagent still runs can wait and start it again about 15 ms after its end. That
+  `task_started` names a call that is already closed: the first Agent call, or an earlier `SendMessage`.
 - A restart ends a subagent still running: the new process prints `task_notification` with `status` `stopped`, its
   `task_id` and no `tool_use_id`, ahead of anything else about it.
 
 The decoder keys a revived subagent on its Agent call's id, reports it spawned and launched, at the `task_started` when
-the process knows that call and at the subagent's first `assistant` line when it does not, and ends it by `task_id`.
+the process knows that call and at the subagent's first `assistant` line when it does not, and ends it by `task_id`. A
+start on a closed call of a `task_id` it knows is a revive too. A revived run ends only at its own end event or with the
+process, never at a hand-back's `result`.
 
 **The Agent call's `tool_result`.**
 

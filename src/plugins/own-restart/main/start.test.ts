@@ -340,6 +340,7 @@ function turnFinished(how: 'idle' | 'rested'): ChatEmit {
       how,
       turn: 1,
       stopped: false,
+      compactionOnly: false,
       mailOnly: false,
       mailTurnReply: null,
       mailIds: [],

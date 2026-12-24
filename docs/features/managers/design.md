@@ -1071,7 +1071,9 @@ each event is delivered (§ Delivery there).
   none wakes the manager (`data.needsManager`, the body adding `It has made no commit since its last stop.`), so the
   turn the held stops lead does come, and a failed or timed-out read counts as a commit made. A wait that ends while the
   worker is idle and no turn follows within 60 s runs the mark at once: the worker gets its `worker-stopped` event, the
-  body adding `What it waited on ended, and no turn of its own followed.` The 60 s is because, of 1,060 waits that
+  body adding `What it waited on ended, and no turn of its own followed.` An app compaction that runs while the wait
+  ends is no turn (`turnFinished`'s `compactionOnly`): its end sends nothing and starts the same 60 s, since the
+  worker's own turn came 25 to 250 ms after it each time it was seen. The 60 s is because, of 1,060 waits that
   ended, the worker's own turn followed within 53 s in all but one; a stall mark that comes due inside them is put off
   to the next one. When the row reads differently once the mail and facts are read (a turn, new work, or its process
   ended or running again), the event is not sent and the timers are armed again, so the wait is decided again. A worker

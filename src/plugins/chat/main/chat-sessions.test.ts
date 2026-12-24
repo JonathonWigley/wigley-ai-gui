@@ -15755,6 +15755,9 @@ describe('createChatSessions compact', () => {
     await flush();
 
     expect(compacted).toBe(true);
+    expect(
+      emittedOf(test, 'turnFinished').map((event) => event.compactionOnly),
+    ).toEqual([false, true]);
     expect(test.chat.sessions()[0].compaction).toBeNull();
     expect(test.chat.sessions()[0].activity).toBe('idle');
     expect(test.marked).toEqual([]);
@@ -16359,6 +16362,7 @@ describe('createChatSessions message and turn events', () => {
       how,
       turn,
       stopped,
+      compactionOnly: false,
       mailOnly: false,
       mailTurnReply: null,
       mailIds: [],
@@ -16572,6 +16576,7 @@ describe('createChatSessions message and turn events', () => {
         how: 'idle',
         turn: 1,
         stopped: false,
+        compactionOnly: false,
         mailOnly: false,
         mailTurnReply: null,
         mailIds: [],

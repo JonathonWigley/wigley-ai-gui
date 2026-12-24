@@ -407,6 +407,9 @@ export function createStreamDecoder(
   // Subagents a late line listed again, which no end event follows: a result
   // ends each one that has no tool call or Agent call open.
   const relistedAgents = new Set<string>();
+  // Running subagents that a start of their own set to work again: each such
+  // run always gets its own end event, so no hand-back result ends it.
+  const restartedAgents = new Set<string>();
   // Each subagent's reply spends by message id, by its Agent call id: null for
   // a reply whose model has no list price.
   const replySpends = new Map<string, Map<string, number | null>>();
@@ -603,6 +606,7 @@ export function createStreamDecoder(
   ) {
     heldEnds.delete(agentCallId);
     relistedAgents.delete(agentCallId);
+    restartedAgents.add(agentCallId);
     if (pendingAgents.has(agentCallId) || launchedAgents.has(agentCallId)) {
       return;
     }
@@ -735,6 +739,7 @@ export function createStreamDecoder(
       launchedAgents.delete(endingId);
       heldEnds.delete(endingId);
       relistedAgents.delete(endingId);
+      restartedAgents.delete(endingId);
       if (wasLaunched && isDone) {
         revivableAgents.add(endingId);
       }
@@ -915,7 +920,9 @@ export function createStreamDecoder(
   }
 
   // A subagent's hand-back turn's result names the subagent's `task_id` and
-  // ends it `done`.
+  // ends it `done`, a guard for an end event that never came. That turn may
+  // have set the subagent to work again, and then the result tells nothing of
+  // the new run.
   function finishByHandback(event: Json, out: DecodedLine) {
     const origin = asJson(event.origin);
     if (origin.kind !== 'peer' || origin.handback !== true) {
@@ -923,13 +930,18 @@ export function createStreamDecoder(
     }
     const taskId = asString(origin.senderTaskId) || asString(origin.from);
     const agentId = subagentTasks.get(taskId);
-    if (agentId !== undefined && launchedAgents.has(agentId)) {
+    const isEnded =
+      agentId !== undefined &&
+      launchedAgents.has(agentId) &&
+      !restartedAgents.has(agentId);
+    if (isEnded) {
       endLaunchedAgent(agentId, true, out);
     }
   }
 
   // A `local_agent` start pairs a subagent's `task_id` with its Agent call,
-  // unless another tool call made it: that call revived the subagent. Any other
+  // unless another tool call made it, which revived the subagent, or the
+  // `task_id` is paired already, and the subagent starts again. Any other
   // typed start begins a task of the subagent its `parent_task_id`
   // names, or of the main agent, running the `command` input of the tool call
   // its `tool_use_id` names.
@@ -987,11 +999,11 @@ export function createStreamDecoder(
   function startSubagentTask(taskId: string, event: Json, out: DecodedLine) {
     const callId = asString(event.tool_use_id);
     const reviverAgentId = toolAgents.get(callId);
+    const agentCallId = subagentTasks.get(taskId);
     if (reviverAgentId === undefined) {
-      subagentTasks.set(taskId, callId);
+      restartOrPair(taskId, callId, event, out);
       return;
     }
-    const agentCallId = subagentTasks.get(taskId);
     if (agentCallId === undefined) {
       unpairedRevives.set(taskId, {
         started: event,
@@ -1000,6 +1012,28 @@ export function createStreamDecoder(
       return;
     }
     respawnAgent(agentCallId, reviverAgentId, event, out);
+  }
+
+  // A start no open tool call made. A message sent to a running subagent can
+  // wait until it ends and then start it again, on its Agent call's id or on
+  // that message's closed call: its Agent call and its parent stay as they
+  // were. A foreground subagent still running is not started again.
+  function restartOrPair(
+    taskId: string,
+    callId: string,
+    event: Json,
+    out: DecodedLine,
+  ) {
+    const agentCallId = subagentTasks.get(taskId);
+    const record =
+      agentCallId === undefined ? undefined : spawnRecords.get(agentCallId);
+    if (agentCallId === undefined || record === undefined) {
+      subagentTasks.set(taskId, callId);
+      return;
+    }
+    if (!pendingAgents.has(agentCallId)) {
+      respawnAgent(agentCallId, record.parentAgentId, event, out);
+    }
   }
 
   // A subagent's reply carries both its `task_id`, as `agent_id`, and its Agent

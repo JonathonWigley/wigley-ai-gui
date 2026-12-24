@@ -2484,7 +2484,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const turnStarted = activity !== 'idle' && previous === 'idle';
     // Read before the emit: a `turnFinished` listener may start the next
     // stretch's compaction.
-    const ranATurn = !isHoldUp(session) && !session.isOnlyAppCompaction;
+    const compactionOnly = session.isOnlyAppCompaction;
+    const ranATurn = !isHoldUp(session) && !compactionOnly;
     const turnEnd = turnFinished ? readTurnEnd(session) : null;
     const mailOnly = turnEnd?.mailOnly ?? false;
     if (turnFinished) {
@@ -2519,6 +2520,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         how: 'idle',
         turn: session.turnCount,
         stopped: session.isTurnStopped,
+        compactionOnly,
         ...turnEnd,
       });
     }
@@ -2562,6 +2564,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         how: 'rested',
         turn: session.turnCount,
         stopped: false,
+        compactionOnly: false,
         ...turnEnd,
       });
     }
