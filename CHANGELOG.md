@@ -6,13 +6,16 @@ changes for the user.
 
 ## Unreleased
 
-## 1.141.4 — 2026-12-23
-
 ### Fixed
 
 - A long session reads `Restarting…`, and a waiting message `sends after restart`, only while the restart itself runs, not while its note is being written.
 - A long session whose own restart failed is compacted at its next rest, and is asked for no second note before that compaction.
 - A long session writes no restart note just before its chat is cleared, as at the move into make.
+
+## 1.141.4 — 2026-12-23
+
+### Fixed
+
 - Open forms, primers and audio pickers come back by themselves after the app restarts, with what you had filled in, and answers a manager was reviewing go back to that manager.
 
 ## 1.141.3 — 2026-12-23
