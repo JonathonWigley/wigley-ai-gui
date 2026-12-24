@@ -369,6 +369,7 @@ function startPart({
 } = {}) {
   const sendGates: { gate: SendGate; options: SendGateOptions }[] = [];
   const restartGates: RestartGate[] = [];
+  const compacted: string[] = [];
   const swaps: { rowId: string; swap: Swap }[] = [];
   const chat: {
     facts: RestartFacts | null;
@@ -407,7 +408,10 @@ function startPart({
           await swap.build();
           return chat.swapOutcome;
         },
-        compact: () => true,
+        compact(rowId: string) {
+          compacted.push(rowId);
+          return true;
+        },
       })),
       fakeDependency(formsMainKey, () => ({
         formsOf: async (rowId: string) => (rowId === ROW ? FORMS : []),
@@ -417,7 +421,7 @@ function startPart({
     ],
   });
   harness.processes.script('carry-over', ['decide'], noneVerdict(null));
-  return { harness, chat, sendGates, restartGates, swaps };
+  return { harness, chat, sendGates, restartGates, swaps, compacted };
 }
 
 type Part = ReturnType<typeof startPart>;
@@ -429,6 +433,24 @@ function emit({ harness }: Part, { event, data }: ChatEmit) {
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+async function restOnce(part: Part): Promise<void> {
+  emit(part, turnFinished('idle'));
+  part.harness.advance(0);
+  await flush();
+}
+
+const NOTE_VERDICT = {
+  code: 0,
+  stdout: JSON.stringify({
+    version: 1,
+    action: 'note',
+    reason: 'large',
+    checkAt: null,
+  }),
+  stderr: '',
+  timedOut: false,
+};
 
 function sendOf({ chat }: Part): SendGateInput {
   return {
@@ -900,6 +922,39 @@ describe('ownRestartMainPart', () => {
     },
   );
 
+  it.each<{
+    given: string;
+    ended: ChatEmit | null;
+    compactions: number;
+  }>([
+    { given: 'nothing', ended: null, compactions: 2 },
+    {
+      given: 'a failed compaction',
+      ended: compactionEnded('failed'),
+      compactions: 1,
+    },
+  ])(
+    'failedRestart_RestAfterAnEnd_CompactsAgain: $given → $compactions',
+    async ({ ended, compactions }) => {
+      const part = startPart();
+      await restartWithNote(part, {
+        ...READY_NOTE,
+        isReady: false,
+        restartFailed: true,
+        lastFailure: { at: 0, why: 'swap: timed out' },
+      });
+      part.harness.processes.script('carry-over', ['decide'], NOTE_VERDICT);
+
+      await restOnce(part);
+      if (ended !== null) {
+        emit(part, ended);
+      }
+      await restOnce(part);
+
+      expect(part.compacted).toHaveLength(compactions);
+    },
+  );
+
   it('processEnded_ClearsTheRowsTimer', async () => {
     const part = startPart();
     const { harness } = part;
@@ -1017,17 +1072,7 @@ describe('ownRestartMainPart', () => {
       };
       state.publish(workflowDeclaredSlot).set('sample', workflow);
       state.publish(workflowFlowsSlot).set(ROW, flowOf(ROW));
-      processes.script('carry-over', ['decide'], {
-        code: 0,
-        stdout: JSON.stringify({
-          version: 1,
-          action: 'note',
-          reason: 'large',
-          checkAt: null,
-        }),
-        stderr: '',
-        timedOut: false,
-      });
+      processes.script('carry-over', ['decide'], NOTE_VERDICT);
 
       emit(part, turnFinished('idle'));
       part.harness.advance(0);

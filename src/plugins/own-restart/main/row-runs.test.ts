@@ -970,6 +970,16 @@ describe('a failed restart', () => {
     },
   );
 
+  it('compactedWhileClosed_NoteTakenSince_StaysReady', async () => {
+    const { lastFailure } = FAILED;
+    const test = await setUp({ isReady: true, lastFailure });
+
+    test.runs.compactedWhileClosed(ROW, NOW + 1);
+    await tick();
+
+    expect((await test.storedNote())?.isReady).toBe(true);
+  });
+
   it('failedBuild_LaterRest_CompactsWithNoSecondNote', async () => {
     const test = await setUp({ isReady: true });
     test.replies.build = () => Promise.resolve(null);

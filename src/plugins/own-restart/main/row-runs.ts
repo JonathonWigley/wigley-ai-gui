@@ -615,8 +615,10 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     },
     compactedWhileClosed(rowId, at) {
       changeNoteNow(rowId, (notes, row, hostSessionId) => {
-        const lastFailure = notes.of(row, hostSessionId)?.lastFailure;
-        if (lastFailure !== undefined && lastFailure.at < at) {
+        const note = notes.of(row, hostSessionId);
+        const isLaterThanTheFailure =
+          note?.lastFailure !== undefined && note.lastFailure.at < at;
+        if (note?.restartFailed === true && isLaterThanTheFailure) {
           forgetNote(notes, row, hostSessionId);
         }
       });
