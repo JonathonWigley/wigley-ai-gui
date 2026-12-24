@@ -67,6 +67,7 @@ export interface RowRuns {
     hostSessionId: string;
   }): WaitVerdict | null;
   turnStarted(rowId: string): void;
+  messageSent(rowId: string): void;
   turnLost(rowId: string): void;
   compacted(rowId: string): void;
   compactedWhileClosed(rowId: string, at: number): void;
@@ -81,7 +82,8 @@ interface RowState {
   newest: Run | null;
   timer: number | null;
   noteSettled: Promise<void> | null;
-  // A compaction failed or was stopped, and no turn has started since.
+  // A compaction failed or was stopped, and since then no turn has started and
+  // no message has gone out.
   compactionFailed: boolean;
   isGone: boolean;
 }
@@ -522,7 +524,8 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
   }
 
   // The end of a failed compaction is itself a rest, so a second try waits for a
-  // turn: without that a compaction that keeps failing would run for ever.
+  // turn or a message: without that a compaction that keeps failing would run
+  // for ever.
   function compactAfterFailure(run: Run, decision: Decision) {
     if (!run.row.compactionFailed) {
       deps.chat.compact(run.rowId, compactReason(decision));
@@ -571,6 +574,13 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     };
   }
 
+  function allowNextTry(rowId: string) {
+    const row = rows.get(rowId);
+    if (row !== undefined) {
+      row.compactionFailed = false;
+    }
+  }
+
   function endRun(rowId: string) {
     const row = rows.get(rowId);
     if (row === undefined) {
@@ -596,17 +606,17 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
         return;
       }
       endRun(rowId);
-      const row = rows.get(rowId);
-      if (row !== undefined) {
-        row.compactionFailed = false;
-      }
-      const run = row?.newest;
+      allowNextTry(rowId);
+      const run = rows.get(rowId)?.newest;
       if (run?.openChatCall === 'swap') {
         run.sawTurnInSwap = true;
         return;
       }
       changeNoteNow(rowId, dropReadyNote);
     },
+    // A message queued during a compaction goes out as it ends, and chat then
+    // tells no turn start.
+    messageSent: allowNextTry,
     turnLost(rowId) {
       changeNoteNow(rowId, dropReadyNote);
     },

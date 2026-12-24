@@ -15,7 +15,7 @@ export function addDriveActions(
 ): void {
   drive.add('prepare', {
     description:
-      'Gives the fake harness a restart plan and scripts its next reply as the note; failNextStart also fails the next start, so that swap is undone. Call it once for each restart, after the row’s first turn and before the message, and again after a drive restart, since the fake starts new. The switch is own-restart.on in the run’s settings.json.',
+      'Gives the fake harness a restart plan and scripts its next reply as the note; failNextStart also fails the next start, so that swap is undone. Call it once for each restart, after the row’s first turn and before the message, and again after a drive restart, since the fake starts new. The switches in the run’s settings.json are own-restart.workers, for a row that works for a manager, and own-restart.managers; managers.seed makes one of each.',
     args: '{ "failNextStart"?: boolean }',
     async run(rawArgs) {
       const failNextStart = optionalBoolean(

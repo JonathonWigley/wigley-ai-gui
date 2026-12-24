@@ -24,8 +24,8 @@ import { formsMainKey } from '../../forms/contract';
 import {
   EMPTY_MANAGERS_STATE,
   managersDomainsSlot,
+  managersEveryRowSlot,
   managersInitiativesSlot,
-  managersStateSlot,
 } from '../../managers/contract';
 import { sessionsMainKey } from '../../sessions/contract';
 import {
@@ -35,7 +35,13 @@ import {
 import { ownRestartManifest } from '../manifest';
 import { createCarryOver } from './carry-over';
 import { addDriveActions } from './drive-actions';
-import { clearsNext, type DecideInput, type LiveInput } from './facts';
+import {
+  carryRoleOf,
+  clearsNext,
+  type DecideInput,
+  type LiveInput,
+  rowsWithNewRole,
+} from './facts';
 import { loadNoteStates } from './note-state';
 import { createRowRuns, type DecideAsk } from './row-runs';
 import { ownRestartSelfTestScript } from './selftest-script';
@@ -61,7 +67,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     const sessions = api.state.read(chatSessionSlot);
     const flows = api.state.read(workflowFlowsSlot);
     const declaredWorkflows = api.state.read(workflowDeclaredSlot);
-    const managers = api.state.read(managersStateSlot);
+    const managers = api.state.read(managersEveryRowSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
     const domains = api.state.read(managersDomainsSlot);
     const minTokens = api.state.read(autoCompactMinTokensSlot);
@@ -92,8 +98,22 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     const planOf = ({ harness, model }: RestartFacts): RestartPlan | null =>
       agentHarnesses.get(harness)?.restartPlan?.(model) ?? null;
 
+    const managersNow = () => managers.get() ?? EMPTY_MANAGERS_STATE;
+
+    const isSwitchedOn = (rowId: string): boolean => {
+      const settings = api.settings();
+      switch (carryRoleOf(rowId, managersNow())) {
+        case 'worker':
+          return settings.workers;
+        case 'manager':
+          return settings.managers;
+        case 'none':
+          return false;
+      }
+    };
+
     const isCovered = (rowId: string): boolean => {
-      if (!api.settings().on || carryOver.isMissing()) {
+      if (!isSwitchedOn(rowId) || carryOver.isMissing()) {
         return false;
       }
       const facts = chat.restartFacts(rowId);
@@ -134,7 +154,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
         coldSendTokens: minTokens.get() || Number.MAX_SAFE_INTEGER,
         flow: flows.get(rowId) ?? null,
         forms: rowForms,
-        managers: managers.get() ?? EMPTY_MANAGERS_STATE,
+        managers: managersNow(),
         note: noteStates.of(rowId, hostSessionId),
       };
     };
@@ -153,7 +173,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
         row: rowId,
         facts,
         forms: rowForms,
-        managers: managers.get() ?? EMPTY_MANAGERS_STATE,
+        managers: managersNow(),
         transcripts,
         configDir: harness.configRoots(facts.profileDir).configDir,
         flows: flows.all(),
@@ -229,6 +249,9 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     api.events.on('chat.turnStarted', ({ sessionId }) =>
       runs.turnStarted(sessionId),
     );
+    api.events.on('chat.messageSent', ({ sessionId }) =>
+      runs.messageSent(sessionId),
+    );
     api.events.on('chat.turnLost', ({ sessionId }) => runs.turnLost(sessionId));
     api.events.on('chat.processEnded', ({ sessionId }) =>
       runs.processEnded(sessionId),
@@ -254,6 +277,14 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
     api.events.on('chat.processStarted', restIfIdle);
     api.events.on('chat.processAttached', restIfIdle);
     api.events.on('chat.sessionRestarted', restIfIdle);
+    let knownManagers = managersNow();
+    managers.on(() => {
+      const before = knownManagers;
+      knownManagers = managersNow();
+      for (const sessionId of rowsWithNewRole(before, knownManagers)) {
+        restIfIdle({ sessionId });
+      }
+    });
 
     services.selfTest?.run(
       ownRestartSelfTestScript({
@@ -267,7 +298,7 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
         sessions: api.dependency(sessionsMainKey),
         onTurnFinished: (listener) =>
           api.events.on('chat.turnFinished', listener),
-        isSwitchedOn: () => api.settings().on,
+        isCovered,
       }),
     );
     if (api.drive !== null) {

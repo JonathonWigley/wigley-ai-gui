@@ -9975,6 +9975,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
     }
     if (session.slots.info().running) {
+      session.nextControls = heldControlValuesOf(session.slots.controls());
       await endForRestart(session);
       await startForRestart(session, run, harness, profile, true);
       return;

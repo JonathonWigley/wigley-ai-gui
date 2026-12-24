@@ -140,27 +140,27 @@ export const claudeCodeManifest = definePlugin({
     'restartSizes.tiers.weakest': {
       label: 'Restart size: weakest tier',
       description:
-        "The context, in tokens, at which a session on a weakest-tier model (Haiku by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+        "The context, in tokens, at which a session on a weakest-tier model (Haiku by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only on the sessions own-restart.workers and own-restart.managers cover.",
     },
     'restartSizes.tiers.weak': {
       label: 'Restart size: weak tier',
       description:
-        "The context, in tokens, at which a session on a weak-tier model (Sonnet by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+        "The context, in tokens, at which a session on a weak-tier model (Sonnet by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only on the sessions own-restart.workers and own-restart.managers cover.",
     },
     'restartSizes.tiers.strong': {
       label: 'Restart size: strong tier',
       description:
-        "The context, in tokens, at which a session on a strong-tier model (Opus by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+        "The context, in tokens, at which a session on a strong-tier model (Opus by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only on the sessions own-restart.workers and own-restart.managers cover.",
     },
     'restartSizes.tiers.strongest': {
       label: 'Restart size: strongest tier',
       description:
-        "The context, in tokens, at which a session on a strongest-tier model (Fable by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only with own-restart.on.",
+        "The context, in tokens, at which a session on a strongest-tier model (Fable by default) restarts as a fresh conversation. Read at each check. It must be under the same tier's compact window. Acts only on the sessions own-restart.workers and own-restart.managers cover.",
     },
     'restartSizes.unplaced': {
       label: 'Restart size: unplaced model',
       description:
-        'The context, in tokens, at which a session on a model no family rule places in a tier restarts as a fresh conversation. Read at each check. It must be under the compact window of an unplaced model. Acts only with own-restart.on.',
+        'The context, in tokens, at which a session on a model no family rule places in a tier restarts as a fresh conversation. Read at each check. It must be under the compact window of an unplaced model. Acts only on the sessions own-restart.workers and own-restart.managers cover.',
     },
   },
   themeTokens: {},

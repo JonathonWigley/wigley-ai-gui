@@ -12,12 +12,17 @@ export const ownRestartManifest = definePlugin({
   reads: { main: ['auto-compact', 'managers'], page: [] },
   commands: {},
   scopes: {},
-  settings: { on: false },
+  settings: { workers: false, managers: false },
   settingInfo: {
-    on: {
-      label: 'Restart long sessions',
+    workers: {
+      label: 'Restart long worker sessions',
       description:
-        'A long session goes on as a fresh conversation in the same row, with what it needs carried over. Needs the carry-over program.',
+        'A long session that works for a manager goes on as a fresh conversation in the same row, with what it needs carried over. Needs the carry-over program.',
+    },
+    managers: {
+      label: 'Restart long manager sessions',
+      description:
+        'A long manager session goes on as a fresh conversation in the same row, with what it needs carried over. Off, it is compacted. Needs the carry-over program.',
     },
   },
   themeTokens: {},

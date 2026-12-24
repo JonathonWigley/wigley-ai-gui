@@ -16,13 +16,15 @@
 - **What is on disk** — the row's past ids and the session log's `carried` line, for scripts.
 - **What Chat shows** — the status, the line, and history.
 - **The resume list** — one entry per session, with all of its earlier chat.
-- **Settings** — the switch and the sizes.
+- **Settings** — the switches and the sizes.
 
 ## Intent
 
 A long session restarts as a fresh conversation in the same row. It loses no form, message, task or claim, and no
 message goes out twice. When to restart and what to carry are the `carry-over` command's rules; the app collects facts,
-holds the queue, and starts and ends processes. With `own-restart.on` off, every path is as it is without this feature.
+holds the queue, and starts and ends processes. A switch each for workers and managers says which rows restart
+(Settings). For a row they leave out, every path is as it is without this feature: Claude Code's compaction keeps it
+short.
 
 ## Words
 
@@ -55,7 +57,9 @@ and keeps `lastFailure`; a compaction that only starts leaves a state with `rest
 restart succeeds, on `/clear`, when the conversation is carried and when the row closes.
 
 The `/restart` command asks a **restart gate**, chosen by the same rule as the send gate: `own-restart` first, then
-today's compaction gate where that rule asks `auto-compact`'s, and when the switch is off.
+today's compaction gate where that rule asks `auto-compact`'s, and for a row whose switch is off. A `/restart` that ends
+the running process passes the next one every control value the old one last reported, as a swap does, so a model or
+effort the user set by a command goes on.
 
 ## The send gate
 
@@ -65,8 +69,8 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 
 - `own-restart`'s verdict comes first in code, whatever order the plugins start in. `none` is final, except for a row
   the restart rules cannot act on: a busy one (a turn, a subagent, background work or a waiting prompt) or a scheduled
-  run. That row asks `auto-compact`'s gate, and so does one whose script failed or whose switch went off while the
-  script ran.
+  run. That row asks `auto-compact`'s gate, and so does one whose script failed or which the switches
+  stopped covering while the script ran.
 - While a row waits, a later send queues behind it and `/restart` sees a busy row. `/clear` is not refused: it drops the
   wait.
 - After the wait, chat checks that the row, its process start and its conversation are the same ones.
@@ -165,7 +169,8 @@ goes to the box, and the next send asks the host again before it starts a proces
 After a failed restart (an undone swap, a failed build or a refused swap) the app asks for no other note until a
 compaction finishes. The message that waited goes at once, and a later send that would take a note passes on to chat's
 later gates. The ordinary compaction runs at the next rest; a rest that would take a note while the row's stage goes on
-by clearing the chat does nothing. When that compaction fails or is stopped, it is tried again only after another turn.
+by clearing the chat does nothing. When that compaction fails or is stopped, it is tried again only after another turn
+or a message sent, one queued during the compaction included.
 A note that a refused swap left ready is still used by the next send if no turn has run.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From
@@ -277,7 +282,10 @@ back with it.
 
 ## Settings
 
-- `own-restart.on`, default off.
+- `own-restart.workers` and `own-restart.managers`, both default off. A row linked to a manager is a worker, a row that is
+  itself a manager is a manager whatever it is linked to, and a row that is neither never restarts by itself. The role is
+  read at each check from `managers.everyRow`, the real rows and a demo's, so a row whose link changes follows its new
+  switch at once, and an idle row whose role changed is asked about as at rest.
 - `claude-code.restartSizes`: a size per model tier (weakest 100,000, weak 150,000, strong 200,000, strongest 200,000,
   unplaced 150,000), read at each call. A size not above 0, or at or above the tier's compaction window, is refused and
   logged.

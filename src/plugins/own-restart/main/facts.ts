@@ -122,6 +122,16 @@ export function carryRoleOf(rowId: string, managers: ManagersState): CarryRole {
   return Object.hasOwn(managers.workers, rowId) ? 'worker' : 'none';
 }
 
+export function rowsWithNewRole(
+  before: ManagersState,
+  now: ManagersState,
+): string[] {
+  const rowIds = Object.keys({ ...now.managers, ...now.workers });
+  return rowIds.filter(
+    (rowId) => carryRoleOf(rowId, now) !== carryRoleOf(rowId, before),
+  );
+}
+
 function shownStepOf(flow: SessionFlow): { flow: string; step: string } {
   const { workflow, stage } = flow.base ?? flow;
   return { flow: workflow, step: stage };

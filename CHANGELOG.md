@@ -6,6 +6,16 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Own restart has a switch for worker sessions, `own-restart.workers`, and one for managers, `own-restart.managers`, in place of `own-restart.on`. Both are off by default, and a session whose switch is off is compacted as before.
+- A manager passes an instruction meant for every manager to Auri, which looks after the managers domain.
+
+### Fixed
+
+- A `/restart` keeps the model and effort you set by typing a command, such as `/model`.
+- After a failed restart whose compaction fails too, a message that waited meanwhile no longer puts off the next compaction by a turn.
+
 ## 1.142.2 — 2026-12-24
 
 ### Fixed

@@ -29,6 +29,8 @@ import type {
 import { STAND_IN_NOTE, STAND_IN_NOTE_PROMPT, STAND_IN_PLAN } from './stand-in';
 
 const PROJECT_NAME = 'own-restart-selftest';
+const MANAGER_PROJECT_NAME = 'own-restart-selftest-manager';
+const MANAGER_ROLE = 'manager';
 const SETTINGS_FILE = '.config/wigley-ai-gui/settings.json';
 const FORM_HEADING = 'Own restart self-test form';
 const GO_ON_TEXT = 'Go on with the plan.';
@@ -46,7 +48,7 @@ export interface OwnRestartSelfTestDeps {
   onTurnFinished(
     listener: (finished: { sessionId: string }) => void,
   ): Disposable;
-  isSwitchedOn(): boolean;
+  isCovered(rowId: string): boolean;
 }
 
 export interface OwnRestartSelfTestResult {
@@ -93,6 +95,15 @@ export function ownRestartSelfTestScript(
     const projectDir = paths.join(home, PROJECT_NAME);
     await files.makeFolder(projectDir);
     await chat.closeSessionsIn(projectDir);
+    const managerDir = paths.join(home, MANAGER_PROJECT_NAME);
+    await files.makeFolder(managerDir);
+    await chat.closeSessionsIn(managerDir);
+    const managerId = await chat.launch({
+      projectDir: managerDir,
+      profile: 'work',
+      role: MANAGER_ROLE,
+      message: { text: 'Start a worker.', images: [] },
+    });
     const marks = markRun(deps.harnesses.list());
 
     const finished = new Set<string>();
@@ -105,6 +116,7 @@ export function ownRestartSelfTestScript(
         projectDir,
         profile: 'work',
         message: { text: FAKE_COLD_TEXT, images: [] },
+        startedBy: managerId,
       });
       sessions.activate(rowId);
       await waitUntil(() => finished.has(rowId));
@@ -130,13 +142,14 @@ export function ownRestartSelfTestScript(
     }
 
     harness.scriptReply({ text: STAND_IN_NOTE });
-    await waitUntil(deps.isSwitchedOn);
+    await waitUntil(() => deps.isCovered(rowId));
     await chat.send(rowId, { text: GO_ON_TEXT, images: [] });
     await waitUntil(() =>
       projectRecords(marks, projectDir)
         .slice(1)
         .some((record) => isWoken(record, roundId)),
     );
+    await chat.closeSessionsIn(managerDir);
     return { opened, records: projectRecords(marks, projectDir) };
   };
 
@@ -159,12 +172,12 @@ export function ownRestartSelfTestScript(
     groups: [
       {
         name: 'restarts past its size',
-        why: 'With the switch on, a message to a row past its size with a cold cache restarts it as a fresh conversation in the same row, with no compaction.',
+        why: 'With the workers switch on, a message to a worker past its size with a cold cache restarts it as a fresh conversation in the same row, with no compaction.',
         steps: [
           {
             writeFile: {
               path: SETTINGS_FILE,
-              text: JSON.stringify({ 'own-restart': { on: true } }),
+              text: JSON.stringify({ 'own-restart': { workers: true } }),
             },
             keys: [],
             expect: `[chat] ${PROJECT_NAME} compaction ended`,

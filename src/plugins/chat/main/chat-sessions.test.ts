@@ -8058,7 +8058,29 @@ describe('createChatSessions restart', () => {
       mode: 'plan',
       effort: 'high',
       model: 'fake-large',
+      verbosity: 'brief',
     });
+  });
+
+  it('restart_UnpickedValues_PassedToTheNewProcess', async () => {
+    const test = await startedAndSent();
+    const reported: Record<string, string> = {
+      mode: 'plan',
+      effort: 'high',
+      model: 'fake-large',
+    };
+    test.harness.processes[0].events.controls(
+      test.chat.sessions()[0].controls.map((control) => ({
+        ...control,
+        value: reported[control.id] ?? null,
+      })),
+    );
+
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+
+    expect(test.harness.processes).toHaveLength(2);
+    expect(test.harness.processes[1].request.controls).toEqual(reported);
   });
 
   // Breaks if a close during the swap lets the restart start a process,

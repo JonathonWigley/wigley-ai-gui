@@ -32,8 +32,8 @@ A standing instruction is a rule the user sets for how you work from now on: "al
 
 - Pick the level by the instruction's subject, without asking:
   - one product or area: that domain
-  - how managers work: `managers`. An instruction for every manager goes, in the user's words, to the managers domain's
-    manager, which raises the change card for the manager doc and records it.
+  - how managers work: `managers`. An instruction for every manager goes, in the user's words, to Auri, which looks after the
+    managers domain.
   - how every agent session works: not a decision. Relay it as an agent-docs change.
 - Put each one through the change card's checks before recording it. One that binds only your own domain you record
   yourself once it passes. Show any other to the user on a change card first: a question in a form sent in the turn the

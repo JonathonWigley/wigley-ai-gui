@@ -38,9 +38,9 @@ import {
 import { formsMainKey, type RowForm } from '../../forms/contract';
 import {
   managersDomainsSlot,
+  managersEveryRowSlot,
   managersInitiativesSlot,
   type ManagersState,
-  managersStateSlot,
 } from '../../managers/contract';
 import { initiativeOf } from '../../managers/contract.test-support';
 import { sessionsMainKey } from '../../sessions/contract';
@@ -102,6 +102,18 @@ const FORMS: readonly RowForm[] = [
 const MANAGERS: ManagersState = {
   managers: { [ROW]: { answersForms: true } },
   workers: { 'row-2': ROW },
+  ended: {},
+};
+
+const AS_WORKER: ManagersState = {
+  managers: { 'row-9': { answersForms: false } },
+  workers: { [ROW]: 'row-9' },
+  ended: {},
+};
+
+const AS_NEITHER: ManagersState = {
+  managers: { 'row-9': { answersForms: false } },
+  workers: {},
   ended: {},
 };
 
@@ -359,12 +371,16 @@ function plannedHarness(): FakeAgentHarness {
 }
 
 function startPart({
-  on = true,
+  workers = true,
+  managers = true,
+  links = AS_WORKER,
   agentHarness = plannedHarness(),
   selfTest = null,
   drive = false,
 }: {
-  on?: boolean;
+  workers?: boolean;
+  managers?: boolean;
+  links?: ManagersState;
   agentHarness?: AgentHarness;
   selfTest?: MainServices['selfTest'];
   drive?: boolean;
@@ -378,7 +394,7 @@ function startPart({
     swapOutcome: SwapOutcome | Promise<SwapOutcome>;
   } = { facts: FACTS, swapOutcome: 'swapped' };
   const harness = startMainPart(ownRestartMainPart, {
-    settings: { on },
+    settings: { workers, managers },
     drive,
     services: {
       agentHarnesses: harnessRegistryOf([agentHarness]),
@@ -423,7 +439,10 @@ function startPart({
     ],
   });
   harness.processes.script('carry-over', ['decide'], noneVerdict(null));
-  return { harness, chat, sendGates, restartGates, swaps, compacted };
+  const linkSlot = harness.state.publish(managersEveryRowSlot);
+  linkSlot.set(links);
+  harness.advance(0);
+  return { harness, chat, sendGates, restartGates, swaps, compacted, linkSlot };
 }
 
 type Part = ReturnType<typeof startPart>;
@@ -589,7 +608,7 @@ describe('ownRestartMainPart', () => {
   });
 
   it('gather_DecideFacts_FromItsSources', async () => {
-    const part = startPart();
+    const part = startPart({ links: MANAGERS });
     const { state, files } = part.harness;
     await files.write(
       START_TOKENS_FILE,
@@ -601,7 +620,6 @@ describe('ownRestartMainPart', () => {
       failures: 2,
     });
     state.publish(autoCompactMinTokensSlot).set(140_000);
-    state.publish(managersStateSlot).set(MANAGERS);
     const flows = state.publish(workflowFlowsSlot);
     flows.set(ROW, flowOf(ROW));
     part.harness.advance(5_000);
@@ -641,10 +659,9 @@ describe('ownRestartMainPart', () => {
     const agentHarness = plannedHarness();
     agentHarness.setTranscriptPath('h0', '/logs/h0.jsonl');
     agentHarness.setTranscriptPath('h1', '/logs/h1.jsonl');
-    const part = startPart({ agentHarness });
+    const part = startPart({ agentHarness, links: MANAGERS });
     const { state, files } = part.harness;
     await restartWithNote(part, READY_NOTE);
-    state.publish(managersStateSlot).set(MANAGERS);
     state.publish(managersInitiativesSlot).set(ROW, [INITIATIVE]);
     state.publish(managersDomainsSlot).set(ROW, ['factory']);
     const flows = state.publish(workflowFlowsSlot);
@@ -708,10 +725,29 @@ describe('ownRestartMainPart', () => {
     arrange?: (part: Part) => Promise<void> | void;
     expected: 'wait' | null;
   }>([
-    { given: 'everything in place', expected: 'wait' },
     {
-      given: 'the switch off',
-      start: () => startPart({ on: false }),
+      given: 'a worker, workers on',
+      start: () => startPart({ managers: false }),
+      expected: 'wait',
+    },
+    {
+      given: 'a manager, workers on',
+      start: () => startPart({ managers: false, links: MANAGERS }),
+      expected: null,
+    },
+    {
+      given: 'a worker, managers on',
+      start: () => startPart({ workers: false }),
+      expected: null,
+    },
+    {
+      given: 'a manager, managers on',
+      start: () => startPart({ workers: false, links: MANAGERS }),
+      expected: 'wait',
+    },
+    {
+      given: 'neither, both on',
+      start: () => startPart({ links: AS_NEITHER }),
       expected: null,
     },
     {
@@ -866,15 +902,45 @@ describe('ownRestartMainPart', () => {
   );
 
   it('switch_ReadLive', async () => {
-    const part = startPart({ on: false });
+    const part = startPart({ workers: false, managers: false });
     emit(part, usage('h1', 202_000));
     const actionsWhileOff = gateActions(part);
 
-    part.harness.pushSettings({ on: true });
+    part.harness.pushSettings({ workers: true, managers: false });
     const { contextTokens } = await factsOfASend(part);
 
     expect(actionsWhileOff).toEqual({ send: null, restart: null });
     expect(contextTokens).toBe(202_000);
+  });
+
+  it('links_ChangeWhileRunning_ScopeFollows', async () => {
+    const part = startPart({ managers: false, links: AS_NEITHER });
+    part.harness.state.publish(chatSessionSlot).set(ROW, IDLE_INFO);
+    const steps: { asks: number; send: string | null }[] = [];
+    const steppedTo = async (links: ManagersState) => {
+      part.linkSlot.set(links);
+      part.harness.advance(0);
+      await flush();
+      steps.push({
+        asks: decideAsks(part).length,
+        send: gateActions(part).send,
+      });
+    };
+
+    await steppedTo(AS_WORKER);
+    await steppedTo({
+      ...AS_WORKER,
+      workers: { ...AS_WORKER.workers, 'row-2': 'row-9' },
+    });
+    await steppedTo(MANAGERS);
+    await steppedTo(AS_WORKER);
+
+    expect(steps).toEqual([
+      { asks: 1, send: 'wait' },
+      { asks: 1, send: 'wait' },
+      { asks: 1, send: null },
+      { asks: 2, send: 'wait' },
+    ]);
   });
 
   it.each<{ given: string; event: ChatEmit; isKept: boolean }>([
@@ -926,28 +992,36 @@ describe('ownRestartMainPart', () => {
 
   it.each<{
     given: string;
-    ended: ChatEmit | null;
+    events: ChatEmit[];
     compactions: number;
   }>([
-    { given: 'nothing', ended: null, compactions: 2 },
+    { given: 'nothing', events: [], compactions: 2 },
     {
       given: 'a failed compaction',
-      ended: compactionEnded('failed'),
+      events: [compactionEnded('failed')],
       compactions: 1,
     },
     {
+      given: 'a failed compaction, then a queued message sent',
+      events: [
+        compactionEnded('failed'),
+        { event: 'messageSent', data: { sessionId: ROW, entryId: 'e1' } },
+      ],
+      compactions: 2,
+    },
+    {
       given: 'a failed compaction replayed',
-      ended: compactionEnded('failed', true),
+      events: [compactionEnded('failed', true)],
       compactions: 2,
     },
     {
       given: 'a compaction finished while the app was closed',
-      ended: compactionEnded('done', true),
+      events: [compactionEnded('done', true)],
       compactions: 1,
     },
   ])(
     'failedRestart_RestAfterAnEnd_CompactsAgain: $given → $compactions',
-    async ({ ended, compactions }) => {
+    async ({ events, compactions }) => {
       const part = startPart();
       await restartWithNote(part, {
         ...READY_NOTE,
@@ -958,8 +1032,8 @@ describe('ownRestartMainPart', () => {
       part.harness.processes.script('carry-over', ['decide'], NOTE_VERDICT);
 
       await restOnce(part);
-      if (ended !== null) {
-        emit(part, ended);
+      for (const event of events) {
+        emit(part, event);
       }
       await restOnce(part);
 

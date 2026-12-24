@@ -32,7 +32,7 @@ function script() {
     chat: { launch: unused, send: unused, closeSessionsIn: unused },
     sessions: { connect: unused, activate: unused },
     onTurnFinished: unused,
-    isSwitchedOn: unused,
+    isCovered: unused,
   };
   return ownRestartSelfTestScript(deps);
 }
@@ -121,6 +121,6 @@ describe('ownRestartSelfTestScript', () => {
       JSON.parse(step.writeFile?.text ?? 'null'),
     );
 
-    expect(written).toEqual([{ 'own-restart': { on: true } }, {}]);
+    expect(written).toEqual([{ 'own-restart': { workers: true } }, {}]);
   });
 });
