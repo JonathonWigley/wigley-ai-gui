@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.141.3 — 2026-12-23
+
 ### Fixed
 
 - With many long sessions running, the app now opens on the open chat within seconds instead of minutes.
