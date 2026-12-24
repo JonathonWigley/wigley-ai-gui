@@ -926,6 +926,11 @@ export interface ConversationCarried {
 // though the turns since that end mixed in another message. `mailIds` are the
 // ids of the mail in every message those turns took in, in the order taken
 // in, read from the envelopes as `mailTakenInLate`'s are.
+// `historyRead`: the row's earlier conversation was put ahead of its entries,
+// after an app start, a resume or a restart. `mailTurnReplies` are the replies
+// of the finished turns among them all that mail alone started, oldest first,
+// which a chat-only row draws nothing of: such a turn fired `turnFinished` in
+// an earlier app run, or none when it ended while the app was closed.
 // `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
 // `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
@@ -966,6 +971,11 @@ export interface ConversationCarried {
 // process, so no turn end of it arrives. Once per lost turn. `finished` is true
 // when the turn came to its own end unseen, and false when it was cut; the row
 // shows its quit-during-turn notice only then.
+export interface MailTurnReply {
+  readonly mailIds: readonly number[];
+  readonly reply: string;
+}
+
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -1014,6 +1024,10 @@ export interface ChatMainEvents extends EventShape {
   };
   processStarted: { sessionId: string };
   processAttached: { sessionId: string };
+  historyRead: {
+    sessionId: string;
+    mailTurnReplies: readonly MailTurnReply[];
+  };
   turnLost: { sessionId: string; hostSessionId: string; finished: boolean };
   mailTakenInLate: { sessionId: string; ids: readonly number[]; turn: number };
   mailKept: { sessionId: string; ids: readonly number[] };

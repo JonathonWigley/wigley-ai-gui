@@ -41,7 +41,6 @@ export const SYNTHETIC_MODEL = '<synthetic>';
 
 // Line types that carry the CLI's bookkeeping, not the conversation.
 const SKIPPED_LINE_TYPES: ReadonlySet<string> = new Set([
-  'attachment',
   'mode',
   'permission-mode',
   'atis-latch',
@@ -175,6 +174,8 @@ export function transcriptName(text: string): string | null {
 // With `before` set, a line timed at or after it gives no entry and pairs no
 // tool result, though it may still give an earlier compaction its after-size;
 // each line is tested alone, since sidechain lines may interleave.
+// The last entry before each line that starts a turn (`startsTurn`) is marked
+// `endsTurn`; the last entry of all is not, since no line says its turn ended.
 export function transcriptEntries(
   text: string,
   before: number | null = null,
@@ -210,6 +211,10 @@ export function transcriptEntries(
         entries.push(awaitingAfterSize);
       }
     } else if (!isCut(lastAt)) {
+      const last = entries.at(-1);
+      if (last !== undefined && startsTurn(line)) {
+        last.endsTurn = true;
+      }
       addLineEntries(line, lineNumber, lastAt, entries, toolEntries);
     }
   }
@@ -293,6 +298,17 @@ function lineAt(line: Json, fallback: number): number {
   return Number.isNaN(at) ? fallback : at;
 }
 
+// A main `user` line that starts a turn: one the CLI stamped with the prompt's
+// source, which it leaves off every line it adds inside a turn, or, from a CLI
+// that stamps none, one that reads as a message.
+function startsTurn(line: Json): boolean {
+  return (
+    line.type === 'user' &&
+    line.isSidechain !== true &&
+    (typeof line.promptSource === 'string' || userText(line) !== null)
+  );
+}
+
 function addLineEntries(
   line: Json,
   lineNumber: number,
@@ -302,6 +318,10 @@ function addLineEntries(
 ) {
   const type = asString(line.type);
   if (line.isSidechain === true || SKIPPED_LINE_TYPES.has(type)) {
+    return;
+  }
+  if (type === 'attachment') {
+    entries.push(...queuedMessageEntries(line, at));
     return;
   }
   if (type === 'system') {
@@ -329,6 +349,41 @@ function addLineEntries(
   } else {
     addAssistantEntries(line, at, entries, toolEntries);
   }
+}
+
+// A message the running turn took in, which the CLI saves as an attachment and
+// not as a `user` line. A message from a peer agent is meta, and a background
+// task's notification has its own mode: neither is an entry, nor is any other
+// attachment.
+function queuedMessageEntries(line: Json, at: number): ChatEntry[] {
+  const attachment = asJson(line.attachment);
+  const isMessage =
+    attachment.type === 'queued_command' &&
+    attachment.commandMode === 'prompt' &&
+    typeof line.uuid === 'string';
+  if (!isMessage) {
+    return [];
+  }
+  const asUserLine: Json = {
+    uuid: attachment.source_uuid,
+    isMeta: attachment.isMeta,
+    message: { content: attachment.prompt },
+  };
+  const text = userText(asUserLine);
+  if (text === null) {
+    return [];
+  }
+  return [
+    {
+      kind: 'user',
+      id: `${ID_PREFIX}${asString(line.uuid)}`,
+      at,
+      text,
+      images: userImages(asUserLine),
+      delivery: null,
+      raw: [line],
+    },
+  ];
 }
 
 // A local command's output is a notice; every other system line but a compaction

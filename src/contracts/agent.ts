@@ -100,7 +100,11 @@ export interface TurnBlock {
 // `at`.
 // `raw` holds the harness events the entry was built from, oldest first; a harness adapter may leave out
 // streaming events whose content the kept events already hold.
-export type ChatEntry =
+// `endsTurn` marks the last entry of a harness turn read from saved history, which holds no `result` entry: live, a
+// turn ends at its `result`.
+export type ChatEntry = AnyChatEntry & { endsTurn?: true };
+
+type AnyChatEntry =
   | {
       kind: 'user';
       id: string;

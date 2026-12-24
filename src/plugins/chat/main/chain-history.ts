@@ -14,6 +14,14 @@ export function isInSpan(spans: readonly NoteSpan[], at: number): boolean {
   return spans.some(({ from, to }) => from <= at && at <= to);
 }
 
+// A process start or a carry-over follows each part, and either one ends the
+// turn the part's last entry is in.
+function withLastTurnEnded(entries: readonly ChatEntry[]): ChatEntry[] {
+  return entries.map((entry, index) =>
+    index === entries.length - 1 ? { ...entry, endsTurn: true } : entry,
+  );
+}
+
 export async function chainHistory(
   chain: readonly CarriedSwap[],
   hostSessionId: string,
@@ -41,7 +49,8 @@ export async function chainHistory(
     for (const { id } of entries) {
       earlierIds.add(id);
     }
-    return swap === undefined ? entries : [...entries, restartEntryOf(swap)];
+    const ended = withLastTurnEnded(entries);
+    return swap === undefined ? ended : [...ended, restartEntryOf(swap)];
   });
 }
 

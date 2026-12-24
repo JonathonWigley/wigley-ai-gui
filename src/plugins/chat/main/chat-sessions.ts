@@ -55,6 +55,7 @@ import { refusalOf } from '../image-rules';
 import {
   mailIdsIn,
   mailTakenIn,
+  mailTurnReplies,
   mailTurnReply,
   readMail,
   tookInMailOnly,
@@ -9120,9 +9121,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         );
       }
     }
-    session.slots.replaceEntries(
-      withHistoryAhead(history, session.slots.entries()),
-    );
+    const entries = withHistoryAhead(history, session.slots.entries());
+    session.slots.replaceEntries(entries);
+    deps.emit('historyRead', {
+      sessionId,
+      mailTurnReplies: mailTurnReplies(entries),
+    });
   }
 
   async function loadHistory(sessionId: string): Promise<void> {

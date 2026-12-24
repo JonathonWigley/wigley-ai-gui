@@ -239,6 +239,23 @@ describe('mailboxMainPart', () => {
     await harness.stop();
   });
 
+  // Breaks if a reply read before the mailbox loaded its messages is lost.
+  it("shows a saved mail turn's reply read before the mailbox loaded", async () => {
+    const { harness, repliesOf } = startMailbox({
+      store: await storeOfManagerMail(),
+      rowIds: [MANAGER],
+    });
+
+    harness.emit('chat.historyRead', {
+      sessionId: MANAGER,
+      mailTurnReplies: [{ mailIds: [1], reply: 'Filed.' }],
+    });
+    await settle();
+
+    expect(repliesOf(MANAGER)).toEqual({ '1': 'Filed.' });
+    await harness.stop();
+  });
+
   // Breaks if disposing a `holdResults` registration leaves the mail it held
   // unowed, or clears the test of a registration made after it.
   it('holdResults dispose owes the held mail and keeps a later test', async () => {

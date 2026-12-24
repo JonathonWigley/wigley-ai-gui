@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A manager's chat no longer shows the replies it wrote to its workers' messages once the chat is loaded again, after an app start, a resume or a restart. Those replies stay in the Messages section, which now keeps them over an app start too.
+- A message you send while an agent works no longer disappears from the chat when the chat is loaded again.
+- The sample Build workflow the self-test and demo use counts only real review rounds, as the wigley plugin's does.
+
 ## 1.141.6 — 2026-12-23
 
 ### Fixed

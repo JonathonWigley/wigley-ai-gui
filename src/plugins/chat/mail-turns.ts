@@ -10,6 +10,7 @@ import {
   splitWritten,
 } from '../../shared/message-parts';
 import { writtenBy } from '../../shared/written-by';
+import type { MailTurnReply } from './contract';
 
 // The messages a text holds ahead of any brief; `stillOwed`, the ids of those
 // it names that the conversation already held; and `rest`: the text before them
@@ -51,13 +52,18 @@ function isAgentWork(entry: ChatEntry): boolean {
   );
 }
 
-// `entries` cut into harness turns, each ending at its result entry; the last
-// holds the entries after the last result, a running turn's or none.
+function endsTurn(entry: ChatEntry): boolean {
+  return entry.kind === 'result' || entry.endsTurn === true;
+}
+
+// `entries` cut into harness turns, each ending at its result entry, or in
+// saved history at the entry marked `endsTurn`; the last holds the entries
+// after the last end, a running turn's or none.
 function harnessTurns(entries: readonly ChatEntry[]): ChatEntry[][] {
   const turns: ChatEntry[][] = [[]];
   for (const entry of entries) {
     turns[turns.length - 1].push(entry);
-    if (entry.kind === 'result') {
+    if (endsTurn(entry)) {
       turns.push([]);
     }
   }
@@ -134,9 +140,13 @@ export function mailTakenIn(
   entries: readonly ChatEntry[],
   sinceId: string | null,
 ): readonly number[] {
-  return turnsSince(entries, sinceId)
-    .flat()
-    .flatMap((entry) => (entry.kind === 'user' ? mailIdsIn(entry.text) : []));
+  return mailIdsOf(turnsSince(entries, sinceId).flat());
+}
+
+function mailIdsOf(entries: readonly ChatEntry[]): readonly number[] {
+  return entries.flatMap((entry) =>
+    entry.kind === 'user' ? mailIdsIn(entry.text) : [],
+  );
 }
 
 // The main agent's last text, trimmed, in the turns since `sinceId`
@@ -145,14 +155,28 @@ export function mailTurnReply(
   entries: readonly ChatEntry[],
   sinceId: string | null,
 ): string | null {
-  const reply = turnsSince(entries, sinceId)
-    .filter(isMailOnlyTurn)
-    .flat()
-    .findLast(
-      (entry) =>
-        entry.kind === 'assistant' &&
-        entry.agentId === MAIN_AGENT_ID &&
-        entry.text.trim() !== '',
-    );
+  return lastTextIn(turnsSince(entries, sinceId).filter(isMailOnlyTurn).flat());
+}
+
+// The main agent's last text in `entries`, trimmed; null when it wrote none.
+function lastTextIn(entries: readonly ChatEntry[]): string | null {
+  const reply = entries.findLast(
+    (entry) =>
+      entry.kind === 'assistant' &&
+      entry.agentId === MAIN_AGENT_ID &&
+      entry.text.trim() !== '',
+  );
   return reply?.kind === 'assistant' ? reply.text.trim() : null;
+}
+
+// The reply of each finished turn mail alone started that wrote one, oldest
+// first.
+export function mailTurnReplies(
+  entries: readonly ChatEntry[],
+): readonly MailTurnReply[] {
+  return harnessTurns(entries).flatMap((turn) => {
+    const isFinishedMailTurn = turn.some(endsTurn) && isMailOnlyTurn(turn);
+    const reply = isFinishedMailTurn ? lastTextIn(turn) : null;
+    return reply === null ? [] : [{ mailIds: mailIdsOf(turn), reply }];
+  });
 }
