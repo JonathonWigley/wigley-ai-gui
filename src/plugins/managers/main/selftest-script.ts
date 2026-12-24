@@ -12,6 +12,7 @@ import {
   stepToSessionRow,
 } from '../../sessions/contract';
 import type { WorkflowSelfTestHooks } from '../../workflow/contract';
+import { SELF_TEST_MANAGER_TITLE } from '../contract';
 import { MANAGERS_FIXTURE_DOMAIN } from './selftest-fixture';
 
 // The self-test's project folders, one session each, made under the self-test's home. Each folder's name is its
@@ -22,7 +23,7 @@ const BOSS_FOLDER = 'managers-selftest-boss';
 const CONNECTED_FOLDER = 'managers-selftest-connected';
 // The first messages, and so each row's title.
 const WORKER_TITLE = 'managers self-test worker';
-export const BOSS_TITLE = 'managers self-test boss';
+const BOSS_TITLE = SELF_TEST_MANAGER_TITLE;
 // The profile the boss launches under, and so its card's profile tag.
 const BOSS_PROFILE = 'work';
 

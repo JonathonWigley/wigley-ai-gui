@@ -21,6 +21,7 @@ import {
   sendTexts,
 } from '../../../shared/fake-agent-harness';
 import type { ChatMainExports } from '../../chat/contract';
+import { SELF_TEST_MANAGER_TITLE } from '../../managers/contract';
 import type {
   SessionsMainExports,
   ToolCallContext,
@@ -33,6 +34,9 @@ const MANAGER_PROJECT_NAME = 'own-restart-selftest-manager';
 const MANAGER_ROLE = 'manager';
 const SETTINGS_FILE = '.config/wigley-ai-gui/settings.json';
 const FORM_HEADING = 'Own restart self-test form';
+const FORM_SHOWN = new RegExp(
+  `^\\[forms\\] form shown: ${PROJECT_NAME} · ${FORM_HEADING}$`,
+);
 const GO_ON_TEXT = 'Go on with the plan.';
 const POLL_MS = 20;
 
@@ -98,11 +102,11 @@ export function ownRestartSelfTestScript(
     const managerDir = paths.join(home, MANAGER_PROJECT_NAME);
     await files.makeFolder(managerDir);
     await chat.closeSessionsIn(managerDir);
-    const managerId = await chat.launch({
+    await chat.launch({
       projectDir: managerDir,
       profile: 'work',
       role: MANAGER_ROLE,
-      message: { text: 'Start a worker.', images: [] },
+      message: { text: SELF_TEST_MANAGER_TITLE, images: [] },
     });
     const marks = markRun(deps.harnesses.list());
 
@@ -116,7 +120,6 @@ export function ownRestartSelfTestScript(
         projectDir,
         profile: 'work',
         message: { text: FAKE_COLD_TEXT, images: [] },
-        startedBy: managerId,
       });
       sessions.activate(rowId);
       await waitUntil(() => finished.has(rowId));
@@ -144,12 +147,17 @@ export function ownRestartSelfTestScript(
     harness.scriptReply({ text: STAND_IN_NOTE });
     await waitUntil(() => deps.isCovered(rowId));
     await chat.send(rowId, { text: GO_ON_TEXT, images: [] });
-    await waitUntil(() =>
-      projectRecords(marks, projectDir)
-        .slice(1)
-        .some((record) => isWoken(record, roundId)),
+    const restartedWith = (
+      holds: (record: FakeAgentProcessRecord) => boolean,
+    ) =>
+      waitUntil(() => projectRecords(marks, projectDir).slice(1).some(holds));
+    await restartedWith((record) =>
+      sendTexts(record).some((text) => text.includes(GO_ON_TEXT)),
     );
+    // The manager's row shows its worker's form until it closes.
     await chat.closeSessionsIn(managerDir);
+    sessions.activate(rowId);
+    await restartedWith((record) => isWoken(record, roundId));
     return { opened, records: projectRecords(marks, projectDir) };
   };
 
@@ -161,18 +169,14 @@ export function ownRestartSelfTestScript(
       const thisOpen = ++latestOpen;
       return {
         shownLine: `[chat] Chat tab shown in ${PROJECT_NAME}`,
-        alsoShown: [
-          new RegExp(
-            `^\\[forms\\] form shown: ${PROJECT_NAME} · ${FORM_HEADING}$`,
-          ),
-        ],
+        alsoShown: [FORM_SHOWN],
         result: runScript(run, thisOpen),
       };
     },
     groups: [
       {
         name: 'restarts past its size',
-        why: 'With the workers switch on, a message to a worker past its size with a cold cache restarts it as a fresh conversation in the same row, with no compaction.',
+        why: 'With the workers switch on, a message to a row past its size with a cold cache restarts it as a fresh conversation in the same row once it is attached to a manager, with no compaction. It asks its form before that, since the form of a worker goes to its manager first.',
         steps: [
           {
             writeFile: {
@@ -180,9 +184,21 @@ export function ownRestartSelfTestScript(
               text: JSON.stringify({ 'own-restart': { workers: true } }),
             },
             keys: [],
+            expect: '[config] applied a new config',
+          },
+          {
+            keys: [' ', 'b', 'a'],
+            expect: '[managers] picker shown: Pick a manager',
+          },
+          {
+            keys: ['Enter'],
             expect: `[chat] ${PROJECT_NAME} compaction ended`,
             alsoExpect: [
+              new RegExp(
+                `^\\[managers\\] worker attached: ${FAKE_COLD_TEXT} → ${SELF_TEST_MANAGER_TITLE}$`,
+              ),
               new RegExp(`^\\[chat\\] \\d+ entries read in ${PROJECT_NAME}$`),
+              FORM_SHOWN,
             ],
             screenshot: 'restarted',
             timeoutMs: 15_000,

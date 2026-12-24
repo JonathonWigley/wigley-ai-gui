@@ -536,10 +536,11 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
     if (row.compactionFailed) {
       return;
     }
+    const beforeTheAsk = row.sentInCompaction;
     // Counted from the ask: the agent tells the start a moment later, or never.
     row.sentInCompaction = false;
     if (!deps.chat.compact(run.rowId, compactReason(decision))) {
-      row.sentInCompaction = null;
+      row.sentInCompaction = beforeTheAsk;
     }
   }
 

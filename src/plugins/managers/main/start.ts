@@ -70,6 +70,7 @@ import {
   managersEveryRowSlot,
   managersStateSlot,
   reviewsHeldRound,
+  SELF_TEST_MANAGER_TITLE,
   TELL_USER,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
@@ -183,7 +184,7 @@ import { createRunStarts } from './run-starts';
 import { createSeedStore } from './seed-store';
 import { createSessionCloses } from './session-closes';
 import { withStandInIntake, writeManagersFixture } from './selftest-fixture';
-import { BOSS_TITLE, managersSelfTestScript } from './selftest-script';
+import { managersSelfTestScript } from './selftest-script';
 import { sendEvent } from './send-event';
 import {
   PASSED_DOWN_INSTRUCTIONS,
@@ -348,7 +349,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       domainsRoot !== '';
     const driveTitle =
       api.drive === null || drivesRealIntake ? null : DRIVE_MANAGER_TITLE;
-    const fixtureTitle = services.selfTest === null ? driveTitle : BOSS_TITLE;
+    const fixtureTitle =
+      services.selfTest === null ? driveTitle : SELF_TEST_MANAGER_TITLE;
     if (drivesRealIntake) {
       log(`drive: real intake on ${domainsRoot}`);
     }

@@ -973,6 +973,22 @@ describe('a failed restart', () => {
     },
   );
 
+  // Breaks if an ask chat refuses, since a compaction runs, forgets the message
+  // sent into that compaction.
+  it('rest_CompactRefusedAfterAMessage_TheFailureAllowsTheNextTry', async () => {
+    const test = await setUp(FAILED);
+    test.replies.decide = () => Promise.resolve(COMPACT);
+    await test.rest();
+    test.runs.messageSent(ROW);
+
+    test.replies.compact = () => false;
+    await test.rest();
+    test.runs.compactionFailed(ROW);
+    await test.rest();
+
+    expect(test.calls.filter((call) => call === 'compact')).toHaveLength(3);
+  });
+
   it.each<{
     given: string;
     saved: Partial<NoteState>;

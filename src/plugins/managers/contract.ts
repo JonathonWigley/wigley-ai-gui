@@ -33,6 +33,10 @@ export const EMPTY_MANAGERS_STATE: ManagersState = {
 // The tool a manager's main agent calls to tell the user, in its own chat, that work they asked for finished.
 export const TELL_USER = 'tell_user';
 
+// The title of the one manager the self-test's stand-in domain names: a manager row takes workers in a self-test only
+// under it, so a script that attaches one launches its manager with this first message, and closes it after.
+export const SELF_TEST_MANAGER_TITLE = 'managers self-test boss';
+
 // The managers, links and ended managers main holds now, written at start, once `managers.json` is read, and after
 // each change.
 export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
