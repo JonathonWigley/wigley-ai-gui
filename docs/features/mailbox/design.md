@@ -271,13 +271,15 @@ process confirmed it. Chat then looks for the mail in the row's conversation bef
 - **The replay shows it written and not settled**: the re-send waits, unwritten, until the process receives it (as
   above), or drops it, never receives it or ends, which returns the re-send unread to the queue. A re-send chat had
   already queued leaves its queue and returns unread too, to be sent again.
-- **The process is gone**: before the row's next start chat reads the saved conversation once, and mail that a reply of
-  the agent followed counts as received. Such mail starts no process.
+- **The process is gone**: before the row's next start chat reads the saved conversation once. Mail that a reply of the
+  agent followed there counts as received when a message queued or about to be written holds it with the same envelope
+  line and body: another app's mailbox may have used the same number. Such mail starts no process.
 
 With no such evidence, or a saved conversation that cannot be read, the mail goes out: a message sent twice is better
 than one lost. A re-send that holds any mail found this way, or a lead that does, is not written. Once mail is found
 taken in, the interrupt mail left of a re-send goes at once, and the rest of a lead goes with the message being
-written. Chat draws the envelope and knows nothing else of mail.
+written, unless it names mail the process still holds: then the lead waits whole for a later message. Chat draws the
+envelope and knows nothing else of mail.
 
 A row with no transport keeps its messages until `read_messages` takes them. An ACP transport, carrying a message as
 an ACP session message rather than a user prompt, is named for later (R15.21; R22.8: ACP v1 has no steering).
@@ -299,7 +301,7 @@ A message written before a quit whose receipt was not is owed again too, and cha
 conversation instead of writing it twice (§ The transport seam), so it stays single through a quit at any step. The
 exceptions, where it goes out again: a message the agent had not answered when its turn was refused or interrupted, its
 process ended or the conversation was compacted; one whose saved conversation cannot be read; and one written by a
-Claude version that does not report message progress.
+Claude version that does not report message progress, while its process still runs.
 
 ## App senders
 

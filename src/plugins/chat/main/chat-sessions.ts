@@ -1092,6 +1092,7 @@ interface HeldSession {
   recovery: Promise<void> | null;
   restoredOrder: number;
   takenMailIds: ReadonlySet<number>;
+  answeredMail: ReturnType<typeof readMail>['mail'];
   asksGatesAtIdle: boolean;
   interruptsNextTurn: boolean;
   // Control id → the value the user picked in this row that a report confirmed,
@@ -1151,8 +1152,8 @@ interface HeldSession {
   // back to the page: a re-attach replays those drops.
   returnedDrops: Set<string>;
   waitingMail: Map<string, { ids: readonly number[]; settled: Promise<void> }>;
-  // Set by a restore and by a let-go a replay can undo; cleared once a process
-  // is held or the saved conversation was read.
+  // Set by a restore and by a let-go a replay can undo; cleared by an attach
+  // or once the saved conversation was read.
   isAnsweredMailUnread: boolean;
   answeredMailRead: Promise<void> | null;
   // The `before` of the pending history read: the attached process's start;
@@ -3146,6 +3147,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session: HeldSession,
     message: OutgoingMessage,
   ): Promise<unknown> | null {
+    takeAnsweredIn(session, message.text);
     const taken = takenMailOf(session, message);
     const ids = message.mail?.map(({ id }) => id) ?? [];
     const settling = waitsForMail(session, ids);
@@ -3195,16 +3197,27 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       const isStale =
         isDetached || isClosedOrCleared(session, sessionId, hostId);
       if (!isStale) {
-        takeRecordedMail(
-          session,
-          texts.flatMap((text) => mailIdsIn(withoutCarriedText(text))),
+        session.answeredMail = texts.flatMap(
+          (text) => readMail(withoutCarriedText(text)).mail,
         );
+        for (const row of session.slots.queued().filter(isUnsent)) {
+          takeAnsweredIn(session, row.text);
+        }
       }
     } catch (error) {
       log(
         `answered mail of session ${sessionId} not read: ${errorText(error)}`,
       );
     }
+  }
+
+  function takeAnsweredIn(session: HeldSession, text: string) {
+    const ids = readMail(text)
+      .mail.filter((mail) =>
+        session.answeredMail.some((answered) => isSameJson(answered, mail)),
+      )
+      .map(({ header }) => header.id);
+    takeRecordedMail(session, ids);
   }
 
   // Settles the `sendIntoTurn` call waiting on `entryId`, if any.
@@ -4216,6 +4229,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       recovery: null,
       restoredOrder: 0,
       takenMailIds: new Set(),
+      answeredMail: [],
       asksGatesAtIdle: false,
       interruptsNextTurn: false,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
@@ -8457,6 +8471,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     read: SendPrefixReader,
   ): { prefix: SendPrefix | null; namedTaken: boolean } {
     const prefix = read({ rowId: session.sessionId });
+    takeAnsweredIn(session, prefix?.text ?? '');
     const ids = mailIdsIn(prefix?.text ?? '');
     const takenIds = ids.filter((id) => session.takenMailIds.has(id));
     const namedTaken = takenIds.length > 0;

@@ -89,7 +89,12 @@ import {
   type WaitVerdict,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
-import { envelopeLine, MAIL_END_LINE } from '../../../shared/mail-envelope';
+import {
+  type EnvelopeHeader,
+  envelopeLine,
+  MAIL_END_LINE,
+  stillOwedLine,
+} from '../../../shared/mail-envelope';
 import { writtenBy } from '../../../shared/written-by';
 import {
   ARCHIVED_SESSIONS_FILE,
@@ -14504,7 +14509,11 @@ describe('createChatSessions send prefix', () => {
 
 describe('createChatSessions mail', () => {
   // The text the mailbox writes for message `id`: its envelope line and body.
-  const mailText = (id: number) =>
+  const mailText = (
+    id: number,
+    header: Partial<EnvelopeHeader> = {},
+    body = `tests pass ${id}`,
+  ) =>
     `${envelopeLine({
       id,
       kind: 'note',
@@ -14514,7 +14523,8 @@ describe('createChatSessions mail', () => {
       to: [],
       time: '14:02',
       forwarding: false,
-    })}\ntests pass ${id}`;
+      ...header,
+    })}\n${body}`;
   const mailNote = (id: number): MailNote => ({
     id,
     from: 'Worker b',
@@ -15066,7 +15076,7 @@ describe('createChatSessions mail', () => {
     test.chat.addSendPrefix(() => {
       const ids = owed;
       return {
-        text: ids.map(mailText).join('\n\n'),
+        text: ids.map((id) => mailText(id)).join('\n\n'),
         mail: ids.map(mailNote),
         delivered: () => undefined,
         returned: () => {
@@ -15173,6 +15183,16 @@ describe('createChatSessions mail', () => {
       late: [8],
     },
     {
+      given: 'mail its conversation answered among other mail',
+      arrange: (test) =>
+        test.harness.setAnsweredMessages('host-a', [
+          `${stillOwedLine([5])}\n\n${mailText(8)}\n\n${mailText(9)}\n\n${MAIL_END_LINE}\n\nfix it`,
+        ]),
+      starts: 0,
+      texts: [],
+      late: [8],
+    },
+    {
       given: 'answered mail its log replayed as sent',
       arrange: (test) => {
         test.harness.setAnsweredMessages('host-a', [mailText(8)]);
@@ -15192,7 +15212,7 @@ describe('createChatSessions mail', () => {
         test.harness.setAnsweredMessages('host-a', [mailText(7)]),
       starts: 1,
       texts: [mailText(8)],
-      late: [7],
+      late: [],
     },
     {
       given: 'carried text quoting the mail answered',
@@ -15269,6 +15289,59 @@ describe('createChatSessions mail', () => {
       expect(test.logged).toContain(row.logged);
     }
   });
+
+  it.each([
+    { given: 'another sender', other: mailText(8, { from: 'Worker c' }) },
+    { given: 'another body', other: mailText(8, {}, 'tests fail 8') },
+    { given: 'another time', other: mailText(8, { time: '14:03' }) },
+  ])(
+    'mail_AnsweredIdOfOtherMail_WrittenAndSettled: $given',
+    async ({ other }) => {
+      const test = setUp();
+      test.harness.setAnsweredMessages('host-a', [other]);
+      relaunch(test, []);
+      await flushRestart();
+
+      const settles = settlesOf(test, mailMessage(8));
+      await flushRestart();
+      const [process] = startsOf(test);
+      process.events.activity('working');
+      process.events.entry(userEntry('user-1', mailText(8), 'received'));
+      await flushRestart();
+
+      expect({
+        texts: textsSentBy(test),
+        settles,
+        late: lateIdsOf(test),
+      }).toEqual({ texts: [mailText(8)], settles: [1], late: [] });
+    },
+  );
+
+  it.each([
+    { given: 'another sender', other: mailText(8, { from: 'Worker c' }) },
+    { given: 'another body', other: mailText(8, {}, 'tests fail 8') },
+    { given: 'another time', other: mailText(8, { time: '14:03' }) },
+  ])(
+    'mail_AnsweredIdOfOtherMailThanALead_LeadWritten: $given',
+    async ({ other }) => {
+      const test = setUp();
+      test.harness.setAnsweredMessages('host-a', [other]);
+      test.chat.addSendPrefix(mailPrefix(8));
+      relaunch(test, []);
+      await flushRestart();
+
+      await test.chat.send(ROW_ID, { text: 'fix it', images: [] });
+      await flushRestart();
+
+      expect({
+        texts: textsSentBy(test),
+        late: lateIdsOf(test),
+      }).toEqual({
+        texts: [`${mailText(8)}\n\n${MAIL_END_LINE}\n\nfix it`],
+        late: [],
+      });
+    },
+  );
 
   it.each([
     {
