@@ -9,13 +9,9 @@ const SYSCTL: Command = [
   '/usr/sbin/sysctl',
   ['hw.memsize', 'vm.swapusage', 'kern.memorystatus_vm_pressure_level'],
 ];
-const ACCELERATORS: Command = [
+const GPU: Command = [
   '/usr/sbin/ioreg',
-  ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator'],
-];
-const GPU_CLIENTS: Command = [
-  '/usr/sbin/ioreg',
-  ['-r', '-d', '1', '-w', '0', '-c', 'AGXDeviceUserClient'],
+  ['-r', '-l', '-d', '2', '-w', '0', '-c', 'IOAccelerator'],
 ];
 const NETSTAT: Command = ['/usr/sbin/netstat', ['-ibn']];
 const BLOCK_STORAGE: Command = [
@@ -24,6 +20,21 @@ const BLOCK_STORAGE: Command = [
 ];
 
 type Command = [program: string, args: string[]];
+
+const ACCELERATOR = [
+  '+-o AGXAcceleratorG14X  <class AGXAcceleratorG14X, id 0x1000003af, registered, matched, active, busy 0 (10793 ms), retain 84>',
+  '  | {',
+  '  |   "PerformanceStatistics" = {"Tiler Utilization %"=17,"Device Utilization %"=37}',
+  '  | }',
+  '  | ',
+].join('\n');
+const AGX_CLIENT = [
+  '  +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x100001519, !registered, !matched, active, busy 0, retain 5>',
+  '      {',
+  '        "AppUsage" = ({"API"="Metal","lastSubmittedTime"=1583569048947875,"accumulatedGPUTime"=5000})',
+  '        "IOUserClientCreator" = "pid 300, claude"',
+  '      }',
+].join('\n');
 
 const SYSCTL_STDOUT = [
   'hw.memsize: 8589934592',
@@ -52,14 +63,7 @@ const STDOUTS: [Command, string][] = [
     ].join('\n'),
   ],
   [SYSCTL, SYSCTL_STDOUT],
-  [
-    ACCELERATORS,
-    '+-o AGXAcceleratorG14X  <class AGXAcceleratorG14X>\n    "PerformanceStatistics" = {"Device Utilization %"=37}',
-  ],
-  [
-    GPU_CLIENTS,
-    '+-o AGXDeviceUserClient  <class AGXDeviceUserClient>\n    "AppUsage" = ({"API"="Metal","accumulatedGPUTime"=5000})\n    "IOUserClientCreator" = "pid 300, claude"',
-  ],
+  [GPU, `${ACCELERATOR}\n${AGX_CLIENT}`],
   [
     NETSTAT,
     [
@@ -141,6 +145,25 @@ describe('createMacSystemStats', () => {
     });
   });
 
+  it('processes_RunsPsAlone', async () => {
+    const processes = machine();
+    const stats = createMacSystemStats(processes, () => CPUS);
+
+    const list = await stats.processes();
+
+    expect(processes.runs.map((run) => [run.command, run.args])).toEqual([PS]);
+    expect(list.map(({ pid }) => pid)).toEqual([1, 300]);
+  });
+
+  it('processes_RejectsWhenPsFails', async () => {
+    const stats = createMacSystemStats(
+      machine([PS, exited(1, '', 'ps: boom')]),
+      () => CPUS,
+    );
+
+    await expect(stats.processes()).rejects.toThrow(/\/bin\/ps.*: ps: boom$/);
+  });
+
   it.each<{
     name: string;
     failure: [Command, ProcessResult | Error];
@@ -178,22 +201,20 @@ describe('createMacSystemStats', () => {
       expected: { memory: { totalBytes: 8589934592 } },
     },
     {
-      name: 'the IOAccelerator ioreg exits 1',
-      failure: [ACCELERATORS, exited(1, '')],
+      name: 'the GPU ioreg exits 1',
+      failure: [GPU, exited(1, '')],
       expected: {
         gpuPercent: null,
-        processes: [{ gpuTimeNs: 0 }, { gpuTimeNs: 5000 }],
+        processes: [{ gpuTimeNs: null }, { gpuTimeNs: null }],
       },
     },
     {
-      name: 'the AGXDeviceUserClient ioreg exits 1',
-      failure: [GPU_CLIENTS, exited(1, '')],
-      expected: { processes: [{ gpuTimeNs: null }, { gpuTimeNs: null }] },
-    },
-    {
-      name: 'the AGXDeviceUserClient ioreg prints nothing',
-      failure: [GPU_CLIENTS, exited(0, '')],
-      expected: { processes: [{ gpuTimeNs: null }, { gpuTimeNs: null }] },
+      name: 'the GPU ioreg lists no AGX client',
+      failure: [GPU, exited(0, ACCELERATOR)],
+      expected: {
+        gpuPercent: 37,
+        processes: [{ gpuTimeNs: null }, { gpuTimeNs: null }],
+      },
     },
   ])(
     'sample_ReadingFailure ($name resolves)',

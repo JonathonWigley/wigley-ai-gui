@@ -5,7 +5,8 @@ import {
   spawn,
   type SpawnOptions as NodeSpawnOptions,
 } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { closeSync, constants, existsSync, mkdirSync, openSync } from 'node:fs';
+import { access } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import type { Files } from '../../contracts/files';
@@ -44,7 +45,7 @@ export type StartProgram = (
 
 export interface NodeProcessesDeps {
   files: Pick<Files, 'stat'>;
-  paths: Pick<Paths, 'expandTilde' | 'join'>;
+  paths: Pick<Paths, 'expandTilde' | 'isAbsolute' | 'join'>;
   os: OsName;
   homeDir: string;
   programs: PlatformPrograms;
@@ -57,19 +58,22 @@ export interface NodeProcessesDeps {
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-// What Node starts for one program, and the lookup cache's key for its path;
-// null when nothing was cached.
+// What Node starts for one program, the lookup cache's key for its path (null
+// when nothing was cached), and the `argv0` it starts with when that is not
+// `file`.
 interface Launch extends ProgramLaunch {
   cacheKey: string | null;
+  argv0?: string;
 }
 
 type RunChild = ChildProcessByStdio<Writable | null, Readable, Readable>;
 
 // Turns a command into what Node starts.
 interface Launcher {
-  // Off Windows, `command` and `args` as given, at once. On Windows, after a
-  // PATH × PATHEXT lookup in `env`, the found file (else `command` as given)
-  // through `shimLaunch`; rejects when `shimLaunch` throws.
+  // Off Windows, at once: the cached file of a bare `command` with `command`
+  // as `argv0`, else `command` as given. On Windows, after a PATH × PATHEXT
+  // lookup in `env`, the found file (else `command` as given) through
+  // `shimLaunch`; rejects when `shimLaunch` throws.
   launch(
     command: string,
     args: readonly string[],
@@ -99,14 +103,20 @@ interface Launcher {
 // during the lookup starts nothing, a spawn's `write` and `endInput` before
 // the start are applied in order once it starts, and its `kill` before the
 // start starts nothing and closes with that signal. An argument cmd.exe cannot
-// pass fails the start with `shimLaunch`'s message. Off Windows, Node's own
-// PATH search finds the command. `resolveProgram` reads `programSetting`, else
-// looks up the platform's candidates in the app's PATH at each call.
+// pass fails the start with `shimLaunch`'s message.
+// Off Windows a command holding `/`, or one whose env has no PATH, starts as
+// given. A bare name starts as given too, Node's own PATH search finding it,
+// while its file is looked up in the background; later starts over the same
+// PATH start that file, with the name as `argv0`, until a start of it fails or
+// the file is gone. A file is kept only when it is absolute and executable and
+// no relative PATH entry comes before its folder.
+// `resolveProgram` reads `programSetting`, else looks up the platform's
+// candidates in the app's PATH at each call.
 export function createNodeProcesses(deps: NodeProcessesDeps): ProcessRunner {
   const start: StartProgram =
     deps.start ?? ((file, args, options) => spawn(file, args, options));
   const launcher =
-    deps.os === 'windows' ? windowsLauncher(deps) : directLauncher();
+    deps.os === 'windows' ? windowsLauncher(deps) : directLauncher(deps);
   return {
     run: (command, args, options) =>
       runToEnd(launcher, start, deps.os, command, args, options),
@@ -144,15 +154,85 @@ function searchIn(deps: NodeProcessesDeps, env: Environment): ProgramSearch {
   };
 }
 
-function directLauncher(): Launcher {
+function directLauncher(deps: NodeProcessesDeps): Launcher {
+  // Found paths by command and PATH; a miss is not kept.
+  const found = new Map<string, string>();
+  const lookingUp = new Set<string>();
+  const lookUp = async (
+    key: string,
+    command: string,
+    search: ProgramSearch,
+  ) => {
+    lookingUp.add(key);
+    const file = await findProgram(command, search, deps.files);
+    if (
+      file !== null &&
+      (await isKeepable(file, command, search, deps.paths))
+    ) {
+      found.set(key, file);
+    }
+    lookingUp.delete(key);
+  };
   return {
-    launch: (command, args) => ({
-      file: command,
-      args: [...args],
-      windowsVerbatimArguments: false,
-      cacheKey: null,
-    }),
-    forget: () => {},
+    launch(command, args, env) {
+      const asGiven: Launch = {
+        file: command,
+        args: [...args],
+        windowsVerbatimArguments: false,
+        cacheKey: null,
+      };
+      const search = searchIn(deps, env);
+      if (command.includes('/') || !search.path) {
+        return asGiven;
+      }
+      const key = JSON.stringify([command, search.path]);
+      const file = found.get(key);
+      if (file !== undefined) {
+        if (existsSync(file)) {
+          return { ...asGiven, file, argv0: command, cacheKey: key };
+        }
+        found.delete(key);
+      }
+      if (!lookingUp.has(key)) {
+        void lookUp(key, command, search);
+      }
+      return asGiven;
+    },
+    forget: forgetIn(found),
+  };
+}
+
+// Whether a POSIX PATH search from any folder would also start `file`, which a
+// lookup of `command` in the app's folder found in `search`'s PATH.
+async function isKeepable(
+  file: string,
+  command: string,
+  search: ProgramSearch,
+  paths: NodeProcessesDeps['paths'],
+): Promise<boolean> {
+  if (!paths.isAbsolute(file)) {
+    return false;
+  }
+  for (const folder of (search.path ?? '').split(':')) {
+    // A relative or empty entry names a folder below the child's own.
+    if (!paths.isAbsolute(folder)) {
+      return false;
+    }
+    if (paths.join(folder, command) === file) {
+      break;
+    }
+  }
+  return access(file, constants.X_OK).then(
+    () => true,
+    () => false,
+  );
+}
+
+function forgetIn(found: Map<string, string>): Launcher['forget'] {
+  return (launch) => {
+    if (launch.cacheKey !== null) {
+      found.delete(launch.cacheKey);
+    }
   };
 }
 
@@ -179,12 +259,13 @@ function windowsLauncher(deps: NodeProcessesDeps): Launcher {
         cacheKey: found.has(key) ? key : null,
       };
     },
-    forget(launch) {
-      if (launch.cacheKey !== null) {
-        found.delete(launch.cacheKey);
-      }
-    },
+    forget: forgetIn(found),
   };
+}
+
+// The `argv0` option of `launch`'s start, left out when it has none.
+function argv0Of(launch: Launch): Pick<NodeSpawnOptions, 'argv0'> {
+  return launch.argv0 === undefined ? {} : { argv0: launch.argv0 };
 }
 
 // Calls `begin` with the launch, at once when it is ready; `fail` hears a
@@ -240,6 +321,7 @@ function spawnStreaming(
         // Off Windows the flag does nothing; on it, no console window flashes.
         windowsHide: true,
         windowsVerbatimArguments: launch.windowsVerbatimArguments,
+        ...argv0Of(launch),
       }) as ChildProcessWithoutNullStreams;
     } catch (error) {
       // A spawn that throws (EINVAL, or EAGAIN on fork) rather than emitting `error`.
@@ -343,6 +425,7 @@ function startDetached(
           stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd],
           windowsHide: true,
           windowsVerbatimArguments: launch.windowsVerbatimArguments,
+          ...argv0Of(launch),
         });
       } catch (error) {
         // A spawn that throws (EINVAL, or EAGAIN on fork) rather than emitting `error`.
@@ -403,6 +486,7 @@ function runToEnd(
           // flashes.
           windowsHide: true,
           windowsVerbatimArguments: launch.windowsVerbatimArguments,
+          ...argv0Of(launch),
         }) as RunChild;
       } catch (error) {
         // A spawn that throws (EINVAL, or EAGAIN on fork) rather than

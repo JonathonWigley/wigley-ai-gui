@@ -200,6 +200,7 @@ describe('createConflictSender', () => {
       noteTouched: () => undefined,
       uncommittedByOthers: () => [],
       projectOfClone: async () => 'app',
+      freshen: async () => undefined,
     };
     const conflicts = createConflictSender({
       send: async (request) => {

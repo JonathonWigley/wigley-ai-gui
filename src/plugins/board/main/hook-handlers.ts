@@ -31,7 +31,7 @@ export interface HookHandlersDeps {
   readonly claims: Pick<Claims, 'covering'>;
   readonly feed: Pick<
     BoardFeed,
-    'noteTouched' | 'uncommittedByOthers' | 'projectOfClone'
+    'noteTouched' | 'uncommittedByOthers' | 'projectOfClone' | 'freshen'
   >;
   readonly conflicts: ConflictSender;
   readonly git: Pick<Git, 'topLevel'>;
@@ -179,20 +179,39 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     });
   };
 
+  const touchesByOthers = (rowId: string, path: RootedPath) =>
+    deps.feed.uncommittedByOthers(
+      rowId,
+      path.root,
+      [path.relative],
+      path.match,
+    );
+
+  // The feed misses a commit made by hand or by a session it does not tie to
+  // the clone, so a clone is read again before a warning names a file in it.
+  const freshenNamed = async (
+    rowId: string,
+    touched: readonly RootedPath[],
+  ): Promise<void> => {
+    const named = touched.filter(
+      (path) => touchesByOthers(rowId, path).length > 0,
+    );
+    const roots = new Set(named.map(({ root }) => root));
+    await Promise.all([...roots].map((root) => deps.feed.freshen(root)));
+  };
+
   const touchLines = (
     rowId: string,
     path: RootedPath,
     realCwd: string,
   ): string[] =>
-    deps.feed
-      .uncommittedByOthers(rowId, path.root, [path.relative], path.match)
-      .map((touch) => {
-        void deps.conflicts.overlap([rowId, touch.rowId], touch.path, {
-          touch: { rowId: touch.rowId, root: path.root, path: touch.path },
-        });
-        const file = paths.join(path.root, touch.path);
-        return `Board: ${shownPath(file, realCwd)} has uncommitted changes from "${deps.title(touch.rowId)}" — ask them with send_message before you change or commit it.`;
+    touchesByOthers(rowId, path).map((touch) => {
+      void deps.conflicts.overlap([rowId, touch.rowId], touch.path, {
+        touch: { rowId: touch.rowId, root: path.root, path: touch.path },
       });
+      const file = paths.join(path.root, touch.path);
+      return `Board: ${shownPath(file, realCwd)} has uncommitted changes from "${deps.title(touch.rowId)}" — ask them with send_message before you change or commit it.`;
+    });
 
   const warningLines = async (
     session: AgentSession,
@@ -202,6 +221,7 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     if (touched.length === 0) {
       return [];
     }
+    await freshenNamed(session.id, touched);
     const ownProject = deps.project(session.id);
     const realCwd = (await realPathOrNull(request.cwd))?.path ?? request.cwd;
     const lines: string[] = [];

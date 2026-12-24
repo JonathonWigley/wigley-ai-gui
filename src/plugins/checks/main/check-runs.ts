@@ -13,6 +13,7 @@ import {
 import { errorText } from '../../../shared/error-text';
 import { CHAT_PREVIEW_HOST_ID, type ChatAgentEvent } from '../../chat/contract';
 import type { UncountedReason, UncountedRun } from '../contract';
+import { liveStateKey } from './check-runs-key';
 import { commitLinesOf, runsCommitCommand } from './commit-commands';
 import { fullPathOf } from './full-path';
 
@@ -68,8 +69,9 @@ export interface CheckRunsDeps {
     | 'resolveCommit'
     | 'worktrees'
   >;
-  // Tells a removed root's failed read from any other.
-  files: Pick<Files, 'stat'>;
+  // Tells a removed root's failed read from any other, and reads a root's
+  // live state key.
+  files: Pick<Files, 'stat' | 'read' | 'modified'>;
   entries: ListSlotReader<ChatEntry>;
   paths: Pick<
     Paths,
@@ -136,6 +138,8 @@ interface RootRecord {
   mainClone: string | null;
   lastHead: string | null;
   lastBranch: string | null;
+  // `liveStateKey` as it was before the read that set the last good values.
+  liveKey: string | null;
   // A read found a main tree, or a read after a good one rejected with the
   // root's folder gone: no later read can change its live state.
   isFinished: boolean;
@@ -215,7 +219,8 @@ interface LocatedMatch {
 // written file's clone (a replayed write included) and each run's. Each root
 // keeps its last good live read: its main clone when it is a linked worktree,
 // and its HEAD and branch. The read runs when the root joins and again at
-// every settled Bash call of the session, whatever its command, until a read
+// every settled Bash call of the session, whatever its command, unless the
+// root's `liveStateKey` is the last good read's, until a read
 // finds the root a main tree, or a read after a good one fails with the root's
 // folder gone; a read that fails or finds no HEAD keeps the values before it,
 // and a failed read is logged unless the folder is gone. Only `sessionOpened`
@@ -706,6 +711,7 @@ async function joinRoot(
     mainClone: null,
     lastHead: null,
     lastBranch: null,
+    liveKey: null,
     isFinished: false,
     isReadFailureLogged: false,
     liveRead: Promise.resolve(),
@@ -716,18 +722,24 @@ async function joinRoot(
 }
 
 // Reads the root's live state once its previous read is done, so reads apply
-// in call order. Never rejects: a read that fails, or finds no HEAD, keeps the
-// values before it, so the read in the call that removes a worktree's folder
-// leaves the last good one. A failed read is logged while the folder is there,
-// once until a read succeeds again; with the folder gone it is silent, and finishes a root that had a good read,
-// so a removed worktree is not read again. A root with no good read yet keeps
-// being read, since its folder may come back.
+// in call order; with its `liveStateKey` unchanged it runs no git. Never
+// rejects: a read that fails, or finds no HEAD, keeps the values before it, so
+// the read in the call that removes a worktree's folder leaves the last good
+// one. A failed read is logged while the folder is there, once until a read
+// succeeds again; with the folder gone it is silent, and finishes a root that
+// had a good read, so a removed worktree is not read again. A root with no good
+// read yet keeps being read, since its folder may come back.
 function readLiveState(
   deps: Pick<CheckRunsDeps, 'git' | 'paths' | 'files' | 'log'>,
   sessionId: string,
   known: RootRecord,
 ): Promise<void> {
   const read = known.liveRead.then(async () => {
+    // Before the git reads, so a change during them shows at the next call.
+    const key = await liveStateKey(deps, known.root);
+    if (key !== null && key === known.liveKey) {
+      return;
+    }
     try {
       const [trees, head] = await Promise.all([
         deps.git.worktrees(known.root),
@@ -747,6 +759,7 @@ function readLiveState(
         known.mainClone = mainClone;
         known.lastHead = head;
         known.lastBranch = own?.branch ?? null;
+        known.liveKey = key;
       }
     } catch (error) {
       if (!(await isFolderGone(deps.files, known.root))) {

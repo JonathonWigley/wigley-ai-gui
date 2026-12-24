@@ -25,6 +25,8 @@ import { folderHolding, type RealPathDeps, realPathOf } from './real-paths';
 
 // The shortest time between the starts of two git reads of one clone.
 export const GIT_READ_WINDOW_MS = 2_000;
+// The longest `freshen` waits, inside the edit hook's own 3 s.
+export const FRESHEN_WAIT_MS = 1_000;
 
 const LEDGER_WRITER_LOCK = 'ledger writer lock';
 const OUTSIDE_HOLDER = 'a session outside the app';
@@ -39,7 +41,8 @@ export interface BoardSessionFacts {
   readonly closed: boolean;
 }
 
-// `onAgentEvent` hears chat's replayed agent events too.
+// `onAgentEvent` hears chat's replayed agent events too; `onTurnFinished`
+// names each row whose turn ended.
 export interface BoardFeedDeps {
   readonly git: Pick<
     Git,
@@ -70,7 +73,7 @@ export interface BoardFeedDeps {
   claims(): Promise<readonly Claim[]>;
   lockRecord(): Promise<LockRecord | null>;
   onAgentEvent(listener: (event: ChatAgentEvent) => void): Disposable;
-  onRowChanged(listener: (rowId: string) => void): Disposable;
+  onTurnFinished(listener: (rowId: string) => void): Disposable;
 }
 
 // A file `/`-separated below `root`, the top folder of the clone holding it.
@@ -81,18 +84,28 @@ export interface RootedFile {
 
 // At most one git read starts per root per GIT_READ_WINDOW_MS. A row's root is
 // its pool lease's clone, else the clone holding its folder; a write is kept
-// in the clone holding the written file, whichever clone that is.
+// in the clone holding the written file, whichever clone that is. Outside
+// `refresh` and `freshen` a root is read only while it holds a kept touch:
+// after a write in it, and after a row whose root it is, or who wrote in it,
+// is tracked, starts or ends a turn, finishes a background task or finishes a
+// tool call that may change git (one not started as `readsOnly` or as an app
+// tool).
 export interface BoardFeed {
   track(rowId: string, folder: string | null): void;
   untrack(rowId: string): void;
   // The tracked rows of `project`, every project's for null, in attention
-  // order, from the last git reads and claim read; never waits.
+  // order, from the last git reads and claim read; never waits. Without a
+  // `refresh`, git facts of a root nobody wrote in may be missing or old.
   rows(project: string | null): BoardRow[];
   locks(): BoardLock[];
   // Reads the claims, the ledger writer lock, and the git state of the roots of `project`'s rows
   // (every root for null); resolves once each root had a read that started at
   // or after the call. Never rejects.
   refresh(project: string | null): Promise<void>;
+  // Reads the git state of `root` unless its last read started within
+  // GIT_READ_WINDOW_MS, waiting for a read already running. Never rejects;
+  // resolves after FRESHEN_WAIT_MS at the latest, the last read then standing.
+  freshen(root: string): Promise<void>;
   // Records the agent's write now of each file, for a tracked row.
   noteTouched(
     rowId: string,
@@ -123,7 +136,8 @@ export interface BoardFeed {
 // The git reads of one root.
 interface RootReads {
   lastStartAt: number | null;
-  isReading: boolean;
+  // The read running now; it never rejects.
+  reading: Promise<void> | null;
   timer: number | null;
   // Resolved once the next read that starts settles.
   waiting: (() => void)[];
@@ -142,6 +156,8 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
   const gitStates = new Map<string, GitFolderState>();
   const reads = new Map<string, RootReads>();
   const inFlight = new Set<Promise<unknown>>();
+  // Row id → its running tool calls that cannot change git.
+  const quietCalls = new Map<string, Set<string>>();
   let claims: readonly Claim[] = [];
   let lockRecord: LockRecord | null = null;
   let isStopped = false;
@@ -154,16 +170,15 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
   // Lease clone path → its real path, as touches' roots are; absent until the
   // lookup lands, the path itself when it fails.
   const leaseRoots = new Map<string, string>();
-  const resolvingLeases = new Set<string>();
+  const resolvingLeases = new Map<string, Promise<void>>();
 
   // The lease's real path; null while it is looked up, which reads that
-  // clone once it lands.
+  // clone, if touched, once it lands.
   const leaseRootOf = (path: string): string | null => {
     const real = leaseRoots.get(path);
     if (real !== undefined || resolvingLeases.has(path)) {
       return real ?? null;
     }
-    resolvingLeases.add(path);
     const lookUp = realPathOf(deps, path)
       .then(
         (resolved) => resolved.path,
@@ -175,8 +190,11 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       .then((root) => {
         leaseRoots.set(path, root);
         resolvingLeases.delete(path);
-        void readRoot(root);
+        if (holdsTouch(tracker.byRoot(), root)) {
+          void readRoot(root);
+        }
       });
+    resolvingLeases.set(path, lookUp);
     keepUntilSettled(lookUp);
     return null;
   };
@@ -241,7 +259,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     if (rootReads === undefined) {
       rootReads = {
         lastStartAt: null,
-        isReading: false,
+        reading: null,
         timer: null,
         waiting: [],
       };
@@ -255,7 +273,6 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     rootReads.waiting = [];
     const readAt = clock.now();
     rootReads.lastStartAt = readAt;
-    rootReads.isReading = true;
     const read = readGitFolder(git, root, readAt)
       .then(
         (state) => {
@@ -267,19 +284,20 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
           log(`board git read failed for ${root}: ${errorText(error)}`),
       )
       .finally(() => {
-        rootReads.isReading = false;
+        rootReads.reading = null;
         for (const resolve of waiters) {
           resolve();
         }
         startWhenDue(root, rootReads);
       });
+    rootReads.reading = read;
     keepUntilSettled(read);
   };
 
   // Starts the root's next read for its waiting asks, now or at the end of
   // the window, once no read runs.
   function startWhenDue(root: string, rootReads: RootReads): void {
-    const isIdle = !rootReads.isReading && rootReads.timer === null;
+    const isIdle = rootReads.reading === null && rootReads.timer === null;
     if (isStopped || !isIdle || rootReads.waiting.length === 0) {
       return;
     }
@@ -308,14 +326,31 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       startWhenDue(root, rootReads);
     });
 
-  // The row's root and every root it wrote a kept touch in.
+  const readUnlessRecent = (root: string): Promise<void> => {
+    const { reading, lastStartAt } = readsOf(root);
+    const isRecent =
+      lastStartAt !== null && clock.now() - lastStartAt < GIT_READ_WINDOW_MS;
+    return reading ?? (isRecent ? Promise.resolve() : readRoot(root));
+  };
+
+  // Reads `project`'s roots once every lease clone is looked up.
+  const readProjectRoots = async (project: string | null): Promise<void> => {
+    rootsOf(project);
+    if (resolvingLeases.size > 0) {
+      await Promise.all(resolvingLeases.values());
+    }
+    await Promise.all([...rootsOf(project)].map(readRoot));
+  };
+
+  // Of the row's root and every root it wrote in, those holding a kept touch.
   const readRowRoots = (rowId: string): void => {
     const toRead = new Set<string>();
+    const touchedByRoot = tracker.byRoot();
     const root = rowRoot(rowId);
-    if (root !== null) {
+    if (root !== null && holdsTouch(touchedByRoot, root)) {
       toRead.add(root);
     }
-    for (const [touchedRoot, touches] of tracker.byRoot()) {
+    for (const [touchedRoot, touches] of touchedByRoot) {
       if (touches.some((touch) => touch.rowId === rowId)) {
         toRead.add(touchedRoot);
       }
@@ -375,9 +410,38 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     };
   };
 
+  const readTrackedRow = (rowId: string): void => {
+    if (tracked.has(rowId)) {
+      readRowRoots(rowId);
+    }
+  };
+
+  const noteQuietCall = (rowId: string, toolUseId: string): void => {
+    if (tracked.has(rowId)) {
+      const calls = quietCalls.get(rowId) ?? new Set<string>();
+      quietCalls.set(rowId, calls.add(toolUseId));
+    }
+  };
+
   // A write in no clone, or by a row not tracked once its clone is known, is
   // dropped.
   const heardAgentEvent = ({ sessionId, event }: ChatAgentEvent): void => {
+    if (event.type === 'toolStarted') {
+      if (event.readsOnly === true || event.appTool !== undefined) {
+        noteQuietCall(sessionId, event.toolUseId);
+      }
+      return;
+    }
+    if (event.type === 'toolFinished') {
+      if (quietCalls.get(sessionId)?.delete(event.toolUseId) !== true) {
+        readTrackedRow(sessionId);
+      }
+      return;
+    }
+    if (event.type === 'turnStarted' || event.type === 'taskFinished') {
+      readTrackedRow(sessionId);
+      return;
+    }
     if (event.type !== 'fileWritten') {
       return;
     }
@@ -436,11 +500,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
 
   const subscriptions = [
     deps.onAgentEvent(heardAgentEvent),
-    deps.onRowChanged((rowId) => {
-      if (tracked.has(rowId)) {
-        readRowRoots(rowId);
-      }
-    }),
+    deps.onTurnFinished(readTrackedRow),
   ];
 
   return {
@@ -469,6 +529,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     untrack(rowId) {
       tracked.delete(rowId);
       roots.delete(rowId);
+      quietCalls.delete(rowId);
     },
     rows(project) {
       const built = buildBoardRows(
@@ -496,12 +557,16 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       if (isStopped) {
         return;
       }
-      await Promise.all([
-        readClaims(),
-        readLock(),
-        ...[...rootsOf(project)].map(readRoot),
-      ]);
+      await Promise.all([readClaims(), readLock(), readProjectRoots(project)]);
     },
+    freshen: (root) =>
+      new Promise((resolve) => {
+        const giveUp = timers.set(resolve, FRESHEN_WAIT_MS);
+        void readUnlessRecent(root).then(() => {
+          timers.clear(giveUp);
+          resolve();
+        });
+      }),
     noteTouched(rowId, agentId, files) {
       if (!tracked.has(rowId)) {
         return;
@@ -579,6 +644,14 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       }
     },
   };
+}
+
+// A root whose touches were all committed keeps an empty list.
+function holdsTouch(
+  touchedByRoot: ReadonlyMap<string, readonly Touch[]>,
+  root: string,
+): boolean {
+  return (touchedByRoot.get(root)?.length ?? 0) > 0;
 }
 
 // One git read of the clone at `root`; `unpushedPaths` runs only when the

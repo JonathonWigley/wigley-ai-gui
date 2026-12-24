@@ -143,6 +143,18 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
         ],
         packages: ['node:'],
       },
+      // Moves the HEAD and branch of real temporary worktrees under the runs that read them.
+      'src/plugins/checks/main/check-runs-key.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/plugins/chat/contract.ts',
+          'src/plugins/checks/contract.ts',
+          'src/plugins/checks/main',
+          'src/plugins/checks/main/git-repos.test-support.ts',
+        ],
+        packages: ['node:'],
+      },
       // Removes a clone's folder under the commits it reads.
       'src/plugins/checks/main/commit-push-state.test.ts': {
         layers: [

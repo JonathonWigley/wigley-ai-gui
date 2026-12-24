@@ -47,8 +47,12 @@ clone holding its folder.
 
 Inputs are read, never written: chat's session state, sessions' activity, workflow flows, the unity pool snapshot,
 `managers.everyRow`, git through the app's git service and the ledger writer lock through `decision lock-holder` (Locks).
-Git is read on change, at most once per two seconds per root. At most 200 paths are listed per row, with a count of the
-rest.
+A `refresh` (`read_board` and the drive reads) reads git fresh. Otherwise a clone is read only while it holds an
+uncommitted write of a session: after a write there, and after a session in it, or one that wrote there, is opened,
+starts or ends a turn, finishes a background task or finishes a tool call that may change git (not a read-only tool or
+one of the app's own), and before an edit warning names a file in it. So the board's last reads may lack, or hold old,
+git facts of a clone nobody wrote in. At most one read starts per two seconds per root. At most 200 paths are listed per
+row, with a count of the rest.
 
 ## Locks
 
@@ -86,7 +90,8 @@ show on the board read-only.
 The board attributes each uncommitted file to the session whose agent wrote it: from chat's file-written agent events
 for app-run sessions, and from the edit hook for terminal sessions. Each touch is kept in the clone holding the file,
 whichever clone, worktree or submodule that is, not the clone the session started in, and that clone's git is read
-after the write. A touch whose file git no longer reports as changed is dropped.
+after the write and again as The board says, until a read drops its last touch. A touch whose file git no longer
+reports as changed is dropped.
 
 ## The edit warning
 
@@ -95,7 +100,10 @@ and pathspecs), the `auri` plugin's PreToolUse hook (`agent-plugin/scripts/board
 `board.pre` hook handler whether the paths touch another session's claim or uncommitted files, and adds up to five
 warning lines to the agent's context. A commit in a folder the command line does not tell, such as after `cd -` or
 `cd "$(…)"`, is not checked. Each path is checked in the clone holding it, symlinks resolved: that clone's uncommitted
-files, and the claims of that clone's project. A commit's glob pathspec is matched by the claim glob rules against
+files, and the claims of that clone's project. Before a warning names another session's uncommitted file, that clone's
+git is read again, unless its last read started within two seconds or one is still running, which the hook waits for. So
+a file committed by hand before that read is not named. The hook waits one second at most and then warns from the last
+read. A commit's glob pathspec is matched by the claim glob rules against
 both. It never blocks. After an edit, `board.post` records the touch for a terminal
 session. When a claim overlaps another session's live claim, or a warning names another session's claim or
 uncommitted files, and the two sessions are workers of one manager, the board sends that manager a `claim-conflict`

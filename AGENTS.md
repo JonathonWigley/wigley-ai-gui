@@ -404,7 +404,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `sessions.ended`, hands its self-test script), page/ (the session hub's Context section through chat's
                  `addSidePart`: the sources' bar, the window's fill, a row per source that opens into its items),
                  layouts/ (its Layout contract and `default` layout); `docs/features/chat-bar/design.md` § The session hub
-  checks/        manifest.ts, contract.ts (`CheckState`, `RootFacts`, `SessionFacts`, and the `checksMainKey` export `factsOf`; `GateOutcome` lives in the mailbox contract), main/ (`checks-reader.ts`, the reader of the `checks` section of `auri.json`, merged across plugins; `check-runs.ts`: records each session's Bash calls that match a check command, with their kind, root and the root's content id, and the roots the session may change, each with its last good live read (main clone, HEAD, branch), taken when the root joins and at each settled Bash call until a read finds a main tree or, after a good read, fails with the root's folder gone; `session-facts.ts`: answers `factsOf` with each root's branch, base, diff, deleted and skipped tests and commits from git, and each required check kind's state; a linked worktree whose folder is gone reads its commits in its main clone from the last head the runs kept, with no diff or check states): the facts a manager's worker stop gate and a worker's stop event read; `docs/features/worker-stop-gates/design.md`
+  checks/        manifest.ts, contract.ts (`CheckState`, `RootFacts`, `SessionFacts`, and the `checksMainKey` export `factsOf`; `GateOutcome` lives in the mailbox contract), main/ (`checks-reader.ts`, the reader of the `checks` section of `auri.json`, merged across plugins; `check-runs.ts`: records each session's Bash calls that match a check command, with their kind, root and the root's content id, and the roots the session may change, each with its last good live read (main clone, HEAD, branch), taken when the root joins and at each settled Bash call, git run only when the root's live state on disk changed (`check-runs-key.ts`), until a read finds a main tree or, after a good read, fails with the root's folder gone; `session-facts.ts`: answers `factsOf` with each root's branch, base, diff, deleted and skipped tests and commits from git, and each required check kind's state; a linked worktree whose folder is gone reads its commits in its main clone from the last head the runs kept, with no diff or check states): the facts a manager's worker stop gate and a worker's stop event read; `docs/features/worker-stop-gates/design.md`
   live-view/     manifest.ts, contract.ts (the `live-view.picks` slot: each session's stream pick), window-pick.ts (the
                  editor window lookup, the crop and the moved check, and `demoStreamPick`, the window the demo step streams: the Unity editor, else the app's own, as pure functions), playtest-command.ts (a Bash
                  command's playtest signal, a pure function over `src/shared/command-match.ts`), main/ (`live-view-reader.ts`, the reader of the `liveView` section of `auri.json`; the `show_live_view` and `hide_live_view` tools,
@@ -770,8 +770,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  Layout contract and `default` layout); `docs/features/mailbox/design.md`
   board/         manifest.ts (the `claimMinutes` setting), contract.ts (`BoardRow`, `BoardLock`, `Claim`,
                  `boardMainKey`, `BoardHookRequest`), main/ (the board fed from chat's session state, sessions' activity, workflow flows,
-                 `unity-pool.snapshot`, `managers.everyRow` and git through `services.git`, read on change at most once per two
-                 seconds per root; claims in `claims.json`, advisory and timed, an expired one gone from every read at once;
+                 `unity-pool.snapshot`, `managers.everyRow` and git through `services.git`, read fresh at each `refresh`, else only for a
+                 clone holding a session's uncommitted write, after a write, a session opened, a turn's start or end, a finished background task or a
+                 tool call that may change git, or before an edit warning names a file in it, at most once per two seconds per root; claims in `claims.json`, advisory and timed, an expired one gone from every read at once;
                  the ledger writer lock's live holder, read by running `decision lock-holder` at each refresh; the touches, each uncommitted file's writing session; the `read_board`, `claim` and `release_claim` tools; the
                  `board.pre` and `board.post` hook handlers through sessions' `addHookHandler`); `docs/features/board/design.md`
   managers/      manifest.ts (the `managers.toggleManager`, `managers.attach` and `managers.toggleAnswers` commands,
@@ -825,7 +826,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `addBackend`: each kind's command run detached in the game's clone, the run records in plugin data,
                  the progress estimate, cancel)
   system-stats/  manifest.ts, contract.ts (the `system-stats.snapshot` slot), main/ (polls `services.systemStats` while a
-                 page shows the panel, folds two samples into the snapshot with rates, groups and 60 s history, joins
+                 page shows the panel in a visible document, folds two samples into the snapshot with rates, groups and 60 s history, joins
                  `chat.session` pids with `sessions.rows` titles into one group per session's process tree, hands its
                  self-test script), page/ (the right-bar panel through `api.areas.rightBar.contribute` with `focus` and
                  `left`, hidden and shown by `Space v y`), layouts/ (the system-stats Layout contract and the built-in

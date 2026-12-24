@@ -94,7 +94,8 @@ function fixture() {
         ? Promise.reject(new Error('lsof gone'))
         : Promise.resolve(fake.found),
     systemStats: {
-      sample: async () => {
+      sample: () => Promise.reject(new Error('a full sample was taken')),
+      processes: async () => {
         if (fake.sample === 'rejects') {
           throw new Error('ps gone');
         }
@@ -102,9 +103,7 @@ function fixture() {
           await new Promise(() => undefined);
         }
         await fake.sampleWait;
-        return {
-          processes: fake.pids.map((pid) => ({ pid }) as ProcessSample),
-        } as never;
+        return fake.pids.map((pid) => ({ pid }) as ProcessSample);
       },
     },
     files: {

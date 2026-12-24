@@ -94,8 +94,19 @@ function startOnHarness({
           };
         },
       );
+      Object.assign(document, {
+        visibilityState: 'visible',
+        addEventListener: documentEvents.addEventListener.bind(documentEvents),
+        removeEventListener:
+          documentEvents.removeEventListener.bind(documentEvents),
+      });
       return systemStatsPagePart.start(api);
     },
+  };
+  const documentEvents = new FakeElement('#document');
+  const setVisibility = (state: DocumentVisibilityState) => {
+    Object.assign(document, { visibilityState: state });
+    documentEvents.fire('visibilitychange');
   };
   const demoSteps = createDemoStepRegistry<DemoStep>();
   const harness = startPagePart(part, {
@@ -123,6 +134,7 @@ function startOnHarness({
     stored,
     messages,
     enterDemoStep,
+    setVisibility,
   };
 }
 
@@ -379,6 +391,39 @@ describe('systemStatsPagePart', () => {
       ],
       disposals: ['panel'],
     });
+  });
+
+  it.each([
+    {
+      name: 'shown panel',
+      hidden: false,
+      reports: [true, false, true],
+    },
+    { name: 'hidden panel', hidden: true, reports: [false] },
+  ])(
+    'visibilitychange_ReportsWhetherThePanelCanBeSeen: $name',
+    ({ hidden, reports }) => {
+      const { harness, invoked, setVisibility } = startOnHarness({
+        stored: new Map([['hidden', hidden]]),
+      });
+      harness.ready();
+
+      setVisibility('hidden');
+      setVisibility('visible');
+
+      expect(invoked).toEqual(reports.map((shown) => ['setShown', shown]));
+    },
+  );
+
+  it('dispose_StopsListeningForVisibility', async () => {
+    const { harness, invoked, setVisibility } = startOnHarness();
+    harness.ready();
+    await harness.stop();
+    invoked.length = 0;
+
+    setVisibility('hidden');
+
+    expect(invoked).toEqual([]);
   });
 
   // Breaks: a stage that writes `uiState`, a dispose that hides a panel the user had shown or toggled.

@@ -100,7 +100,8 @@ export interface BoardLock {
 
 export interface BoardMainExports {
   // The live sessions of `project`, every project's for null, in attention
-  // order, from the board's last git and claim reads; it never waits.
+  // order, from the board's last git and claim reads; it never waits. Git
+  // facts of a clone no session wrote in may be missing or old.
   rows(project: string | null): readonly BoardRow[];
   locks(): readonly BoardLock[];
 }

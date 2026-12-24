@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProcessInspector } from '../../../contracts/process-inspector';
-import { fakeSystemSample } from '../../../shared/fake-system-stats';
 import {
   fakeDependency,
   startMainPart,
@@ -44,20 +43,17 @@ function startWaits(
     services: {
       processInspector,
       systemStats: {
-        sample: async () => ({
-          ...fakeSystemSample(0),
-          processes: [
-            {
-              pid: SHELL,
-              ppid: 1,
-              name: 'cat',
-              path: '/bin/cat',
-              cpuTimeMs: 3,
-              rssBytes: 1024,
-              gpuTimeNs: null,
-            },
-          ],
-        }),
+        sample: () => Promise.reject(new Error('a full sample was taken')),
+        processes: async () => [
+          {
+            pid: SHELL,
+            ppid: 1,
+            name: 'cat',
+            path: '/bin/cat',
+            cpuTimeMs: 3,
+            rssBytes: 1024,
+          },
+        ],
       },
     },
   });

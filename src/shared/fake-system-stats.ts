@@ -48,11 +48,25 @@ export function fakeSystemSample(elapsedMs: number): SystemSample {
 }
 
 // A SystemStats whose samples are `fakeSystemSample` at the time since it was
-// created, read from `clock`.
+// created, read from `clock`, and whose process lists are those samples'.
 export function createFakeSystemStats(clock: Clock): SystemStats {
   const startedAt = clock.now();
+  const sample = () => fakeSystemSample(clock.now() - startedAt);
   return {
-    sample: () => Promise.resolve(fakeSystemSample(clock.now() - startedAt)),
+    sample: () => Promise.resolve(sample()),
+    processes: () =>
+      Promise.resolve(
+        sample().processes.map(
+          ({ pid, ppid, name, path, cpuTimeMs, rssBytes }) => ({
+            pid,
+            ppid,
+            name,
+            path,
+            cpuTimeMs,
+            rssBytes,
+          }),
+        ),
+      ),
   };
 }
 

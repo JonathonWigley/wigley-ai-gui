@@ -1,11 +1,8 @@
 import type {
   MemoryPressure,
-  ProcessSample,
+  ProcessReading,
   SystemSample,
 } from '../../contracts/system-stats';
-
-// A process as `ps` reads it; GPU time comes from `ioreg`.
-export type ProcessRow = Omit<ProcessSample, 'gpuTimeNs'>;
 
 // `ps -o pid=,ppid=,time=,rss=,comm=`: `time` is `<minutes>:<seconds>.<hundredths>`
 // (minutes past 60 included), `rss` is in KiB, `comm` runs to the line's end.
@@ -26,14 +23,16 @@ const PRESSURE_LEVELS: Record<string, MemoryPressure> = {
 // would count the same bytes again.
 const PHYSICAL_INTERFACE = /^en\d+$/;
 
+// Matches only in an object's own `+-o` line.
+const AGX_CLIENT = /^.*<class AGXDeviceUserClient\b/;
 const ACCUMULATED_GPU_TIME = /"accumulatedGPUTime"=(\d+)/g;
 const BYTES_READ = /"Bytes \(Read\)"=(\d+)/g;
 const BYTES_WRITTEN = /"Bytes \(Write\)"=(\d+)/g;
 
 // One row per process line of `/bin/ps -axww -o pid=,ppid=,time=,rss=,comm=`;
 // any other line is skipped.
-export function parsePs(stdout: string): ProcessRow[] {
-  const rows: ProcessRow[] = [];
+export function parsePs(stdout: string): ProcessReading[] {
+  const rows: ProcessReading[] = [];
   for (const line of stdout.split('\n')) {
     const match = PS_LINE.exec(line);
     if (match === null) {
@@ -114,12 +113,15 @@ export function parseDeviceUtilisation(stdout: string): number | null {
   return highest;
 }
 
-// Each pid's GPU time in ns from `ioreg -c AGXDeviceUserClient`: the sum of
-// `accumulatedGPUTime` over every client the pid created. A client with no
-// usage still lists its pid, with 0.
+// Each pid's GPU time in ns from `ioreg -l -d 2 -c IOAccelerator`: the sum of
+// `accumulatedGPUTime` over every `AGXDeviceUserClient` the pid created; any
+// other object is skipped. A client with no usage still lists its pid, with 0.
 export function parseGpuTimes(stdout: string): Map<number, number> {
   const times = new Map<number, number>();
   for (const block of ioregBlocks(stdout)) {
+    if (!AGX_CLIENT.test(block)) {
+      continue;
+    }
     const creator = /"IOUserClientCreator" = "pid (\d+),/.exec(block);
     if (creator === null) {
       continue;

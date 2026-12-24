@@ -459,7 +459,11 @@ describe('createSessionFacts', () => {
     const entries = store.publish(chatEntriesSlot);
     const runs = createCheckRuns({
       git,
-      files: foldersThere,
+      files: {
+        ...foldersThere,
+        read: () => Promise.reject(new Error('no file')),
+        modified: () => Promise.reject(new Error('no file')),
+      },
       entries: store.read(chatEntriesSlot, 'checks'),
       paths: posixPaths,
       homeDir: '/home/u',

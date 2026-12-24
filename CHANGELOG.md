@@ -12,6 +12,14 @@ changes for the user.
 - A long session whose own restart failed is compacted at its next rest, and is asked for no second note before that compaction.
 - A long session writes no restart note just before its chat is cleared, as at the move into make.
 
+## 1.141.5 — 2026-12-23
+
+### Fixed
+
+- The app starts far fewer short-lived processes: on macOS it finds a program such as `git` once instead of trying every folder of the search path at each run, and it asks git which clone a folder is in only when the folders on disk changed.
+- The system stats panel stops reading while the Auri window is minimised or fully covered; its graphs start fresh when you come back. On macOS, it runs fewer commands per reading, and the watch for stuck background tasks reads only the process list.
+- The board and the checks read git again only after something that can have changed it, not on every change of a session's state or every shell command.
+
 ## 1.141.4 — 2026-12-23
 
 ### Fixed

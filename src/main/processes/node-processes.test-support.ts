@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import type { ProcessRunner } from '../../contracts/processes';
 import { osPlatform } from '../../shared/os-platform';
@@ -25,4 +26,28 @@ export function hostNodeProcesses(
     programSetting: () => '',
     ...overrides,
   });
+}
+
+// `hostNodeProcesses` recording what each start is handed and every path its
+// lookups `stat`.
+export function recordingNodeProcesses() {
+  const starts: { file: string; argv0: string | undefined }[] = [];
+  const statted: string[] = [];
+  const files = createNodeFiles({
+    trashItem: () => Promise.reject(new Error('no process test trashes')),
+    os: osPlatform(process.platform),
+  });
+  const runner = hostNodeProcesses({
+    files: {
+      stat: (file) => {
+        statted.push(file);
+        return files.stat(file);
+      },
+    },
+    start: (file, args, options) => {
+      starts.push({ file, argv0: options.argv0 });
+      return spawn(file, args, options);
+    },
+  });
+  return { runner, starts, statted };
 }

@@ -113,8 +113,8 @@ export function createWaitedWork(deps: WaitedWorkDeps): WaitedWork {
 
   async function sampled(): Promise<ProcessSample[] | null> {
     try {
-      const { processes } = await deps.systemStats.sample();
-      return processes;
+      const processes = await deps.systemStats.processes();
+      return processes.map((process) => ({ ...process, gpuTimeNs: null }));
     } catch (error) {
       log(`waited work: processes not sampled: ${errorText(error)}`);
       return null;

@@ -74,6 +74,9 @@ let claims: Claims;
 let nextHex: number;
 // Clone → the touches below it.
 let touches: Record<string, Touch[]>;
+// What `freshen` turns `touches` into; null leaves them.
+let touchesOnceFresh: Record<string, Touch[]> | null;
+let freshened: string[];
 let noted: { rowId: string; agentId: string; files: readonly RootedFile[] }[];
 let overlaps: OverlapCall[];
 let logs: string[];
@@ -98,6 +101,10 @@ function deps(): HookHandlersDeps {
           return touch.rowId !== rowId && isAsked;
         }),
       projectOfClone: async (root) => CLONES[root] ?? null,
+      async freshen(root) {
+        freshened.push(root);
+        touches = touchesOnceFresh ?? touches;
+      },
     },
     conflicts: {
       async overlap(rowIds, target, source) {
@@ -165,6 +172,8 @@ beforeEach(() => {
     claimMinutes: () => 30,
   });
   touches = {};
+  touchesOnceFresh = null;
+  freshened = [];
   noted = [];
   overlaps = [];
   logs = [];
@@ -314,6 +323,33 @@ describe('createHookHandlers', () => {
     const lines = String(reply.text).split('\n');
     expect(lines).toHaveLength(MAX_WARNING_LINES + 1);
     expect(lines.at(-1)).toBe('… and 1 more.');
+  });
+
+  it.each<{
+    name: string;
+    touched: Record<string, Touch[]>;
+    read: string[];
+  }>([
+    {
+      name: 'a file committed since the last read',
+      touched: { '/r/app': [touchBy('rB', 'src/a.ts')] },
+      read: ['/r/app'],
+    },
+    {
+      name: 'a file nobody else holds',
+      touched: { '/r/app': [touchBy('rB', 'docs/notes.md')] },
+      read: [],
+    },
+  ])('pre_FreshensOnlyAClone_WhoseFileItWouldName: $name', async (row) => {
+    touches = row.touched;
+    touchesOnceFresh = {};
+
+    const reply = await createHookHandlers(deps()).pre(
+      SESSION,
+      edit('/r/app/src/a.ts'),
+    );
+
+    expect([reply.text, overlaps, freshened]).toEqual([null, [], row.read]);
   });
 
   it('pre_CallsOverlapPerLine', async () => {

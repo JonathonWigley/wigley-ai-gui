@@ -1,12 +1,15 @@
 import type { ProcessRunner } from '../../contracts/processes';
-import type { SystemSample, SystemStats } from '../../contracts/system-stats';
+import type {
+  ProcessReading,
+  SystemSample,
+  SystemStats,
+} from '../../contracts/system-stats';
 import { type CpuTimes, cpuTotals } from './cpu-totals';
 import {
   parseBlockStorage,
   parseDeviceUtilisation,
   parseGpuTimes,
   parseNetstat,
-  type ProcessRow,
   parsePs,
   parseSysctl,
   parseVmStatUsedBytes,
@@ -27,16 +30,9 @@ const SYSCTL_ARGS = [
 const NETSTAT = '/usr/sbin/netstat';
 const NETSTAT_ARGS = ['-ibn'];
 const IOREG = '/usr/sbin/ioreg';
-const IOREG_ACCELERATORS = ['-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator'];
-const IOREG_GPU_CLIENTS = [
-  '-r',
-  '-d',
-  '1',
-  '-w',
-  '0',
-  '-c',
-  'AGXDeviceUserClient',
-];
+// `-d 2` reaches the accelerator's GPU clients, and `-l` prints their
+// properties.
+const IOREG_GPU = ['-r', '-l', '-d', '2', '-w', '0', '-c', 'IOAccelerator'];
 // `-d 1` keeps each driver's own statistics: `-l` would add the nested APFS
 // containers', which count the same bytes again.
 const IOREG_BLOCK_STORAGE = [
@@ -52,66 +48,59 @@ const IOREG_BLOCK_STORAGE = [
 // The macOS SystemStats: every reading from the OS's own commands, run at once
 // through `processes`, and the CPU totals from `cpus`, read as `ps` returns.
 // A required command that cannot run, times out or exits non-zero rejects the
-// sample naming it and its first stderr line; the GPU readings are null instead.
+// reading naming it and its first stderr line; the GPU readings are null instead.
+// `processes` runs `ps` alone.
 export function createMacSystemStats(
   processes: ProcessRunner,
   cpus: () => readonly CpuTimes[],
 ): SystemStats {
+  const readProcesses = async (): Promise<ProcessReading[]> =>
+    parsePs(
+      await requiredStdout(processes, PS, PS_ARGS, {
+        timeoutMs: RUN_TIMEOUT_MS,
+      }),
+    );
   return {
+    processes: readProcesses,
     async sample(): Promise<SystemSample> {
-      const [
-        ps,
-        vmStat,
-        sysctl,
-        accelerators,
-        gpuClients,
-        netstat,
-        blockStorage,
-      ] = await Promise.all([
-        requiredStdout(processes, PS, PS_ARGS, {
-          timeoutMs: RUN_TIMEOUT_MS,
-        }).then((stdout) => ({
-          rows: parsePs(stdout),
-          cpu: cpuTotals(cpus()),
-        })),
-        requiredStdout(processes, VM_STAT, [], {
-          timeoutMs: RUN_TIMEOUT_MS,
-        }),
-        sysctlStdout(processes),
-        optionalStdout(processes, IOREG, IOREG_ACCELERATORS),
-        optionalStdout(processes, IOREG, IOREG_GPU_CLIENTS),
-        requiredStdout(processes, NETSTAT, NETSTAT_ARGS, {
-          timeoutMs: RUN_TIMEOUT_MS,
-        }),
-        requiredStdout(processes, IOREG, IOREG_BLOCK_STORAGE, {
-          timeoutMs: RUN_TIMEOUT_MS,
-        }),
-      ]);
+      const [ps, vmStat, sysctl, gpu, netstat, blockStorage] =
+        await Promise.all([
+          readProcesses().then((rows) => ({ rows, cpu: cpuTotals(cpus()) })),
+          requiredStdout(processes, VM_STAT, [], {
+            timeoutMs: RUN_TIMEOUT_MS,
+          }),
+          sysctlStdout(processes),
+          optionalStdout(processes, IOREG, IOREG_GPU),
+          requiredStdout(processes, NETSTAT, NETSTAT_ARGS, {
+            timeoutMs: RUN_TIMEOUT_MS,
+          }),
+          requiredStdout(processes, IOREG, IOREG_BLOCK_STORAGE, {
+            timeoutMs: RUN_TIMEOUT_MS,
+          }),
+        ]);
       return {
         ...ps.cpu,
         memory: {
           usedBytes: parseVmStatUsedBytes(vmStat),
           ...parseSysctl(sysctl),
         },
-        gpuPercent:
-          accelerators === null ? null : parseDeviceUtilisation(accelerators),
+        gpuPercent: gpu === null ? null : parseDeviceUtilisation(gpu),
         network: parseNetstat(netstat),
         disk: parseBlockStorage(blockStorage),
-        processes: withGpuTimes(ps.rows, gpuClients),
+        processes: withGpuTimes(ps.rows, gpu),
       };
     },
   };
 }
 
-// `rows` with each process's GPU time from the AGX clients' output: 0 for a
-// process with no client, and null for every process when the output is
-// missing or lists no client (an Intel Mac).
+// `rows` with each process's GPU time from the accelerators' output: 0 for a
+// process with no AGX client, and null for every process when the output is
+// missing or lists no AGX client (an Intel Mac).
 function withGpuTimes(
-  rows: ProcessRow[],
-  gpuClients: string | null,
+  rows: ProcessReading[],
+  gpu: string | null,
 ): SystemSample['processes'] {
-  const times =
-    gpuClients === null ? new Map<number, number>() : parseGpuTimes(gpuClients);
+  const times = gpu === null ? new Map<number, number>() : parseGpuTimes(gpu);
   const hasGpuTimes = times.size > 0;
   return rows.map((row) => ({
     ...row,
