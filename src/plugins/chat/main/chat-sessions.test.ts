@@ -10349,39 +10349,79 @@ describe('createChatSessions attach waits', () => {
       ?.sessions.find(({ processId }) => processId === 'p2')
       ?.queued.map(({ text }) => text);
 
-  it('send_WaitingRowThenDetach_SavedOnce', async () => {
-    const test = setUp();
-    const { release } = restoreQueued(test);
-    await flush();
-    const sending = test.chat.send('row-2', { ...LATER, byUser: true });
-    await flush();
+  const byUser = { ...LATER, byUser: true as const };
+  const WAITING_SENDS = [
+    {
+      route: 'send',
+      act: (test: ReturnType<typeof setUp>) => test.chat.send('row-2', byUser),
+    },
+    {
+      route: 'sendAllNow',
+      act: (test: ReturnType<typeof setUp>) =>
+        test.chat.sendAllNow('row-2', byUser),
+    },
+  ];
 
-    test.chat.detachAll();
-    await release('p1');
-    await release('p2');
-    await sending;
-    await flush();
+  it.each(WAITING_SENDS)(
+    'waitingRowThenQuit_SavedOnce: $route',
+    async ({ act }) => {
+      const test = setUp();
+      const { release } = restoreQueued(test);
+      await flush();
+      const sending = act(test);
+      await flush();
 
-    expect(savedQueued(test)).toEqual(['later']);
-  });
+      test.chat.detachAll({ isQuit: true });
+      await release('p1');
+      await release('p2');
+      await sending;
+      await flush();
 
-  it('send_WaitingRowThenAttached_LeavesTheSavedQueue', async () => {
-    const test = setUp();
-    const { release } = restoreQueued(test);
-    await flush();
-    const sending = test.chat.send('row-2', { ...LATER, byUser: true });
-    await flush();
-    const whileWaiting = savedQueued(test);
+      expect(savedQueued(test)).toEqual(['later']);
+    },
+  );
 
-    await release('p1');
-    await release('p2');
-    await sending;
-    await flush();
+  it.each(WAITING_SENDS)(
+    'waitingRowThenAttached_SentOnceAndNoLongerSaved: $route',
+    async ({ act }) => {
+      const test = setUp();
+      const { release } = restoreQueued(test);
+      await flush();
+      const sending = act(test);
+      await flush();
+      const whileWaiting = savedQueued(test);
 
-    expect(whileWaiting).toEqual(['later']);
-    expect(attachedOf(test)[1].calls).toHaveLength(1);
-    expect(savedQueued(test)).toEqual([]);
-  });
+      await release('p1');
+      await release('p2');
+      await sending;
+      await flush();
+
+      expect(whileWaiting).toEqual(['later']);
+      expect(attachedOf(test)[1].calls).toHaveLength(1);
+      expect(savedQueued(test)).toEqual([]);
+    },
+  );
+
+  it.each([
+    { stop: 'a quit', options: { isQuit: true }, resolves: false },
+    { stop: 'a restart', options: undefined, resolves: true },
+  ])(
+    'callWaits_ThenDetach_ResolvesOnlyWithoutAQuit: $stop',
+    async ({ options, resolves }) => {
+      const test = setUp();
+      const { release } = restoreQueued(test);
+      await flush();
+      const resolved: string[] = [];
+      void test.chat.callWaits('row-3').then(() => resolved.push('held'));
+
+      test.chat.detachAll(options);
+      void test.chat.callWaits('row-9').then(() => resolved.push('new'));
+      await release('p1');
+      await flush();
+
+      expect(resolved.toSorted()).toEqual(resolves ? ['held', 'new'] : []);
+    },
+  );
 
   it('send_NotByUserToAWaitingRow_NotSaved', async () => {
     const test = setUp();
@@ -11029,6 +11069,43 @@ describe('createChatSessions unheld processes', () => {
 
   const ARRANGEMENTS = ['profileBack', 'attachRejected'] as const;
   const message = { text: 'c', images: [] };
+
+  it.each([
+    { stop: 'a quit', isQuit: true, saved: ['c'], sent: 0 },
+    { stop: 'no quit', isQuit: false, saved: [], sent: 1 },
+  ])(
+    'unheldGuard_UsersSendStaysSavedUntilSent: $stop',
+    async ({ isQuit, saved, sent }) => {
+      const { test, held } = await unheldRow('attachRejected');
+      const lists: ((hosted: HostedProcessInfo[]) => void)[] = [];
+      held.list = () => new Promise((resolve) => lists.push(resolve));
+      test.harness.scriptAttach('p1', {
+        outcome: 'process',
+        turns: 0,
+        replay() {},
+      });
+      const savedTexts = () =>
+        test.saved.last()?.sessions[0].queued.map(({ text }) => text);
+
+      const sending = test.chat.send(ROW_ID, { ...message, byUser: true });
+      await flush();
+      const whileListing = savedTexts();
+      if (isQuit) {
+        test.chat.detachAll({ isQuit });
+      }
+      lists.forEach((resolve) => resolve([hostedP1()]));
+      await sending;
+      await flush();
+
+      expect(whileListing).toEqual(['c']);
+      expect(savedTexts()).toEqual(saved);
+      expect(
+        test.harness.processes
+          .flatMap((process) => process.calls)
+          .filter(({ method }) => method === 'send'),
+      ).toHaveLength(sent);
+    },
+  );
 
   it.each(
     ARRANGEMENTS.flatMap((arrangement) => [

@@ -433,7 +433,8 @@ export interface ChatSessions {
   // Resolves at once for a row that is not attaching or not held. For an
   // attaching row, marks it as holding a call, so the restore attaches it right
   // after the selected row, and resolves once its attach has settled. Never
-  // rejects.
+  // rejects. After a detach for a quit it never resolves, so the relay keeps
+  // the call for the next app run.
   callWaits(sessionId: string): Promise<void>;
   // `loadHistory`, tried again each time the history may have turned readable
   // (a read ended, a harness returned or published new profiles, a row
@@ -728,8 +729,9 @@ export interface ChatSessions {
   // still waiting rejects, and a swap running stops where it is, its record
   // saved. A detach or kill that throws skips none of the
   // rest, and the returned promise rejects with the first such error once the
-  // save settles; `detachAll` itself never throws.
-  detachAll(): Promise<void>;
+  // save settles; `detachAll` itself never throws. With `isQuit` the tool calls
+  // still waiting are left unanswered.
+  detachAll(options?: { isQuit?: boolean }): Promise<void>;
   // Keeps every held row's owned session through chat's restart
   // (`OwnedSession.keep`), so the restarted chat's restore adopts the rows.
   keepRows(): void;
@@ -1156,7 +1158,8 @@ interface HeldSession {
   attaching: Promise<string | null> | null;
   // Set while a held tool call waits on the running attach.
   holdsCall: boolean;
-  // The user's messages waiting on the running attach, saved as queued.
+  // The user's messages waiting on an attach or an unheld row's step, saved as
+  // queued.
   attachWaits: Set<OutgoingMessage>;
   // The latest attach's replay, over once its attach settles.
   replay: { isReplaying: boolean };
@@ -1926,6 +1929,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // before they are read; it stops for good at `detachAll`.
   let isRestored = false;
   let isDetached = false;
+  let isQuit = false;
   // Resolved, then replaced, each time a pending history may have turned
   // readable; a `loadHistoryWhenReadable` call takes it before each try, so a
   // change that lands while the try runs still sends it round again.
@@ -4882,7 +4886,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const { sessionId } = session;
     if (isDetached) {
       if (held.get(sessionId) === session) {
-        process.detach();
+        process.detach({ keepsCalls: isQuit });
       } else {
         process.kill();
       }
@@ -5875,29 +5879,52 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     review: ReviewCall | null,
   ) {
     const session = held.get(sessionId);
-    const isSaved =
-      session !== undefined &&
-      session.attaching !== null &&
-      message.byUser === true &&
-      review === null &&
-      !carriesMail(message);
-    if (isSaved) {
-      session.attachWaits.add(message);
+    const sendOnce = () => sendSettled(sessionId, message, review);
+    if (!session?.attaching) {
+      await sendOnce();
+      return;
+    }
+    const waiting = holdSaved(session, message, review);
+    await afterAttach(session, () => waiting.resume(sendOnce));
+  }
+
+  // Keeps a user's own waiting message saved as queued. `resume` takes it out
+  // and runs `act`, which queues or writes it; after a detach it stays saved
+  // and `act` does not run.
+  function holdSaved(
+    session: HeldSession,
+    message: OutgoingMessage | null,
+    review: ReviewCall | null,
+  ) {
+    const kept =
+      message?.byUser === true && review === null && !carriesMail(message)
+        ? message
+        : null;
+    if (kept !== null) {
+      session.attachWaits.add(kept);
       save();
     }
-    await afterAttach(session, () => {
-      if (!isSaved) {
-        return sendSettled(sessionId, message, review);
+    const takeOut = () => {
+      if (kept !== null && !isDetached) {
+        session.attachWaits.delete(kept);
+        save();
       }
-      // The record written at the detach keeps the message for the next start.
-      if (isDetached) {
-        return;
-      }
-      session.attachWaits.delete(message);
-      const sending = sendSettled(sessionId, message, review);
-      save();
-      return sending;
-    });
+    };
+    return {
+      resume<T>(act: () => Promise<T>): Promise<T | void> {
+        if (kept === null) {
+          return act();
+        }
+        if (isDetached) {
+          return Promise.resolve();
+        }
+        session.attachWaits.delete(kept);
+        const acting = act();
+        save();
+        return acting;
+      },
+      drop: takeOut,
+    };
   }
 
   function retryGivenUpRecovery(session: HeldSession) {
@@ -5973,21 +6000,29 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       const harness = harnessOfRow(session);
       const profile = profileOfRow(session, harness);
       if (isUnheld(session)) {
-        const settled = await settleUnheld(session, harness, profile);
-        if (held.get(sessionId) !== session) {
-          log(
-            `send for session ${sessionId} closed while listing the host ignored`,
-          );
-          return;
-        }
-        if (isDetached) {
-          log(`send for session ${sessionId} ignored: chat is stopping`);
-          return;
-        }
-        if (settled.refusal !== null) {
-          throw new Error(settled.refusal);
-        }
-        await sendAgain();
+        const waiting = holdSaved(session, message, review);
+        const settled = await settleUnheld(session, harness, profile).catch(
+          (error: unknown) => {
+            waiting.drop();
+            throw error;
+          },
+        );
+        await waiting.resume(async () => {
+          if (held.get(sessionId) !== session) {
+            log(
+              `send for session ${sessionId} closed while listing the host ignored`,
+            );
+            return;
+          }
+          if (isDetached) {
+            log(`send for session ${sessionId} ignored: chat is stopping`);
+            return;
+          }
+          if (settled.refusal !== null) {
+            throw new Error(settled.refusal);
+          }
+          await sendAgain();
+        });
         return;
       }
       if (isDetached) {
@@ -7867,9 +7902,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     sessionId: string,
     message: OutgoingMessage | null,
   ) {
-    await afterAttach(held.get(sessionId), () =>
-      sendAllNowSettled(sessionId, message),
-    );
+    const session = held.get(sessionId);
+    const sendNow = () => sendAllNowSettled(sessionId, message);
+    if (!session?.attaching) {
+      await sendNow();
+      return;
+    }
+    const waiting = holdSaved(session, message, null);
+    await afterAttach(session, () => waiting.resume(sendNow));
   }
 
   async function sendAllNowSettled(
@@ -10194,7 +10234,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       if (session !== undefined && session.attaching !== null) {
         session.holdsCall = true;
       }
-      return Promise.resolve(afterAttach(session, () => undefined));
+      return new Promise((resolve) => {
+        void Promise.resolve(afterAttach(session, () => undefined)).then(() => {
+          if (!isQuit) {
+            resolve();
+          }
+        });
+      });
     },
     loadHistoryWhenReadable,
     titleChanged(sessionId) {
@@ -10431,9 +10477,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       log(`stopped ${stopped} session process(es)`);
     },
-    detachAll() {
+    detachAll(options) {
       const lastSave = writeSaved();
       isDetached = true;
+      isQuit = options?.isQuit === true;
       hostConnection.dispose();
       blockResets.dispose();
       if (hostListRetry !== null) {
@@ -10464,7 +10511,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
                 session.swap?.call?.settle('stopped');
                 dropSendWait(session);
                 forgetRestart(session);
-                session.process?.detach();
+                session.process?.detach({ keepsCalls: isQuit });
               }),
             () => callEach(unheld, (process) => process.kill()),
           ],

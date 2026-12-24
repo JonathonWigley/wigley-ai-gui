@@ -192,7 +192,7 @@ export type FakeAgentCall =
   | { method: 'compact' }
   | { method: 'end'; termAfterMs?: number }
   | { method: 'kill' }
-  | { method: 'detach' }
+  | { method: 'detach'; keepsCalls?: true }
   | {
       method: 'answerPermission';
       requestId: string;
@@ -2435,8 +2435,12 @@ export function createFakeAgentHarness(
           });
         });
       },
-      detach() {
-        calls.push({ method: 'detach' });
+      detach(options) {
+        calls.push(
+          options?.keepsCalls
+            ? { method: 'detach', keepsCalls: true }
+            : { method: 'detach' },
+        );
         record.detached = true;
         cancelWaitingPermissions(false);
         clearVisualHold();

@@ -293,7 +293,8 @@ lines past the last `seq` it read.
 - Chat saves each session's queued messages with its record. A re-attached row shows them again and sends the oldest
   once its turn has ended, as a live queue does.
 - A permission prompt or form round waiting when the app quit stays waiting: the relay keeps the call and sends it
-  again to the relaunched app (`wigley-ai-marketplace`, forms README § The relay).
+  again to the relaunched app (`wigley-ai-marketplace`, forms README § The relay). A quit leaves such a call
+  unanswered, one still waiting on its row's attach included.
 - The restore attaches the saved rows one at a time, each after the one before has settled, so the open chat does not
   wait for every other row's log. At each turn the order is: a row closed while it waited, so its process ends soon; the
   selected row; a row a held tool call waits on (a permission prompt or a form sent again by its relay), so what needs the user loads early; chat-only rows (managers'); the rest, in saved order. The rank is read at the turn, so a row selected
@@ -302,8 +303,8 @@ lines past the last `seq` it read.
 - A row is marked `replaying` from the start of its attach, the wait included, until it settles. The replay is whole in
   the main process: checks, forms, mail and the playtest watch hear each entry. The page draws a tab's entries once the
   tab is laid out on screen, focused or not, and once when the mark ends.
-- A waiting row refuses a clear or control change as still attaching, and a send waits for its attach; a user's message
-  is saved meanwhile, so a quit does not lose it. A tool call its relay sends again waits until the row's attach has
+- A waiting row refuses a clear or control change as still attaching, and a send waits for its attach. A user's message
+  is saved while it waits, for an attach or for an unheld row's process, so a quit does not lose it. A tool call its relay sends again waits until the row's attach has
   settled. Stop all stops it
   once its attach holds the process. A quit starts no further attach and the saved record keeps the process. A row
   whose harness left before its turn waits on the harness.

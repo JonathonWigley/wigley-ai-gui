@@ -361,7 +361,7 @@ function startChatPart(
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const cancelLogIn = vi.fn<() => void>();
   const processSends = vi.fn<(message: unknown) => string | void>();
-  const processDetach = vi.fn<() => void>();
+  const processDetach = vi.fn<(options?: { keepsCalls?: boolean }) => void>();
   const processKill = vi.fn<() => void>();
   const processInterrupt = vi.fn<() => void>();
   const store = createSlotStore(() => undefined);
@@ -2086,6 +2086,26 @@ describe('chat main part', () => {
       await chat.part.dispose?.(stop);
 
       expect(chat.kept).toEqual(kept);
+    },
+  );
+
+  it.each<{ stop: PartStop; keepsCalls: boolean }>([
+    { stop: 'quit', keepsCalls: true },
+    { stop: 'restart', keepsCalls: false },
+  ])(
+    'dispose_HeldProcess_KeepsItsCallsOnlyAtAQuit: $stop',
+    async ({ stop, keepsCalls }) => {
+      const chat = startChatPart();
+      await chat.invoke('start', {
+        projectDir: '/p',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      });
+
+      await chat.part.dispose?.(stop);
+
+      expect(chat.processDetach).toHaveBeenCalledWith({ keepsCalls });
     },
   );
 

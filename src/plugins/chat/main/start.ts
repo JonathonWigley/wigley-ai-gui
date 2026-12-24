@@ -1034,7 +1034,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
                 }
               },
               () => {
-                lastSave = chat.detachAll();
+                lastSave = chat.detachAll({ isQuit: stop === 'quit' });
               },
               () => toolCallers.stop(),
               () => accounts.cancelRunning(),
