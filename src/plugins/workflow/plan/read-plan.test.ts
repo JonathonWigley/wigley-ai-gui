@@ -109,8 +109,9 @@ const TWO_WAVE_PROGRESS: PlanProgress = progress({
 const REVIEW_ROUNDS_LOG = `### Groups
 - 01 · 1a2b3c4 · done
 ### Review rounds
-- 1 · 5d6e7f8 · findings
-- 2 · 9a0b1c2 · clean
+- Round 1 · 5d6e7f8 · findings
+- Fixed both in one commit
+- Round 2 · 9a0b1c2 · clean
 ### Test gate
 - x
 `;
@@ -316,7 +317,7 @@ const rows: {
     }),
   },
   {
-    name: 'only the Review rounds lines count as rounds',
+    name: 'only the Round lines under Review rounds count as rounds',
     text: plan(
       `### Wave 1
 - [x] a
@@ -550,7 +551,7 @@ describe('readPlan', () => {
   });
 
   it('readPlan_CounterOutsideItsSection_NotCounted', () => {
-    const text = `# P\n\n## Notes\n\n### Review rounds\n- one\n- two\n\n## Run log\n`;
+    const text = `# P\n\n## Notes\n\n### Review rounds\n- Round 1 · a\n- Round 2 · b\n\n## Run log\n`;
 
     expect(readPlan(text, new Map(), USER_PLAN_FORMAT).counters).toEqual({
       reviewRounds: 0,

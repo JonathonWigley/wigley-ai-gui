@@ -511,7 +511,7 @@ Every knob is optional. Left out, the reader reads a plain checklist: every box 
 | `tasksSection` | The H2 heading whose boxes count, exact text: `## Tasks`. Default: the whole file. |
 | `groupHeading` | `{ "pattern": "^### Wave (\\d+)$", "title": "Wave {1}" }`. A heading matching `pattern` starts a group; capture 1 is the group number for `{plan.wave}`. Boxes before any group go under `Tasks`. |
 | `titleSuffix` | Text dropped from the end of the title: ` — plan`. |
-| `counters` | Named counts of list lines: `{ "reviewRounds": { "section": "## Run log", "heading": "### Review rounds", "itemPrefix": "- " } }`. |
+| `counters` | Named counts of list lines: `{ "reviewRounds": { "section": "## Run log", "heading": "### Review rounds", "itemPrefix": "- Round " } }`. |
 | `taskDocs` | `{ "link": "bareMd", "statusField": "Status", "statusLines": 15, "statuses": ["not started", "in progress", "done"], "running": "in progress" }`. A task's document is its first link target when that target is a bare `*.md` in the plan folder. Its status is the first `Status:` or `**Status:**` line in its first `statusLines` lines outside fences. `statuses` ranks the statuses, lowest first, for the worktree-copy rule. |
 | `verificationTask` | `{ "lastTaskDocLacking": "Rung" }`. The last box whose task document was read and has no `Rung:` or `Rung (…):` field is the verification task. `{plan.build}` leaves it out. |
 
@@ -526,7 +526,7 @@ The user's:
   "tasksSection": "## Tasks",
   "groupHeading": { "pattern": "^### Wave (\\d+)", "title": "Wave {1}" },
   "titleSuffix": " — plan",
-  "counters": { "reviewRounds": { "section": "## Run log", "heading": "### Review rounds", "itemPrefix": "- " } },
+  "counters": { "reviewRounds": { "section": "## Run log", "heading": "### Review rounds", "itemPrefix": "- Round " } },
   "taskDocs": { "link": "bareMd", "statusField": "Status", "statusLines": 15,
                 "statuses": ["not started", "in progress", "done"], "running": "in progress" },
   "verificationTask": { "lastTaskDocLacking": "Rung" }

@@ -697,7 +697,13 @@ describe('sample Build › a reported step', () => {
     })),
     { from: 'idle', step: 'answered', stage: 'answered' },
     { from: 'explore', step: 'answered', stage: 'answered' },
-    { from: 'interview', step: 'answered', stage: 'interview' },
+    { from: 'interview', step: 'answered', stage: 'answered' },
+    ...['land', 'done', 'answered'].map((from) => ({
+      from,
+      step: 'make',
+      stage: 'make',
+    })),
+    { from: 'land', step: 'fix', stage: 'fix' },
     { from: 'make', step: 'answered', stage: 'make' },
     { from: 'review', step: 'coldRead', stage: 'review' },
     { from: 'fix', step: 'interview', stage: 'fix' },
@@ -812,10 +818,16 @@ describe('sample Build › foldFlow over Build', () => {
       expected: { stage: 'make' },
     },
     {
-      name: 'a turn ending on a started plan enters make',
-      flow: flowIn('plan', { plan: planX(READ) }),
+      name: 'a turn ending in explore on a started plan enters make',
+      flow: flowIn('explore', { plan: planX(READ) }),
       signal: TURN_ENDED,
       expected: { stage: 'make' },
+    },
+    {
+      name: 'a turn ending in plan on a started plan stays in plan',
+      flow: flowIn('plan', { plan: planX(READ) }),
+      signal: TURN_ENDED,
+      expected: { stage: 'plan' },
     },
     {
       name: 'a turn ending on an unstarted plan enters planReady',

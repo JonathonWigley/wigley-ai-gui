@@ -225,11 +225,20 @@
           "enter": [
             {
               "step": "make",
-              "from": ["idle", "primer", "planning", "review", "fix"]
+              "from": [
+                "idle",
+                "primer",
+                "planning",
+                "review",
+                "fix",
+                "land",
+                "done",
+                "answered"
+              ]
             },
             {
               "event": "turnEnded",
-              "from": ["planning"],
+              "from": ["explore", "coldRead", "planReady"],
               "when": ["planStarted"]
             },
             {
@@ -286,7 +295,7 @@
           "enter": [
             {
               "step": "fix",
-              "from": ["make", "review"]
+              "from": ["make", "review", "land"]
             }
           ]
         },
@@ -368,7 +377,7 @@
           "enter": [
             {
               "step": "answered",
-              "from": ["idle", "explore"]
+              "from": ["idle", "explore", "interview"]
             }
           ]
         }
@@ -482,7 +491,7 @@
       "reviewRounds": {
         "section": "## Run log",
         "heading": "### Review rounds",
-        "itemPrefix": "- "
+        "itemPrefix": "- Round "
       }
     },
     "taskDocs": {

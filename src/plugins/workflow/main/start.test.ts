@@ -3187,7 +3187,7 @@ const PLAN_FILE = `${PLAN_DIR}/plan.md`;
 const PLAN =
   '# Plan A — plan\n\n## Tasks\n\n- [ ] one\n- [ ] two\n- [ ] three\n';
 const STARTED_PLAN = PLAN.replace('- [ ] one', '- [x] one');
-const PLAN_WITH_TWO_ROUNDS = `${PLAN}\n## Run log\n\n### Review rounds\n- one\n- two\n`;
+const PLAN_WITH_TWO_ROUNDS = `${PLAN}\n## Run log\n\n### Review rounds\n- Round 1 · 5d6e7f8 · findings\n- Fixed both in one commit\n- Round 2 · 9a0b1c2 · clean\n`;
 const BUILD_ID = 'wigley:build';
 const AUTO_START = [{ workflow: BUILD_ID, seconds: 10 }];
 

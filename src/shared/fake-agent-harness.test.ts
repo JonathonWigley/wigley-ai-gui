@@ -3340,7 +3340,7 @@ describe('createFakeAgentHarness workflow', () => {
         '- [x] [Fake second task](02-fake-second.md)',
         '- [x] [Fake third task](03-fake-third.md) — after 01, 02',
       ],
-      rounds: ['- round 1 · no findings', '- round 2 · no findings'],
+      rounds: ['- Round 1 · no findings', '- Round 2 · no findings'],
     },
   ])(
     'fakeWorkflowPlan_TicksAndRounds ($case)',
