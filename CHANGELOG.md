@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.142.1 — 2026-12-24
+
 ### Fixed
 
 - A message sent to a session just before you quit the app no longer reaches it twice after the relaunch.
