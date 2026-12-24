@@ -792,7 +792,9 @@ row shows it. The demo step's managers are not chat-only.
   store's read of each look's send-back count settles; a read that fails is logged and counts 0. The `after-user`
   message reads no count. A manager that is not
   running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
-  ending) shows each held form where the new route says.
+  ending, the `managers` plugin switched off) shows each held form where the new route says. A quit or a reload of the
+  plugin is none: it stops before forms, so it parks its route (`park()`), which goes on answering until the plugin is
+  back and has read its links, and every hold stays.
 - **Held until reviewed**: a held round stays held until the manager calls `pass_round`, `send_back_round` or
   `answer_round` for it. A round left open over an app restart reopens by itself: held again, or shown to the user
   when a review had passed it or the user had already seen it (`shown_to_user` in its file), and held answers are held

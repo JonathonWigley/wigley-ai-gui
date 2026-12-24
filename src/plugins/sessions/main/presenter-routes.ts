@@ -19,7 +19,7 @@ export interface PresenterRoutes {
 // `onPresenterChanged`, `holdPresenters` and `presentersReady`. Each call of `add` and `onChanged` is its own
 // registration, so one function added twice is two.
 export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
-  const routes: { route: Route }[] = [];
+  let routes: { route: Route; isParked: boolean }[] = [];
   const listeners = new Set<{
     listener: (change: PresenterChange) => void;
   }>();
@@ -42,21 +42,30 @@ export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
       return null;
     }
   };
+  const remove = (gone: typeof routes) => {
+    if (gone.length > 0) {
+      routes = routes.filter((registration) => !gone.includes(registration));
+      fireListeners({ removed: true });
+    }
+  };
   return {
     add(route) {
-      const registration = { route };
+      const registration = { route, isParked: false };
       routes.push(registration);
-      const isRegistered = () => routes.includes(registration);
+      const isHandled = () =>
+        routes.includes(registration) && !registration.isParked;
       return {
         changed: () => {
-          if (isRegistered()) {
+          if (isHandled()) {
             fireListeners({ removed: false });
           }
         },
+        park: () => {
+          registration.isParked = true;
+        },
         dispose: () => {
-          if (isRegistered()) {
-            routes.splice(routes.indexOf(registration), 1);
-            fireListeners({ removed: true });
+          if (isHandled()) {
+            remove([registration]);
           }
         },
       };
@@ -76,7 +85,8 @@ export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
       return { dispose: () => listeners.delete(registration) };
     },
     hold(until) {
-      held = Promise.allSettled([held, until]).then(() => undefined);
+      const parked = routes.filter(({ isParked }) => isParked);
+      held = Promise.allSettled([held, until]).then(() => remove(parked));
     },
     ready: () => held,
   };

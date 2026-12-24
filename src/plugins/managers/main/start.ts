@@ -2788,8 +2788,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           setWorkerModel(modelDeps, { arg, callerSessionId }),
         setManagerModel: ({ arg }) => setManagerModel(modelDeps, { arg }),
       },
-      async dispose() {
+      async dispose(stop) {
         isStopped = true;
+        if (stop !== 'end') {
+          route.park();
+        }
         for (const rowId of bases.keys()) {
           workflow.setBase(rowId, null);
         }

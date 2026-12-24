@@ -179,8 +179,44 @@ describe('presenter routes', () => {
     await expect(presenters.ready()).resolves.toBeUndefined();
   });
 
-  // Breaks if a listener cannot tell a route's removal (its plugin stopping)
-  // from a change, which would let a quit read as an unlink.
+  // Breaks if a quit or a reload takes the answer away, which frees every form
+  // held for a manager and saves it as freed, or a parked route outlives the
+  // load of the plugin that came back.
+  it.each([
+    { case: 'the load resolves', rejects: false },
+    { case: 'the load rejects', rejects: true },
+  ])(
+    'a parked route answers until its plugin is back and has loaded: $case',
+    async ({ rejects }) => {
+      const presenters = createPresenterRoutes(() => undefined);
+      const heard: PresenterChange[] = [];
+      presenters.onChanged((change) => heard.push(change));
+      const parked = presenters.add(routeAnswering(routeTo('manager')));
+      const load = Promise.withResolvers<void>();
+
+      parked.park();
+      parked.changed();
+      parked.dispose();
+      expect(presenters.presenterOf(OWNER)).toEqual(routeTo('manager'));
+      expect(heard).toEqual([]);
+
+      presenters.add(() => null);
+      presenters.hold(load.promise);
+      expect(presenters.presenterOf(OWNER)).toEqual(routeTo('manager'));
+      if (rejects) {
+        load.reject(new Error('unread'));
+      } else {
+        load.resolve();
+      }
+      await presenters.ready();
+
+      expect(presenters.presenterOf(OWNER)).toBeNull();
+      expect(heard).toEqual([{ removed: true }]);
+    },
+  );
+
+  // Breaks if a listener cannot tell a route's removal (its plugin switched
+  // off) from a change, which would let a switch-off read as an unlink.
   it.each<{
     name: string;
     act(route: { changed(): void; dispose(): void }): void;

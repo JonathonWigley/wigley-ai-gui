@@ -5766,26 +5766,10 @@ describe('presenter route', () => {
 });
 
 describe('open forms after an app restart', () => {
-  // Quits as the app does: managers stops before forms, so its routes go
-  // first. They answer again for the next start.
-  async function quitApp({
-    harness,
-    sessions,
-  }: ReturnType<typeof startRouted>) {
-    const routes = [...sessions.routes];
-    sessions.routes.clear();
-    sessions.changed({ removed: true });
-    await flush();
-    await harness.stop('quit');
-    for (const [owner, route] of routes) {
-      sessions.routes.set(owner, route);
-    }
-  }
-
   // Quits the app and starts it again; the function returned reads what the
   // new run has shown.
   async function restartApp(routed: ReturnType<typeof startRouted>) {
-    await quitApp(routed);
+    await routed.harness.stop('quit');
     const shownBefore = routed.harness.sent.length;
     await routed.harness.restart();
     await flush();
@@ -5895,7 +5879,7 @@ describe('open forms after an app restart', () => {
         : callAskRound(routed.worker).result);
       const roundId = heldRoundId(routed);
       const sentBefore = routed.sent.length;
-      await quitApp(routed);
+      await routed.harness.stop('quit');
       const shownBefore = shownRounds(routed.harness.sent).length;
       routed.chatRows.set(PRESENTER, chatRow(PRESENTER, false));
 

@@ -362,7 +362,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `set_session_title` tool, relay, the hook route (`addHookHandler`: a relay hello with a `hook` field is one request and one reply, opening no session), endpoint files, the offline table for the closed app (`offlineEnv`, the relay's offline env; `replayCalls`, the calls the relay logged while the app was closed), `holdConnects` (relay connects wait on a promise), `addStopPass` (a `stop` hook request a pass names is answered `{}`, unasked of its handler; chat passes a row in its note turn), MCP adapter → the only @modelcontextprotocol import,
                  `presenter-routes.ts`: the presenter route (`addPresenterRoute`, `presenterOf`, `onPresenterChanged`,
                  and `holdPresenters`/`presentersReady`, by which a plugin whose route answers only after a load holds
-                 back what would ask it too soon:
+                 back what would ask it too soon, and the handle's `park`, by which a plugin stopping for a quit or a reload leaves its route answering until it is back:
                  which session presents an owning session's forms, whether its agent reviews them, the hooks that
                  add lines to its hand-offs at `before-user`, `after-user` and `turn-end`, and the `sections` the `before-user` hand-off writes, each with a 5 s deadline), `closeRefusal` (asks every
                  close guard and closes nothing), `selftest-nesting-script.ts`: the nested rows' self-test),

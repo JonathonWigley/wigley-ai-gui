@@ -1783,8 +1783,9 @@ describe('createReviewHold', () => {
   it.each<{
     case: string;
     receipts: Receipt[];
+    closes?: true;
     keys: string[];
-    handedOffTurn: number | null;
+    handedOffTurn?: number | null;
     presented: string[];
   }>([
     {
@@ -1826,9 +1827,16 @@ describe('createReviewHold', () => {
       handedOffTurn: null,
       presented: ['f-1'],
     },
+    {
+      case: 'dropped then, the form closed before its receipt',
+      receipts: [receiptOf('dropped')],
+      closes: true,
+      keys: [KEY],
+      presented: [],
+    },
   ])(
     'handOff_FirstSentInAnEarlierRun_FollowsItsReceiptOrSendsAgain: $case',
-    async ({ receipts, keys, handedOffTurn, presented }) => {
+    async ({ receipts, closes, keys, handedOffTurn, presented }) => {
       const shown: string[] = [];
       const left = [...receipts];
       const hold = reviewHoldOf(
@@ -1839,7 +1847,12 @@ describe('createReviewHold', () => {
           },
         },
         {
-          handOffReceipt: () => Promise.resolve(left.shift() ?? null),
+          handOffReceipt: () => {
+            if (closes) {
+              hold.review.presenter({ show() {}, close() {} }).close('f-1');
+            }
+            return Promise.resolve(left.shift() ?? null);
+          },
           now: () => 10,
         },
       );
@@ -1849,7 +1862,7 @@ describe('createReviewHold', () => {
 
       expect(hold.requests.map((request) => request.key)).toEqual(keys);
       expect(hold.held.get(OWNER)?.map((round) => round.handedOffTurn)).toEqual(
-        [handedOffTurn],
+        closes ? undefined : [handedOffTurn],
       );
       expect(shown).toEqual(presented);
     },

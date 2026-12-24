@@ -545,6 +545,7 @@ async function startPart(options: PartOptions = {}) {
   }[] = [];
   const hookHandlers = new Map<string, HookHandler>();
   let changes = 0;
+  let parks = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
   const presenterHolds: Promise<unknown>[] = [];
@@ -606,6 +607,9 @@ async function startPart(options: PartOptions = {}) {
           return consumer.track({
             changed: () => {
               changes++;
+            },
+            park: () => {
+              parks++;
             },
             dispose: () => undefined,
           });
@@ -924,6 +928,7 @@ async function startPart(options: PartOptions = {}) {
       return latest(ownerSessionId);
     },
     changes: () => changes,
+    parks: () => parks,
     baseCalls: () => baseCalls,
     foldHolds: () => foldHolds,
     presenterHolds: () => presenterHolds,
@@ -3295,6 +3300,24 @@ describe('managersMainPart', () => {
       both: 'settled',
     });
   });
+
+  // Breaks if a quit or a reload frees the forms held for a manager, or a
+  // switch-off leaves them held for a manager with no tools to pass them.
+  it.each([
+    { stop: 'quit', parks: 1 },
+    { stop: 'restart', parks: 1 },
+    { stop: 'end', parks: 0 },
+  ] as const)(
+    'a stop of kind $stop parks the presenter route $parks time(s)',
+    async ({ stop, parks }) => {
+      const part = await startPart({ rows: [], file: JSON.stringify(LINKED) });
+      const before = part.parks();
+
+      await part.harness.stop(stop);
+
+      expect(part.parks() - before).toBe(parks);
+    },
+  );
 
   // Breaks if forms can reopen before the manager's presenter route answers from managers.json.
   it('holdPresenters_PendingUntilTheLoadSettles', async () => {

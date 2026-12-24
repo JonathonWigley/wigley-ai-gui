@@ -318,12 +318,16 @@ export interface ProjectNamerHandle extends Disposable {
 
 // `changed()` fires every presenter listener while the route is registered and does nothing after its `dispose`;
 // the first `dispose` removes the route and fires every listener, a second does nothing.
+// `park()` is for a plugin stopping for a quit or a reload, which will be back: it fires nothing, the route goes on
+// answering with no more from its handle, `dispose` included, and it is removed, firing every listener, once a later
+// `holdPresenters` promise settles, the returned plugin's load. So nothing held for a presenter is let go meanwhile.
 export interface PresenterRouteHandle extends Disposable {
   changed(): void;
+  park(): void;
 }
 
-// What an `onPresenterChanged` listener hears: `removed` is true at a route's first `dispose`, which means its plugin
-// is stopping (quit, reload or switch-off), and false at its `changed()`.
+// What an `onPresenterChanged` listener hears: `removed` is true when a route goes (its first `dispose`, as at its
+// plugin's switch-off, or a parked route's end), and false at its `changed()`.
 export interface PresenterChange {
   removed: boolean;
 }
@@ -495,10 +499,11 @@ export interface SessionsMainExports {
   // answer whose `presentIn` is the owner counts as null and the next route is asked; a route that throws is logged
   // and counts as null. Null when no route answers.
   presenterOf(ownerSessionId: string): PresenterRoute | null;
-  // Runs `listener` at each route's `changed()` (`removed: false`) and first `dispose` (`removed: true`); a listener
+  // Runs `listener` at each route's `changed()` (`removed: false`) and removal (`removed: true`); a listener
   // that throws is logged and the others still run. The `Disposable` stops it.
   onPresenterChanged(listener: (change: PresenterChange) => void): Disposable;
-  // A plugin whose route answers only once something is read passes that read, so `presentersReady` waits for it.
+  // A plugin whose route answers only once something is read passes that read, so `presentersReady` waits for it. Its
+  // settling removes every route parked before this call.
   holdPresenters(until: Promise<unknown>): void;
   // Settles once every `holdPresenters` promise passed so far has settled, resolved or rejected; at once with none.
   presentersReady(): Promise<void>;
