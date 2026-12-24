@@ -791,6 +791,23 @@ describe('createDeliveryQueue', () => {
     expect(delivery.waits()).toEqual([]);
   });
 
+  it('leads with the rest at once after a lead partly taken late', async () => {
+    const delivery = startQueue();
+    delivery.fake.state = null;
+    delivery.queue.owe(ROW, owed(1));
+    delivery.queue.owe(ROW, owed(2));
+    await settle();
+    const lead = delivery.fake.lead?.(ROW);
+
+    delivery.fake.takenLate?.(ROW, [1], 5);
+    lead?.returned();
+    const rest = delivery.fake.lead?.(ROW);
+
+    expect(rest?.mail.map(({ message }) => message.id)).toEqual([2]);
+    expect(delivery.written()).toEqual(['1 delivered 5', '2 returned']);
+    expect(delivery.waits()).toEqual([]);
+  });
+
   it('writes dropped for a batch in flight when the row ends', async () => {
     const delivery = startQueue();
     const outcome = deferred<TransportOutcome>();

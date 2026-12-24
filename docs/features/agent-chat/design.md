@@ -470,8 +470,9 @@ interview on 2026-10-23; this file is the record of both.
       relaunch, shows the process received mail, or left it waiting and the process then receives it; when the saved
       conversation of a row with no process, read once before its next start, holds mail the agent answered; when a
       recovered swap finds its first message taken in; and for each later message or prefix that brings mail found so,
-      which is then not written. A message bringing mail the replay left waiting waits, unwritten, until that settles.
-      One id can come more than once.
+      which is then not written, and a send prefix's reader that named it taken in is asked once more for the rest. A
+      message bringing mail the replay left waiting waits, unwritten, until that settles, and one already queued when
+      the replay shows it leaves the queue unread. One id can come more than once.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),

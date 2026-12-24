@@ -15028,18 +15028,25 @@ describe('createChatSessions mail', () => {
     }).toEqual({ settles: [null], late: [8], texts: [] });
   });
 
+  const replayedFound = (events: AgentProcessEvents) => {
+    replayed('received')(events);
+    events.activity('idle');
+  };
+
   it.each([
     {
       given: 'found',
-      replay: (events: AgentProcessEvents) => {
-        replayed('received')(events);
-        events.activity('idle');
-      },
+      replay: replayedFound,
+      expected: ['prefix returned 8', 'prefix returned 8'],
     },
-    { given: 'waiting', replay: replayedWaiting },
+    {
+      given: 'waiting',
+      replay: replayedWaiting,
+      expected: ['prefix returned 8'],
+    },
   ])(
     'mail_PrefixOfMailAReplayShows_LeftOutOfTheWrite: $given',
-    async ({ replay }) => {
+    async ({ replay, expected }) => {
       const test = relaunched(replay);
       const steps: string[] = [];
       test.chat.addSendPrefix(mailPrefix(8, steps));
@@ -15047,14 +15054,108 @@ describe('createChatSessions mail', () => {
       await test.chat.send(ROW_ID, { text: 'fix it', images: [] });
 
       expect({ steps, texts: textsSentBy(test) }).toEqual({
-        steps: ['prefix returned 8'],
+        steps: expected,
         texts: ['fix it'],
       });
     },
   );
 
+  it('mail_PrefixOfFoundAndFreshMail_FreshGoesWithTheMessage', async () => {
+    const test = relaunched(replayedFound);
+    let owed = [8, 9];
+    test.chat.addSendPrefix(() => {
+      const ids = owed;
+      return {
+        text: ids.map(mailText).join('\n\n'),
+        mail: ids.map(mailNote),
+        delivered: () => undefined,
+        returned: () => {
+          owed = [9];
+        },
+      };
+    });
+
+    await test.chat.send(ROW_ID, { text: 'fix it', images: [] });
+
+    expect(textsSentBy(test)).toEqual([
+      `${mailText(9)}\n\n${MAIL_END_LINE}\n\nfix it`,
+    ]);
+  });
+
+  // Breaks if a row queued while the recovery had not attached yet is written
+  // though the replay shows its mail waiting, or the mail is then lost.
+  it('mail_QueuedBeforeARecoveryAttach_WaitsForTheReplayedMail', async () => {
+    const test = setUp();
+    test.harness.setHistory('host-a', []);
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 0,
+      replay: replayedWaiting,
+    });
+    restoreOne(test, hostedRecord({ sent: true, noteTurn: { from: 2000 } }), [
+      hostedP1(),
+    ]);
+
+    const first = settlesOf(test, mailMessage(8));
+    await flushRestart();
+
+    expect({ first, texts: textsSentBy(test) }).toEqual({
+      first: [null],
+      texts: [],
+    });
+
+    const retried = settlesOf(test, mailMessage(8));
+    await flushRestart();
+
+    expect({ retried, texts: textsSentBy(test) }).toEqual({
+      retried: [],
+      texts: [],
+    });
+
+    test.harness.processes[0].events.entry(
+      userEntry('user-1', mailText(8), 'notReceived'),
+    );
+    await flushRestart();
+    settlesOf(test, mailMessage(8));
+    await flushRestart();
+
+    expect({ retried, texts: textsSentBy(test) }).toEqual({
+      retried: [null],
+      texts: [mailText(8)],
+    });
+  });
+
+  // Breaks if a let-go that leaves the process on the host does not have the
+  // saved conversation read before the mail goes again.
+  it('mail_LetGoThenItsProcessGone_AnsweredMailNotWrittenAgain', async () => {
+    const test = await startedSilent();
+    const steps: string[] = [];
+    test.processes[0].events.sessionId('host-a');
+    reviewMail(test, steps, 8);
+    await flush();
+    test.leave(FAKE_HARNESS_ID);
+    test.register(test.silentHarness);
+    await test.chat.harnessReturned(FAKE_HARNESS_ID);
+    await flushRestart();
+    test.fake.setAnsweredMessages('host-a', [mailText(8)]);
+
+    reviewMail(test, steps, 8);
+    await flushRestart();
+
+    expect({
+      steps,
+      processes: test.processes.length,
+      written: test.written.length,
+    }).toEqual({
+      steps: ['review null', 'review null'],
+      processes: 1,
+      written: 1,
+    });
+  });
+
   it.each<{
     given: string;
+    options?: Parameters<typeof setUp>[0];
     arrange(test: ReturnType<typeof setUp>): void;
     hosted?: HostedProcessInfo[];
     act?(test: ReturnType<typeof setUp>): Promise<unknown>;
@@ -15134,8 +15235,24 @@ describe('createChatSessions mail', () => {
       texts: [],
       late: [8],
     },
+    {
+      given: 'a restart before the mail its conversation answered',
+      options: { restartCompacts: false },
+      arrange: (test) =>
+        test.harness.setAnsweredMessages('host-a', [mailText(8)]),
+      act: async (test) => {
+        await test.chat.restart(ROW_ID);
+        void test.chat.sendForReview(ROW_ID, mailMessage(8));
+        await flush();
+        test.chat.addSendPrefix(mailPrefix(8));
+        await test.chat.send(ROW_ID, { text: 'fix it', images: [] });
+      },
+      starts: 1,
+      texts: ['fix it'],
+      late: [8],
+    },
   ])('mail_RestoredWithItsProcessGone: $given', async (row) => {
-    const test = setUp();
+    const test = setUp(row.options);
     row.arrange(test);
     relaunch(test, row.hosted ?? []);
     await flushRestart();

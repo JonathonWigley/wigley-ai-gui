@@ -1197,7 +1197,9 @@ export interface ChatMainExports {
   // to the model (its entry arrives `notReceived`), its process ends first,
   // it leaves the queue unsent, its row closes or clears, or its write into
   // the turn fails, and at once, unwritten, for mail to a row whose `blocked`
-  // is set. A message that resolved null as the agent dropped it, its
+  // is set. It resolves null, unwritten, for mail the row's conversation is
+  // found to hold, once any of it the process still holds has settled. A
+  // message that resolved null as the agent dropped it, its
   // process ended, its row cleared or an interrupt took it out of the queue
   // comes back nowhere, neither queue nor box: the caller holds it. `send`'s
   // refusals reject, and so does a session chat does not hold at the call; one

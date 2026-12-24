@@ -1151,6 +1151,8 @@ interface HeldSession {
   // back to the page: a re-attach replays those drops.
   returnedDrops: Set<string>;
   waitingMail: Map<string, { ids: readonly number[]; settled: Promise<void> }>;
+  // Set by a restore and by a let-go a replay can undo; cleared once a process
+  // is held or the saved conversation was read.
   isAnsweredMailUnread: boolean;
   answeredMailRead: Promise<void> | null;
   // The `before` of the pending history read: the attached process's start;
@@ -3119,6 +3121,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       resolve();
     });
     followReview(session, entryId, follower);
+    takeOutMailRows(
+      session,
+      (row) => row.mail?.some(({ id }) => ids.includes(id)) === true,
+    );
   }
 
   function settleWaitingMail(session: HeldSession, entryId: string) {
@@ -7646,9 +7652,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     session.takenMailIds = new Set([...session.takenMailIds, ...taken]);
     tellMailTaken(session, [...taken]);
-    const isTaken = (row: QueuedMessage) =>
-      isUnsent(row) && takenMailOf(session, row).length > 0;
-    const rows = session.slots.queued().filter(isTaken);
+    takeOutMailRows(session, (row) => takenMailOf(session, row).length > 0);
+  }
+
+  // Takes the unsent rows `isOut` picks out of the queue, settling each
+  // follower null; their messages return nowhere.
+  function takeOutMailRows(
+    session: HeldSession,
+    isOut: (row: QueuedMessage) => boolean,
+  ) {
+    const rows = session.slots
+      .queued()
+      .filter((row) => isUnsent(row) && isOut(row));
     for (const row of rows) {
       session.rowOrders.delete(row.id);
       settleReviewNotTakenIn(session, row.id);
@@ -8413,8 +8428,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The prefix of each reader with text, in registration order; a prefix read
   // with no text, or naming mail the conversation took in or its process still
-  // holds, hears `returned` at once. None while the texts written into a turn
-  // the agent began have not settled.
+  // holds, hears `returned` at once, and a reader that named mail taken in is
+  // read once more. None while the texts written into a turn the agent began
+  // have not settled.
   function readSendPrefixes(session: HeldSession): SendPrefix[] {
     if (session.isPrefixIntoTurnUnsettled) {
       return [];
@@ -8422,26 +8438,39 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const prefixes: SendPrefix[] = [];
     for (const { read } of sendPrefixReaders) {
       try {
-        const prefix = read({ rowId: session.sessionId });
-        const ids = mailIdsIn(prefix?.text ?? '');
-        const takenIds = ids.filter((id) => session.takenMailIds.has(id));
-        if (takenIds.length > 0) {
-          tellMailTaken(session, takenIds);
-        }
-        const isWritten =
-          prefix?.text !== '' &&
-          takenIds.length === 0 &&
-          waitsForMail(session, ids).length === 0;
-        if (prefix !== null && isWritten) {
+        const first = readSendPrefix(session, read);
+        const { prefix } = first.namedTaken
+          ? readSendPrefix(session, read)
+          : first;
+        if (prefix !== null) {
           prefixes.push(prefix);
-        } else if (prefix !== null) {
-          tellPrefixes([prefix], null, log);
         }
       } catch (error) {
         log(`send prefix reader threw: ${errorText(error)}`);
       }
     }
     return prefixes;
+  }
+
+  function readSendPrefix(
+    session: HeldSession,
+    read: SendPrefixReader,
+  ): { prefix: SendPrefix | null; namedTaken: boolean } {
+    const prefix = read({ rowId: session.sessionId });
+    const ids = mailIdsIn(prefix?.text ?? '');
+    const takenIds = ids.filter((id) => session.takenMailIds.has(id));
+    const namedTaken = takenIds.length > 0;
+    if (namedTaken) {
+      tellMailTaken(session, takenIds);
+    }
+    const isWritten =
+      prefix?.text !== '' &&
+      !namedTaken &&
+      waitsForMail(session, ids).length === 0;
+    if (prefix !== null && !isWritten) {
+      tellPrefixes([prefix], null, log);
+    }
+    return { prefix: isWritten ? prefix : null, namedTaken };
   }
 
   // A turn the agent began on its own takes the owed texts by a write into that
@@ -9973,11 +10002,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // A resume of the row's host id once its pending history read and a roles
-  // refresh settle; it writes no queued row, since the restart's compaction
-  // goes first. On a running row's swap a user's interrupt's hold on the
-  // queue outlives it, so the compaction's end writes none of the rows it
-  // holds.
+  // A resume of the row's host id once its pending history read, its answered
+  // mail's read and a roles refresh settle; it writes no queued row, since the
+  // restart's compaction goes first. On a running row's swap a user's
+  // interrupt's hold on the queue outlives it, so the compaction's end writes
+  // none of the rows it holds.
   async function startForRestart(
     session: HeldSession,
     run: RestartRun,
@@ -9986,7 +10015,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     isSwap: boolean,
   ) {
     const reading = historyReadOf(session, profile, harness);
-    await Promise.all([reading, deps.roles.refresh()]);
+    await Promise.all([
+      reading,
+      deps.roles.refresh(),
+      readAnsweredMail(session, harness, profile),
+    ]);
     requireRestartable(session, run);
     refuseWhileWaiting(session);
     const { interruptHold } = session;

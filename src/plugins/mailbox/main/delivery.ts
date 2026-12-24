@@ -76,7 +76,7 @@ interface RowMailState {
   inFlightNewConversations: number;
   inFlightDroppedKinds: Set<string>;
   // Message id → turn, for in-flight mail a replay showed taken in after a
-  // let-go handed it back.
+  // let-go or a relaunch handed it back.
   takenLate: Map<number, number>;
   // The ids of the mail the row's conversation holds whole though no turn
   // answered it.
