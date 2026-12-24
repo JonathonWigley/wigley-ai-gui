@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN_AGENT_ID } from '../../../contracts/agent';
+import { APP_COMMAND_UUID_PREFIX } from './app-command-uuid';
 import {
   endsInsideLine,
   mainReplies,
@@ -38,6 +39,21 @@ function assistantLine(uuid: string, block: object, timestamp?: string) {
     isSidechain: false,
     message: { role: 'assistant', content: [block] },
     ...(timestamp === undefined ? {} : { timestamp }),
+  };
+}
+
+// A message queued while the agent worked, as the CLI saves it.
+function queuedLine(uuid: string, attachment: object) {
+  return {
+    type: 'attachment',
+    uuid,
+    isSidechain: false,
+    attachment: {
+      type: 'queued_command',
+      commandMode: 'prompt',
+      source_uuid: 'sent-1',
+      ...attachment,
+    },
   };
 }
 
@@ -401,6 +417,135 @@ describe('transcriptEntries', () => {
     expect(transcriptEntries(jsonl([{ type }]))).toEqual([]);
   });
 
+  // Breaks if a turn's last entry is not marked, or a line the CLI adds inside
+  // a turn ends it.
+  it('transcriptEntries marks the last entry before each line that starts a turn', () => {
+    const text = (uuid: string) =>
+      assistantLine(uuid, { type: 'text', text: uuid });
+    const lines = [
+      userLine('u1', 'hi', { promptSource: 'sdk' }),
+      text('a1'),
+      userLine('u2', 'Stop hook feedback: go on', { isMeta: true }),
+      text('a2'),
+      userLine('u3', 'subagent prompt', {
+        isSidechain: true,
+        promptSource: 'sdk',
+      }),
+      queuedLine('q1', { prompt: 'wait' }),
+      text('a3'),
+      userLine('u4', '<task-notification>done</task-notification>', {
+        promptSource: 'system',
+      }),
+      text('a4'),
+      userLine('u5', 'from an older CLI'),
+      text('a5'),
+    ];
+
+    const ends = transcriptEntries(jsonl(lines)).filter(
+      (entry) => entry.endsTurn === true,
+    );
+
+    expect(ends.map(({ id }) => id)).toEqual(['history:a3-0', 'history:a4-0']);
+  });
+
+  // Breaks if a refused turn or the CLI's own text reads as the agent's reply.
+  it.each([
+    {
+      given: 'an API error',
+      fields: { isApiErrorMessage: true },
+      tone: 'error',
+    },
+    { given: 'any other text', fields: {}, tone: 'info' },
+  ])('transcriptEntries reads $given the CLI wrote as a notice', (row) => {
+    const line = {
+      type: 'assistant',
+      uuid: 'a1',
+      message: {
+        model: SYNTHETIC_MODEL,
+        content: [{ type: 'text', text: 'Weekly limit' }],
+      },
+      ...row.fields,
+    };
+
+    expect(transcriptEntries(jsonl([line]))).toEqual([
+      {
+        kind: 'notice',
+        id: 'history:a1-0',
+        at: 0,
+        text: 'Weekly limit',
+        tone: row.tone,
+        raw: [line],
+      },
+    ]);
+  });
+
+  // Breaks if a message sent while the agent worked is lost from saved history,
+  // or the CLI's own queued lines read as the user's.
+  it.each([
+    {
+      given: 'a text',
+      fields: { prompt: 'wait' },
+      expected: [{ text: 'wait', images: [] }],
+    },
+    {
+      given: 'a text and an image',
+      fields: {
+        prompt: [
+          { type: 'text', text: 'like this' },
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/png', data: 'aGk=' },
+          },
+        ],
+      },
+      expected: [
+        {
+          text: 'like this',
+          images: [{ mediaType: 'image/png', data: 'aGk=' }],
+        },
+      ],
+    },
+    {
+      given: 'a task notification',
+      fields: { prompt: 'done', commandMode: 'task-notification' },
+      expected: [],
+    },
+    {
+      given: 'a peer agent message',
+      fields: { prompt: 'done', isMeta: true, origin: { kind: 'peer' } },
+      expected: [],
+    },
+    {
+      given: 'a command the app sent itself',
+      fields: {
+        prompt: '/context',
+        source_uuid: `${APP_COMMAND_UUID_PREFIX}1`,
+      },
+      expected: [],
+    },
+    {
+      given: 'another attachment',
+      fields: { prompt: 'x', type: 'todo_reminder' },
+      expected: [],
+    },
+  ])(
+    'transcriptEntries: $given queued mid-turn gives $expected.length entries',
+    ({ fields, expected }) => {
+      const line = queuedLine('q1', fields);
+
+      expect(transcriptEntries(jsonl([line]))).toEqual(
+        expected.map((shown) => ({
+          kind: 'user',
+          id: 'history:q1',
+          at: 0,
+          ...shown,
+          delivery: null,
+          raw: [line],
+        })),
+      );
+    },
+  );
+
   it('transcriptEntries_LocalCommand_AddsNotice', () => {
     const s1 = {
       type: 'system',
@@ -532,6 +677,28 @@ describe('transcriptEntries', () => {
       'transcriptEntries_CompactBoundary_CompactionEntry ($name)',
       ({ lines, expected }) => {
         expect(compactionEntries(lines)).toEqual(expected);
+      },
+    );
+
+    // Breaks if a compaction asked for joins the turn before it, or the CLI's
+    // own splits the turn it runs in.
+    it.each([
+      { trigger: 'manual', ends: ['history:u1', 'history:b1'] },
+      { trigger: 'auto', ends: ['history:b1'] },
+    ])(
+      'transcriptEntries marks the turn end before a $trigger compaction',
+      ({ trigger, ends }) => {
+        const lines = [
+          userLine('u1', 'hi', { promptSource: 'sdk' }),
+          boundary('b1', { ...SIZED, trigger }),
+          userLine('u2', 'next', { promptSource: 'sdk' }),
+        ];
+
+        const marked = transcriptEntries(jsonl(lines)).filter(
+          (entry) => entry.endsTurn === true,
+        );
+
+        expect(marked.map(({ id }) => id)).toEqual(ends);
       },
     );
 
@@ -686,6 +853,7 @@ describe('transcriptEntries', () => {
         images: [{ mediaType: 'image/png', data: 'iVBORw0K' }],
         delivery: null,
         raw: [u1],
+        endsTurn: true,
       },
       {
         kind: 'user',

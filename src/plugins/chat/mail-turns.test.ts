@@ -10,6 +10,7 @@ import { writtenBy } from '../../shared/written-by';
 import {
   mailIdsIn,
   mailTurnEntryIds,
+  mailTurnReplies,
   mailTurnReply,
   tookInMailOnly,
 } from './mail-turns';
@@ -75,6 +76,11 @@ function result(id: string): ChatEntry {
     durationMs: null,
     raw: [],
   };
+}
+
+// `entry` as the last of a turn read from saved history.
+function lastOfTurn(entry: ChatEntry): ChatEntry {
+  return { ...entry, endsTurn: true };
 }
 
 function tellUser(id: string, text: string): ChatEntry {
@@ -217,6 +223,21 @@ describe('mail turns', () => {
       given: 'a mail turn still running',
       entries: [user('u0', 'hi'), result('r0'), user('u1', MAIL), reply('a1')],
       hidden: ['u1', 'a1'],
+    },
+    {
+      given: "saved mail turns around the user's, then a live one",
+      entries: [
+        user('u1', MAIL),
+        lastOfTurn(reply('a1')),
+        user('u2', 'go on'),
+        lastOfTurn(reply('a2')),
+        user('u3', MAIL),
+        lastOfTurn(reply('a3')),
+        user('u4', 'and now?'),
+        reply('a4'),
+        result('r4'),
+      ],
+      hidden: ['u1', 'a1', 'u3', 'a3'],
     },
     {
       given: 'an error in a mail turn',
@@ -373,6 +394,38 @@ describe('mail turns', () => {
       expect(mailTurnReply([result('r0'), ...entries], 'r0')).toBe(replyEntry);
     },
   );
+});
+
+// Breaks if a reload keeps a reply the row drew or a turn still running, takes a
+// turn's first text for its last, or gives a reply another turn's mail.
+describe('mailTurnReplies', () => {
+  it('reads the reply and the mail of each finished turn mail alone started', () => {
+    const entries = [
+      user('u1', MAIL),
+      reply('a1', 'Reading it.'),
+      user('u2', EVENT),
+      lastOfTurn(reply('a2', ' Filed. ')),
+      user('u3', MAIL),
+      lastOfTurn(tellUser('t3', 'Done')),
+      user('u4', 'go on'),
+      lastOfTurn(reply('a4', 'Going.')),
+      user('u7', MAIL),
+      reply('a7', 'Let me check.'),
+      lastOfTurn(tellUser('t7', 'cut here')),
+      user('u8', MAIL),
+      lastOfTurn(errorNotice('n8')),
+      user('u5', EVENT),
+      reply('a5', 'Built.'),
+      result('r5'),
+      user('u6', MAIL),
+      reply('a6', 'Still at it.'),
+    ];
+
+    expect(mailTurnReplies(entries)).toEqual([
+      { mailIds: [41, 42], reply: 'Filed.' },
+      { mailIds: [42], reply: 'Built.' },
+    ]);
+  });
 });
 
 describe('mailIdsIn', () => {

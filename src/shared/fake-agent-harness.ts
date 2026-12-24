@@ -650,7 +650,7 @@ export function fakeWorkflowPlan(ticked: number, reviewRounds: number): string {
   const box = (index: number) => (index < ticked ? '[x]' : '[ ]');
   const roundLines = Array.from(
     { length: reviewRounds },
-    (_, index) => `- round ${index + 1} · no findings`,
+    (_, index) => `- Round ${index + 1} · no findings`,
   );
   return [
     `# ${FAKE_WORKFLOW_TITLE} — plan`,

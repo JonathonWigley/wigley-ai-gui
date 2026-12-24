@@ -36,6 +36,34 @@ function finished(fields: Partial<FinishedTurn>): FinishedTurn {
 }
 
 describe('createReplyKeeper', () => {
+  // Breaks if a reload loses a reply, puts it on mail the row does not show, or
+  // replaces the reply a turn of this app run left.
+  it('historyRead keeps each read reply where no message holds one', () => {
+    const keeper = createReplyKeeper();
+    keeper.turnFinished(ROW, finished({}), () => MAIL);
+
+    const isKept = keeper.historyRead(
+      ROW,
+      [
+        { mailIds: [1], reply: 'Filed.' },
+        { mailIds: [2, 3], reply: 'Read again.' },
+        { mailIds: [9], reply: 'Gone.' },
+      ],
+      MAIL,
+    );
+    const isKeptAgain = keeper.historyRead(
+      ROW,
+      [{ mailIds: [1], reply: 'Filed.' }],
+      MAIL,
+    );
+
+    expect({ isKept, isKeptAgain, row: keeper.repliesOf(ROW) }).toEqual({
+      isKept: true,
+      isKeptAgain: false,
+      row: { '1': 'Filed.', '3': 'Merged it.' },
+    });
+  });
+
   // Breaks if the reply goes to the oldest message the turn took in, waits on
   // the message's `delivered` receipt, or is kept for a turn mail alone did not
   // start, a rested turn, a turn with no reply, or mail not in the row's view.

@@ -395,7 +395,7 @@ Both are on the `auri` MCP server. A subagent calls them as itself, through chat
   `Show <n> earlier` link, and a count of the messages the agent has not taken in. A click on a bubble opens its
   body under the subject, without the first line when that line is the subject, and its refs as pills sharing a row where they fit, a path ref shortened from the middle so its file name stays whole, or closes it;
   a click on a link in it, or one that ends a text selection, leaves it as it is. The session's reply in a turn that mail alone started (chat's `mailTurnReply`) goes as a line set in under the newest message that turn took in (chat's `mailIds`, known as the turn ends, which its `delivered` receipt may not yet be), since
-  that turn draws nothing in a chat-only row. A manager's section adds every message to or from its workers, the
+  that turn draws nothing in a chat-only row. The replies of an earlier app run come back when chat reads the session's saved conversation (chat's `historyRead`). A manager's section adds every message to or from its workers, the
   copies included, so the manager's own sends show beside its workers'.
 - **A blocked row** (Delivery, A refused turn): its card in the side bar shows *Limit reached* with `Resets 4:00 AM · 2
   messages waiting` under the title when the limit resets by itself, and Needs you with what to do (`Context full ·

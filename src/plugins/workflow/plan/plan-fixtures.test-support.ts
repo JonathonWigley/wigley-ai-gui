@@ -15,7 +15,7 @@ export const USER_PLAN_FORMAT: PlanFormat = {
     reviewRounds: {
       section: '## Run log',
       heading: '### Review rounds',
-      itemPrefix: '- ',
+      itemPrefix: '- Round ',
     },
   },
   taskDocs: {

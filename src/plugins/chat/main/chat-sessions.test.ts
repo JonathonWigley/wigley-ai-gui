@@ -1874,6 +1874,7 @@ describe('createChatSessions', () => {
         text: 'Earlier conversation not read: cannot read',
         tone: 'error',
         raw: [],
+        endsTurn: true,
       },
     ]);
     expect(test.logged).toContainEqual(
@@ -5891,6 +5892,33 @@ describe('createChatSessions saved sessions', () => {
       expect(test.sent('entries')).toEqual(entries);
     },
   );
+
+  // Breaks: a mail turn's reply, which a chat-only row draws nowhere, reaching no listener after a relaunch.
+  it('loadHistory_MailTurn_EmitsItsReply', async () => {
+    const test = setUp();
+    test.chat.restore(
+      {
+        sessions: [record(PAST_ONE.sessionId, { sent: true })],
+        selectedHostSessionId: null,
+      },
+      [],
+    );
+    await flush();
+    test.harness.history = () =>
+      Promise.resolve([
+        userEntry('history:u1', MAIL_FROM_PLANNER),
+        assistant('history:a1', 'Filed.'),
+      ]);
+
+    await test.chat.loadHistory(ROW_ID);
+
+    expect(emittedOf(test, 'historyRead')).toEqual([
+      {
+        sessionId: ROW_ID,
+        mailTurnReplies: [{ mailIds: [3], reply: 'Filed.' }],
+      },
+    ]);
+  });
 
   // Breaks: the export resolving while another caller's read is still in flight, before its entries land.
   it('loadHistoryWhenReadable_ReadAlreadyRunning_ResolvesAfterTheEntriesLand', async () => {

@@ -760,8 +760,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `MailboxMainExports` and `mailboxMainKey`, the `mailbox.receipt` event and the `mailbox.views` slot), main/
                  (the store: `messages/` and `receipts/` day files, `sequence.json` and `holds.json` in its plugin data, a memory
                  store for a demo stage, the queue rebuilt from the logs at start, day files past `keepDays` deleted at start and
-                 daily by `retention-schedule.ts`; `reply-keeper.ts`: each row's reply in a turn that mail alone started, for
-                 the Messages section; `policy.ts`: `deliveryOf`, each kind's `interrupt`, `next-turn` or `record` for its recipient;
+                 daily by `retention-schedule.ts`; `reply-keeper.ts`: each row's reply in a turn that mail alone started, live or
+                 read from its saved conversation, for the Messages section; `policy.ts`: `deliveryOf`, each kind's `interrupt`, `next-turn` or `record` for its recipient;
                  `reporting-lines.ts`: `refusalOf` and `managerCopiesOf`, read from `managers.everyRow` as a slot, so mailbox never
                  depends on managers; `delivered-text.ts`: the text a delivery hands chat, each message under the `[#<id> <kind> from "<title>" at HH:MM]` line that `src/shared/mail-envelope.ts` writes and chat's page and retro read back; delivery through the
                  `Transport` seam, whose one transport is chat's (into a running turn, a send at idle, a process start with the

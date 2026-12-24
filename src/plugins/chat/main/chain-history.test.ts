@@ -34,6 +34,11 @@ function reply(id: string, at = 1000): ChatEntry {
   };
 }
 
+// `entry` as the last its process or conversation wrote, whose turn so ended.
+function ended(entry: ChatEntry): ChatEntry {
+  return { ...entry, endsTurn: true };
+}
+
 function lineOf(from: string, to: string, afterTokens = 29_000): ChatEntry {
   const { at, line } = swapOf(from, to);
   return {
@@ -81,14 +86,14 @@ describe('chainHistory', () => {
     {
       given: 'no swap',
       chain: [],
-      lastPart: [reply('c1')],
-      expected: [reply('c1')],
+      lastPart: [reply('c1'), reply('c2')],
+      expected: [reply('c1'), ended(reply('c2'))],
     },
     {
       given: 'one swap',
       chain: [swapOf('b', 'c')],
       lastPart: [reply('c1')],
-      expected: [reply('b1'), lineOf('b', 'c'), reply('c1')],
+      expected: [ended(reply('b1')), lineOf('b', 'c'), ended(reply('c1'))],
     },
     {
       given: 'two swaps',
@@ -96,18 +101,18 @@ describe('chainHistory', () => {
       lastPart: [reply('c1')],
       expected: [
         reply('a1'),
-        reply('a2'),
+        ended(reply('a2')),
         lineOf('a', 'b'),
-        reply('b1'),
+        ended(reply('b1')),
         lineOf('b', 'c'),
-        reply('c1'),
+        ended(reply('c1')),
       ],
     },
     {
       given: 'an empty last part',
       chain: [swapOf('b', 'c')],
       lastPart: [],
-      expected: [reply('b1'), lineOf('b', 'c')],
+      expected: [ended(reply('b1')), lineOf('b', 'c')],
     },
   ])(
     'chainHistory_Chain_InOrderWithLines: $given',
@@ -189,7 +194,7 @@ describe('chainHistory', () => {
 
       expect(entries).toEqual([
         lineOf('a', 'b'),
-        ...shownTexts.map((shown) => ({ ...first, text: shown })),
+        ...shownTexts.map((shown) => ended({ ...first, text: shown })),
       ]);
     },
   );

@@ -463,6 +463,25 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
       }
     });
 
+    api.events.on('chat.historyRead', ({ sessionId, mailTurnReplies }) => {
+      const keep = () => {
+        const service = mailboxOf(sessionId)?.service;
+        // The row may have closed while the mailbox loaded.
+        if (service?.liveRows().includes(sessionId) !== true) {
+          return;
+        }
+        const { mail } = service.view(sessionId);
+        if (replies.historyRead(sessionId, mailTurnReplies, mail)) {
+          publishView(sessionId);
+        }
+      };
+      if (mailboxOf(sessionId) === null) {
+        untilLoaded.push(keep);
+      } else {
+        keep();
+      }
+    });
+
     api.events.on('sessions.ended', ({ sessionId }) => {
       replies.forget(sessionId);
       real?.delivery.drop(sessionId, 'closed');

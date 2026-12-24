@@ -53,8 +53,10 @@ import { withoutMark } from '../../../shared/message-parts';
 import { titleText } from '../../../shared/title-text';
 import { refusalOf } from '../image-rules';
 import {
+  endsWithReply,
   mailIdsIn,
   mailTakenIn,
+  mailTurnReplies,
   mailTurnReply,
   readMail,
   tookInMailOnly,
@@ -1720,20 +1722,6 @@ function backgroundCountOf(session: HeldSession, kind: BackgroundKind): number {
 }
 
 const UNREAD_HISTORY_ID = 'history:unread';
-
-// Whether the main agent's last entry is a reply, so its turn came to its own
-// end; notices, compactions and lines outside the conversation say nothing of
-// the turn.
-function endsWithReply(entries: readonly ChatEntry[]): boolean {
-  const last = entries.findLast(
-    (entry) =>
-      entry.kind !== 'notice' &&
-      entry.kind !== 'compaction' &&
-      !('outsideConversation' in entry && entry.outsideConversation === true) &&
-      !('agentId' in entry && entry.agentId !== MAIN_AGENT_ID),
-  );
-  return last?.kind === 'assistant';
-}
 
 // The session's record under `hostId`, its held host id.
 function savedSessionOf(
@@ -9120,9 +9108,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         );
       }
     }
-    session.slots.replaceEntries(
-      withHistoryAhead(history, session.slots.entries()),
-    );
+    const entries = withHistoryAhead(history, session.slots.entries());
+    session.slots.replaceEntries(entries);
+    deps.emit('historyRead', {
+      sessionId,
+      mailTurnReplies: mailTurnReplies(entries),
+    });
   }
 
   async function loadHistory(sessionId: string): Promise<void> {

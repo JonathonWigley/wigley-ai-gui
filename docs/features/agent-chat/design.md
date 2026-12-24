@@ -34,7 +34,9 @@ interview on 2026-10-23; this file is the record of both.
   event already holds what it carries. Every entry carries `at`, the epoch milliseconds it first appeared; a later
   version of the entry (same id) keeps it. The Claude adapter stamps a live entry through its injected clock and a
   history entry from its transcript line's `timestamp` (a line with none takes the time of the last line that had one,
-  whether or not that line made an entry, `0` before any); chat main's own notices and permission entries, the layout
+  whether or not that line made an entry, `0` before any). Saved history holds no turn result, so the last entry of each
+  of its turns carries `endsTurn` instead: the adapter marks the one before each line that starts a turn or a compaction asked for, and chat the
+  last one before a process start or a carry-over, which end a turn too; chat main's own notices and permission entries, the layout
   preview's notices and the fake's live entries take their clock's time, while the preview's sample entries and the
   fake's history entries carry fixed times.
 - **Step** — a `tool`, `thinking` or `raw` chat entry. A **run** is the steps between two other entries (user,
@@ -153,7 +155,9 @@ interview on 2026-10-23; this file is the record of both.
   cumulative for the process; a total below the last one gives `null`.
 - **Locality**: listing a folder's past sessions and reading a transcript into chat entries are adapter
   calls, so Claude's undocumented transcript format stays in the adapter. A line it cannot read becomes a raw entry,
-  marked `outsideConversation` when it cannot tell that the line belongs to the conversation.
+  marked `outsideConversation` when it cannot tell that the line belongs to the conversation. A message the running turn
+  took in is saved as a `queued_command` attachment (`claude-stream.md` § Queued messages) and reads back as a user
+  entry that starts no turn.
 - Slash commands typed in the chat run as in the terminal (`/model`, `/compact`, `/wigley:build …`), except the
   app slash commands, which the app runs itself (§ Chat plugin).
 - **Commands**: `AgentProcessEvents.commands` reports the session's commands and skills as the whole list of
@@ -804,7 +808,8 @@ interview on 2026-10-23; this file is the record of both.
   `mailTurnReply`: the main agent's last text, trimmed, in those of them mail alone started, or null, so a
   stretch that mixed in another message still hands on the reply its hidden turns held, and `mailIds`: the ids
   in the envelopes of every message those turns took in, in the order taken in, so a listener knows the mail a
-  turn took in without waiting on the mailbox's receipts.
+  turn took in without waiting on the mailbox's receipts. `historyRead` hands on the same for a conversation read from
+  its transcript: the reply and the mail ids of each finished turn mail alone started.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
   system notification. A row launched `unattended` is not marked: nobody waits on it, and neither is a turn that
   mail alone started on a chat-only row, since its chat drew nothing of it.
