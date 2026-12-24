@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.141.4 — 2026-12-23
+
 ### Fixed
 
 - A long session reads `Restarting…`, and a waiting message `sends after restart`, only while the restart itself runs, not while its note is being written.
