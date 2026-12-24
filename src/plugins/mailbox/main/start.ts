@@ -465,7 +465,12 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
 
     api.events.on('chat.historyRead', ({ sessionId, mailTurnReplies }) => {
       const keep = () => {
-        const mail = mailboxOf(sessionId)?.service.view(sessionId).mail ?? [];
+        const service = mailboxOf(sessionId)?.service;
+        // The row may have closed while the mailbox loaded.
+        if (service?.liveRows().includes(sessionId) !== true) {
+          return;
+        }
+        const { mail } = service.view(sessionId);
         if (replies.historyRead(sessionId, mailTurnReplies, mail)) {
           publishView(sessionId);
         }

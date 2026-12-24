@@ -448,6 +448,37 @@ describe('transcriptEntries', () => {
     expect(ends.map(({ id }) => id)).toEqual(['history:a3-0', 'history:a4-0']);
   });
 
+  // Breaks if a refused turn or the CLI's own text reads as the agent's reply.
+  it.each([
+    {
+      given: 'an API error',
+      fields: { isApiErrorMessage: true },
+      tone: 'error',
+    },
+    { given: 'any other text', fields: {}, tone: 'info' },
+  ])('transcriptEntries reads $given the CLI wrote as a notice', (row) => {
+    const line = {
+      type: 'assistant',
+      uuid: 'a1',
+      message: {
+        model: SYNTHETIC_MODEL,
+        content: [{ type: 'text', text: 'Weekly limit' }],
+      },
+      ...row.fields,
+    };
+
+    expect(transcriptEntries(jsonl([line]))).toEqual([
+      {
+        kind: 'notice',
+        id: 'history:a1-0',
+        at: 0,
+        text: 'Weekly limit',
+        tone: row.tone,
+        raw: [line],
+      },
+    ]);
+  });
+
   // Breaks if a message sent while the agent worked is lost from saved history,
   // or the CLI's own queued lines read as the user's.
   it.each([
@@ -646,6 +677,28 @@ describe('transcriptEntries', () => {
       'transcriptEntries_CompactBoundary_CompactionEntry ($name)',
       ({ lines, expected }) => {
         expect(compactionEntries(lines)).toEqual(expected);
+      },
+    );
+
+    // Breaks if a compaction asked for joins the turn before it, or the CLI's
+    // own splits the turn it runs in.
+    it.each([
+      { trigger: 'manual', ends: ['history:u1', 'history:b1'] },
+      { trigger: 'auto', ends: ['history:b1'] },
+    ])(
+      'transcriptEntries marks the turn end before a $trigger compaction',
+      ({ trigger, ends }) => {
+        const lines = [
+          userLine('u1', 'hi', { promptSource: 'sdk' }),
+          boundary('b1', { ...SIZED, trigger }),
+          userLine('u2', 'next', { promptSource: 'sdk' }),
+        ];
+
+        const marked = transcriptEntries(jsonl(lines)).filter(
+          (entry) => entry.endsTurn === true,
+        );
+
+        expect(marked.map(({ id }) => id)).toEqual(ends);
       },
     );
 

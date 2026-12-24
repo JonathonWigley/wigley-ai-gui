@@ -174,8 +174,9 @@ export function transcriptName(text: string): string | null {
 // With `before` set, a line timed at or after it gives no entry and pairs no
 // tool result, though it may still give an earlier compaction its after-size;
 // each line is tested alone, since sidechain lines may interleave.
-// The last entry before each line that starts a turn (`startsTurn`) is marked
-// `endsTurn`; the last entry of all is not, since no line says its turn ended.
+// The last entry before each line that starts a turn (`startsTurn`), and before
+// the boundary of a compaction asked for, is marked `endsTurn`; the last entry
+// of all is not, since no line says its turn ended.
 export function transcriptEntries(
   text: string,
   before: number | null = null,
@@ -208,6 +209,12 @@ export function transcriptEntries(
     if (isMainCompactBoundary(line)) {
       awaitingAfterSize = compactionEntry(line, lineNumber, lastAt);
       if (!isCut(lastAt)) {
+        // A compaction asked for is a turn of its own, whose boundary the CLI
+        // writes ahead of its command; the CLI's own runs inside a turn.
+        const last = entries.at(-1);
+        if (last !== undefined && awaitingAfterSize.trigger === 'manual') {
+          last.endsTurn = true;
+        }
         entries.push(awaitingAfterSize);
       }
     } else if (!isCut(lastAt)) {
@@ -454,6 +461,8 @@ function addUserEntries(
   }
 }
 
+// The line's blocks as entries. Text the CLI wrote in the model's place is a
+// notice, as the live stream shows it: an error for a refused or failed reply.
 function addAssistantEntries(
   line: Json,
   at: number,
@@ -461,10 +470,22 @@ function addAssistantEntries(
   toolEntries: Map<string, StampedToolEntry>,
 ) {
   const uuid = asString(line.uuid);
+  const isError = line.isApiErrorMessage === true;
+  const isCliWritten =
+    isError || asJson(line.message).model === SYNTHETIC_MODEL;
   for (const [index, item] of asArray(asJson(line.message).content).entries()) {
     const block = asJson(item);
     const id = `${ID_PREFIX}${uuid}-${index}`;
-    if (block.type === 'text') {
+    if (block.type === 'text' && isCliWritten) {
+      entries.push({
+        kind: 'notice',
+        id,
+        at,
+        text: asString(block.text),
+        tone: isError ? 'error' : 'info',
+        raw: [line],
+      });
+    } else if (block.type === 'text') {
       entries.push({
         kind: 'assistant',
         id,

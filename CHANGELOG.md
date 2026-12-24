@@ -10,6 +10,7 @@ changes for the user.
 
 - A manager's chat no longer shows the replies it wrote to its workers' messages once the chat is loaded again, after an app start, a resume or a restart. Those replies stay in the Messages section, which now keeps them over an app start too.
 - A message you send while an agent works no longer disappears from the chat when the chat is loaded again.
+- A refused turn, such as a usage limit or an expired sign-in, reads as an error once the chat is loaded again, not as the agent's own reply.
 - The sample Build workflow the self-test and demo use counts only real review rounds, as the wigley plugin's does.
 
 ## 1.141.6 — 2026-12-23

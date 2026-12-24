@@ -35,7 +35,7 @@ interview on 2026-10-23; this file is the record of both.
   version of the entry (same id) keeps it. The Claude adapter stamps a live entry through its injected clock and a
   history entry from its transcript line's `timestamp` (a line with none takes the time of the last line that had one,
   whether or not that line made an entry, `0` before any). Saved history holds no turn result, so the last entry of each
-  of its turns carries `endsTurn` instead: the adapter marks the one before each line that starts a turn, and chat the
+  of its turns carries `endsTurn` instead: the adapter marks the one before each line that starts a turn or a compaction asked for, and chat the
   last one before a process start or a carry-over, which end a turn too; chat main's own notices and permission entries, the layout
   preview's notices and the fake's live entries take their clock's time, while the preview's sample entries and the
   fake's history entries carry fixed times.

@@ -169,14 +169,31 @@ function lastTextIn(entries: readonly ChatEntry[]): string | null {
   return reply?.kind === 'assistant' ? reply.text.trim() : null;
 }
 
+// Whether the main agent's last entry is a reply, so its turn came to its own
+// end; notices, compactions and lines outside the conversation say nothing of
+// the turn.
+export function endsWithReply(entries: readonly ChatEntry[]): boolean {
+  const last = entries.findLast(
+    (entry) =>
+      entry.kind !== 'notice' &&
+      entry.kind !== 'compaction' &&
+      !('outsideConversation' in entry && entry.outsideConversation === true) &&
+      !('agentId' in entry && entry.agentId !== MAIN_AGENT_ID),
+  );
+  return last?.kind === 'assistant';
+}
+
 // The reply of each finished turn mail alone started that wrote one, oldest
-// first.
+// first. A saved turn, which holds no result, finished when it ends with a
+// reply: one cut at a tool call left no answer.
 export function mailTurnReplies(
   entries: readonly ChatEntry[],
 ): readonly MailTurnReply[] {
   return harnessTurns(entries).flatMap((turn) => {
-    const isFinishedMailTurn = turn.some(endsTurn) && isMailOnlyTurn(turn);
-    const reply = isFinishedMailTurn ? lastTextIn(turn) : null;
+    const isFinished =
+      turn.some((entry) => entry.kind === 'result') ||
+      (turn.some(endsTurn) && endsWithReply(turn));
+    const reply = isFinished && isMailOnlyTurn(turn) ? lastTextIn(turn) : null;
     return reply === null ? [] : [{ mailIds: mailIdsOf(turn), reply }];
   });
 }

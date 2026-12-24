@@ -862,6 +862,12 @@ export interface ConversationCarried {
   ephemeral?: true;
 }
 
+// The reply of a turn mail alone started, and the ids of the mail it took in.
+export interface MailTurnReply {
+  readonly mailIds: readonly number[];
+  readonly reply: string;
+}
+
 // `agentEvent`: one agent event of a session chat owns, of a note turn's
 // (`writeNote`) only `usage`, a compaction's pair and `sessionEnded`, still sent
 // after the row closes for its process's `sessionEnded`; also a restored or resumed
@@ -971,11 +977,6 @@ export interface ConversationCarried {
 // process, so no turn end of it arrives. Once per lost turn. `finished` is true
 // when the turn came to its own end unseen, and false when it was cut; the row
 // shows its quit-during-turn notice only then.
-export interface MailTurnReply {
-  readonly mailIds: readonly number[];
-  readonly reply: string;
-}
-
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
