@@ -1259,6 +1259,16 @@ describe('answeredTexts', () => {
       expected: ['two'],
     },
     {
+      name: 'FailedUnderTheModelsName_GoesAgain',
+      lines: [
+        userLine('u1', 'one'),
+        replyLine('f1', 1000, { isApiErrorMessage: true }),
+        userLine('u2', 'two'),
+        reply,
+      ],
+      expected: ['two'],
+    },
+    {
       name: 'Compacted_GoesAgain',
       lines: [userLine('u1', 'one'), boundary, reply],
       expected: [],

@@ -255,8 +255,8 @@ export function mainReplies(text: string): SavedReply[] {
 
 // The text of each main message a main reply followed, sent at idle (a `user`
 // line) or into a running turn (a `queued_command` attachment), with no
-// interrupt marker, `SYNTHETIC_MODEL` reply or compaction between; oldest
-// first. A line that does not parse is skipped.
+// interrupt marker, reply the CLI wrote or compaction between; oldest first. A
+// line that does not parse is skipped.
 export function answeredTexts(text: string): string[] {
   const answered: string[] = [];
   const pending: string[] = [];
@@ -272,8 +272,7 @@ export function answeredTexts(text: string): string[] {
     const isLetGo =
       isInterruptLine(line) ||
       isMainCompactBoundary(line) ||
-      (line.type === 'assistant' &&
-        asJson(line.message).model === SYNTHETIC_MODEL);
+      (line.type === 'assistant' && isCliWrittenReply(line));
     if (isLetGo) {
       pending.length = 0;
     } else if (mainReplyUsage(line) !== null) {
@@ -286,6 +285,15 @@ export function answeredTexts(text: string): string[] {
     }
   }
   return answered;
+}
+
+// Whether the CLI wrote an `assistant` line in the model's place, as for a
+// refused or failed reply.
+function isCliWrittenReply(line: Json): boolean {
+  return (
+    line.isApiErrorMessage === true ||
+    asJson(line.message).model === SYNTHETIC_MODEL
+  );
 }
 
 function isInterruptLine(line: Json): boolean {
@@ -533,8 +541,7 @@ function addAssistantEntries(
 ) {
   const uuid = asString(line.uuid);
   const isError = line.isApiErrorMessage === true;
-  const isCliWritten =
-    isError || asJson(line.message).model === SYNTHETIC_MODEL;
+  const isCliWritten = isCliWrittenReply(line);
   for (const [index, item] of asArray(asJson(line.message).content).entries()) {
     const block = asJson(item);
     const id = `${ID_PREFIX}${uuid}-${index}`;
