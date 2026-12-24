@@ -321,6 +321,7 @@ export interface ProjectNamerHandle extends Disposable {
 // `park()` is for a plugin stopping for a quit or a reload, which will be back: it fires nothing, the route goes on
 // answering with no more from its handle, `dispose` included, and it is removed, firing every listener, once a later
 // `holdPresenters` promise settles, the returned plugin's load. So nothing held for a presenter is let go meanwhile.
+// A plugin that fails to start again never holds presenters, so its parked route answers until the app restarts.
 export interface PresenterRouteHandle extends Disposable {
   changed(): void;
   park(): void;
