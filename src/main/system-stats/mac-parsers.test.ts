@@ -21,6 +21,38 @@ const ACCELERATOR_22 =
 const GPU_CLIENT_HEADER =
   '+-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x10000c2f1, !registered, !matched, active, busy 0, retain 5>';
 
+// `ioreg -r -l -d 2 -w 0 -c IOAccelerator`: the accelerator, then its clients
+// one level down.
+const ACCELERATOR_TREE = [
+  '+-o AGXAcceleratorG14X  <class AGXAcceleratorG14X, id 0x1000003af, registered, matched, active, busy 0 (10793 ms), retain 84>',
+  '  | {',
+  '  |   "PerformanceStatistics" = {"Tiler Utilization %"=17,"Device Utilization %"=17,"SplitSceneCount"=0}',
+  '  |   "IOClass" = "AGXAcceleratorG14X"',
+  '  | }',
+  '  | ',
+].join('\n');
+const OTHER_CLIENT = [
+  '  +-o IOGPUGLDrawableUserClient  <class IOGPUGLDrawableUserClient, id 0x1000056a8, !registered, !matched, active, busy 0, retain 6>',
+  '  |   {',
+  '  |     "IOUserClientCreator" = "pid 500, Sketcher"',
+  '  |   }',
+  '  |   ',
+].join('\n');
+const NESTED_AGX_CLIENTS = [
+  '  +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x100001519, !registered, !matched, active, busy 0, retain 5>',
+  '  |   {',
+  '  |     "AppUsage" = ({"API"="Metal","lastSubmittedTime"=1583569048947875,"accumulatedGPUTime"=46547005389125},{"API"="Metal","lastSubmittedTime"=1571831924099208,"accumulatedGPUTime"=71687750})',
+  '  |     "IOUserClientCreator" = "pid 404, WindowServer"',
+  '  |     "CommandQueueCount" = 3',
+  '  |   }',
+  '  |   ',
+  '  +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x1001e025d, !registered, !matched, active, busy 0, retain 5>',
+  '      {',
+  '        "AppUsage" = ()',
+  '        "IOUserClientCreator" = "pid 407, Sketcher Helper"',
+  '      }',
+].join('\n');
+
 const BLOCK_STORAGE_HEADER =
   '+-o IOBlockStorageDriver  <class IOBlockStorageDriver, id 0x100000412, registered, matched, active, busy 0 (0 ms), retain 7>';
 
@@ -224,6 +256,19 @@ describe('mac-parsers', () => {
         [15342, 16928291],
         [407, 0],
       ],
+    },
+    {
+      name: 'AGX clients under their accelerator, beside another client class',
+      stdout: [ACCELERATOR_TREE, OTHER_CLIENT, NESTED_AGX_CLIENTS].join('\n'),
+      expected: [
+        [404, 46547077076875],
+        [407, 0],
+      ],
+    },
+    {
+      name: 'an accelerator with no AGX client',
+      stdout: [ACCELERATOR_TREE, OTHER_CLIENT].join('\n'),
+      expected: [],
     },
     { name: 'empty output', stdout: '', expected: [] },
   ])('parseGpuTimes_SumsEachPidsClients ($name)', ({ stdout, expected }) => {

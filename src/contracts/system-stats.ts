@@ -9,6 +9,9 @@ export interface ProcessSample {
   gpuTimeNs: number | null; // cumulative GPU time; null where the OS has no per-process GPU
 }
 
+// A process as the list alone reads it.
+export type ProcessReading = Omit<ProcessSample, 'gpuTimeNs'>;
+
 export type MemoryPressure = 'normal' | 'warning' | 'critical';
 
 // One reading of the machine: cumulative counters taken at one instant.
@@ -32,4 +35,6 @@ export interface SystemStats {
   // One reading of the machine. Rejects when a required command fails; a reading the OS
   // lacks is null in its field instead.
   sample(): Promise<SystemSample>;
+  // One reading of the running processes and nothing else; rejects when it cannot be read.
+  processes(): Promise<ProcessReading[]>;
 }

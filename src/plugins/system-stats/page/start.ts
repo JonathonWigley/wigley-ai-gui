@@ -58,7 +58,8 @@ type CursorLog = 'changed' | 'always';
 type Reveal = 'none' | 'cursor' | 'openedGroup';
 
 // Draws the right-bar system stats panel through the `system-stats.layout` layout while it is shown, from the
-// `system-stats.snapshot` slot, and tells main over the channel when it shows or hides, so main samples only then.
+// `system-stats.snapshot` slot. It tells main over the channel whether the panel can be seen, shown while the document
+// is visible, at start and on each change, so main samples only then.
 // Hidden is kept in `uiState`; with none kept the panel shows, except under the self-test, where it starts hidden so
 // other plugins' scripts see the right bar as before. The panel is a right-bar stop: given the keys, it walks a
 // cursor over the rows, cycles the sort and opens and closes groups, its view state kept for the page's life. Redraws
@@ -115,9 +116,15 @@ export const systemStatsPagePart: PagePart<typeof systemStatsManifest> = {
     // Counts the `togglePanel` runs, so a `showForNow` handle knows whether the user toggled since.
     let toggleCount = 0;
 
+    let reported: boolean | null = null;
     const reportShown = () => {
+      const isSeen = isShown && document.visibilityState === 'visible';
+      if (isSeen === reported) {
+        return;
+      }
+      reported = isSeen;
       api.channel
-        .invoke('setShown', isShown)
+        .invoke('setShown', isSeen)
         .catch((error: unknown) => log(`setShown failed: ${errorText(error)}`));
     };
 
@@ -423,6 +430,7 @@ export const systemStatsPagePart: PagePart<typeof systemStatsManifest> = {
         draw();
       },
     });
+    document.addEventListener('visibilitychange', reportShown);
     reportShown();
     registerDemoSteps(services, { showForNow });
 
@@ -443,6 +451,7 @@ export const systemStatsPagePart: PagePart<typeof systemStatsManifest> = {
       },
       dispose() {
         isDisposed = true;
+        document.removeEventListener('visibilitychange', reportShown);
         panel?.dispose();
       },
     };

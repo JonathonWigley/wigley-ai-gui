@@ -36,7 +36,7 @@ export interface StatsSnapshot {
   error: string | null; // the last sample()'s rejection message; null after a good sample
 }
 
-// The machine's readings while a page shows the panel; null before the first snapshot and from each show until its
+// The machine's readings while a page shows the panel in a visible document; null before the first snapshot and from each show until its
 // second sample.
 export const systemStatsSnapshotSlot: SlotKey<
   StatsSnapshot | null,
@@ -47,7 +47,8 @@ export const systemStatsSnapshotSlot: SlotKey<
 // The drive and self-test seed: `error` is `busy` with a sample error.
 export type StatsFixtureVariant = 'busy' | 'error';
 
-// `setShown` tells main the panel showed or hid; the last report wins, since a handler gets no page identity.
+// `setShown` tells main whether the panel can be seen: shown in a visible document. The last report wins, since a
+// handler gets no page identity.
 // `seeded` is sent after a seed writes the slot.
 export interface SystemStatsChannel extends ChannelShape {
   invoke: { setShown(shown: boolean): void };

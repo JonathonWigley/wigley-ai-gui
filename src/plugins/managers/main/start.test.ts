@@ -590,7 +590,8 @@ async function startPart(options: PartOptions = {}) {
       agentEnvironment: options.environment ?? {},
       selfTest: options.selfTest === true ? { run: () => undefined } : null,
       systemStats: {
-        sample: async () => ({ processes: [] }) as never,
+        sample: () => Promise.reject(new Error('a full sample was taken')),
+        processes: async () => [],
       },
       appVersion: options.installedVersion ?? options.devVersion ?? '0.0.0',
       appBuild:

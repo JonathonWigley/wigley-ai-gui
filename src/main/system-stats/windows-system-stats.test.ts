@@ -70,6 +70,19 @@ describe('createWindowsSystemStats', () => {
     ]);
   });
 
+  it('processes_DropsTheGpuTimeFromAFullSample', async () => {
+    const stats = createWindowsSystemStats(
+      powerShell(exited(0, DOCUMENT)),
+      () => CPUS,
+    );
+
+    const processes = await stats.processes();
+
+    expect(processes.map((process) => Object.keys(process).toSorted())).toEqual(
+      [['cpuTimeMs', 'name', 'path', 'pid', 'ppid', 'rssBytes']],
+    );
+  });
+
   it.each<{ name: string; result: ProcessResult | Error; error: RegExp }>([
     {
       name: 'exits 1',

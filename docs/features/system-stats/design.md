@@ -21,18 +21,20 @@ chose a read-only panel over quit keys.
 A core `SystemStats` service (`src/contracts/system-stats.ts`) reads the OS through one adapter per
 OS in `src/main/system-stats/`, picked in main's composition root and handed to plugins as
 `services.systemStats`, as alerts and paths are. A `sample()` call returns raw cumulative counters
-taken at one instant. It computes no rates and keeps no state, so the adapters only run commands
+taken at one instant. A `processes()` call reads the process list alone, without GPU time, for a caller that needs
+nothing else (the `waits` and `managers` plugins): one `ps` run on macOS, a full sample with the GPU time dropped on
+Windows. The service computes no rates and keeps no state, so the adapters only run commands
 and parse them. Each parser is a pure function over the command's text, tested on captured output.
 
-The adapters use the OS's own commands, with no npm dependency and no `sudo`. Windows reads everything through one PowerShell script over CIM classes, whose names are not localized as counter paths are. An OS with no adapter (Linux) gets one whose `sample()` rejects, and the panel shows that message:
+The adapters use the OS's own commands, with no npm dependency and no `sudo`. Windows reads everything through one PowerShell script over CIM classes, whose names are not localized as counter paths are. An OS with no adapter (Linux) gets one whose `sample()` and `processes()` reject, and the panel shows that message:
 
 | Reading | macOS | Windows |
 |---|---|---|
 | Per-process CPU time, RSS, parent pid, path | `ps -axo pid,ppid,time,rss,comm` | `Win32_Process` |
 | Total CPU time, core count | Node's `os.cpus()` times | Node's `os.cpus()` times |
 | Memory used, pressure, swap | `vm_stat`, `sysctl hw.memsize vm.swapusage kern.memorystatus_vm_pressure_level` (1 normal, 2 warning, 4 critical) | `Win32_OperatingSystem`, `Win32_PerfRawData_PerfOS_Memory` (`AvailableBytes`), `Win32_PageFileUsage` |
-| GPU total | `ioreg -r -d 1 -w 0 -c IOAccelerator` → `Device Utilization %` | `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine`, 3D engines |
-| GPU per process | `ioreg -r -d 1 -w 0 -c AGXDeviceUserClient` → `accumulatedGPUTime` (ns) per `IOUserClientCreator` pid | `Win32_PerfRawData_GPUPerformanceCounters_GPUEngine` `RunningTime`, 3D engines, per `pid_N` |
+| GPU total | `ioreg -r -l -d 2 -w 0 -c IOAccelerator` → `Device Utilization %` | `Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine`, 3D engines |
+| GPU per process | the same `ioreg` run → `accumulatedGPUTime` (ns) per `IOUserClientCreator` pid, over the `AGXDeviceUserClient` objects under the accelerator (`-d 2` reaches them, `-l` prints their properties) | `Win32_PerfRawData_GPUPerformanceCounters_GPUEngine` `RunningTime`, 3D engines, per `pid_N` |
 | Network bytes | `netstat -ibn`, `en*` interfaces only (loopback, `utun` and `bridge` would count bytes twice) | `Win32_PerfRawData_Tcpip_NetworkInterface` |
 | Disk bytes read and written | `ioreg -r -d 1 -w 0 -c IOBlockStorageDriver` → `Bytes (Read)`, `Bytes (Write)` (`-l` adds nested APFS statistics that count bytes twice) | `Win32_PerfRawData_PerfDisk_PhysicalDisk` |
 
@@ -73,9 +75,10 @@ module, which takes the two samples and the time between them:
   RAM takes the memory pressure's tone where the OS reports one (macOS), since a healthy Mac counts compressed
   and wired memory as used and reads 75–90%; elsewhere it takes the same percent thresholds.
 
-The snapshot goes to the `system-stats.snapshot` slot. Main samples only while a page shows the
-panel: the page tells main over the plugin's channel when the panel shows or hides, so a hidden
-panel runs no commands.
+The snapshot goes to the `system-stats.snapshot` slot, which only the panel reads. Main samples only
+while a page shows the panel in a visible document: the page tells main over the plugin's channel when
+that changes, so a hidden panel, a minimised window and a fully covered one run no commands. Coming
+back into view counts as a show.
 
 ## Session processes
 

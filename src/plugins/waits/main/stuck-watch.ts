@@ -137,9 +137,9 @@ export function createStuckWatch(deps: StuckWatchDeps): StuckWatch {
 
   async function sampledProcesses(): Promise<ProcessSample[] | null> {
     try {
-      const { processes } = await deps.systemStats.sample();
+      const processes = await deps.systemStats.processes();
       isSampleFailing = false;
-      return processes;
+      return processes.map((process) => ({ ...process, gpuTimeNs: null }));
     } catch (error) {
       if (!isSampleFailing) {
         log(`processes not sampled: ${errorText(error)}`);

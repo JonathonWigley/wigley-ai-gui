@@ -32,6 +32,7 @@ function queuedStats(outcomes: readonly ('good' | Error)[]) {
         ? Promise.resolve(fakeSystemSample(step++ * STEP_MS))
         : Promise.reject(outcome);
     },
+    processes: () => Promise.reject(new Error('a process list was read')),
   } satisfies SystemStats & { calls: number };
   return stats;
 }

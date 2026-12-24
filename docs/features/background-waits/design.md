@@ -62,7 +62,7 @@ a task with no match is never tested or stopped.
 ## The stuck watch
 
 While a session holds a running task, foreground or background, that is matched or has a lookup left, the `waits`
-plugin reads the process list every 15 s (`SystemStats.sample()`). An output file whose time cannot be read gives no
+plugin reads the process list every 15 s (`SystemStats.processes()`). An output file whose time cannot be read gives no
 reading, so the quiet spell starts over. The watch tests a candidate once per quiet spell. The test puts each process of
 the tree that has no child in one class:
 
@@ -79,7 +79,7 @@ known flags that take no value, plain printable words, and searched paths that e
 working folder. Any other command line makes it `other`.
 
 The task is certainly stuck when at least one process is stuck, none is `other`, and every process with children is a
-shell (`sh`, `bash`, `zsh`, `dash`, `ksh`). The app then samples once more, and stops the task only if it is still
+shell (`sh`, `bash`, `zsh`, `dash`, `ksh`). The app then reads the processes once more, and stops the task only if it is still
 running and still quiet.
 
 The watch drops a session's tasks when its process starts or ends, when the session closes or is cleared, at the

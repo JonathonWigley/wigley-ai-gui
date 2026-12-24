@@ -5,11 +5,7 @@ import {
   type TaskProcesses,
 } from '../../../contracts/agent';
 import type { ProcessInspector } from '../../../contracts/process-inspector';
-import type {
-  ProcessSample,
-  SystemSample,
-} from '../../../contracts/system-stats';
-import { fakeSystemSample } from '../../../shared/fake-system-stats';
+import type { ProcessReading } from '../../../contracts/system-stats';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { createStuckWatch, type StuckWatchDeps } from './stuck-watch';
@@ -33,7 +29,7 @@ function processSample(
   ppid: number,
   name: string,
   cpuTimeMs: number,
-): ProcessSample {
+): ProcessReading {
   return {
     pid,
     ppid,
@@ -41,7 +37,6 @@ function processSample(
     path: `/bin/${name}`,
     cpuTimeMs,
     rssBytes: 1024,
-    gpuTimeNs: null,
   };
 }
 
@@ -69,13 +64,11 @@ function startWatch() {
   const machine = { catCpuMs: 3, outputAt: 500, catCall: 'read' };
   const logs: string[] = [];
   const systemStats = {
-    sample: vi.fn(async () => ({
-      ...fakeSystemSample(0),
-      processes: [
-        processSample(SHELL, 1, 'zsh', 5),
-        processSample(CAT, SHELL, 'cat', machine.catCpuMs),
-      ],
-    })),
+    sample: () => Promise.reject(new Error('a full sample was taken')),
+    processes: vi.fn(async () => [
+      processSample(SHELL, 1, 'zsh', 5),
+      processSample(CAT, SHELL, 'cat', machine.catCpuMs),
+    ]),
   };
   const processInspector = {
     openFiles: vi.fn<ProcessInspector['openFiles']>(async (pids) =>
@@ -240,7 +233,9 @@ describe('createStuckWatch', () => {
     {
       change: 'the next sample fails',
       make: (run: WatchRun) =>
-        void run.systemStats.sample.mockRejectedValueOnce(new Error('no ps')),
+        void run.systemStats.processes.mockRejectedValueOnce(
+          new Error('no ps'),
+        ),
     },
   ])('stops nothing when $change while the probe runs', async ({ make }) => {
     const run = startWatch();
@@ -327,7 +322,7 @@ describe('createStuckWatch', () => {
       await run.runPasses(LOOKUPS + PASSES_TO_CANDIDATE);
 
       expect(run.chat.findTask).toHaveBeenCalledTimes(LOOKUPS);
-      expect(run.systemStats.sample).toHaveBeenCalledTimes(LOOKUPS);
+      expect(run.systemStats.processes).toHaveBeenCalledTimes(LOOKUPS);
       expect(run.clock.armed.size).toBe(0);
     },
   );
@@ -378,15 +373,15 @@ describe('createStuckWatch', () => {
 
   it('sets the next timer only once the running pass ends', async () => {
     const run = startWatch();
-    const sample = deferred<SystemSample>();
-    run.systemStats.sample.mockReturnValueOnce(sample.promise);
+    const sample = deferred<ProcessReading[]>();
+    run.systemStats.processes.mockReturnValueOnce(sample.promise);
     run.emit(taskStarted());
     await run.runPasses(1);
 
     run.emit(taskStarted({ taskId: 'b2y3' }));
     expect(run.clock.armed.size).toBe(0);
 
-    sample.resolve(fakeSystemSample(0));
+    sample.resolve([]);
     await settle();
     expect(run.clock.armed.size).toBe(1);
   });
@@ -395,7 +390,7 @@ describe('createStuckWatch', () => {
     const run = startWatch();
     run.emit(taskStarted());
     await run.runPasses(PASSES_TO_CANDIDATE - 1);
-    run.systemStats.sample
+    run.systemStats.processes
       .mockRejectedValueOnce(new Error('no ps'))
       .mockRejectedValueOnce(new Error('no ps'));
     await run.runPasses(2);
@@ -406,7 +401,7 @@ describe('createStuckWatch', () => {
     await run.runPasses(1);
     expect(run.chat.stopTask).toHaveBeenCalledTimes(1);
 
-    run.systemStats.sample.mockRejectedValueOnce(new Error('no ps'));
+    run.systemStats.processes.mockRejectedValueOnce(new Error('no ps'));
     await run.runPasses(1);
     expect(run.logs.filter((line) => line.includes('no ps'))).toHaveLength(2);
   });

@@ -37,20 +37,35 @@ const POWERSHELL_ARGS = [
 // `WINDOWS_SAMPLE_SCRIPT` through `processes`, and the CPU totals from `cpus`.
 // A run that cannot run, times out, exits non-zero or prints no document
 // rejects the sample naming `powershell.exe`, with the first stderr line of a
-// non-zero exit; the GPU readings are null instead.
+// non-zero exit; the GPU readings are null instead. `processes` is a full
+// sample's process list.
 export function createWindowsSystemStats(
   processes: ProcessRunner,
   cpus: () => readonly CpuTimes[],
 ): SystemStats {
+  const sample = async (): Promise<SystemSample> => {
+    const stdout = await requiredStdout(
+      processes,
+      POWERSHELL,
+      POWERSHELL_ARGS,
+      { timeoutMs: RUN_TIMEOUT_MS },
+    );
+    return { ...cpuTotals(cpus()), ...parseWindowsReading(stdout) };
+  };
   return {
-    async sample(): Promise<SystemSample> {
-      const stdout = await requiredStdout(
-        processes,
-        POWERSHELL,
-        POWERSHELL_ARGS,
-        { timeoutMs: RUN_TIMEOUT_MS },
+    sample,
+    async processes() {
+      const reading = await sample();
+      return reading.processes.map(
+        ({ pid, ppid, name, path, cpuTimeMs, rssBytes }) => ({
+          pid,
+          ppid,
+          name,
+          path,
+          cpuTimeMs,
+          rssBytes,
+        }),
       );
-      return { ...cpuTotals(cpus()), ...parseWindowsReading(stdout) };
     },
   };
 }
