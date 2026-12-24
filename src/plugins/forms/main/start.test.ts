@@ -47,6 +47,7 @@ import { sessionsMainPart } from '../../sessions/main/start';
 import {
   type ConfirmRequest,
   type FormBody,
+  type FormNote,
   formsConfirmsSlot,
   FORM_SEND_BACKS_FILE,
   formsHeldSlot,
@@ -5892,6 +5893,50 @@ describe('open forms after an app restart', () => {
       expect(heldRoundId(routed)).toBe(roundId);
       expect(shownRounds(routed.harness.sent)).toHaveLength(shownBefore);
       expect(routed.sent).toHaveLength(sentBefore);
+      await routed.harness.stop();
+    },
+  );
+
+  it.each([
+    { case: 'unchanged, are not', typed: 'Sent before.', expected: [] },
+    {
+      case: 'changed since, are',
+      typed: 'Typed since.',
+      expected: ['Typed since.'],
+    },
+  ])(
+    'notes a form was pre-filled with, $case published after a restart',
+    async ({ typed, expected }) => {
+      const routed = startRouted({ ...HELD_BY_CHAT, route: null });
+      const published = () =>
+        routed.harness.emitted
+          .filter(({ event }) => event === 'forms.notesSubmitted')
+          .flatMap(({ data }) => (data as { notes: FormNote[] }).notes)
+          .map((note) => note.text);
+      const newestId = () =>
+        shownRounds(routed.harness.sent).at(-1)?.formId ?? '';
+      const submit = async (note: string) => {
+        routed.harness.invoke('finish', newestId(), {
+          kind: 'submitted',
+          body: { ...DENY_BODY, note },
+        });
+        await flush();
+      };
+      await callAskRound(routed.worker).result;
+      await submit('Sent before.');
+      await callAskRound(routed.worker2).result;
+      const formId = newestId();
+      await routed.harness.invoke('draft', formId, {
+        ...DENY_BODY,
+        note: typed,
+      });
+      expect(published()).toEqual(['Sent before.']);
+
+      const shown = await restartApp(routed);
+      expect(shown().map((form) => form.formId)).toEqual([formId]);
+      await submit(typed);
+
+      expect(published().slice(1)).toEqual(expected);
       await routed.harness.stop();
     },
   );

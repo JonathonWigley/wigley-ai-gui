@@ -533,7 +533,7 @@ interview on 2026-10-23; this file is the record of both.
   `HOST_LIST_RETRY_MS`, armed again only while a try still sees a refusal, since a reply timeout on a link that stays up
   brings no connect) and chat stop; `unreadable`, with the reason, while the row's unheld process runs in another app
   version, since chat cannot see it end; and `gone` once chat no longer holds the row. A plugin that needs only the
-  row's process state (the reopen of agent forms) waits on the `settled` export, which reads no history: it resolves at
+  row's process state (the reopen of agent forms) waits on the `settled` export, which reads no history and runs one wait per row for all its callers: it resolves at
   once for a row running, attaching or at rest, for one whose process runs in another app version, for one chat gave up
   re-attaching (`UNHELD_ATTACH_LIMIT`) and for a session chat does not hold; for a row recovering a swap or a note turn,
   waiting on its harness or a missing profile, or left unheld by a refused host list, once that clears or the row

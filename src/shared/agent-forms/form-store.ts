@@ -213,7 +213,10 @@ export interface AgentFormStore {
   // The newest by `updated` with this fingerprint, from any owner and in any
   // state but auto-answered: what a re-sent form is pre-filled from.
   newestFor(fingerprint: string): SavedAgentForm | null;
-  // The same, among this owner's forms only: what a re-sent form keeps its
+  // The newest submitted form with the fingerprint of `record`, finished before
+  // `record` opened, from any owner and never auto-answered.
+  lastSubmittedBefore(record: SavedAgentForm): SavedAgentForm | null;
+  // `newestFor` among this owner's forms only: what a re-sent form keeps its
   // fields from.
   newestOwnedFor(
     owner: AgentFormOwnerRef,
@@ -566,6 +569,7 @@ export function formQueries(
 ): Pick<
   AgentFormStore,
   | 'newestFor'
+  | 'lastSubmittedBefore'
   | 'newestOwnedFor'
   | 'all'
   | 'unreturnedFinished'
@@ -580,6 +584,16 @@ export function formQueries(
       newestUpdated(
         readAll().filter((record) => isPrefillSource(record, fingerprint)),
       ),
+    lastSubmittedBefore: ({ fingerprint, created }) =>
+      readAll()
+        .filter(
+          (record) =>
+            isPrefillSource(record, fingerprint) &&
+            record.outcome === 'submitted' &&
+            finishedAt(record) <= created,
+        )
+        .toSorted((a, b) => finishedAt(a) - finishedAt(b))
+        .at(-1) ?? null,
     newestOwnedFor: (owner, fingerprint, claims) =>
       newestUpdated(
         readAll().filter(

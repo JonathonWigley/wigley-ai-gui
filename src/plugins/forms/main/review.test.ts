@@ -2606,8 +2606,7 @@ describe('createReviewHold', () => {
     earlier?: FormBody;
     form: () => Round;
     draft?: FormBody;
-    // The draft was pre-filled from a save the user submitted.
-    draftIsSubmitted?: true;
+    lastSubmitted?: FormBody;
     end:
       | 'submit'
       | 'submit twice'
@@ -2747,10 +2746,48 @@ describe('createReviewHold', () => {
       presenterRowId: PRESENT_IN,
       form: () => roundOf({ questions: [question()] }),
       draft: body([answer({ choice: 1, notes: 'Sent last time.' })]),
-      draftIsSubmitted: true,
+      lastSubmitted: body([answer({ choice: 1, notes: 'Sent last time.' })]),
       end: 'submit',
       body: body([answer({ choice: 1, notes: 'Sent last time.' })]),
       notes: null,
+      copies: 1,
+    },
+    {
+      case: 'a pre-filled form reopened with a note changed and one typed since, one left as sent',
+      presenterRowId: PRESENT_IN,
+      form: () =>
+        roundOf({
+          questions: [question({ title: 'A' }), question({ title: 'B' })],
+        }),
+      draft: body(
+        [
+          answer({ index: 1, choice: 1, notes: 'A changed.' }),
+          answer({ index: 2, choice: 1, notes: 'B typed.' }),
+        ],
+        [],
+        'Sent last time.',
+      ),
+      lastSubmitted: body(
+        [
+          answer({ index: 1, choice: 1, notes: 'A sent.' }),
+          answer({ index: 2, choice: 1 }),
+        ],
+        [],
+        'Sent last time.',
+      ),
+      end: 'submit',
+      body: body(
+        [
+          answer({ index: 1, choice: 1, notes: 'A changed.' }),
+          answer({ index: 2, choice: 1, notes: 'B typed.' }),
+        ],
+        [],
+        'Sent last time.',
+      ),
+      notes: [
+        { label: 'Question 1 "A"', text: 'A changed.' },
+        { label: 'Question 2 "B"', text: 'B typed.' },
+      ],
       copies: 1,
     },
     {
@@ -2861,9 +2898,9 @@ describe('createReviewHold', () => {
       ownerLabel: 'Pick',
       form: round,
       draft,
-      ...(row.draftIsSubmitted === true
-        ? { draftIsSubmitted: true as const }
-        : {}),
+      ...(row.lastSubmitted === undefined
+        ? {}
+        : { lastSubmitted: row.lastSubmitted }),
     });
     const { earlier } = row;
     if (earlier !== undefined) {

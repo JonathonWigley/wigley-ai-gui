@@ -905,6 +905,7 @@ row shows it. The demo step's managers are not chat-only.
   `capture.formNotes` writes one `captured` card in the first domain ledger of the presenting manager, else the
   owner's, with the source `form:<round id>@<ISO time>`, and counts it in `settled` so the route gate waits on it as on
   a typed message. `notesSubmitted` carries only notes its form id has not already published, a held submit and its return included, also when the app restarted between them,
+  and none left as the newest answers submitted to the same form before it opened gave it,
   and fires at most once per shown form. A
   reviewer's fill, a cancel, a draft, a headless answer and a submit with no changed note capture nothing.
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the manager

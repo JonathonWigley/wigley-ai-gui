@@ -1075,24 +1075,25 @@ describe('re-sending a form', () => {
     expect(presenter.latest().draft).toEqual(body('finished: stop here'));
   });
 
-  // Breaks if a presenter cannot tell a draft pre-filled from submitted
-  // answers, whose notes went out already, from one the user only typed.
-  it('flags the opening draft only when it comes from a submitted save', async () => {
+  // Breaks if a presenter cannot tell submitted answers, whose notes went out
+  // already, from a draft the user only typed.
+  it('shows a new form with the last submitted answers only when a save was submitted', async () => {
     store.markReturned(saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY));
     void startSession().open(NAMING_ARGS, null, live());
-    expect(presenter.latest().draftIsSubmitted).toBe(true);
+    expect(presenter.latest().draft).not.toBeNull();
+    expect(presenter.latest().lastSubmitted).toEqual(presenter.latest().draft);
 
     saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
     void startSession().open(PLACEMENT_ARGS, null, live());
     expect(presenter.latest().draft).not.toBeNull();
-    expect(presenter.latest().draftIsSubmitted).toBeUndefined();
+    expect(presenter.latest().lastSubmitted).toBeUndefined();
 
     const pending = startSession().open(SCOPE_ARGS, null, live());
     presenter.cancel(presenter.latest().formId, body('stop'));
     await pending;
     void startSession().open(SCOPE_ARGS, null, live());
     expect(presenter.latest().draft).not.toBeNull();
-    expect(presenter.latest().draftIsSubmitted).toBeUndefined();
+    expect(presenter.latest().lastSubmitted).toBeUndefined();
   });
 });
 
@@ -5603,6 +5604,96 @@ describe('the reopen after an app restart', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(shownIds()).toEqual([shownBefore.id]);
+  });
+
+  const SUBMITTED_BEFORE = body('sent before');
+
+  function saveSubmitted(answered = SUBMITTED_BEFORE): void {
+    store.markReturned(saveEarlier(NAMING_ARGS, 'submitted', answered));
+    nowMs += 1000;
+  }
+
+  it.each<{ case: string; reopen: (formId: string) => Promise<void> }>([
+    {
+      case: 'reopened with no call',
+      reopen: async () => {
+        restart();
+        await vi.advanceTimersByTimeAsync(0);
+      },
+    },
+    {
+      case: 'collected by its id',
+      reopen: async (formId) => {
+        canWake = false;
+        void restart().session.collect(formId, live());
+        await vi.advanceTimersByTimeAsync(0);
+      },
+    },
+    {
+      case: 'held again, then shown',
+      reopen: async () => {
+        let hold = true;
+        const changed = new Set<() => void>();
+        restart({
+          routing: {
+            ...SHOWN_HERE,
+            routeOf: () => ({
+              presentIn: 'app-1',
+              label: 'Form from gamma 2',
+              hold,
+              holdAnswers: false,
+            }),
+            onChanged: (listener) => {
+              changed.add(listener);
+              return { dispose: () => changed.delete(listener) };
+            },
+          },
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(presenter.shown).toEqual([]);
+        hold = false;
+        for (const listener of changed) {
+          listener();
+        }
+      },
+    },
+  ])(
+    'shows a form with the answers submitted before it, apart from its draft: $case',
+    async ({ reopen }) => {
+      saveSubmitted(body('sent long before'));
+      saveSubmitted();
+      const left = saveEarlier(NAMING_ARGS, 'open', body('typed since'));
+
+      await reopen(left.id);
+
+      expect(presenter.latest()).toMatchObject({
+        formId: left.id,
+        draft: body('typed since'),
+        lastSubmitted: body('finished: sent before'),
+      });
+    },
+  );
+
+  it('shows a form with no submitted answers when its form was only submitted after it opened', async () => {
+    const left = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    nowMs += 1000;
+    store.finish(
+      store.create(
+        { rowId: 'app-2', sessionId: 'session-2', projectDir: '/work/other' },
+        fingerprintOf(NAMING_ARGS),
+        NAMING_ARGS,
+        HALF_BODY,
+        null,
+      ),
+      'submitted',
+      HALF_BODY,
+    );
+
+    restart();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(presenter.latest().formId).toBe(left.id);
+    expect(presenter.latest().lastSubmitted).toBeUndefined();
   });
 
   it('submits held answers with one wake when no route holds them now', async () => {

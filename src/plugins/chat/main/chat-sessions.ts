@@ -1172,6 +1172,7 @@ interface HeldSession {
   unendedIds: readonly string[];
   // The running guard step for `unheldProcessId` or `unendedIds`.
   unheldSettling: Promise<void> | null;
+  settledWait: Promise<void> | null;
   // A saved turn whose end chat has not heard: 'elsewhere' when its process was
   // last seen in another app version's host, 'quit' otherwise. Saved as `busy`
   // while set. Null once a process is held, the lost turn is told, or the row
@@ -4151,6 +4152,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       attachRejections: 0,
       untoldAttachStart: null,
       unheldSettling: null,
+      settledWait: null,
       restingStart: null,
       waiting: null,
       processProfileDir: null,
@@ -9159,15 +9161,27 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
   }
 
-  async function processSettled(sessionId: string): Promise<void> {
+  function processSettled(sessionId: string): Promise<void> {
     const session = held.get(sessionId);
     if (session === undefined) {
-      return;
+      return Promise.resolve();
     }
-    const isHere = () => held.get(sessionId) === session && !isDetached;
+    session.settledWait ??= settleProcess(session).finally(() => {
+      session.settledWait = null;
+    });
+    return session.settledWait;
+  }
+
+  async function settleProcess(session: HeldSession): Promise<void> {
+    const isHere = () => held.get(session.sessionId) === session && !isDetached;
     while (isHere() && !isProcessKnown(session)) {
       const chance = historyChance.promise;
-      const loaded = isRecovering(session) ? null : loadedHarnessOf(session);
+      if (session.unheldSettling !== null) {
+        await Promise.race([chance, session.unheldSettling]);
+        continue;
+      }
+      const isWaiting = isRecovering(session) || session.waiting !== null;
+      const loaded = isWaiting ? null : loadedHarnessOf(session);
       const step =
         loaded === null
           ? null

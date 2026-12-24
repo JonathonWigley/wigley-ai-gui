@@ -20922,6 +20922,40 @@ describe('createChatSessions swap', () => {
     },
   );
 
+  it('settled_SeveralCallers_ListRefusedThenAttachRejects_AttachesOncePerRetry', async () => {
+    const test = setUp();
+    hangHistory(test);
+    const { saved, hosted, arrange } = refusedList({});
+    restoreOne(test, saved, hosted);
+    await flushRestart();
+    arrange(test);
+    let attaches = 0;
+    test.harness.attach = async () => {
+      attaches += 1;
+      await flushRestart();
+      throw new Error('no');
+    };
+    const askAll = () =>
+      Promise.all(Array.from({ length: 6 }, () => settledFlag(test)));
+    const flags = await askAll();
+
+    for (let retry = 1; retry < UNHELD_ATTACH_LIMIT; retry++) {
+      expect(flags.every((flag) => !flag.isSettled)).toBe(true);
+      test.sessionHost.failList(null);
+      test.sessionHost.setList([hostedP1()]);
+      test.retryTimers.runAfter(HOST_LIST_RETRY_MS);
+      await flushRestart();
+      await flushRestart();
+      await flushRestart();
+
+      expect(attaches).toBe(retry);
+      expect(flags.every((flag) => flag.isSettled)).toBe(true);
+
+      test.sessionHost.failList('no host');
+      flags.splice(0, flags.length, ...(await askAll()));
+    }
+  });
+
   it('settled_RecoveryAttachKeepsRejecting_ResolvesOnceChatGivesUp', async () => {
     const test = setUp();
     test.sessionHost.setList([hostedP1()]);

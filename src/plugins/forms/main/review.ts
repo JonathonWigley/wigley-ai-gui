@@ -1273,10 +1273,11 @@ export function createReviewHold(deps: {
       show: (form, listener) => {
         leave(form.formId);
         const { returned } = form.form;
-        if (form.draftIsSubmitted === true && form.draft !== null) {
-          seedPublishedNotes(form.formId, form.form, form.draft);
-        } else if (returned !== undefined && !publishedNotes.has(form.formId)) {
+        const isSeeded = publishedNotes.has(form.formId);
+        if (!isSeeded && returned !== undefined) {
           seedPublishedNotes(form.formId, returned.whole, returned.body);
+        } else if (!isSeeded && form.lastSubmitted !== undefined) {
+          seedPublishedNotes(form.formId, form.form, form.lastSubmitted);
         }
         inner.show(
           form,

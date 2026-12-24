@@ -73,10 +73,11 @@ export interface PresentedAgentForm<Form, Body> {
   ownerLabel: string;
   form: Form;
   draft: Body | null;
-  // Set when `draft` was pre-filled from a save the user or the reviewer
-  // submitted: that save's notes were published already, so a presenter that
-  // publishes notes seeds its record of them from `draft`.
-  draftIsSubmitted?: true;
+  // The answers of the newest save with the form's fingerprint that the user or
+  // the reviewer submitted before the form opened, read for `form`: that save's
+  // notes were published already, so a presenter that publishes notes seeds its
+  // record of them from these, never from `draft`.
+  lastSubmitted?: Body;
   // Set on a form that goes first in its popup, ahead of the forms open there.
   leads?: true;
 }
