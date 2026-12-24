@@ -975,8 +975,9 @@ export interface MailTurnReply {
 // `userSent`, a `contextReset` or a turn.
 // `turnLost`: a row's turn ended with its process while chat did not hold that
 // process, so no turn end of it arrives. Once per lost turn. `finished` is true
-// when the turn came to its own end unseen, and false when it was cut; the row
-// shows its quit-during-turn notice only then.
+// when the turn came to its own end unseen, and false when it was cut or ended
+// with no reply, as a refused turn does; the row shows its quit-during-turn
+// notice only then.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };

@@ -145,6 +145,7 @@ function startMailbox(options: {
     readPrefix?.({ rowId })?.mail?.map(({ id }) => id) ?? null;
   return {
     harness,
+    rows,
     chatSessions,
     managersState,
     repliesOf,
@@ -253,6 +254,27 @@ describe('mailboxMainPart', () => {
     await settle();
 
     expect(repliesOf(MANAGER)).toEqual({ '1': 'Filed.' });
+    await harness.stop();
+  });
+
+  // Breaks if a row that closed while the mailbox loaded gets its replies back.
+  it('keeps no saved reply of a row that closed before the mailbox loaded', async () => {
+    const { harness, rows, repliesOf } = startMailbox({
+      store: await storeOfManagerMail(),
+      rowIds: [OTHER],
+    });
+    const read = (id: number) =>
+      harness.emit('chat.historyRead', {
+        sessionId: MANAGER,
+        mailTurnReplies: [{ mailIds: [id], reply: `Reply ${id}` }],
+      });
+
+    read(1);
+    await settle();
+    rows.set(MANAGER, sessionRow(MANAGER));
+    read(2);
+
+    expect(repliesOf(MANAGER)).toEqual({ '2': 'Reply 2' });
     await harness.stop();
   });
 
