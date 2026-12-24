@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.141.7 — 2026-12-23
+
 ### Fixed
 
 - A manager's chat no longer shows the replies it wrote to its workers' messages once the chat is loaded again, after an app start, a resume or a restart. Those replies stay in the Messages section, which now keeps them over an app start too.
