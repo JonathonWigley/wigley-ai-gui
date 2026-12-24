@@ -71,6 +71,7 @@ export interface RowRuns {
   turnLost(rowId: string): void;
   compacted(rowId: string): void;
   compactedWhileClosed(rowId: string, at: number): void;
+  compactionStarted(rowId: string): void;
   compactionFailed(rowId: string): void;
   processEnded(rowId: string): void;
   gone(rowId: string): void;
@@ -85,6 +86,9 @@ interface RowState {
   // A compaction failed or was stopped, and since then no turn has started and
   // no message has gone out.
   compactionFailed: boolean;
+  // Whether a message went out while the running compaction ran; null when none
+  // runs.
+  sentInCompaction: boolean | null;
   isGone: boolean;
 }
 
@@ -123,6 +127,7 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       timer: null,
       noteSettled: null,
       compactionFailed: false,
+      sentInCompaction: null,
       isGone: false,
     };
     rows.set(rowId, row);
@@ -614,13 +619,23 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
       }
       changeNoteNow(rowId, dropReadyNote);
     },
-    // A message queued during a compaction goes out as it ends, and chat then
-    // tells no turn start.
-    messageSent: allowNextTry,
+    // Chat tells no turn start for a message that goes out as a compaction ends,
+    // or, with send-now, while it runs.
+    messageSent(rowId) {
+      allowNextTry(rowId);
+      const row = rows.get(rowId);
+      if (row !== undefined && row.sentInCompaction !== null) {
+        row.sentInCompaction = true;
+      }
+    },
     turnLost(rowId) {
       changeNoteNow(rowId, dropReadyNote);
     },
     compacted(rowId) {
+      const row = rows.get(rowId);
+      if (row !== undefined) {
+        row.sentInCompaction = null;
+      }
       changeNoteNow(rowId, forgetNote);
     },
     compactedWhileClosed(rowId, at) {
@@ -633,10 +648,17 @@ export function createRowRuns(deps: RowRunsDeps): RowRuns {
         }
       });
     },
+    compactionStarted(rowId) {
+      const row = rows.get(rowId);
+      if (row !== undefined) {
+        row.sentInCompaction = false;
+      }
+    },
     compactionFailed(rowId) {
       const row = rows.get(rowId);
       if (row !== undefined) {
-        row.compactionFailed = true;
+        row.compactionFailed = row.sentInCompaction !== true;
+        row.sentInCompaction = null;
       }
     },
     processEnded: endRun,

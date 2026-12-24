@@ -108,9 +108,10 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
    ordinary end sends SIGTERM after 3 seconds and SIGKILL after 6, so a swap passes a longer wait, 15 seconds before
    SIGTERM. Each signal is logged with the row and the conversation id. When the end is not known, because it failed or
    the link to the session host was lost, step 5 does not run and the swap is undone.
-5. Start a process with no resume and no conversation id, with every control value the old process last reported, so a
-   model or effort the user set by a command goes on. When the harness reports the new id, set it as carried and save
-   the row: the new id, the past ids and the record's new process id go in one write.
+5. Start a process with no resume and no conversation id, with the mode the old process held and the model and effort the
+   user picked or typed. A model or effort it only reported is not passed, so a profile's own one stays in force. When
+   the harness reports the new id, set it as carried and save the row: the new id, the past ids and the record's new
+   process id go in one write.
 6. When that write has landed, send the first message. The new conversation has to start its turn within 120
    seconds (`SWAP_START_LIMIT_MS`) of the record's save in step 3, the old process's end included, else the swap is
    undone.
@@ -120,9 +121,8 @@ promise settles, chat sends the message, asks the later gates, compacts, or find
 
 The **swap record** holds the waiting message itself (text, images, whether the user sent it), or the mailbox ids when
 it is mail; the old and new conversation ids; the old and new process ids; the pinned blocks the old conversation holds,
-which an undo puts back; the control values the old process reported, which an undo's or a recovery's resume passes, and
-no later start; the carried text's path; and the line's fields. The size before the swap is read after the build, since
-a conversation resumed at an app start reports its size a little later.
+which an undo puts back; the control values step 5 passes, which an undo's or a recovery's resume passes too; the
+carried text's path; and the line's fields. The size before the swap is read after the build, since a conversation resumed at an app start reports its size a little later.
 The row itself keeps its approvals.
 
 A failure before the old process is ended gives the swap up, with nothing to undo.
@@ -170,7 +170,7 @@ After a failed restart (an undone swap, a failed build or a refused swap) the ap
 compaction finishes. The message that waited goes at once, and a later send that would take a note passes on to chat's
 later gates. The ordinary compaction runs at the next rest; a rest that would take a note while the row's stage goes on
 by clearing the chat does nothing. When that compaction fails or is stopped, it is tried again only after another turn
-or a message sent, one queued during the compaction included.
+or a message sent, one queued during the compaction or sent into it included.
 A note that a refused swap left ready is still used by the next send if no turn has run.
 
 The user's stop: in the note turn or steps 1 and 2 it drops the note and sends the message to the old conversation. From

@@ -676,6 +676,89 @@ describe('session-fold', () => {
     },
   );
 
+  it.each<{
+    text: string;
+    result: string;
+    typed: Record<string, string> | undefined;
+  }>([
+    { text: '/effort high', result: 'Set', typed: { effort: 'high' } },
+    { text: '/model sonnet', result: 'Set', typed: { model: 'sonnet' } },
+    {
+      text: '/model opus[1m]',
+      result: 'Set model to `Opus 5.5 (1M context)` for this session only',
+      typed: { model: 'opus[1m]' },
+    },
+    {
+      text: '/model best',
+      result: 'Set model to `Fable 5.1` for this session only',
+      typed: { model: 'best' },
+    },
+    {
+      text: '/model opushihg',
+      result: "Model 'opushihg' not found",
+      typed: undefined,
+    },
+    {
+      text: '/effort auto',
+      result: 'Effort level set to auto (this session only)',
+      typed: undefined,
+    },
+  ])(
+    'foldPipeLine_ControlCommandResult_NamesTheTakenValue ($text)',
+    ({ text, result, typed }) => {
+      const log = [
+        inLine(send(text, 'u1')),
+        outLine(lifecycleInit),
+        outLine(lifecycle('u1', 'started')),
+        outLine(successResult(result, ['u1'])),
+      ];
+      const live = createSessionFoldState(request);
+      const typedOf = (effects: FoldEffect[]) =>
+        effects.flatMap((effect) =>
+          effect.kind === 'controls' && effect.typed !== undefined
+            ? [effect.typed]
+            : [],
+        );
+
+      const effects = log.flatMap((line) => foldPipeLine(live, line).effects);
+      const replayed = replayPipeLog(
+        createSessionFoldState(request),
+        log,
+        9_000,
+        null,
+      );
+
+      const expected = typed === undefined ? [] : [typed];
+      expect(typedOf(effects)).toEqual(expected);
+      expect(typedOf(replayed)).toEqual(expected);
+    },
+  );
+
+  it('replayPipeLog_TypedEffortClearedLater_NamesNoTypedValue', () => {
+    const command = (text: string, uuid: string) => [
+      inLine(send(text, uuid)),
+      outLine(lifecycleInit),
+      outLine(lifecycle(uuid, 'started')),
+      outLine(successResult('Set', [uuid])),
+      outLine(lifecycle(uuid, 'completed')),
+    ];
+    const log = [
+      ...command('/effort high', 'u1'),
+      ...command('/effort auto', 'u2'),
+    ];
+
+    const effects = replayPipeLog(
+      createSessionFoldState(request),
+      log,
+      9_000,
+      null,
+    );
+
+    const report = effects.find((effect) => effect.kind === 'controls');
+    expect(report).toBeDefined();
+    expect(report).not.toHaveProperty('typed');
+  });
+
   it('foldPipeLine_HostRequest_OwedUntilAnswered', () => {
     const state = createSessionFoldState(request);
 

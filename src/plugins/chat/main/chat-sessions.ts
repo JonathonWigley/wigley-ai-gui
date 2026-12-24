@@ -688,10 +688,10 @@ export interface ChatSessions {
   // value it refuses, so the
   // caller learns the change was not made. A model or effort set this way is
   // the user's once a controls report from the same process holds the picked
-  // value; every later start in the row then passes its held value. A pick no
-  // report confirms before the process ends, or a newer pick replaces, is
-  // never passed. A pick made while the row is between two processes is taken
-  // as on a resting row.
+  // value, and a value the user typed as a command once such a report names it;
+  // every later start in the row then passes it. A pick no report confirms
+  // before the process ends is never passed. A pick made while the row is
+  // between two processes is taken as on a resting row.
   setControl(sessionId: string, controlId: string, value: string): void;
   // On a row whose process runs, `setControl`, its throws included. On a
   // resting row, sets the control's value in `chat.controls`, keeps it as a
@@ -1097,7 +1097,7 @@ interface HeldSession {
   asksGatesAtIdle: boolean;
   interruptsNextTurn: boolean;
   // Control id → the value the user picked in this row that a report confirmed,
-  // until a report holds no value for that control. A start passes these and no
+  // or typed, until a report holds no value for that control. A start passes these and no
   // other model or effort, unless `nextControls` stands in. Saved with the row.
   confirmedPicks: Map<string, string>;
   nextControls: Record<string, string> | null;
@@ -1425,18 +1425,6 @@ function controlValuesOf(
 
 function isExitKnown(exit: ProcessExit | null): boolean {
   return exit === null || exit.code !== null || exit.error === null;
-}
-
-function heldControlValuesOf(
-  controls: readonly SessionControl[],
-): Record<string, string> {
-  const values: Record<string, string> = {};
-  for (const { id, value } of controls) {
-    if (value !== null) {
-      values[id] = value;
-    }
-  }
-  return values;
 }
 
 // The controls and confirmed picks a row opens with for a launch's `values`:
@@ -3606,10 +3594,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         session.pending.set(card.id, { processStart, requestId });
         updateActivity(session, replay.isReplaying);
       },
-      controls(controls) {
+      controls(controls, typed = {}) {
         if (isLive(session, processStart)) {
           confirmPicks(controls, session.pendingPicks, session.confirmedPicks);
           dropPicksOfUnsetControls(controls, session.confirmedPicks);
+          for (const [id, value] of Object.entries(typed)) {
+            session.confirmedPicks.set(id, value);
+          }
           session.slots.setControls(controls);
           save();
         }
@@ -4681,7 +4672,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Starts the session's process with the held mode and the confirmed picks, or
-  // with every value a swap found when `nextControls` holds them, which a fresh
+  // with the ones a swap found when `nextControls` holds them, which a fresh
   // start and a clear drop and a start that did not throw uses up. Records the
   // folder unless the row came from a project; a throw from the harness leaves
   // the session resting. The process id starts with the
@@ -6802,7 +6793,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     swap.record = {
       ...swap.record,
-      controls: heldControlValuesOf(session.slots.controls()),
+      controls: controlValuesOf(
+        session.slots.controls(),
+        session.confirmedPicks,
+      ),
     };
     swap.oldEnd = endForRestart(session, { termAfterMs: SWAP_TERM_AFTER_MS });
     const isOldEnded = await swap.oldEnd;
@@ -6840,7 +6834,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       message: row === null || isMail ? null : userMessageOf(row),
       mailIds: row?.mail?.map(({ id }) => id) ?? [],
       pins: session.pins,
-      controls: heldControlValuesOf(session.slots.controls()),
+      controls: controlValuesOf(
+        session.slots.controls(),
+        session.confirmedPicks,
+      ),
       path: textPath,
       line: { beforeTokens: beforeTokens(), reason, startedAt },
     };
@@ -9975,7 +9972,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
     }
     if (session.slots.info().running) {
-      session.nextControls = heldControlValuesOf(session.slots.controls());
       await endForRestart(session);
       await startForRestart(session, run, harness, profile, true);
       return;

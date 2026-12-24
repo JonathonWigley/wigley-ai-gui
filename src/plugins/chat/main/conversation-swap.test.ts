@@ -134,6 +134,9 @@ const REPORTED: Record<string, string> = {
   model: 'fake-large',
   verbosity: 'full',
 };
+// The user typed the effort and the model; the process only reported the rest.
+const TYPED = { effort: 'high', model: 'fake-large' };
+const PASSED = { mode: 'plan', ...TYPED };
 
 const ledByTheCarry = (text: string) => `${CARRIED_TEXT}\n\n${text}`;
 
@@ -614,11 +617,12 @@ function startTurn(process: FakeAgentProcessRecord) {
   process.events.activity('working');
 }
 
-function reportUnpickedValues(test: Test) {
+function reportTypedValues(test: Test) {
   test.processes[0].events.controls(
     test
       .row()
       .controls.map((control) => ({ ...control, value: REPORTED[control.id] })),
+    TYPED,
   );
 }
 
@@ -1856,7 +1860,7 @@ describe('swapConversation', () => {
       given: 'the carried start',
       host: NEW_ID,
       resume: false,
-      controls: REPORTED,
+      controls: PASSED,
     },
     {
       given: 'the carried start, a pick made while the old process ends',
@@ -1867,14 +1871,14 @@ describe('swapConversation', () => {
       },
       host: NEW_ID,
       resume: false,
-      controls: { ...REPORTED, model: 'fake-small' },
+      controls: { ...PASSED, model: 'fake-small' },
     },
     {
       given: 'the resume of an undo',
       arrange: (test) => test.failStarts(1),
       host: OLD_ID,
       resume: true,
-      controls: REPORTED,
+      controls: PASSED,
     },
     {
       given: 'the next resume when the one of an undo failed',
@@ -1882,31 +1886,31 @@ describe('swapConversation', () => {
       act: (test) => test.chat.send(ROW_ID, LATER),
       host: OLD_ID,
       resume: true,
-      controls: REPORTED,
+      controls: PASSED,
     },
     {
-      given: 'only the mode to a start after one that succeeded',
+      given: 'a start after one that succeeded',
       act: async (test) => {
         endByItself(test.processes[1]);
         await test.chat.send(ROW_ID, LATER);
       },
       host: NEW_ID,
       resume: true,
-      controls: { mode: 'plan' },
+      controls: PASSED,
     },
     {
-      given: 'only the mode to a clear after a failed undo',
+      given: 'a clear after a failed undo',
       arrange: (test) => test.failStarts(2),
       act: (test) => test.chat.clear(ROW_ID),
       host: NEW_ID,
       resume: false,
-      controls: { mode: 'plan' },
+      controls: PASSED,
     },
   ])(
-    'swap_UnpickedValues_PassedOnce: $given',
+    'swap_TypedValues_PassedWithoutTheReportedOnes: $given',
     async ({ arrange, act, host, resume, controls }) => {
       const test = await startedAndSent();
-      reportUnpickedValues(test);
+      reportTypedValues(test);
       arrange?.(test);
 
       await sendIntoASwap(test);
@@ -2530,9 +2534,9 @@ describe('recover', () => {
     expect(textsTo(app, OLD_ID)).toEqual(['work', 'later']);
   });
 
-  it('recover_UnpickedValues_PassedToTheResume', async () => {
+  it('recover_TypedValues_PassedToTheResume', async () => {
     const first = await quitInASwap(holdOldEnd, (test) => {
-      reportUnpickedValues(test);
+      reportTypedValues(test);
       sendWork(test);
     });
 
@@ -2541,7 +2545,7 @@ describe('recover', () => {
     expect(app.processes.map(({ request }) => request)).toMatchObject([
       { sessionId: OLD_ID, resume: true },
     ]);
-    expect(app.processes[0].request.controls).toEqual(REPORTED);
+    expect(app.processes[0].request.controls).toEqual(PASSED);
   });
 
   it('recover_PinsMovedBeforeTheSetBack_NotesTheOldConversation', async () => {

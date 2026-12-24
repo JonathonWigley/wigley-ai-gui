@@ -8,12 +8,13 @@ changes for the user.
 
 ### Changed
 
-- Own restart has a switch for worker sessions, `own-restart.workers`, and one for managers, `own-restart.managers`, in place of `own-restart.on`. Both are off by default, and a session whose switch is off is compacted as before.
+- Own restart has a switch for worker sessions, `own-restart.workers`, and one for managers, `own-restart.managers`, in place of `own-restart.on`. Both are off by default, and a session whose switch is off is compacted as before. A session that is neither a worker nor a manager is always compacted.
 - A manager passes an instruction meant for every manager to Auri, which looks after the managers domain.
 
 ### Fixed
 
-- A `/restart` keeps the model and effort you set by typing a command, such as `/model`.
+- A session keeps the model and effort you set by typing a command, such as `/model`, over a `/restart` and each later start of its agent. A `/model opus[1m]` stays `opus[1m]`.
+- A session that restarts itself on a large context no longer moves off its profile's own model, such as `opus[1m]`, to the plain one.
 - After a failed restart whose compaction fails too, a message that waited meanwhile no longer puts off the next compaction by a turn.
 
 ## 1.142.2 — 2026-12-24

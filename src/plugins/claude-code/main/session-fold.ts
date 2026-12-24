@@ -104,6 +104,9 @@ export const APP_COMPACT_TEXT = '/compact';
 const COMPACT_COMMAND = /^\/compact(\s|$)/;
 const COMPACT_CONTROL_COMMAND: ControlCommand = { id: 'compact', value: '' };
 
+// How the result of a `/model` Claude took begins (claude-stream.md § Effort).
+const MODEL_SET_TEXT = 'Set model to ';
+
 // A sent message's user entry and the skill it starts (null for none), held
 // until the CLI takes the message in. `draft.delivery` is null while held.
 export interface HeldMessage {
@@ -213,7 +216,11 @@ export interface SessionFoldState {
 export type FoldEffect =
   | { kind: 'entry'; entry: ChatEntry }
   | { kind: 'agentEvent'; event: AgentEvent }
-  | { kind: 'controls'; controls: SessionControl[] }
+  | {
+      kind: 'controls';
+      controls: SessionControl[];
+      typed?: Record<string, string>;
+    }
   | { kind: 'activity'; activity: ProcessActivity }
   | { kind: 'commands'; commands: AgentCommand[] }
   | { kind: 'planUsage'; update: PlanRowUpdate }
@@ -1016,7 +1023,7 @@ function foldMessageDelivery(
 // refused value with a success result too, so any other value outside the
 // control's choices changes nothing. A known value is reported even when the
 // control already held it, since that report confirms a pick of the held value.
-// The app's `/compact` sets no control.
+// The report names the value as typed. The app's `/compact` sets no control.
 function foldControlValues(
   state: SessionFoldState,
   decoded: DecodedLine,
@@ -1024,6 +1031,7 @@ function foldControlValues(
   effects: FoldEffect[],
 ): void {
   let hasChanged = false;
+  let typed: Record<string, string> | null = null;
   for (const [id, value] of Object.entries(decoded.reported)) {
     const controlId = id as ClaudeControlId;
     const held = controlValue(
@@ -1034,6 +1042,9 @@ function foldControlValues(
     hasChanged = setControlValue(state, controlId, held) || hasChanged;
   }
   if (command !== null && command.id !== 'compact' && !decoded.turnFailed) {
+    if (isTaken(state, decoded, command.id, command.value)) {
+      typed = { [command.id]: command.value };
+    }
     const value = controlValue(
       command.id,
       command.value,
@@ -1048,9 +1059,30 @@ function foldControlValues(
       hasChanged = setControlValue(state, command.id, null) || hasChanged;
     }
   }
-  if (hasChanged) {
-    effects.push({ kind: 'controls', controls: reportedControls(state) });
+  if (hasChanged || typed !== null) {
+    effects.push({
+      kind: 'controls',
+      controls: reportedControls(state),
+      ...(typed === null ? {} : { typed }),
+    });
   }
+}
+
+// Whether Claude took the typed `value`: a choice, or a model outside the
+// choices (`opusplan`, a full id) that the result's text says it set, which
+// alone tells it from a refused one.
+function isTaken(
+  state: SessionFoldState,
+  decoded: DecodedLine,
+  id: ClaudeControlId,
+  value: string,
+): boolean {
+  if (isChoice(state.controls, id, value)) {
+    return true;
+  }
+  const result = decoded.entries.find((entry) => entry.kind === 'result');
+  const text = asString(asJson(result?.raw.at(-1)).result);
+  return id === 'model' && text.startsWith(MODEL_SET_TEXT);
 }
 
 function foldLineUsage(
@@ -1526,11 +1558,19 @@ export function replayPipeLog(
   folded.push(...advanceFold(state, now).effects);
   const lastEntries = new Map<string, ChatEntry>();
   let lastCommands: AgentCommand[] | null = null;
+  const typed: Record<string, string> = {};
   for (const effect of folded) {
     if (effect.kind === 'entry') {
       lastEntries.set(effect.entry.id, effect.entry);
     } else if (effect.kind === 'commands') {
       lastCommands = effect.commands;
+    } else if (effect.kind === 'controls') {
+      for (const { id, value } of effect.controls) {
+        if (value === null) {
+          delete typed[id];
+        }
+      }
+      Object.assign(typed, effect.typed);
     }
   }
   const replayed: FoldEffect[] = [
@@ -1555,7 +1595,11 @@ export function replayPipeLog(
       });
     }
   }
-  replayed.push({ kind: 'controls', controls: reportedControls(state) });
+  replayed.push({
+    kind: 'controls',
+    controls: reportedControls(state),
+    ...(Object.keys(typed).length === 0 ? {} : { typed }),
+  });
   if (lastCommands !== null) {
     replayed.push({ kind: 'commands', commands: lastCommands });
   }

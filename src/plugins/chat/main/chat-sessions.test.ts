@@ -8058,11 +8058,12 @@ describe('createChatSessions restart', () => {
       mode: 'plan',
       effort: 'high',
       model: 'fake-large',
-      verbosity: 'brief',
     });
   });
 
-  it('restart_UnpickedValues_PassedToTheNewProcess', async () => {
+  // A typed value outside the choices goes on as typed, not as the choice the
+  // control shows for it.
+  it('restart_TypedModel_PassedWithoutTheReportedValues', async () => {
     const test = await startedAndSent();
     const reported: Record<string, string> = {
       mode: 'plan',
@@ -8074,13 +8075,17 @@ describe('createChatSessions restart', () => {
         ...control,
         value: reported[control.id] ?? null,
       })),
+      { model: 'fake-large[1m]' },
     );
 
     await test.chat.restart(ROW_ID);
     await flushRestart();
 
     expect(test.harness.processes).toHaveLength(2);
-    expect(test.harness.processes[1].request.controls).toEqual(reported);
+    expect(test.harness.processes[1].request.controls).toEqual({
+      mode: 'plan',
+      model: 'fake-large[1m]',
+    });
   });
 
   // Breaks if a close during the swap lets the restart start a process,

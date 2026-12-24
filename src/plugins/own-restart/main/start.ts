@@ -212,6 +212,9 @@ export const ownRestartMainPart: MainPart<typeof ownRestartManifest> = {
       ({ sessionId, hostSessionId, event, replayed }) => {
         latest = withAgentEvent(latest, hostSessionId, event);
         starts.agentEvent(sessionId, hostSessionId, event);
+        if (event.type === 'compactionStarted' && !replayed) {
+          runs.compactionStarted(sessionId);
+        }
         if (event.type !== 'compactionEnded') {
           return;
         }

@@ -247,7 +247,7 @@ function reportEffect(events: AgentProcessEvents, effect: FoldEffect) {
       events.agentEvent(effect.event);
       break;
     case 'controls':
-      events.controls(effect.controls);
+      events.controls(effect.controls, effect.typed);
       break;
     case 'activity':
       events.activity(effect.activity);

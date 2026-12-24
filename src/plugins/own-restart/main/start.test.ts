@@ -322,6 +322,12 @@ function usage(
   });
 }
 
+const COMPACTION_STARTED = agentEvent('h1', {
+  type: 'compactionStarted',
+  at: 4_500,
+  trigger: 'app',
+});
+
 function compactionEnded(
   outcome: 'done' | 'failed',
   replayed = false,
@@ -1008,6 +1014,24 @@ describe('ownRestartMainPart', () => {
         { event: 'messageSent', data: { sessionId: ROW, entryId: 'e1' } },
       ],
       compactions: 2,
+    },
+    {
+      given: 'a message sent into a compaction that then fails',
+      events: [
+        COMPACTION_STARTED,
+        { event: 'messageSent', data: { sessionId: ROW, entryId: 'e1' } },
+        compactionEnded('failed'),
+      ],
+      compactions: 2,
+    },
+    {
+      given: 'a message sent before a compaction that fails',
+      events: [
+        { event: 'messageSent', data: { sessionId: ROW, entryId: 'e1' } },
+        COMPACTION_STARTED,
+        compactionEnded('failed'),
+      ],
+      compactions: 1,
     },
     {
       given: 'a failed compaction replayed',

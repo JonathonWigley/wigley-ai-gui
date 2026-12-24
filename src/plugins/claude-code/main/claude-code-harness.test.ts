@@ -2061,6 +2061,7 @@ describe('createClaudeCodeHarness', () => {
     expect(replay.find((effect) => effect.kind === 'controls')).toEqual({
       kind: 'controls',
       controls: liveControls,
+      typed: { effort: 'high' },
     });
     expect(liveControls).toEqual(
       expect.arrayContaining([

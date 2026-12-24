@@ -512,7 +512,13 @@ export interface AgentProcessEvents {
   // process, in a later microtask like every event; each `attach` calls it once, first, before its promise resolves.
   sessionId(id: string): void;
   entry(entry: ChatEntry): void;
-  controls(controls: SessionControl[]): void;
+  // `typed`: control id → the value a command the user typed, or a pick, set since the last report, as the agent took
+  // it. A later start passes it as is, so it can name a value no choice holds (`opus[1m]` where a choice is `opus`).
+  // A value the agent only reports, such as its profile's own model, is never in it.
+  controls(
+    controls: SessionControl[],
+    typed?: Readonly<Record<string, string>>,
+  ): void;
   activity(activity: ProcessActivity): void;
   // The OS pid of the session's agent process, once the harness knows it: after
   // `start` once the process runs, and during an `attach` before its promise

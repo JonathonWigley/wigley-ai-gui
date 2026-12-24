@@ -691,7 +691,8 @@ function untilDetached(record: FakeAgentProcessRecord): AgentProcessEvents {
   return {
     sessionId: (id) => whileAttached(() => events.sessionId(id)),
     entry: (entry) => whileAttached(() => events.entry(entry)),
-    controls: (controls) => whileAttached(() => events.controls(controls)),
+    controls: (controls, typed) =>
+      whileAttached(() => events.controls(controls, typed)),
     activity: (activity) => whileAttached(() => events.activity(activity)),
     pid: (pid) => whileAttached(() => events.pid(pid)),
     commands: (commands) => whileAttached(() => events.commands(commands)),

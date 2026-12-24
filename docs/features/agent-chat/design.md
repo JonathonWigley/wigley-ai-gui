@@ -555,12 +555,14 @@ interview on 2026-10-23; this file is the record of both.
   `AgentStart.permissions`, the `permissions` it was launched with (`'default'` when left out), so a permissive row
   launches in `bypassPermissions` at each start, whatever mode the row holds. It passes `model` as `--model` and
   `effort` as `--effort` only once the user picked them through `setControl` in the row and a controls report from the
-  same process then held the picked value: a pick Claude refused, one a clear or exit cut short before it resolved, or
-  one a newer pick replaced is never passed. The picked value is what a start passes, and a report never changes it, so
-  a typed `/effort low` after a pick of High goes back to High at the next start. A report of no value for the control
+  same process then held the picked value, or typed them as a command Claude took: a pick Claude refused, or one a clear
+  or exit cut short before it resolved, is never passed. The adapter names a taken value in its controls report
+  (`typed`), as typed: one of the choices, or a model whose result text says it was set, so a typed `/model opus[1m]`
+  goes on as `opus[1m]`. The newest of a pick and a typed value is what a start passes, and any other report never
+  changes it, so a typed `/effort low` after a pick of High starts at Low. A report of no value for the control
   drops the pick: after `/effort auto`, or on a model with no effort, the next start passes none for it. A typed value
-  outside the control's choices other than `/effort auto` reports nothing and leaves the pick alone, because Claude
-  answers a value it refused with a `success` result too: `/effort hihg` after a pick of High keeps High. A model or
+  Claude refused leaves the pick alone: the adapter goes by the choices and the result's text, because Claude answers a
+  value it refused with a `success` result too: `/effort hihg` after a pick of High keeps High. A model or
   effort Claude only reported is not passed, so a profile's own model (`opus[1m]`, `opusplan`, a pinned id), which the
   chip shows as its alias, is never narrowed to the alias. So a row resumed after its process exits, or cleared, keeps
   its mode and the model and effort the user picked, and its chips show them from the start. A restored row, re-attached
@@ -735,7 +737,7 @@ interview on 2026-10-23; this file is the record of both.
     clear pending, or nothing sent yet) shows `Nothing to restart: this session's next start loads the current rules`.
   - **Steps**: the old process is ended and its end awaited, so two processes never write one transcript; the roles
     are read again; the process starts with the row's host id as a resume, with the row's mode and the model and
-    effort the user picked; then, at the new process's first idle, chat asks the `addRestartCompactGate` gates.
+    effort the user picked or typed; then, at the new process's first idle, chat asks the `addRestartCompactGate` gates.
     When one answers true (auto-compact's, for a context above its `minTokens`), chat starts an app compaction with
     the reason `Restart: loading current rules`, and when it ends done the row shows the info notice `Session
     restarted: current rules loaded`. When none does, the restart ends there with the info notice `Session
