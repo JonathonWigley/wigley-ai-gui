@@ -679,7 +679,7 @@ function reportsFixture(
       on: (listener) => {
         chatListeners.push(() =>
           listener('row-w', {
-            running: true,
+            running: fake.processRuns,
             activity: fake.activity,
             background: fake.background,
           } as ChatSessionInfo),
@@ -1734,7 +1734,7 @@ describe('createStopReports', () => {
   // is then never reported.
   it.each<{
     given: string;
-    turnStarts?: true;
+    next?: 'turn starts' | 'process ends' | 'flow changes';
     armed: number[];
     kinds: MailKind[];
   }>([
@@ -1745,19 +1745,38 @@ describe('createStopReports', () => {
     },
     {
       given: 'nothing waited on, then a turn starts',
-      turnStarts: true,
+      next: 'turn starts',
       armed: [],
       kinds: [],
     },
+    {
+      given: 'nothing waited on, then its process ends',
+      next: 'process ends',
+      armed: [],
+      kinds: [],
+    },
+    {
+      given: 'nothing waited on, then its flow changes',
+      next: 'flow changes',
+      armed: [60_000],
+      kinds: ['worker-stopped'],
+    },
   ])('compactionEnded_WithNoTimedWait: $given', async (row) => {
-    const { reports, sends, fake } = reportsFixture();
+    const { reports, sends, fake, setFlow, chatChanged } = reportsFixture();
 
     reports.finished({ ...WORKER_IDLE, compactionOnly: true });
-    await flush();
-    const sentAtOnce = sends().length;
-    if (row.turnStarts === true) {
+    if (row.next === 'turn starts') {
       reports.started('row-w');
     }
+    if (row.next === 'process ends') {
+      fake.processRuns = false;
+      chatChanged();
+    }
+    if (row.next === 'flow changes') {
+      setFlow(SETTLED_FLOW);
+    }
+    await flush();
+    const sentAtOnce = sends().length;
     const armed = [...fake.timers.values()].map((timer) => timer.ms);
     [...fake.timers.values()].forEach((timer) => timer.run());
     await flush();

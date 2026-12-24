@@ -1363,6 +1363,13 @@ export function createStopReports(deps: StopReportsDeps): {
   });
 
   const chatHeard = deps.chatSessions.on((workerId, info) => {
+    // A process that ends at idle starts no turn and ends none.
+    const isWaitMoot =
+      info?.running !== true &&
+      settleWaits.get(workerId)?.afterCompaction === true;
+    if (isWaitMoot) {
+      dropSettleWait(workerId);
+    }
     const hasWaitEnded =
       stallTimers.has(workerId) &&
       info?.activity === 'idle' &&

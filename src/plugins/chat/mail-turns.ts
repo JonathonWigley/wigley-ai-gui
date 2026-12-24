@@ -44,7 +44,9 @@ function isMailOnlyMessage(entry: ChatEntry): boolean {
   return holdsMail && rest === '' && entry.images.length === 0;
 }
 
-function isAgentWork(entry: ChatEntry): boolean {
+function isAgentWork(
+  entry: ChatEntry,
+): entry is Extract<ChatEntry, { kind: 'assistant' | 'thinking' | 'tool' }> {
   return (
     entry.kind === 'assistant' ||
     entry.kind === 'thinking' ||
@@ -134,17 +136,15 @@ export function tookInMailOnly(
   );
 }
 
-// Whether the main agent wrote a reply in the turns since `sinceId`
-// (`turnsSince`).
-export function mainAgentReplied(
+// Whether the main agent wrote text, thought or called a tool in the turns
+// since `sinceId` (`turnsSince`).
+export function mainAgentWorked(
   entries: readonly ChatEntry[],
   sinceId: string | null,
 ): boolean {
   return turnsSince(entries, sinceId)
     .flat()
-    .some(
-      (entry) => entry.kind === 'assistant' && entry.agentId === MAIN_AGENT_ID,
-    );
+    .some((entry) => isAgentWork(entry) && entry.agentId === MAIN_AGENT_ID);
 }
 
 // The ids of the mail in the messages the turns since `sinceId` (`turnsSince`)

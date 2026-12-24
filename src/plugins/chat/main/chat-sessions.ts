@@ -59,7 +59,7 @@ import {
   mailTurnReplies,
   mailTurnReply,
   readMail,
-  mainAgentReplied,
+  mainAgentWorked,
   tookInMailOnly,
 } from '../mail-turns';
 import { isWorkRunning } from '../session-work';
@@ -2490,7 +2490,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const compactionOnly =
       turnFinished &&
       session.isOnlyAppCompaction &&
-      !mainAgentReplied(session.slots.entries(), session.lastFinishedEntryId);
+      !mainAgentWorked(session.slots.entries(), session.lastFinishedEntryId);
     const turnEnd = turnFinished ? readTurnEnd(session) : null;
     const mailOnly = turnEnd?.mailOnly ?? false;
     if (turnFinished) {

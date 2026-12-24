@@ -15763,19 +15763,25 @@ describe('createChatSessions compact', () => {
     expect(test.marked).toEqual([]);
   });
 
-  it('compact_AReplyInTheSameStretch_IsNoCompactionOnlyEnd', async () => {
-    const test = await started();
-    test.harness.holdCompactions();
-    test.chat.compact(ROW_ID, REASON);
+  it.each<{ given: string; entry: ChatEntry }>([
+    { given: 'a reply', entry: assistant('own-turn', 'The helper is done.') },
+    { given: 'a tool call alone', entry: toolEntry('own-tool', 'Bash', {}) },
+  ])(
+    'compact_AnOwnTurnInTheSameStretch_IsNoCompactionOnlyEnd: $given',
+    async ({ entry }) => {
+      const test = await started();
+      test.harness.holdCompactions();
+      test.chat.compact(ROW_ID, REASON);
 
-    test.process.events.entry(assistant('own-turn', 'The helper is done.'));
-    test.harness.releaseCompactions();
-    await flush();
+      test.process.events.entry(entry);
+      test.harness.releaseCompactions();
+      await flush();
 
-    expect(
-      emittedOf(test, 'turnFinished').map((event) => event.compactionOnly),
-    ).toEqual([false]);
-  });
+      expect(
+        emittedOf(test, 'turnFinished').map((event) => event.compactionOnly),
+      ).toEqual([false]);
+    },
+  );
 
   it('compact_HarnessThrows_ReturnsFalseAndShowsNothing', async () => {
     const fake = createFakeAgentHarness(

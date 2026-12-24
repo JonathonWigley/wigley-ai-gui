@@ -943,7 +943,7 @@ export interface MailTurnReply {
 // when the user's interrupt stopped the running turn that ended idle; false for
 // every other end, `rested` included. Its `compactionOnly` is true when an
 // app compaction ran since the last idle, no message was written to the process
-// and the main agent wrote no reply; always false for `rested`. A turn the
+// and the main agent did no work; always false for `rested`. A turn the
 // agent owes, such as the one a finished subagent starts, may still follow.
 // `mailTakenInLate`: the row's conversation holds the mail `ids`, though no
 // `sendForReview` call or send prefix settled as taken in for it. It fires when
