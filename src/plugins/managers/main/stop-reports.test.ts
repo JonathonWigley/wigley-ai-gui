@@ -1730,6 +1730,58 @@ describe('createStopReports', () => {
     });
   });
 
+  // Breaks if a compaction's end is judged as a turn's when no wait is timed, as after an app start, or a silent worker
+  // is then never reported.
+  it.each<{
+    given: string;
+    turnStarts?: true;
+    armed: number[];
+    kinds: MailKind[];
+  }>([
+    {
+      given: 'nothing waited on',
+      armed: [60_000],
+      kinds: ['worker-stopped'],
+    },
+    {
+      given: 'nothing waited on, then a turn starts',
+      turnStarts: true,
+      armed: [],
+      kinds: [],
+    },
+  ])('compactionEnded_WithNoTimedWait: $given', async (row) => {
+    const { reports, sends, fake } = reportsFixture();
+
+    reports.finished({ ...WORKER_IDLE, compactionOnly: true });
+    await flush();
+    const sentAtOnce = sends().length;
+    if (row.turnStarts === true) {
+      reports.started('row-w');
+    }
+    const armed = [...fake.timers.values()].map((timer) => timer.ms);
+    [...fake.timers.values()].forEach((timer) => timer.run());
+    await flush();
+
+    expect({
+      sentAtOnce,
+      armed,
+      kinds: sends().map(([, kind]) => kind),
+    }).toEqual({ sentAtOnce: 0, armed: row.armed, kinds: row.kinds });
+  });
+
+  it('compactionEnded_StillWaiting_ArmsNoEndedWait', async () => {
+    const { reports, fake } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+
+    reports.finished({ ...WORKER_IDLE, compactionOnly: true });
+    await flush();
+
+    expect([...fake.timers.values()].map((timer) => timer.ms)).toEqual([
+      1_800_000,
+    ]);
+  });
+
   it.each<{
     given: string;
     userStopped?: true;

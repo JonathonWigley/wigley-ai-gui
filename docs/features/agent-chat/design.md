@@ -813,9 +813,10 @@ interview on 2026-10-23; this file is the record of both.
   `mailTurnReply`: the main agent's last text, trimmed, in those of them mail alone started, or null, so a
   stretch that mixed in another message still hands on the reply its hidden turns held, and `mailIds`: the ids
   in the envelopes of every message those turns took in, in the order taken in, so a listener knows the mail a
-  turn took in without waiting on the mailbox's receipts. Its `compactionOnly` is true when the stretch ran an app
-  compaction and no message was written to the process. `historyRead` hands on the same reply and mail ids for a
-  conversation read from its transcript: those of each finished turn mail alone started.
+  turn took in without waiting on the mailbox's receipts. Its `compactionOnly` is true when the stretch ended idle
+  after an app compaction, with no message written to the process and no reply of the main agent. `historyRead` hands
+  on the same reply and mail ids for a conversation read from its transcript: those of each finished turn mail alone
+  started.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
   system notification. A row launched `unattended` is not marked: nobody waits on it, and neither is a turn that
   mail alone started on a chat-only row, since its chat drew nothing of it.

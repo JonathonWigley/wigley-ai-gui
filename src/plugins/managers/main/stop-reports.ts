@@ -720,8 +720,26 @@ export function createStopReports(deps: StopReportsDeps): {
   const generations = new Map<string, number>();
   let isDisposed = false;
   // The fallback timer of each finished turn that waits for its flow to settle, and how its stop tells `stopped`, by
-  // worker row id.
-  const settleWaits = new Map<string, { handle: number; tell: Tell }>();
+  // worker row id. After a compaction alone, with no stall timer, the wait is for a turn to start, which drops it.
+  const settleWaits = new Map<
+    string,
+    { handle: number; tell: Tell; afterCompaction: boolean }
+  >();
+
+  function armSettleWait(
+    workerId: string,
+    tell: Tell,
+    afterCompaction: boolean,
+  ): void {
+    const handle = deps.timers.set(
+      () => {
+        settleWaits.delete(workerId);
+        decideFinishedTurn(workerId, tell);
+      },
+      afterCompaction ? ENDED_WAIT_SETTLE_MS : STOP_REPORT_SETTLE_MS,
+    );
+    settleWaits.set(workerId, { handle, tell, afterCompaction });
+  }
 
   function dropSettleWait(workerId: string): void {
     const settleWait = settleWaits.get(workerId);
@@ -1334,7 +1352,11 @@ export function createStopReports(deps: StopReportsDeps): {
 
   const flowsHeard = deps.flows.on((workerId) => {
     const settleWait = settleWaits.get(workerId);
-    if (settleWait !== undefined && isTurnSettled(deps.flows, workerId)) {
+    const isSettled =
+      settleWait !== undefined &&
+      !settleWait.afterCompaction &&
+      isTurnSettled(deps.flows, workerId);
+    if (isSettled) {
       dropSettleWait(workerId);
       decideFinishedTurn(workerId, settleWait.tell);
     }
@@ -1355,6 +1377,9 @@ export function createStopReports(deps: StopReportsDeps): {
   return {
     started(workerId) {
       running.add(workerId);
+      if (settleWaits.get(workerId)?.afterCompaction === true) {
+        dropSettleWait(workerId);
+      }
     },
     finished({ sessionId: workerId, how, turn, compactionOnly }) {
       dropSettleWait(workerId);
@@ -1371,14 +1396,14 @@ export function createStopReports(deps: StopReportsDeps): {
         void report(workerId, managerId, { how: 'rested', midTurn }, tell);
         return;
       }
-      // What the worker waited on ended while it compacted: the turn that end starts is still to come, so the settle
-      // time decides, as it does for a wait that ends at idle.
-      const awaitsItsTurn =
-        compactionOnly &&
-        stallTimers.has(workerId) &&
-        waitOf(workerId) === null;
-      if (awaitsItsTurn) {
-        armEndedWaitTimer(workerId);
+      // What the worker waited on may have ended while it compacted: the turn that end starts is still to come, so the
+      // settle time decides, as it does for a wait that ends at idle.
+      if (compactionOnly && waitOf(workerId) === null) {
+        if (stallTimers.has(workerId)) {
+          armEndedWaitTimer(workerId);
+        } else {
+          armSettleWait(workerId, NO_TELL, true);
+        }
         tell(notReported('only compacted'));
         return;
       }
@@ -1386,11 +1411,7 @@ export function createStopReports(deps: StopReportsDeps): {
         decideFinishedTurn(workerId, tell);
         return;
       }
-      const handle = deps.timers.set(() => {
-        settleWaits.delete(workerId);
-        decideFinishedTurn(workerId, tell);
-      }, STOP_REPORT_SETTLE_MS);
-      settleWaits.set(workerId, { handle, tell });
+      armSettleWait(workerId, tell, false);
     },
     forget(workerId) {
       dropSettleWait(workerId);

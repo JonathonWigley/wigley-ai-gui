@@ -1073,7 +1073,8 @@ each event is delivered (§ Delivery there).
   worker is idle and no turn follows within 60 s runs the mark at once: the worker gets its `worker-stopped` event, the
   body adding `What it waited on ended, and no turn of its own followed.` An app compaction that runs while the wait
   ends is no turn (`turnFinished`'s `compactionOnly`): its end sends nothing and starts the same 60 s, since the
-  worker's own turn came 25 to 250 ms after it each time it was seen. The 60 s is because, of 1,060 waits that
+  worker's own turn can come right after it. With no stall timer armed (`managers.stallMinutes` 0, or an app start since
+  the wait began), a worker with no turn in those 60 s is reported as at a turn's end. The 60 s is because, of 1,060 waits that
   ended, the worker's own turn followed within 53 s in all but one; a stall mark that comes due inside them is put off
   to the next one. When the row reads differently once the mail and facts are read (a turn, new work, or its process
   ended or running again), the event is not sent and the timers are armed again, so the wait is decided again. A worker

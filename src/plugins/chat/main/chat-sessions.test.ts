@@ -15763,6 +15763,20 @@ describe('createChatSessions compact', () => {
     expect(test.marked).toEqual([]);
   });
 
+  it('compact_AReplyInTheSameStretch_IsNoCompactionOnlyEnd', async () => {
+    const test = await started();
+    test.harness.holdCompactions();
+    test.chat.compact(ROW_ID, REASON);
+
+    test.process.events.entry(assistant('own-turn', 'The helper is done.'));
+    test.harness.releaseCompactions();
+    await flush();
+
+    expect(
+      emittedOf(test, 'turnFinished').map((event) => event.compactionOnly),
+    ).toEqual([false]);
+  });
+
   it('compact_HarnessThrows_ReturnsFalseAndShowsNothing', async () => {
     const fake = createFakeAgentHarness(
       { now: () => 1000 },

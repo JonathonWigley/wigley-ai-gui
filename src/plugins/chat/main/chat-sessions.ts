@@ -59,6 +59,7 @@ import {
   mailTurnReplies,
   mailTurnReply,
   readMail,
+  mainAgentReplied,
   tookInMailOnly,
 } from '../mail-turns';
 import { isWorkRunning } from '../session-work';
@@ -2484,8 +2485,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const turnStarted = activity !== 'idle' && previous === 'idle';
     // Read before the emit: a `turnFinished` listener may start the next
     // stretch's compaction.
-    const compactionOnly = session.isOnlyAppCompaction;
-    const ranATurn = !isHoldUp(session) && !compactionOnly;
+    const ranATurn = !isHoldUp(session) && !session.isOnlyAppCompaction;
+    // A turn the agent starts on its own can join the compaction's stretch.
+    const compactionOnly =
+      turnFinished &&
+      session.isOnlyAppCompaction &&
+      !mainAgentReplied(session.slots.entries(), session.lastFinishedEntryId);
     const turnEnd = turnFinished ? readTurnEnd(session) : null;
     const mailOnly = turnEnd?.mailOnly ?? false;
     if (turnFinished) {

@@ -134,6 +134,19 @@ export function tookInMailOnly(
   );
 }
 
+// Whether the main agent wrote a reply in the turns since `sinceId`
+// (`turnsSince`).
+export function mainAgentReplied(
+  entries: readonly ChatEntry[],
+  sinceId: string | null,
+): boolean {
+  return turnsSince(entries, sinceId)
+    .flat()
+    .some(
+      (entry) => entry.kind === 'assistant' && entry.agentId === MAIN_AGENT_ID,
+    );
+}
+
 // The ids of the mail in the messages the turns since `sinceId` (`turnsSince`)
 // took in, in the order taken in.
 export function mailTakenIn(
