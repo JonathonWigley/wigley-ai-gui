@@ -165,7 +165,10 @@ function directLauncher(deps: NodeProcessesDeps): Launcher {
   ) => {
     lookingUp.add(key);
     const file = await findProgram(command, search, deps.files);
-    if (file !== null && (await isKeepable(file, search, deps.paths))) {
+    if (
+      file !== null &&
+      (await isKeepable(file, command, search, deps.paths))
+    ) {
       found.set(key, file);
     }
     lookingUp.delete(key);
@@ -200,9 +203,10 @@ function directLauncher(deps: NodeProcessesDeps): Launcher {
 }
 
 // Whether a POSIX PATH search from any folder would also start `file`, which a
-// lookup in the app's folder found in `search`'s PATH.
+// lookup of `command` in the app's folder found in `search`'s PATH.
 async function isKeepable(
   file: string,
+  command: string,
   search: ProgramSearch,
   paths: NodeProcessesDeps['paths'],
 ): Promise<boolean> {
@@ -214,7 +218,7 @@ async function isKeepable(
     if (!paths.isAbsolute(folder)) {
       return false;
     }
-    if (file.startsWith(`${paths.join(folder)}/`)) {
+    if (paths.join(folder, command) === file) {
       break;
     }
   }

@@ -137,6 +137,43 @@ describe('createProcessGit', () => {
     expect(await test.git.topLevel(test.folder)).toBe(`${ROOT}/docs`);
   });
 
+  it.each([
+    {
+      answers: 'the outer clone while a nested one is half made',
+      nested: true,
+      first: ROOT,
+      second: `${ROOT}/docs`,
+    },
+    {
+      answers: 'a nested clone made during the run and removed after it',
+      nested: false,
+      first: `${ROOT}/docs`,
+      second: ROOT,
+    },
+  ])(
+    'topLevel_WhenGitAnswers $answers, is asked again',
+    async ({ nested, first, second }) => {
+      const test = setUp();
+      const folder = `${ROOT}/docs/api`;
+      const answer = (top: string) =>
+        test.processes.script(
+          'git',
+          ['-C', folder, 'rev-parse', '--show-toplevel'],
+          exited(0, `${top}\n`),
+        );
+      await test.files.write(`${ROOT}/.git/HEAD`, '');
+      await test.files.write(`${folder}/a.md`, '');
+      if (nested) {
+        await test.files.write(`${ROOT}/docs/.git/HEAD`, '');
+      }
+      answer(first);
+      await test.git.topLevel(folder);
+      answer(second);
+
+      expect(await test.git.topLevel(folder)).toBe(second);
+    },
+  );
+
   it('topLevel_EmptyGitFolderBelowTheTop_PassedOverUntilItHoldsHead', async () => {
     const test = await setUpRemembered();
     await test.files.makeFolder(`${ROOT}/docs/.git`);

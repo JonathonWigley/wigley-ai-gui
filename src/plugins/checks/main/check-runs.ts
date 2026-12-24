@@ -722,12 +722,13 @@ async function joinRoot(
 }
 
 // Reads the root's live state once its previous read is done, so reads apply
-// in call order; with its `liveStateKey` unchanged it runs no git. Never rejects: a read that fails, or finds no HEAD, keeps the
-// values before it, so the read in the call that removes a worktree's folder
-// leaves the last good one. A failed read is logged while the folder is there,
-// once until a read succeeds again; with the folder gone it is silent, and finishes a root that had a good read,
-// so a removed worktree is not read again. A root with no good read yet keeps
-// being read, since its folder may come back.
+// in call order; with its `liveStateKey` unchanged it runs no git. Never
+// rejects: a read that fails, or finds no HEAD, keeps the values before it, so
+// the read in the call that removes a worktree's folder leaves the last good
+// one. A failed read is logged while the folder is there, once until a read
+// succeeds again; with the folder gone it is silent, and finishes a root that
+// had a good read, so a removed worktree is not read again. A root with no good
+// read yet keeps being read, since its folder may come back.
 function readLiveState(
   deps: Pick<CheckRunsDeps, 'git' | 'paths' | 'files' | 'log'>,
   sessionId: string,

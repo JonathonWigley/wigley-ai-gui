@@ -12,7 +12,7 @@ changes for the user.
 
 - Open forms, primers and audio pickers come back by themselves after the app restarts, with what you had filled in, and answers a manager was reviewing go back to that manager.
 - The app starts far fewer short-lived processes: it finds a program such as `git` once instead of trying every folder of the search path at each run, and it asks git which clone a folder is in only when the folders on disk changed.
-- The system stats panel runs fewer commands per reading, and stops reading while the Auri window is minimised or fully covered; its graphs start fresh when you come back. The watch for stuck background tasks reads only the process list.
+- The system stats panel runs fewer commands per reading, and stops reading while the Auri window is minimised or fully covered; its graphs start fresh when you come back. On macOS, the watch for stuck background tasks reads only the process list.
 - The board and the checks read git again only after something that can have changed it, not on every change of a session's state or every shell command.
 
 ## 1.141.3 — 2026-12-23

@@ -516,6 +516,11 @@ describe('createBoardFeed', () => {
       read: [],
     },
     {
+      name: 'a started turn',
+      happens: () => agentEvent('rA', { type: 'turnStarted', at: now }),
+      read: ['/r/c2'],
+    },
+    {
       name: 'a finished background task',
       happens: () =>
         agentEvent('rA', {

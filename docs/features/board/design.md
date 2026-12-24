@@ -48,10 +48,10 @@ clone holding its folder.
 Inputs are read, never written: chat's session state, sessions' activity, workflow flows, the unity pool snapshot,
 `managers.everyRow`, git through the app's git service and the ledger writer lock through `decision lock-holder` (Locks).
 A `refresh` (`read_board` and the drive reads) reads git fresh. Otherwise a clone is read only while it holds an
-uncommitted write of a session: after a write there, and after a session in it, or one that wrote there, is opened, ends
-a turn, finishes a background task or finishes a tool call that may change git (not a read-only tool or one of the app's
-own). So the board's last reads may lack, or hold old, git facts of a clone nobody wrote in. At most one read starts per
-two seconds per root. At most 200 paths are listed per row, with a count of the rest.
+uncommitted write of a session: after a write there, and after a session in it, or one that wrote there, is opened,
+starts or ends a turn, finishes a background task or finishes a tool call that may change git (not a read-only tool or
+one of the app's own). So the board's last reads may lack, or hold old, git facts of a clone nobody wrote in. At most one
+read starts per two seconds per root. At most 200 paths are listed per row, with a count of the rest.
 
 ## Locks
 

@@ -647,6 +647,12 @@ describe.skipIf(process.platform === 'win32')(
         entry: (folder: string) => `no-such-folder:${folder}`,
         mode: 0o755,
       },
+      {
+        case: 'a file behind the parent of its folder and a relative PATH entry',
+        entry: (folder: string) =>
+          `${path.dirname(folder)}:no-such-folder:${folder}`,
+        mode: 0o755,
+      },
     ])('never starts $case by its path', async ({ entry, mode }) => {
       const blocked = mkdtempSync(
         path.join(tmpdir(), 'wigley-node-processes-'),

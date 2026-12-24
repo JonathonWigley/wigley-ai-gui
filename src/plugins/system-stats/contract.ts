@@ -36,8 +36,8 @@ export interface StatsSnapshot {
   error: string | null; // the last sample()'s rejection message; null after a good sample
 }
 
-// The machine's readings while a page shows the panel in a visible document; null before the first snapshot and from each show until its
-// second sample.
+// The machine's readings while a page shows the panel in a visible document;
+// null before the first snapshot and from each show until its second sample.
 export const systemStatsSnapshotSlot: SlotKey<
   StatsSnapshot | null,
   'main',

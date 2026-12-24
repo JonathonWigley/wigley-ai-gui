@@ -76,18 +76,19 @@ interface ProcessGitDeps {
 // and `defaultRemoteBranch`, four for `worktreeContentId` and more with
 // submodules), each as `git -C <root> …`.
 // `topLevel` runs none for a folder whose top it remembers: an answer is kept
-// by the folder's real path and reused while the nearest folder at or above it
-// holding a usable `.git`, read through `files`, is the one found before git
-// ran: a folder with a `HEAD`, or a `gitdir:` file naming one; a folder without
-// `HEAD` is passed over. A null answer, a folder with no such `.git`, and one
-// under a `.git` file naming no `HEAD` are asked of git every time.
+// by the folder's real path when it is the nearest folder at or above it holding
+// a usable `.git`, read through `files` before git ran, and reused while that
+// folder still is: a `.git` folder with a `HEAD`, or a `gitdir:` file naming
+// one; a folder without `HEAD` is passed over. Any other answer (null, a
+// `core.worktree` elsewhere, a clone git finds not yet or no longer whole), a
+// folder with no such `.git`, and one under a `.git` file naming no `HEAD` are
+// asked of git every time.
 export function createProcessGit(deps: ProcessGitDeps): Git {
   const { processes } = deps;
   // Numbers each `worktreeContentId` call's temp index in this process.
   let contentIdCalls = 0;
-  // `topLevel`'s answers by real folder, each with the nearest folder holding a
-  // usable `.git` when git was asked.
-  const tops = new Map<string, { gitFolder: string; top: string }>();
+  // `topLevel`'s kept answers by real folder.
+  const tops = new Map<string, string>();
   const holdsHead = async (gitDir: string): Promise<boolean> =>
     (await deps.files.stat(deps.paths.join(gitDir, 'HEAD'))) !== null;
   // Whether the `.git` file at `file`, in `folder`, names a folder with `HEAD`.
@@ -272,8 +273,8 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       const entry = await gitEntryAbove(folder);
       if (entry !== null) {
         const kept = tops.get(entry.real);
-        if (kept?.gitFolder === entry.gitFolder) {
-          return kept.top;
+        if (kept !== undefined && deps.paths.samePath(kept, entry.gitFolder)) {
+          return kept;
         }
       }
       const result = await processes.run('git', [
@@ -286,8 +287,8 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         return null;
       }
       const top = deps.paths.normalize(result.stdout.trim());
-      if (entry !== null) {
-        tops.set(entry.real, { gitFolder: entry.gitFolder, top });
+      if (entry !== null && deps.paths.samePath(top, entry.gitFolder)) {
+        tops.set(entry.real, top);
       }
       return top;
     },
