@@ -12,19 +12,21 @@ const ROUTE: PresenterRoute = {
 // Routes whose `presenterOf` answers `route` for every owner, and whose
 // `changed()` tells each listener still subscribed.
 function fakeRoutes(route: PresenterRoute | null) {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(change: { removed: boolean }) => void>();
   return {
     routes: {
       presenterOf: () => route,
-      onPresenterChanged: (listener: () => void) => {
+      onPresenterChanged: (
+        listener: (change: { removed: boolean }) => void,
+      ) => {
         listeners.add(listener);
         return { dispose: () => listeners.delete(listener) };
       },
     },
-    changed() {
+    changed(removed = false) {
       // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot, so a listener added during the loop is not called this round
       for (const listener of [...listeners]) {
-        listener();
+        listener({ removed });
       }
     },
   };
@@ -107,6 +109,22 @@ describe('presenterRouting', () => {
     routing.answersHeld(answers);
 
     expect(heard).toEqual([answers]);
+  });
+
+  // Breaks if a route's plugin stopping at quit reads as its manager gone,
+  // which would free every held form as the app closes.
+  it('presenterRouting_RouteRemoved_IsNotAChange', () => {
+    const routes = fakeRoutes(ROUTE);
+    const routing = presenterRouting<string>({
+      routes: routes.routes,
+      label: (owner) => owner,
+    });
+    const heard: string[] = [];
+    routing.onChanged(() => heard.push('changed'));
+
+    routes.changed(true);
+
+    expect(heard).toEqual([]);
   });
 
   // Breaks if a hold change goes unheard, or a listener outlives its dispose.

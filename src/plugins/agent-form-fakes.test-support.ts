@@ -320,10 +320,10 @@ export function toolSessionsFake(
     holdPresenters(until: Promise<unknown>) {
       presentersHeld = until;
     },
-    changed() {
+    changed(change: PresenterChange = { removed: false }) {
       // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while it runs; the copy keeps the Set iteration stable
       for (const listener of [...listeners]) {
-        listener({ removed: false });
+        listener(change);
       }
     },
     connect(id: string, info: Partial<SessionInfo> = {}): ToolSession {
