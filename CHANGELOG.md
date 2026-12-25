@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager's intent check prints your own words with what became of each, and checks that guidance meant to last lives in a rule, a skill or a decision.
+
 ## 1.143.0 — 2026-12-24
 
 ### Changed

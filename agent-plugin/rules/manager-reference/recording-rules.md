@@ -12,7 +12,9 @@
 - A worker that decides something sends its manager a `decision` message; a `decision` between two workers reaches
   you as a copy. The manager checks it and records
   it with `decision decide <domain> …`; the manager is the only writer. Record each decision at the domain its
-  subject belongs to, and move one recorded at the wrong level with `decision move <from> <id> --to <domain>`.
+  subject belongs to, and move one recorded at the wrong level with `decision move <from> <id> --to <domain>`. A
+  domain is one home among several: pick a rule's home first, by the wigley writing-for-agents skill's `organizing.md`
+  (§ Where a piece goes).
   Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`. When
   `decide` refuses for an overlap, answer each listed record: `--supersedes` names only a record of the domain
   written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
