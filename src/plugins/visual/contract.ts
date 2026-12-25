@@ -3,7 +3,7 @@ import type { EventShape } from '../../contracts/plugin';
 import type { PageRead } from '../../contracts/page-file';
 
 // Opens the full-size overlay on the one visual whose HTML source is the arg,
-// as its expand control does.
+// as its expand control and a click on a picture do.
 export const visualExpandCommand: CommandKey<string, 'visual.expand'> = {
   id: 'visual.expand',
 };

@@ -77,7 +77,7 @@ function fenceFixture(
 function sourcesAround(registry: VisualRegistry, view: FenceView): string[] {
   const entry = new FakeElement('li');
   entry.append(asFake(view.element));
-  return registry.sourcesIn(asHtml(entry));
+  return registry.hostsIn(asHtml(entry)).map((host) => registry.sourceOf(host));
 }
 
 // The view's icon button titled `title`.

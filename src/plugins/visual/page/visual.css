@@ -1,6 +1,11 @@
 /* The overlay's backdrop and the frame's slot, which the app places in every
    layout. */
 
+/* A click on a drawn image opens it full size. */
+img.md-picture {
+  cursor: zoom-in;
+}
+
 /* The overlay's backdrop: a centred column of the part's body and place, the
    part's draw laying out nothing itself. */
 .ui-scrim.visual-overlay {

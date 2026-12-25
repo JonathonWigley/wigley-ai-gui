@@ -66,7 +66,7 @@ describe('createVisualRegistry', () => {
       held: ['A', 'B', 'C'],
     },
   ] as const)(
-    'sourcesIn_Roots_ListsClosedVisualsInDocumentOrder $name',
+    'hostsIn_Roots_ListsClosedVisualsInDocumentOrder $name',
     ({ registered, disposed, root, expected, held }) => {
       const { hosts, roots } = transcript();
       const registry = createVisualRegistry();
@@ -80,7 +80,10 @@ describe('createVisualRegistry', () => {
         added.get(name)?.dispose();
       }
 
-      expect(registry.sourcesIn(asHtml(roots[root]))).toEqual(expected);
+      const sources = registry
+        .hostsIn(asHtml(roots[root]))
+        .map((host) => registry.sourceOf(host));
+      expect(sources).toEqual(expected);
       const names = Object.keys(hosts) as Host[];
       const heldNames = registry
         .hosts()
