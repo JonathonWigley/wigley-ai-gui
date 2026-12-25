@@ -14,7 +14,7 @@ const VISUAL_CSP =
 // What a frame of the page never has, denied to a visual drawn as its own
 // window too.
 const VISUAL_PERMISSIONS =
-  'camera=(), microphone=(), display-capture=(), geolocation=(), clipboard-read=(), clipboard-write=(), midi=(), usb=(), serial=(), hid=()';
+  'camera=(), microphone=(), display-capture=(), geolocation=(), clipboard-read=(), clipboard-write=(), midi=(), usb=(), serial=(), hid=(), bluetooth=(), payment=(), fullscreen=(), screen-wake-lock=(), idle-detection=(), local-fonts=(), window-management=()';
 
 // Runs in the frame before the visual's own scripts: keeps the root hidden
 // until the page's first theme message and applies each one, measures the

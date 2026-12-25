@@ -11,6 +11,12 @@ export const MAX_AREA = 12_000_000;
 // about what a model reads small text in.
 const PART_HEIGHT = 1000;
 
+// The width a visual starts at for a page `width` wide: on a window wider than
+// is drawn, a visual that fills it would always be refused.
+export function startWidthOf(width: number): number {
+  return Math.min(Math.round(width), MAX_WIDTH);
+}
+
 // Why a visual of this size cannot be shown, or null. Before the window takes
 // the content's height it is one pixel tall, so a visual sized by the window
 // reads as one.

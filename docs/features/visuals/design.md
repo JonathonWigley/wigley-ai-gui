@@ -85,12 +85,13 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
   - **The look critic judges a picture of the page.** The critic opens files, not frames, so the app draws each
     labelled page in a hidden window (`src/main/visual-pictures/`) and saves the picture beside the form's page copies,
     with a page taller than 1,000 pixels also cut into parts a model can read. The page runs under the frame's own
-    rights (its sandbox, and a header denying the camera, the microphone and the like), in the user's theme and at the width their form draws it, which the forms window measures and reports
+    rights (its sandbox, and a header denying the camera, the microphone and the like), in the user's theme and at the
+    width their form draws it, up to 4,000 pixels, which the forms window measures and reports
     (`src/plugins/forms/page/page-widths.ts`). The camera waits for fonts and images. The saved form's `page_pictures`
     and the manager's `Images:` lines name the pictures, so the critic compares them after the worker's file is gone.
   - **A page that shows nothing never counts.** A blank page, a broken image, a page too large to draw, and one
-    page sent as both sides each send the call back, naming the page. A page with no label is held to it too. A picture holds only what a page shows on
-    opening, so another state to judge is a page of its own.
+    page sent as both sides each send the call back, naming the page. A page with no label is held to it too. A picture
+    holds only what a page shows on opening, so another state to judge is a page of its own.
   - **A file that cannot be shown leaves one line.** The layout's `error` part names the file and the reason, never an
     empty frame.
 - **Local images, by absolute path.** Agents show renders and screenshots they wrote to disk, and a `data:` URI

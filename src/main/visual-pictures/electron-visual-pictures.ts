@@ -2,7 +2,12 @@ import { BrowserWindow, type NativeImage } from 'electron';
 import type { Disposable } from '../../contracts/disposable';
 import type { VisualTheme } from '../../contracts/visual-frames';
 import type { VisualPictures } from '../../contracts/visual-pictures';
-import { drawnProblem, isOneColour, partsOf } from './picture-rules';
+import {
+  drawnProblem,
+  isOneColour,
+  partsOf,
+  startWidthOf,
+} from './picture-rules';
 import { type DrawnSize, settleScript, SIZE_SCRIPT } from './picture-script';
 
 // How long one visual may take to draw. Past it, one whose script never ends
@@ -42,7 +47,7 @@ export function electronVisualPictures(deps: {
       focusable: false,
       frame: false,
       enableLargerThanScreen: true,
-      width: Math.round(width),
+      width: startWidthOf(width),
       height: 1,
       webPreferences: {
         sandbox: true,
@@ -66,12 +71,14 @@ export function electronVisualPictures(deps: {
     webContents.on('render-process-gone', () =>
       reject(new Error('crashed while it was drawn')),
     );
+    let drawn: Drawn;
     try {
-      return await Promise.race([drawIn(window, deps, source, width), late]);
+      drawn = await Promise.race([drawIn(window, deps, source, width), late]);
     } finally {
       clearTimeout(limit);
       window.destroy();
     }
+    return picturesOf(drawn);
   };
   return {
     take(source, width) {
@@ -86,19 +93,25 @@ export function electronVisualPictures(deps: {
   };
 }
 
+// A visual's frame, `size` in CSS pixels.
+interface Drawn {
+  image: NativeImage;
+  size: { width: number; height: number };
+}
+
 async function drawIn(
   window: BrowserWindow,
   deps: { serve(source: string): string; theme(): VisualTheme | null },
   source: string,
   width: number,
-) {
+): Promise<Drawn> {
   const { webContents } = window;
   await webContents.loadURL(deps.serve(source));
   let size: DrawnSize = await webContents.executeJavaScript(
     settleScript(deps.theme()),
   );
   const { brokenImages } = size;
-  let shown = { width: Math.round(width), height: 1 };
+  let shown = { width: startWidthOf(width), height: 1 };
   for (let resizes = 0; resizes < MAX_RESIZES; resizes++) {
     const problem = drawnProblem(size);
     if (problem !== null) {
@@ -118,27 +131,33 @@ async function drawIn(
       brokenImages,
     };
   }
-  const image = await frameOf(window, shown);
+  return { image: await frameOf(window, shown), size: shown };
+}
+
+// Each encode holds the main process, so the app's other work goes between.
+const otherWork = () => new Promise((resolve) => setImmediate(resolve));
+
+async function picturesOf({ image, size }: Drawn) {
   if (isOneColour(image.toBitmap())) {
     throw new Error('draws nothing: every pixel is one colour');
   }
   const parts: Uint8Array[] = [];
-  for (const { y, height } of partsOf(shown.height)) {
-    // Each encode holds the main process, so the app's other work goes between.
-    await new Promise((resolve) => setImmediate(resolve));
+  for (const { y, height } of partsOf(size.height)) {
+    await otherWork();
     parts.push(
       pngOf(
         image.crop({
           x: 0,
           y: y * SCALE,
-          width: shown.width * SCALE,
+          width: size.width * SCALE,
           height: height * SCALE,
         }),
       ),
     );
   }
+  await otherWork();
   return {
-    whole: pngOf(parts.length > 0 ? image.resize({ ...shown }) : image),
+    whole: pngOf(parts.length > 0 ? image.resize({ ...size }) : image),
     parts,
   };
 }

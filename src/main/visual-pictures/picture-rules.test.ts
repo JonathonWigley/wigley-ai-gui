@@ -6,7 +6,17 @@ import {
   MAX_HEIGHT,
   MAX_WIDTH,
   partsOf,
+  startWidthOf,
 } from './picture-rules';
+
+describe('startWidthOf', () => {
+  it.each([
+    { width: 669.6, expected: 670 },
+    { width: MAX_WIDTH + 800, expected: MAX_WIDTH },
+  ])('startWidthOf_StaysDrawable $width', ({ width, expected }) => {
+    expect(startWidthOf(width)).toBe(expected);
+  });
+});
 
 describe('drawnProblem', () => {
   const size = { width: 640, height: 300, brokenImages: [] as string[] };

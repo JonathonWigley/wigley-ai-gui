@@ -241,8 +241,9 @@ class _ImageChecks:
 
     def failure(self, image: Image, has_crops: bool = False) -> Failure | None:
         """The first check `image` fails, in the order missing, empty, tiny, blank, stale, uncropped; a reference
-        and a part of a labelled page get only missing and empty. `has_crops` is true when the image's item shows another non-reference image: a
-        whole screen beside its crops is mostly margin by nature, so it skips the uncropped check."""
+        and a part of a labelled page get only missing and empty. `has_crops` is true when the image's item shows
+        another non-reference image: a whole screen beside its crops is mostly margin by nature, so it skips the
+        uncropped check."""
         path = image.path
         if not path.is_file():
             return Failure(f"{path}: missing (no such file)", False)
