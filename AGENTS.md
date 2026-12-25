@@ -177,7 +177,7 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  `submitMessageSent` then gives fields to merge into the file, forms' `settle_audit_posted` once
                  the agent queued its line), a type's own fields (`openFields` as a new form opens,
                  `shownForm` to show the form from them, the page files its html blocks name (`form-pages.ts`: copied
-                 into the saved forms' `pages` folder as the form is sent, the window's form naming the copies), `fieldsAfterSave` on each save; `SavedAgentForm.fields`,
+                 into the saved forms' `pages` folder as the form is sent, with pictures of a look's, the window's form naming the copies), `fieldsAfterSave` on each save; `SavedAgentForm.fields`,
                  kept at the saved file's top level by `savedFormJson`), the service's `log` and `clock` deps
                  (`log` required when the type has any hook, `clock` when it has `fieldsAfterSave` or
                  `submitMessageSent`), the detach at an app quit (forms' and primer's `quit` stop: no waiting call is
@@ -268,6 +268,7 @@ src/main/        core main process; main.ts is its composition root
                  Linux; the badge sums the open counts each source sets. The app raises no system notification: a
                  finished turn or an open form marks its session's row instead
   images/        Electron's nativeImage behind ImageEncoder: re-encodes an image smaller, as PNG or JPEG only
+  visual-pictures/ draws a visual to a PNG in a hidden window, behind VisualPictures
   process-inspector/ the macOS adapter behind ProcessInspector (`lsof`,
                  `sample`, `ps`, `find`), each parser a pure function over a command's text;
                  `docs/features/background-waits/design.md`
@@ -497,7 +498,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  the review tools too), then
                  the layout check, refuses a reviewed round's item to lack unless it has a `look` or an
                  `approves` choice; each image's
-                 absolute path, read by `images.ts`'s `markdownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, read from the
+                 absolute path, by `images.ts`'s `shownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, read from the
                  hand-off's `delivered` receipt, and
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  the mailbox drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
@@ -850,7 +851,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  a file; `visual-registry.ts` the source of each closed
                  visual on the page; `visual-width.ts` a visual's width, the agent's wide mark and its flip;
                  `visual-overlay.ts` and `visual-commands.ts` the full-size overlay and its `v` key on chat's
-                 focused entry, opening at the first visual in the cursor's block, `h`/`l` between visuals and `Esc` to
+                 focused entry, opening at the first visual or picture in the cursor's block (`picture.ts`, a click's route too), `h`/`l` between visuals and `Esc` to
                  close, and the `w` key flipping that same visual's width),
                  layouts/ (the visual Layout contract and the built-in `default` layout);
                  `docs/features/visuals/design.md`
@@ -1380,7 +1381,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   away. Claude Code keeps the tool schemas a session started with, so a new tool reaches only sessions started after it
   lands. An agent reaches every app action through `agent-commands`' three tools, `list_commands`, `run_command` and
   `read_state`, so a new agent ability is a new command, never a new tool.
-- **An ambient service** — the clock, timers, ids, the home folder, files (with watching), processes, git (main only), pull requests (`pullRequests`, main only, through the `gh` CLI), image re-encoding (`images`, main only), the machine's CPU, GPU, memory, network and disk readings (`systemStats`, main only), what one process waits on (`processInspector`, main only, null where the app has no inspector), the windows the OS can stream (`screenCapture`, main only), starting the session host at login (`loginStart`, main only), the session's shells (`terminals`, both processes: main's `TerminalHost`, the page's `TerminalEmulator`), the demo step registry (`demoSteps`, both processes: the core owns it, so no plugin depends on `demo`), the plugin switch's `mayDisable` and `runDisabledForNow` (`pluginSwitch`, main only), the clone the app was built from (`cloneDir`, main only, null when none resolves), opening a link in the default browser, the Downloads folder and showing a file in Finder or Explorer (`downloadsDir` and `revealPath`, main only), how the app was started (`runMode`: live, self-test or drive), the `Platform` record of the OS the app runs on (`platform`, with the OS string as `platform.os`; a page reads the same record as `api.platform`) — reaches a plugin
+- **An ambient service** — the clock, timers, ids, the home folder, files (with watching), processes, git (main only), pull requests (`pullRequests`, main only, through the `gh` CLI), image re-encoding (`images`, main only), a picture of a visual (`visualPictures`, main only), the machine's CPU, GPU, memory, network and disk readings (`systemStats`, main only), what one process waits on (`processInspector`, main only, null where the app has no inspector), the windows the OS can stream (`screenCapture`, main only), starting the session host at login (`loginStart`, main only), the session's shells (`terminals`, both processes: main's `TerminalHost`, the page's `TerminalEmulator`), the demo step registry (`demoSteps`, both processes: the core owns it, so no plugin depends on `demo`), the plugin switch's `mayDisable` and `runDisabledForNow` (`pluginSwitch`, main only), the clone the app was built from (`cloneDir`, main only, null when none resolves), opening a link in the default browser, the Downloads folder and showing a file in Finder or Explorer (`downloadsDir` and `revealPath`, main only), how the app was started (`runMode`: live, self-test or drive), the `Platform` record of the OS the app runs on (`platform`, with the OS string as `platform.os`; a page reads the same record as `api.platform`) — reaches a plugin
   through `api.services`, filled in by the composition root, so a test hands the plugin a fake. Each plugin gets
   its own view of the services that hold something open, so stopping the plugin clears its pending timers, closes its
   watches, aborts its running processes and kills its spawned ones (a detached start outlives it), destroys its

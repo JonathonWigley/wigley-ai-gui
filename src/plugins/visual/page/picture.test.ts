@@ -17,17 +17,24 @@ describe('listenToPictureClicks', () => {
     { name: 'a picture', node: drawn('img', 'md-picture'), opens: true },
     { name: 'a video', node: drawn('video', 'md-picture'), opens: false },
     { name: 'another image', node: drawn('img', 'icon'), opens: false },
-  ])('click_OnNode_OpensOnlyAPicture $name', ({ node, opens }) => {
+  ])('click_OnNode_OpensOnlyAPictureAndEndsThere $name', ({ node, opens }) => {
     const root = new FakeElement('body');
     root.append(node);
     const opened: string[] = [];
     listenToPictureClicks(root as unknown as Document, (source) =>
       opened.push(source),
     );
+    let isStopped = false;
 
-    node.bubble('click');
+    root.fire('click', {
+      target: node,
+      stopPropagation: () => {
+        isStopped = true;
+      },
+    });
 
     expect(opened).toEqual(opens ? [pictureSource(asHtml(node))] : []);
+    expect(isStopped).toBe(opens);
   });
 
   it('dispose_ThenClick_OpensNothing', () => {

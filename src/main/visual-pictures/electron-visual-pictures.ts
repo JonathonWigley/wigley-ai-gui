@@ -1,7 +1,8 @@
 import { BrowserWindow, type NativeImage } from 'electron';
+import type { Disposable } from '../../contracts/disposable';
 import type { VisualTheme } from '../../contracts/visual-frames';
 import type { VisualPictures } from '../../contracts/visual-pictures';
-import { drawnProblem, isOneColour, MAX_WIDTH, partsOf } from './picture-rules';
+import { drawnProblem, isOneColour, partsOf } from './picture-rules';
 import { type DrawnSize, settleScript, SIZE_SCRIPT } from './picture-script';
 
 // How long one visual may take to draw. Past it, one whose script never ends
@@ -9,6 +10,8 @@ import { type DrawnSize, settleScript, SIZE_SCRIPT } from './picture-script';
 const DRAW_LIMIT_MS = 8000;
 
 const SCALE = 2;
+
+const CLOSED = 'was not drawn: the app is closing';
 
 // A size that never settles, as one that grows with its window, stops here.
 const MAX_RESIZES = 5;
@@ -20,13 +23,20 @@ const FRAME_TRIES = 40;
 // The Electron adapter of `VisualPictures`: each visual draws in a hidden window
 // of its own, with no preload, off its `wigley-visual:` URL, and the window goes
 // with it. `serve` hands a source over and returns that URL; `theme` is the
-// page's latest theme, null before it applied one.
+// page's latest theme, null before it applied one. `dispose`, for when the app's
+// own window closes, ends the one being drawn and refuses the rest: a hidden
+// window left open would keep the app from quitting.
 export function electronVisualPictures(deps: {
   serve(source: string): string;
   theme(): VisualTheme | null;
-}): VisualPictures {
+}): VisualPictures & Disposable {
   let last: Promise<unknown> = Promise.resolve();
+  let isDisposed = false;
+  let stopDrawing = () => {};
   const draw = async (source: string, width: number) => {
+    if (isDisposed) {
+      throw new Error(CLOSED);
+    }
     const window = new BrowserWindow({
       show: false,
       focusable: false,
@@ -46,6 +56,7 @@ export function electronVisualPictures(deps: {
       () => reject(new Error(`was not drawn in ${DRAW_LIMIT_MS / 1000} s`)),
       DRAW_LIMIT_MS,
     );
+    stopDrawing = () => reject(new Error(CLOSED));
     const { webContents } = window;
     webContents.setAudioMuted(true);
     webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -67,6 +78,10 @@ export function electronVisualPictures(deps: {
       const taken = last.then(() => draw(source, width));
       last = taken.catch(() => undefined);
       return taken;
+    },
+    dispose() {
+      isDisposed = true;
+      stopDrawing();
     },
   };
 }
@@ -90,7 +105,7 @@ async function drawIn(
       throw new Error(problem);
     }
     const next = {
-      width: Math.min(Math.max(shown.width, size.width), MAX_WIDTH),
+      width: Math.max(shown.width, size.width),
       height: size.height,
     };
     if (next.width === shown.width && next.height === shown.height) {
@@ -107,9 +122,11 @@ async function drawIn(
   if (isOneColour(image.toBitmap())) {
     throw new Error('draws nothing: every pixel is one colour');
   }
-  return {
-    whole: pngOf(image),
-    parts: partsOf(shown.height).map(({ y, height }) =>
+  const parts: Uint8Array[] = [];
+  for (const { y, height } of partsOf(shown.height)) {
+    // Each encode holds the main process, so the app's other work goes between.
+    await new Promise((resolve) => setImmediate(resolve));
+    parts.push(
       pngOf(
         image.crop({
           x: 0,
@@ -118,7 +135,11 @@ async function drawIn(
           height: height * SCALE,
         }),
       ),
-    ),
+    );
+  }
+  return {
+    whole: pngOf(parts.length > 0 ? image.resize({ ...shown }) : image),
+    parts,
   };
 }
 

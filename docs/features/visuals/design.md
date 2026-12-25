@@ -85,11 +85,11 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
   - **The look critic judges a picture of the page.** The critic opens files, not frames, so the app draws each
     labelled page in a hidden window (`src/main/visual-pictures/`) and saves the picture beside the form's page copies,
     with a page taller than 1,000 pixels also cut into parts a model can read. The page runs under the frame's own
-    rights, in the user's theme and at the width their form draws it, which the forms window measures and reports
+    rights (its sandbox, and a header denying the camera, the microphone and the like), in the user's theme and at the width their form draws it, which the forms window measures and reports
     (`src/plugins/forms/page/page-widths.ts`). The camera waits for fonts and images. The saved form's `page_pictures`
     and the manager's `Images:` lines name the pictures, so the critic compares them after the worker's file is gone.
-  - **A page that shows nothing never counts.** A blank page, a broken image, a page past 8,000 pixels tall, and one
-    page sent as both sides each send the call back, naming the page. A picture holds only what a page shows on
+  - **A page that shows nothing never counts.** A blank page, a broken image, a page too large to draw, and one
+    page sent as both sides each send the call back, naming the page. A page with no label is held to it too. A picture holds only what a page shows on
     opening, so another state to judge is a page of its own.
   - **A file that cannot be shown leaves one line.** The layout's `error` part names the file and the reason, never an
     empty frame.
@@ -172,7 +172,7 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
 - **Focus.** A click gives the visual the user's clicks and typing; `Esc` inside it hands focus back to the page.
 - **Overlay.** `v` on the focused chat entry opens its visuals and pictures full size, at the first one in the cursor's block when it holds one; `h`/`l` move between them and `Esc` closes.
   Each visual also carries an expand control, which is the route outside chat. A picture has none: a click on it opens
-  it, wherever markdown draws it.
+  it, wherever markdown draws it, and does nothing else: in a form's choice it does not pick the choice.
 - **No library.** Agents draw flowcharts as SVG by hand. A Mermaid or chart renderer is one more fence contribution
   later, and any package is the user's per-package ask.
 

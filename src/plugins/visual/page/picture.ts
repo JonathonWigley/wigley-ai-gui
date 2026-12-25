@@ -44,7 +44,8 @@ export function pictureSource(picture: Element): string {
 }
 
 // Runs `expand` with the source of the picture a click under `root` lands on,
-// until the `Disposable`'s dispose.
+// until the `Disposable`'s dispose. That click does nothing else: a picture in a
+// form's choice opens without picking the choice.
 export function listenToPictureClicks(
   root: Pick<Document, 'addEventListener' | 'removeEventListener'>,
   expand: (source: string) => void,
@@ -53,9 +54,10 @@ export function listenToPictureClicks(
     // A click's target is always an element, and a picture holds none.
     const target = event.target as Element;
     if (isPicture(target)) {
+      event.stopPropagation();
       expand(pictureSource(target));
     }
   };
-  root.addEventListener('click', onClick);
-  return { dispose: () => root.removeEventListener('click', onClick) };
+  root.addEventListener('click', onClick, true);
+  return { dispose: () => root.removeEventListener('click', onClick, true) };
 }

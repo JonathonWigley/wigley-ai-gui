@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   drawnProblem,
   isOneColour,
+  MAX_AREA,
   MAX_HEIGHT,
+  MAX_WIDTH,
   partsOf,
 } from './picture-rules';
 
@@ -21,6 +23,26 @@ describe('drawnProblem', () => {
       case: 'one pixel past it',
       drawn: { ...size, height: MAX_HEIGHT + 1 },
       says: `${MAX_HEIGHT + 1} px tall`,
+    },
+    {
+      case: 'the widest taken',
+      drawn: { ...size, width: MAX_WIDTH },
+      says: null,
+    },
+    {
+      case: 'one pixel wider',
+      drawn: { ...size, width: MAX_WIDTH + 1 },
+      says: `${MAX_WIDTH + 1} px wide`,
+    },
+    {
+      case: 'the largest area',
+      drawn: { ...size, width: MAX_AREA / 4000, height: 4000 },
+      says: null,
+    },
+    {
+      case: 'one row past it',
+      drawn: { ...size, width: MAX_AREA / 4000, height: 4001 },
+      says: `${MAX_AREA / 4000} by 4001 px`,
     },
     {
       case: 'an image that did not load',

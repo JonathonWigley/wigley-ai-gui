@@ -63,7 +63,7 @@ interface CountedPage {
 // mock or the render counts through a picture the app takes of it, at the width
 // and theme the user's form draws it in, kept beside the form's page copies; a
 // named page with no label counts through the images inside it, as an inline one
-// does with no entry here. `take` rejects with a RoundError naming every look
+// does with no entry here, and is drawn too, so one that shows nothing is refused. `take` rejects with a RoundError naming every look
 // question a page of cannot be drawn, that shows one page as both sides, or
 // that still lacks a side. Args that do not parse take none: the open refuses
 // them itself.
@@ -109,16 +109,17 @@ export function createLookPages(deps: LookPagesDeps): TakePagePictures {
   ): Promise<CountedPage> => {
     const html = await htmlOf(block, copies);
     const label = pageLabelOf(html);
-    if (label === null) {
-      return { pictures: markdownImages(html, deps.homeDir), side: null };
-    }
     let taken: VisualPicture;
     try {
       taken = await deps.pictures.take(html, widthOf(html));
     } catch (error) {
-      throw new Error(`page "${label.alt}" ${errorText(error)}`, {
+      const name = label === null ? block.path : `"${label.alt}"`;
+      throw new Error(`page ${name ?? 'with no label'} ${errorText(error)}`, {
         cause: error,
       });
+    }
+    if (label === null) {
+      return { pictures: markdownImages(html, deps.homeDir), side: null };
     }
     const { alt, isReference } = label;
     const pictures = [{ path: await save(taken.whole), alt, isReference }];
@@ -168,7 +169,9 @@ export function createLookPages(deps: LookPagesDeps): TakePagePictures {
               new RoundError({
                 path: at,
                 problem: `${errorText(error)}.`,
-                detail: 'Fix the page, then send the form again.',
+                detail:
+                  'Fix the page, then send the form again; a form sent before ' +
+                  'keeps its pictures, so collect its answers instead.',
               }),
             );
           }

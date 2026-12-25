@@ -70,10 +70,7 @@ function widthsOf(
     (body) => body.clientWidth > 0,
   );
   const body = bodies.toSorted((a, b) => b.clientWidth - a.clientWidth)[0];
-  const measure = Math.min(
-    ...[...(body?.children ?? [])].map((child) => capOf(child)),
-  );
-  if (!Number.isFinite(measure)) {
+  if (body === undefined) {
     return null;
   }
   const { paddingLeft, paddingRight } = getComputedStyle(main);
@@ -82,14 +79,48 @@ function widthsOf(
   // What the card's padding and border take off each page.
   const inset =
     items.getBoundingClientRect().width - body.getBoundingClientRect().width;
+  return pageWidthsOf({
+    column,
+    inset,
+    cardCap: capOf(capped),
+    proseCap: proseCapOf(body),
+  });
+}
+
+// The widths of a round whose main column is `column` wide, whose cards take
+// `inset` off each page and are capped at `cardCap` when none holds a wide page,
+// and whose prose is capped at `proseCap`; null with no prose cap to go by.
+export function pageWidthsOf({
+  column,
+  inset,
+  cardCap,
+  proseCap,
+}: {
+  column: number;
+  inset: number;
+  cardCap: number;
+  proseCap: number;
+}): PageWidths | null {
+  if (!Number.isFinite(proseCap)) {
+    return null;
+  }
   const wide = column - inset;
   return {
-    reading: Math.round(
-      Math.min(Math.min(column, capOf(capped)) - inset, measure),
-    ),
-    readingBesideWide: Math.round(Math.min(wide, measure)),
+    reading: Math.round(Math.min(Math.min(column, cardCap) - inset, proseCap)),
+    readingBesideWide: Math.round(Math.min(wide, proseCap)),
     wide: Math.round(wide),
   };
+}
+
+// The cap on the blocks of `body` in its own font, a page's among them: the cap
+// is in characters, so a small heading's is narrower.
+function proseCapOf(body: Element): number {
+  const { fontSize, fontFamily } = getComputedStyle(body);
+  const prose = [...body.children].filter((child) => {
+    const style = getComputedStyle(child);
+    return style.fontSize === fontSize && style.fontFamily === fontFamily;
+  });
+  return Math.min(...prose.map(capOf));
 }
 
 // The element's `max-width` in pixels, Infinity for none.

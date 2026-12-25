@@ -3,6 +3,9 @@ import type { DrawnSize } from './picture-script';
 // The tallest and widest visual drawn, in CSS pixels.
 export const MAX_HEIGHT = 8000;
 export const MAX_WIDTH = 4000;
+// The most square pixels drawn: the whole frame is held in memory, at four
+// times as many pixels.
+export const MAX_AREA = 12_000_000;
 
 // The height past which a picture is also cut into parts, and each part's:
 // about what a model reads small text in.
@@ -25,8 +28,14 @@ export function drawnProblem(size: DrawnSize): string | null {
       '100vh is, measures zero)'
     );
   }
-  return size.height > MAX_HEIGHT
-    ? `is ${size.height} px tall, over ${MAX_HEIGHT}: split it into pages`
+  if (size.height > MAX_HEIGHT) {
+    return `is ${size.height} px tall, over ${MAX_HEIGHT}: split it into pages`;
+  }
+  if (size.width > MAX_WIDTH) {
+    return `is ${size.width} px wide, over ${MAX_WIDTH}: split it into pages`;
+  }
+  return size.width * size.height > MAX_AREA
+    ? `is ${size.width} by ${size.height} px, too large to draw: split it into pages`
     : null;
 }
 

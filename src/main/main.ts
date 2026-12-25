@@ -1181,7 +1181,7 @@ function createWindow(
   applied: AppliedPlugins,
   sessionHost: SessionHost,
   terminalHost: TerminalHost,
-  visualPictures: VisualPictures,
+  visualPictures: VisualPictures & Disposable,
 ) {
   const startConfig = store.current();
   const window = createMainWindow(
@@ -1623,6 +1623,7 @@ function createWindow(
   window.on('closed', () => {
     globalShortcut.unregisterAll();
     pageParts.pageGone();
+    visualPictures.dispose();
   });
 
   if (runMode !== 'live') {

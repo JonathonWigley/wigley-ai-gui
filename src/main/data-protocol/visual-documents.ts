@@ -11,6 +11,11 @@ import { decideHeightReport } from './visual-height';
 const VISUAL_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: wigley-visual:; media-src wigley-visual:; font-src data:; form-action 'none'; base-uri 'none'; sandbox allow-scripts";
 
+// What a frame of the page never has, denied to a visual drawn as its own
+// window too.
+const VISUAL_PERMISSIONS =
+  'camera=(), microphone=(), display-capture=(), geolocation=(), clipboard-read=(), clipboard-write=(), midi=(), usb=(), serial=(), hid=()';
+
 // Runs in the frame before the visual's own scripts: keeps the root hidden
 // until the page's first theme message and applies each one, measures the
 // root on each change of its size or the frame's and posts the height
@@ -94,6 +99,7 @@ export function createVisualDocuments(): VisualDocuments {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': VISUAL_CSP,
+          'Permissions-Policy': VISUAL_PERMISSIONS,
         },
       });
     },

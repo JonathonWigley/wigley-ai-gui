@@ -151,6 +151,16 @@ describe('createLookPages', () => {
       names: ['Question 1: page "Mock: grid" draws nothing.'],
     },
     {
+      case: 'unlabelled pages that draw nothing',
+      contexts: [
+        `${REFERENCE_IMAGE}${RENDER_IMAGE}${block('<p>blank</p>')}${block('/w/blank.html')}`,
+      ],
+      names: [
+        'page with no label draws nothing.',
+        'page /w/blank.html draws nothing.',
+      ],
+    },
+    {
       case: 'a page file that is gone',
       contexts: [`${block('/w/gone.html')}${RENDER_IMAGE}`],
       names: ['Question 1: page /w/gone.html cannot be read: no such file.'],
@@ -176,7 +186,10 @@ describe('createLookPages', () => {
       names: ['Question 1: page "Mock: a"', 'Question 2: page "Render: b"'],
     },
   ])('take refuses $case, naming it', async ({ contexts, names }) => {
-    const { take } = await setup({ '/w/plain.html': '<p>notes</p>' });
+    const { take } = await setup({
+      '/w/plain.html': '<p>notes</p>',
+      '/w/blank.html': '<p>blank</p>',
+    });
 
     const refusal = await take(roundOf(...contexts));
 

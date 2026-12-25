@@ -30,10 +30,14 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # Samples per pixel for PNG colour types 0, 2, 3, 4 and 6.
 PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 REFERENCE_PREFIXES = ("reference", "mock")
-# A live page's reference label, as the app's `pageLabelOf` (src/plugins/forms/main/images.ts) reads it.
-PAGE_REFERENCE = re.compile(r"<!--\s*(?:mock|reference)", re.IGNORECASE)
+# A live page's label, as the app's `pageLabelOf` (src/plugins/forms/main/images.ts) reads it.
+PAGE_LABEL = re.compile(r"<!--\s*(?P<label>reference|mock|render(?![a-z])).*?-->", re.IGNORECASE | re.DOTALL)
 # The app's own limit on a page file.
 MAX_PAGE_BYTES = 5 * 1024 * 1024
+# An html block that holds its page.
+HTML_BLOCK = re.compile(
+    r"^(?:[ \t]*(?:>|[-*+][ \t]|\d+[.)][ \t]))*[ \t]*(?P<fence>`{3,}|~{3,})[ \t]*html(?:[ \t][^\n]*)?\r?\n"
+    r"(?P<page>.*?)^[ \t>]*(?P=fence)[`~]*[ \t]*\r?$", re.IGNORECASE | re.MULTILINE | re.DOTALL)
 # An html block whose only line is a page file's full path, the path as the app's src/shared/page-block.ts takes it. One
 # shown as an example matches too, as an html mock in one does.
 PAGE_BLOCK = re.compile(
@@ -70,6 +74,8 @@ HTML_IMAGE = re.compile(
 class Image(NamedTuple):
     path: Path
     alt: str
+    # Whether a page labelled as one side of a look holds it: that page is judged whole, and this is one part of it.
+    is_page_part: bool = False
 
     @property
     def is_reference(self) -> bool:
@@ -138,10 +144,17 @@ def _failures(tool_input: dict, checks: _ImageChecks) -> list[Failure]:
             if not isinstance(item, dict):
                 continue
             texts = [text for field in fields for text in _field_texts(item.get(field))]
-            texts += [page for text in texts for page in _named_pages(text)]
-            images = [image for text in texts for image in _images(text)]
-            has_crops = sum(1 for image in images if not image.is_reference) > 1
-            if key == "questions" and _lacks_reference(item, texts, images):
+            images, labels = [], []
+            for text in texts:
+                rest, pages = _split_pages(text)
+                images += _images(rest)
+                for page in pages:
+                    label = _page_label(page)
+                    labels.append(label)
+                    images += [image._replace(is_page_part=label is not None) for image in _images(page)]
+            shown = [image for image in images if not image.is_page_part]
+            has_crops = sum(1 for image in shown if not image.is_reference) > 1
+            if key == "questions" and _lacks_reference(item, shown, labels):
                 failures.append(Failure(GATE_LINE.format(title=item.get("title") or ""), False))
             for image in images:
                 try:
@@ -179,11 +192,28 @@ def _images(text: str) -> list[Image]:
     return images
 
 
-def _lacks_reference(question: dict, texts: list[str], images: list[Image]) -> bool:
+def _lacks_reference(question: dict, images: list[Image], labels: list[str | None]) -> bool:
     is_design = question.get("kind") == "design"
     has_reference_image = any(image.is_reference for image in images)
-    has_reference_page = any(PAGE_REFERENCE.search(text) for text in texts)
+    has_reference_page = any(label in REFERENCE_PREFIXES for label in labels)
     return is_design and bool(images) and not has_reference_image and not has_reference_page
+
+
+def _page_label(page: str) -> str | None:
+    """The side of a look `page` says it is, by its first label, in lower case; None for a page with no label, or one
+    that holds a reference image and so counts by its images."""
+    match = PAGE_LABEL.search(page)
+    if match is None or any(image.is_reference for image in _images(page)):
+        return None
+    return match["label"].lower()
+
+
+def _split_pages(text: str) -> tuple[str, list[str]]:
+    """`text` without its html blocks, and the page each block holds or names."""
+    pages = _named_pages(text)
+    rest = PAGE_BLOCK.sub("", text)
+    pages += [match["page"] for match in HTML_BLOCK.finditer(rest)]
+    return HTML_BLOCK.sub("", rest), pages
 
 
 def _named_pages(text: str) -> list[str]:
@@ -211,7 +241,7 @@ class _ImageChecks:
 
     def failure(self, image: Image, has_crops: bool = False) -> Failure | None:
         """The first check `image` fails, in the order missing, empty, tiny, blank, stale, uncropped; a reference
-        gets only missing and empty. `has_crops` is true when the image's item shows another non-reference image: a
+        and a part of a labelled page get only missing and empty. `has_crops` is true when the image's item shows another non-reference image: a
         whole screen beside its crops is mostly margin by nature, so it skips the uncropped check."""
         path = image.path
         if not path.is_file():
@@ -219,7 +249,7 @@ class _ImageChecks:
         stat = path.stat()
         if stat.st_size == 0:
             return Failure(f"{path}: empty (0 bytes)", False)
-        if image.is_reference:
+        if image.is_reference or image.is_page_part:
             return None
         dimensions = _png_dimensions(path)
         if dimensions is not None and max(dimensions) < TINY_LONG_EDGE:

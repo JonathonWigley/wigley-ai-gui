@@ -1,6 +1,7 @@
 // A PNG of a visual as drawn, at two pixels per CSS pixel: `whole` is all of
-// it, and `parts`, on a visual too tall to read in one picture, the same
-// picture cut into pieces from top to bottom; `[]` on any other.
+// it. A visual too tall to read in one picture has that picture cut into
+// `parts` from top to bottom, and its `whole` at one pixel per CSS pixel; any
+// other has no parts.
 export interface VisualPicture {
   whole: Uint8Array;
   parts: readonly Uint8Array[];
@@ -14,6 +15,6 @@ export interface VisualPictures {
   // and its opening animations have ended. Rejects with an Error whose message
   // says why in words that follow the visual's name, as `draws nothing` does,
   // for a visual that draws nothing, names an image that does not load, is too
-  // tall, or is not drawn in time. One is drawn at a time, in call order.
+  // large, or is not drawn in time. One is drawn at a time, in call order.
   take(source: string, width: number): Promise<VisualPicture>;
 }

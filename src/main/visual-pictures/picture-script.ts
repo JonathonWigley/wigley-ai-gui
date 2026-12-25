@@ -27,8 +27,15 @@ export function settleScript(theme: VisualTheme | null): string {
   };
   return `(async () => {
     const root = document.documentElement;
-    const themed = new Promise((resolve) =>
-      window.addEventListener('message', resolve, { once: true }));
+    const themed = new Promise((resolve) => {
+      const onMessage = (event) => {
+        if (event.data?.type === ${JSON.stringify(VISUAL_MESSAGES.theme)}) {
+          window.removeEventListener('message', onMessage);
+          resolve();
+        }
+      };
+      window.addEventListener('message', onMessage);
+    });
     window.postMessage(${JSON.stringify(message)}, '*');
     await themed;
     const isClear = [root, document.body].every((element) => {

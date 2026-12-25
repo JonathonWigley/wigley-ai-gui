@@ -151,6 +151,9 @@ class ReferenceGateTests(LooksTestCase):
              False),
             ("html render alone", question(f"![render]({render})\n```html\n<!-- Render -->\n<div></div>\n```", "design"),
              True),
+            ("render page that mentions a mock",
+             question(f"![render]({render})\n```html\n<!-- Render: shop --><!-- Mock data -->\n<div></div>\n```",
+                      "design"), True),
             ("architecture question", question(f"![render]({render})", "architecture"), False),
             ("no kind", question(f"![render]({render})"), False),
             ("design, no image", question("Which layout?", "design"), False),
@@ -225,6 +228,27 @@ class ImageCheckTests(LooksTestCase):
                     self.assertIsNone(reason)
                 else:
                     self.assertTrue(reason.splitlines()[1].startswith(f"{path}: {check} ("), reason)
+
+    def test_images_inside_a_page(self):
+        icon = self.stale(self.png("icon.png", flat_rows(32, 32), 32))
+        page_file = self.folder / "render.html"
+        page_file.write_text(f'<!-- Render: shop --><img src="{icon}">\n', encoding="utf-8")
+        gone = self.folder / "gone.png"
+        whole = self.png("whole.png", box_rows(100, 100, 37, 38), 100)
+        rows = [
+            ("labelled page", f'```html\n<!-- Mock: shop -->\n<img src="{icon}">\n```', None),
+            ("labelled page file", f"```html\n{page_file}\n```", None),
+            ("missing in a labelled page", f'```html\n<!-- Mock: shop -->\n<img src="{gone}">\n```', f"{gone}: missing"),
+            ("page with no label", f'```html\n<img src="{icon}">\n```', f"{icon}: tiny"),
+            ("no crop of a render beside it", f"![render]({whole})\n```html\n{page_file}\n```", f"{whole}: uncropped"),
+        ]
+        for name, context, expected in rows:
+            with self.subTest(name):
+                reason = self.deny(self.form(questions=[question(context)]), self.folder / f"state-page-{name}")
+                if expected is None:
+                    self.assertIsNone(reason)
+                else:
+                    self.assertTrue(reason.splitlines()[1].startswith(expected), reason)
 
     def test_deny_reason_shape(self):
         missing = [self.folder / f"{name}.png" for name in ("question", "finding", "memory-review")]
