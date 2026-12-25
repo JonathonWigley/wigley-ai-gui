@@ -15,7 +15,8 @@
   subject belongs to, and move one recorded at the wrong level with `decision move <from> <id> --to <domain>`. A
   domain is one home among several: pick a rule's home first, by the wigley writing-for-agents skill's `organizing.md`
   (§ Where a piece goes).
-  Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`. When
+  Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`; an answer
+  that sets a rule for how you work takes § Standing instructions instead. When
   `decide` refuses for an overlap, answer each listed record: `--supersedes` names only a record of the domain
   written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
 - Pin a record that every worker of its domain, or its manager, must hold from the first message, such as a safety

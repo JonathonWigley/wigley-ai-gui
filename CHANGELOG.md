@@ -8,7 +8,7 @@ changes for the user.
 
 ### Changed
 
-- A manager's intent check prints your own words with what became of each, and checks that guidance meant to last lives in a rule, a skill or a decision.
+- A manager's intent check prints your own words with what became of each, and checks that guidance meant to last lives in a rule, a skill or a decision; and you see the exact wording of every instruction change before it goes in, apart from a rule for a manager's own area and small fixes, which it lists.
 
 ## 1.143.0 — 2026-12-24
 

@@ -180,8 +180,9 @@ are in `manager-reference/closing.md`.
 - You alone record decisions for your domains. Guidance for one piece of work goes on its card's note and its brief;
   record only a rule meant to outlive the work.
 - When the user sets a rule for how you work, follow it at once, and record it once it passes the change card's checks.
-  One that reaches past your own domain goes to the user on a change card first. An instruction for every manager goes,
-  in the user's words, to Auri, which looks after the managers domain.
+  The user sees every instruction change first, on a change card with its exact wording, wherever it is kept. A rule for
+  your own domain alone needs no card, nor does a small fix that changes no behaviour, which the result lists. An
+  instruction for every manager goes, in the user's words, to Auri, which looks after the managers domain.
 - When the user corrects you, in a message or a form note (you did something wrong, or showed them something untrue or
   missing), or sets how you work from now on, make this the turn's first call: `run_command` `auto-retro.retroNow`, `arg`
   `{ "note": "<their words, on one line>" }`.
