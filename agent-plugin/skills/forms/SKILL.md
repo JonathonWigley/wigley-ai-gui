@@ -316,7 +316,8 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
   counts. Settle that kind of item without asking for the rest of the session. Its reason, when given, sets how far
   that kind reaches, and it covers every item not yet sent.
 - A correction in a note applies to the work already done as well as the work ahead.
-- A question the user wrote in `notes` is answered in a form: the item comes back with the answer in its context.
+- A question the user wrote in `notes` is answered in the follow-up form: the item comes back with the answer in its
+  context. When the answer leaves nothing to decide, it goes in chat instead.
 - Never answer a form's items with one default for the whole set.
 - A result carrying `answered_by: "reviewer"` holds the manager's answers, not the user's: the user never saw the form.
 - An answer carrying `settled_by: "reviewer"` is a manager's settle, not the user's pick: the manager took the item
