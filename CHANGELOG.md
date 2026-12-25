@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.144.0 — 2026-12-25
+
 ### Changed
 
 - A manager puts whatever is yours to decide in a form, and answers a question you wrote in a form's note in the follow-up form, or in chat when nothing is left to decide; its intent check prints your own words with what became of each, and checks that guidance meant to last lives in a rule, a skill or a decision; and you see the exact wording of every instruction change before it goes in, apart from a rule for a manager's own area and small fixes, which it lists.
