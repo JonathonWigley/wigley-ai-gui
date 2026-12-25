@@ -5,6 +5,7 @@ import type {
   AgentFormRouting,
   HeldAgentAnswers,
   HeldAgentForm,
+  PagePictures,
   PresentedAgentForm,
 } from '../../../contracts/agent-forms';
 import type { Clock, Timers } from '../../../contracts/ambient';
@@ -99,8 +100,8 @@ interface HandOffSection {
 
 // What a hand-off message names: the owner, the round, the route's hook lines
 // for the stop, the route's written sections, the saved round a long message
-// points to, the home its image paths expand `~` against, and each look's
-// send-backs used by look title.
+// points to, the home its image paths expand `~` against, the pictures of its
+// live pages, and each look's send-backs used by look title.
 interface HandOff {
   ownerTitle: string;
   ownerId: string;
@@ -110,6 +111,7 @@ interface HandOff {
   sections: readonly HandOffSection[];
   savedPath: string;
   homeDir: string;
+  pagePictures: PagePictures;
   sendBacksUsed: ReadonlyMap<string, number>;
 }
 
@@ -183,10 +185,11 @@ function imageLinesOf(
   kinds: readonly MainItemKind[],
   round: Round,
   homeDir: string,
+  pagePictures: PagePictures,
 ): ImageLine[] {
   return kinds.flatMap((kind) =>
     itemsOf(round, kind).flatMap((item, i) => {
-      const images = kind.images?.(item, homeDir) ?? [];
+      const images = kind.images?.(item, homeDir, pagePictures) ?? [];
       if (images.length === 0) {
         return [];
       }
@@ -257,7 +260,12 @@ export function handOffText(
     }),
   );
   const researchLines = researchLinesOf(kinds, round);
-  const imageLines = imageLinesOf(kinds, round, hand.homeDir);
+  const imageLines = imageLinesOf(
+    kinds,
+    round,
+    hand.homeDir,
+    hand.pagePictures,
+  );
   const lookLines = lookQuestions(kinds, round).map(
     ({ index, title, look }) =>
       `- question ${index} "${title}": sign off is choice ${look.sign_off}; ` +
@@ -1003,6 +1011,7 @@ export function createReviewHold(deps: {
           sections: written,
           savedPath: deps.savedPath(form.formId),
           homeDir: deps.homeDir,
+          pagePictures: form.pagePictures,
           sendBacksUsed,
         });
         if (text === null) {

@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A click on a picture in chat, a form, a primer or a doc opens it full size, as an html page's expand control does, and `Esc` closes it. `v` on a chat entry opens its pictures as well.
+- A look sign-off counts a live html page as its mock, its render or both, written in the form or named by its file path. The page says which it is in a comment, and one that draws nothing sends the form back. The app keeps a picture of each page for the look critic.
+
 ## 1.145.0 — 2026-12-25
 
 ### Added

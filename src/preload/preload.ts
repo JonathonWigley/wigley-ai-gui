@@ -61,6 +61,9 @@ const bridge: Bridge = {
   },
   serveVisual: (source) =>
     ipcRenderer.invoke(BRIDGE_CHANNELS.serveVisual, source),
+  visualThemeApplied: (theme) => {
+    ipcRenderer.send(BRIDGE_CHANNELS.visualThemeApplied, theme);
+  },
   uiState: () => ipcRenderer.invoke(BRIDGE_CHANNELS.uiStateRead),
   setUiState: (key, value) => {
     ipcRenderer.send(BRIDGE_CHANNELS.uiStateWrite, key, value);

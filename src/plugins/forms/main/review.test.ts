@@ -199,6 +199,7 @@ function handOff(
     sections: options.sections ?? [],
     savedPath: HAND_OFF_SAVED_PATH,
     homeDir: '/home/user',
+    pagePictures: {},
     sendBacksUsed: options.sendBacksUsed ?? new Map(),
   });
 }
@@ -1237,6 +1238,7 @@ describe('answersHandOffText', () => {
         sections: [],
         savedPath: SAVED_PATH,
         homeDir: '/home/user',
+        pagePictures: {},
         sendBacksUsed: new Map(),
       });
 
@@ -1464,7 +1466,13 @@ function reviewHoldOf(
   const holdRound = (
     formId: string,
     form: Round = roundOf({ questions: [question()] }),
-  ) => review.routing.held({ formId, ownerSessionId: OWNER, form });
+  ) =>
+    review.routing.held({
+      formId,
+      ownerSessionId: OWNER,
+      form,
+      pagePictures: {},
+    });
   const holdAnswers = (
     formId: string,
     form: Round = roundOf({ questions: [question()] }),
@@ -1473,6 +1481,7 @@ function reviewHoldOf(
       formId,
       ownerSessionId: OWNER,
       form,
+      pagePictures: {},
       body: body([answer({ choice: 1 })]),
       answeredAt: 1700.5,
     });

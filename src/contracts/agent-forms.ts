@@ -94,12 +94,25 @@ export interface AgentFormRoute {
   holdAnswers: boolean;
 }
 
+// One picture a live page in a form counts through: its path on disk, its name,
+// and whether it is what a render is judged against rather than a render.
+export interface PagePicture {
+  path: string;
+  alt: string;
+  isReference: boolean;
+}
+
+// The pictures of a form's live pages, by a key the form's kind gives each
+// page.
+export type PagePictures = Readonly<Record<string, readonly PagePicture[]>>;
+
 // A form held for review. `formId` is the page's form id and the saved form's
 // file name `<formId>.json`.
 export interface HeldAgentForm<Form> {
   formId: string;
   ownerSessionId: string;
   form: Form;
+  pagePictures: PagePictures;
 }
 
 // A form whose user's submit waits for review, with the submitted answers.

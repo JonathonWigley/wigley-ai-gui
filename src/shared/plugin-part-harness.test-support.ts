@@ -64,6 +64,7 @@ import type {
   UntypedEvents,
 } from '../contracts/plugin';
 import type { ScreenCapture } from '../contracts/screen-capture';
+import type { VisualPictures } from '../contracts/visual-pictures';
 import type { SessionHost } from '../contracts/session-host';
 import type { ConfigProblem } from '../contracts/settings';
 import type { SlotKey, SlotWriter } from '../contracts/state';
@@ -1109,6 +1110,7 @@ function fakeMainApi(
       systemStats: notFaked<SystemStats>('systemStats'),
       processInspector: null,
       screenCapture: notFaked<ScreenCapture>('screenCapture'),
+      visualPictures: notFaked<VisualPictures>('visualPictures'),
       // Refuses no switch-off, and its holds start nothing.
       pluginSwitch: {
         mayDisable: async () => null,

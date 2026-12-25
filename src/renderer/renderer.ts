@@ -236,7 +236,10 @@ async function start() {
     createThemeApplier(
       document.documentElement,
       window.matchMedia('(prefers-reduced-transparency: reduce)'),
-      (applied) => visualFrames.themeApplied(applied),
+      (applied) => {
+        visualFrames.themeApplied(applied);
+        bridge.visualThemeApplied(applied);
+      },
     ),
   );
   themeApplier.apply(config.theme, settings);

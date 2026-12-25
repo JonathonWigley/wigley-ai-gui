@@ -1,6 +1,6 @@
 import type { Settings } from '../contracts/settings';
 import type { Theme } from '../contracts/theme';
-import type { VisualTheme } from '../shared/visual-messages';
+import type { VisualTheme } from '../contracts/visual-frames';
 import { FONT_TOKENS, themeVariable } from '../shared/theme-variables';
 
 // `apply` writes the theme's tokens to the root as CSS variables, the

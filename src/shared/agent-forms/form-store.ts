@@ -7,6 +7,8 @@ import {
   type AgentFormReviewAnswer,
   type AgentFormReviewItem,
   type AgentFormSettle,
+  type PagePicture,
+  type PagePictures,
   isReviewResearchOutcome,
   type ReviewResearch,
 } from '../../contracts/agent-forms';
@@ -109,6 +111,9 @@ export interface SavedAgentForm {
   // The copies of the page files its args name; `{}` in a file written before
   // the field existed.
   pages: SavedFormPages;
+  // The pictures its live pages count through; `{}` when it took none, or in a
+  // file written before the field existed.
+  page_pictures: PagePictures;
 }
 
 // Each page file a form's html blocks name, by its path as written, with the
@@ -117,6 +122,15 @@ export type SavedFormPages = Readonly<Record<string, string>>;
 
 // The folder inside a saved-form folder that holds the forms' page copies.
 export const FORM_PAGES_FOLDER = 'pages';
+
+// What a form keeps of the pages its html blocks show, all in
+// `FORM_PAGES_FOLDER`.
+export interface KeptFormPages {
+  pages: SavedFormPages;
+  pictures: PagePictures;
+}
+
+export const NO_KEPT_PAGES: KeptFormPages = { pages: {}, pictures: {} };
 
 // The shared fields of a saved form file, in the order a file writes them:
 // Python's dataclass order, so a file reads the same.
@@ -146,6 +160,7 @@ const SHARED_FIELDS = [
   'answers_held_at',
   'shown_to_user',
   'pages',
+  'page_pictures',
 ] as const satisfies readonly (keyof SavedAgentForm)[];
 
 function isSharedField(key: string): boolean {
@@ -167,7 +182,7 @@ export interface AgentFormStore {
   // past retention, settling once the read and the prune have. Never rejects:
   // a failure is logged. A second call returns the first call's promise.
   load(): Promise<void>;
-  // `fields` and `pages` default to `{}`; `atOnce`, saved as `at_once`, to
+  // `fields` defaults to `{}`, `kept` to nothing; `atOnce`, saved as `at_once`, to
   // false.
   create(
     owner: AgentFormOwnerRef,
@@ -177,11 +192,11 @@ export interface AgentFormStore {
     toolUseId: string | null,
     fields?: Readonly<Record<string, unknown>>,
     atOnce?: boolean,
-    pages?: SavedFormPages,
+    kept?: KeptFormPages,
   ): SavedAgentForm;
   // A form the service answered itself, saved whole: submitted with `body`,
   // returned and auto-answered. A failed write is logged, never thrown.
-  // `fields` and `pages` default to `{}`.
+  // `fields` defaults to `{}` and `kept` to nothing.
   createAutoAnswered(
     owner: AgentFormOwnerRef,
     fingerprint: string,
@@ -189,7 +204,7 @@ export interface AgentFormStore {
     body: unknown,
     toolUseId: string | null,
     fields?: Readonly<Record<string, unknown>>,
-    pages?: SavedFormPages,
+    kept?: KeptFormPages,
   ): SavedAgentForm;
   // A finished form keeps the body it finished with: a late draft is dropped
   // and the promise resolves. Rejects with an Error naming the form and the
@@ -483,6 +498,27 @@ export function savedPagesFrom(value: unknown): SavedFormPages {
     : {};
 }
 
+// The `page_pictures` of a saved form's JSON; none when it holds no such field.
+function pagePicturesFrom(value: unknown): PagePictures {
+  return isJsonObject(value)
+    ? Object.fromEntries(
+        Object.entries(value).map(([key, pictures]) => [
+          key,
+          Array.isArray(pictures) ? pictures.filter(isPagePicture) : [],
+        ]),
+      )
+    : {};
+}
+
+function isPagePicture(value: unknown): value is PagePicture {
+  return (
+    isJsonObject(value) &&
+    typeof value.path === 'string' &&
+    typeof value.alt === 'string' &&
+    typeof value.isReference === 'boolean'
+  );
+}
+
 // Reads the shared fields this version knows and keeps every other top-level
 // key as `fields`, so a field a newer version added never hides a file from
 // this one and survives this one's rewrite.
@@ -527,6 +563,7 @@ function savedFormFrom(data: unknown): SavedAgentForm | null {
     shown_to_user: data.shown_to_user === true,
     fields: ownFieldsOf(data),
     pages: savedPagesFrom(data.pages),
+    page_pictures: pagePicturesFrom(data.page_pictures),
   };
 }
 
@@ -673,7 +710,7 @@ export function openRecord(
   clock: Clock,
   randomHex: RandomHex,
   atOnce = false,
-  pages: SavedFormPages = {},
+  kept: KeptFormPages = NO_KEPT_PAGES,
 ): SavedAgentForm {
   const now = clock.now() / 1000;
   return {
@@ -702,7 +739,8 @@ export function openRecord(
     answers_held_at: null,
     shown_to_user: false,
     fields,
-    pages,
+    pages: kept.pages,
+    page_pictures: kept.pictures,
   };
 }
 
@@ -867,7 +905,12 @@ export function createFolderFormStore(deps: {
     const folder = paths.join(dir, FORM_PAGES_FOLDER);
     const kept = new Set(
       [...index.values()].flatMap((record) =>
-        Object.values(record.pages).map((copy) => paths.base(copy)),
+        [
+          ...Object.values(record.pages),
+          ...Object.values(record.page_pictures).flatMap((pictures) =>
+            pictures.map((picture) => picture.path),
+          ),
+        ].map((file) => paths.base(file)),
       ),
     );
     try {
@@ -930,7 +973,7 @@ export function createFolderFormStore(deps: {
       toolUseId,
       fields = {},
       atOnce = false,
-      pages = {},
+      kept = NO_KEPT_PAGES,
     ) => {
       const record = openRecord(
         owner,
@@ -942,7 +985,7 @@ export function createFolderFormStore(deps: {
         clock,
         randomHex,
         atOnce,
-        pages,
+        kept,
       );
       saveOrLog(record);
       return record;
@@ -954,7 +997,7 @@ export function createFolderFormStore(deps: {
       body,
       toolUseId,
       fields = {},
-      pages = {},
+      kept = NO_KEPT_PAGES,
     ) => {
       const record = autoAnsweredRecord(
         openRecord(
@@ -967,7 +1010,7 @@ export function createFolderFormStore(deps: {
           clock,
           randomHex,
           false,
-          pages,
+          kept,
         ),
       );
       saveOrLog(record);

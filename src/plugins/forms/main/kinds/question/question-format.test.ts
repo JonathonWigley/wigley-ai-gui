@@ -476,7 +476,9 @@ describe('questionKind.parse', () => {
   const IMAGE_FIX =
     'Show the reference as an image whose alt text starts with "Reference" ' +
     'or "Mock", and each render as another image, both by absolute path: ' +
-    '![Reference](/abs/ref.png) ![Render](/abs/render.png).';
+    '![Reference](/abs/ref.png) ![Render](/abs/render.png). ' +
+    'An html page counts as one of them when it holds the comment ' +
+    '<!-- Mock --> or <!-- Render -->.';
 
   it.each([
     {
@@ -535,8 +537,59 @@ describe('questionKind.parse', () => {
         'and 0 render images in its summary and context; a look sign-off ' +
         `shows at least one of each. ${IMAGE_FIX}`,
     },
+    {
+      case: 'only an html mock',
+      sent: {
+        summary: 'Sign this off?',
+        context: '```html\n<!-- Mock --><p>shop</p>\n```',
+        look: { sign_off: 1 },
+      },
+      text:
+        'Question 1: has a look field but shows 1 Reference or Mock image ' +
+        'and 0 render images in its summary and context; a look sign-off ' +
+        `shows at least one of each. ${IMAGE_FIX}`,
+    },
+    {
+      case: 'an html page naming neither side',
+      sent: {
+        summary: 'Sign this off?',
+        context: '```html\n<p>shop</p>\n```',
+        look: { sign_off: 1 },
+      },
+      text:
+        'Question 1: has a look field but shows 0 Reference or Mock images ' +
+        'and 0 render images in its summary and context; a look sign-off ' +
+        `shows at least one of each. ${IMAGE_FIX}`,
+    },
   ])('refuses a look with $case, naming the fix', ({ sent, text }) => {
     expect(parseError(question(sent))).toBe(text);
+  });
+
+  // A named page is read, and refused when it falls short, as the form is sent.
+  it.each([
+    {
+      case: 'an html page on each side',
+      context:
+        '```html\n<!-- Mock --><p>shop</p>\n```\n\n' +
+        '```html\n<!-- Render --><p>shop</p>\n```',
+    },
+    {
+      case: 'an html mock beside a render image',
+      context:
+        '```html\n<!-- Mock: shop --><p>shop</p>\n```\n\n![Render](/r.png)',
+    },
+    {
+      case: 'a page file, not read yet',
+      context: '```html\n/tmp/render.html\n```',
+    },
+  ])('takes a look with $case', ({ context }) => {
+    const sent = question({
+      summary: 'Sign this off?',
+      context,
+      look: { sign_off: 1 },
+    });
+
+    expect(questionKind.parse(sent, QUESTION_1).look).toEqual({ sign_off: 1 });
   });
 });
 

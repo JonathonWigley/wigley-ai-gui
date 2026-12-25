@@ -1,9 +1,12 @@
 import type { Log } from '../../contracts/log';
-import type { VisualFrame, VisualFrames } from '../../contracts/visual-frames';
+import type {
+  VisualFrame,
+  VisualFrames,
+  VisualTheme,
+} from '../../contracts/visual-frames';
 import { errorText } from '../../shared/error-text';
 import {
   VISUAL_MESSAGES,
-  type VisualTheme,
   type VisualThemeMessage,
 } from '../../shared/visual-messages';
 import { visualHashOf } from '../../shared/visual-url';

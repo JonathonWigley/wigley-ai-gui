@@ -6,6 +6,7 @@ import type {
   AgentFormMessages,
   AgentFormService,
   AgentFormSession,
+  PagePictures,
 } from '../../contracts/agent-forms';
 import type {
   ChannelShape,
@@ -726,8 +727,13 @@ export interface MainItemKind<
   // read.
   research?(item: Item): ResearchItem;
   // The images the item's markdown shows, in field order then text order,
-  // `~` expanded against `homeDir`; absent for a kind that shows none.
-  images?(item: Item, homeDir: string | null): readonly MarkdownImage[];
+  // `~` expanded against `homeDir`, a live page with an entry in
+  // `pagePictures` shown by that entry; absent for a kind that shows none.
+  images?(
+    item: Item,
+    homeDir: string | null,
+    pagePictures?: PagePictures,
+  ): readonly MarkdownImage[];
 }
 
 // An answerable kind's answer, the part forms itself reads and toggles.
@@ -842,11 +848,22 @@ export interface PresentedRound {
 
 export type RoundEnd = AgentFormEnd<FormBody>;
 
+// The widths, in CSS pixels, a form draws a live page at: `wide` for one marked
+// wide, `readingBesideWide` for any other in a round that holds a wide one,
+// which lifts the cap off the round's cards, else `reading`.
+export interface PageWidths {
+  reading: number;
+  readingBesideWide: number;
+  wide: number;
+}
+
 // The agent form channel's rounds, plus: the forms page part invokes
-// `openPreview` from the preview key.
+// `openPreview` from the preview key, and `pageWidths` when the user's forms
+// draw live pages at new widths.
 export interface FormsChannel extends ChannelShape {
   invoke: AgentFormInvoke<Round, FormBody> & {
     openPreview(): void;
+    pageWidths(widths: PageWidths): void;
   };
   messages: AgentFormMessages<Round, FormBody>;
 }

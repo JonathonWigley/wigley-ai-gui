@@ -30,7 +30,8 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # Samples per pixel for PNG colour types 0, 2, 3, 4 and 6.
 PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 REFERENCE_PREFIXES = ("reference", "mock")
-HTML_MOCK_MARKER = "<!-- mock"
+# A live page's reference label, as the app's `pageLabelOf` (src/plugins/forms/main/images.ts) reads it.
+PAGE_REFERENCE = re.compile(r"<!--\s*(?:mock|reference)", re.IGNORECASE)
 # The app's own limit on a page file.
 MAX_PAGE_BYTES = 5 * 1024 * 1024
 # An html block whose only line is a page file's full path, the path as the app's src/shared/page-block.ts takes it. One
@@ -45,7 +46,7 @@ OPENING = "auri: fix the form's images before sending it again (forms skill, Que
 RESEND_NOTE = ("Sent again unchanged, the look checks will not stop it again: the stale and uncropped checks may be "
                "wrong.")
 GATE_LINE = ('"{title}": a design question with images needs its reference beside the render: an image whose alt '
-             'text starts with "Reference" or "Mock", or an html mock holding a <!-- Mock comment. '
+             'text starts with "Reference" or "Mock", or an html page holding a <!-- Mock --> comment. '
              '(auri:forms, Questions)')
 CUT_LINE = "… {count} more"
 
@@ -181,8 +182,8 @@ def _images(text: str) -> list[Image]:
 def _lacks_reference(question: dict, texts: list[str], images: list[Image]) -> bool:
     is_design = question.get("kind") == "design"
     has_reference_image = any(image.is_reference for image in images)
-    has_html_mock = any(HTML_MOCK_MARKER in text.lower() for text in texts)
-    return is_design and bool(images) and not has_reference_image and not has_html_mock
+    has_reference_page = any(PAGE_REFERENCE.search(text) for text in texts)
+    return is_design and bool(images) and not has_reference_image and not has_reference_page
 
 
 def _named_pages(text: str) -> list[str]:

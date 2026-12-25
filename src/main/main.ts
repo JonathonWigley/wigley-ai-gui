@@ -53,6 +53,8 @@ import type { Paths } from '../contracts/paths';
 import type { OsName, Platform } from '../contracts/platform';
 import type { ProcessRunner } from '../contracts/processes';
 import type { ScreenCapture } from '../contracts/screen-capture';
+import type { VisualTheme } from '../contracts/visual-frames';
+import type { VisualPictures } from '../contracts/visual-pictures';
 import type { SessionHost } from '../contracts/session-host';
 import type { AppConfig, ConfigProblem, Settings } from '../contracts/settings';
 import type { SlotChange } from '../contracts/state';
@@ -193,6 +195,7 @@ import {
 import { createMacWindowList } from './screen-capture/mac-window-list';
 import { createScreenCapture } from './screen-capture/screen-capture';
 import { createUnavailableScreenCapture } from './screen-capture/unavailable-screen-capture';
+import { electronVisualPictures } from './visual-pictures/electron-visual-pictures';
 import { createWindowsWindowList } from './screen-capture/windows-window-list';
 import { createMacProcessInspector } from './process-inspector/mac-process-inspector';
 import { createMacSystemStats } from './system-stats/mac-system-stats';
@@ -1178,6 +1181,7 @@ function createWindow(
   applied: AppliedPlugins,
   sessionHost: SessionHost,
   terminalHost: TerminalHost,
+  visualPictures: VisualPictures,
 ) {
   const startConfig = store.current();
   const window = createMainWindow(
@@ -1374,6 +1378,7 @@ function createWindow(
       paths,
       platform,
       images: nativeImageEncoder,
+      visualPictures,
       runMode,
       appInstance,
       appVersion: app.getVersion(),
@@ -1762,6 +1767,13 @@ function startApp() {
         (owner) => layoutService?.defaultFolderPath(owner) ?? null,
       );
       const serveVisual = serveVisualScheme();
+      let visualTheme: VisualTheme | null = null;
+      ipcMain.on(
+        BRIDGE_CHANNELS.visualThemeApplied,
+        (_event, theme: VisualTheme) => {
+          visualTheme = theme;
+        },
+      );
       ipcMain.handle(BRIDGE_CHANNELS.serveVisual, (_event, source: string) =>
         serveVisual(source),
       );
@@ -1783,6 +1795,10 @@ function startApp() {
         applied,
         sessionHost,
         sessionHost.terminals,
+        electronVisualPictures({
+          serve: serveVisual,
+          theme: () => visualTheme,
+        }),
       );
       // Starts with createWindow's quit tasks, ahead of every part but the first
       // to stop; `current` still answers after it, for the parts still stopping.

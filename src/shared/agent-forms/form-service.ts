@@ -33,7 +33,7 @@ import type { PluginLog } from '../../contracts/log';
 import { appNoteBlock } from '../app-note';
 import { errorText } from '../error-text';
 import { pagePathsIn, withPageCopies } from '../page-block';
-import type { KeepFormPages } from './form-pages';
+import type { KeepFormPages, TakePagePictures } from './form-pages';
 import { holdsHostId, ownsForm, type PastIdClaims } from './form-owner';
 import {
   type AgentFormOwnerRef,
@@ -41,6 +41,8 @@ import {
   type FinishedSavedAgentForm,
   finishedAt,
   isFinished,
+  type KeptFormPages,
+  NO_KEPT_PAGES,
   type SavedAgentForm,
   type SavedFormPages,
   type SavedReview,
@@ -77,6 +79,9 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // and the routing keep the paths as sent, and the same args over a changed
   // page are another form. None leaves the window to read each file itself.
   keepPages?: KeepFormPages;
+  // Takes the pictures a sent form's live pages count through, once its page
+  // files are copied and before it opens. None takes none.
+  takePictures?: TakePagePictures;
   // Stamps the `nowSeconds` the type's `fieldsAfterSave` and
   // `submitMessageSent` get; required when the type has either, read only
   // then.
@@ -88,11 +93,10 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   log?: PluginLog;
 }
 
-// An open tool's arguments as sent, with the copies kept of the page files
-// they name.
+// An open tool's arguments as sent, with what is kept of the pages they show.
 interface SentForm {
   args: unknown;
-  pages: SavedFormPages;
+  kept: KeptFormPages;
 }
 
 // Who ended a form: the user in a popup, the closing session's cancel, or the
@@ -1425,6 +1429,7 @@ function heldFormOf<Form, Body, Payload>(
     formId: open.record.id,
     ownerSessionId: session.sessionId,
     form: open.form,
+    pagePictures: open.record.page_pictures,
   };
 }
 
@@ -1697,7 +1702,7 @@ function openNewForm<Form, Body, Payload>(
     toolUseId,
     fields,
     atOnce,
-    sent.pages,
+    sent.kept,
   );
   return openForm(session, shownFormOf(session, form, fields), record, draft);
 }
@@ -2080,7 +2085,7 @@ async function openFormQueuedOrNow<Form, Body, Payload>(
   signal: AbortSignal,
 ): Promise<Payload> {
   const form = session.type.parse(sent.args);
-  const formFingerprint = fingerprintOf(session.type, form, sent.pages);
+  const formFingerprint = fingerprintOf(session.type, form, sent.kept.pages);
   const callerHostId = session.info.sessionId;
   leaveFormsOfPastHost(session);
   const runsNow =
@@ -2310,7 +2315,7 @@ function startUnqueuedCall<Form, Body, Payload>(
   signal: AbortSignal,
 ): { form: Form; formFingerprint: string; own: OpenForm<Form, Body> | null } {
   const form = session.type.parse(sent.args);
-  const formFingerprint = fingerprintOf(session.type, form, sent.pages);
+  const formFingerprint = fingerprintOf(session.type, form, sent.kept.pages);
   requireLiveCaller(session, signal);
   leaveFormsOfPastHost(session);
   const mayBeLeftOpen =
@@ -2419,7 +2424,7 @@ async function autoAnswerForm<Form, Body, Payload>(
     body,
     toolUseId,
     {},
-    sent.pages,
+    sent.kept,
   );
   session.lastFinished = {
     formId: record.id,
@@ -2513,38 +2518,63 @@ function copiedInTime(
   return promise;
 }
 
-// Runs `open` with the sent form once the pages it names are copied, calls in
-// the order they came: at once when it names none, or the service keeps none,
-// and no earlier call is copying. Rejects, opening nothing, when a page cannot
-// be copied or the session has since moved to another host id; never settles
-// once the service detached.
+// How a service keeps the pages a sent form shows.
+type PageKeepers = Pick<
+  AgentFormServiceDeps<unknown, unknown, unknown>,
+  'keepPages' | 'takePictures'
+>;
+
+// What `keepers` keep of the pages `args` shows: the copies, then the pictures
+// taken from them.
+async function keptPagesOf(
+  timers: Timers,
+  { keepPages, takePictures }: PageKeepers,
+  args: unknown,
+): Promise<KeptFormPages> {
+  const pages =
+    keepPages !== undefined && pagePathsIn(args).length > 0
+      ? await copiedInTime(timers, keepPages, args)
+      : {};
+  const pictures =
+    takePictures?.needs(args) === true
+      ? await takePictures.take(args, pages)
+      : {};
+  return { pages, pictures };
+}
+
+// Runs `open` with the sent form once the pages it shows are kept, calls in
+// the order they came: at once when it has none to keep and no earlier call is
+// keeping. Rejects, opening nothing, when a page cannot be kept or the session
+// has since moved to another host id; never settles once the service detached.
 async function withKeptPages<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-  keepPages: KeepFormPages | undefined,
+  keepers: PageKeepers,
   args: unknown,
   open: (sent: SentForm) => Promise<Payload>,
 ): Promise<Payload> {
-  const copies = keepPages !== undefined && pagePathsIn(args).length > 0;
+  const keeps =
+    (keepers.keepPages !== undefined && pagePathsIn(args).length > 0) ||
+    keepers.takePictures?.needs(args) === true;
   const earlier = session.copyTurn;
-  if (!copies && earlier === null) {
-    return open({ args, pages: {} });
+  if (!keeps && earlier === null) {
+    return open({ args, kept: NO_KEPT_PAGES });
   }
   const callerHostId = session.info.sessionId;
   const { promise: turn, resolve: endTurn } = Promise.withResolvers<void>();
   session.copyTurn = turn;
   try {
-    const [copied] = await Promise.allSettled([
-      copies ? copiedInTime(session.timers, keepPages, args) : {},
+    const [kept] = await Promise.allSettled([
+      keptPagesOf(session.timers, keepers, args),
       earlier,
     ]);
     if (session.detach.detached) {
       return new Promise(() => {});
     }
-    if (copied.status === 'rejected') {
-      throw copied.reason;
+    if (kept.status === 'rejected') {
+      throw kept.reason;
     }
     requireCallerHostId(session, callerHostId);
-    return open({ args, pages: copied.value });
+    return open({ args, kept: kept.value });
   } finally {
     if (session.copyTurn === turn) {
       session.copyTurn = null;
@@ -2628,7 +2658,7 @@ function startSession<Form, Body, Payload>(
             ? openFormAtOnce(session, sent, toolUseId, signal)
             : openFormInTurn(session, sent, toolUseId, signal);
         };
-        return withKeptPages(session, deps.keepPages, args, (sent) =>
+        return withKeptPages(session, deps, args, (sent) =>
           afterHeldAnswers(session, () => open(sent)),
         );
       }),

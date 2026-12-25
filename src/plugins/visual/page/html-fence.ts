@@ -12,7 +12,8 @@ import {
   type VisualParts,
 } from './layout/visual-parts';
 import type { VisualRegistry } from './visual-registry';
-import { marksWide, setWide, toggleWidth } from './visual-width';
+import { marksWide } from '../../../shared/visual-width-mark';
+import { setWide, toggleWidth } from './visual-width';
 
 // `readPage` reads the page file at a path as written. `expand` is what a
 // visual's expand control runs with its source.

@@ -158,6 +158,7 @@ function roundViewSetup(
     platform: 'macos',
     state: noLayoutState,
     uiState: uiStateOver(new Map()),
+    pageWidths: { watch: () => ({ dispose: () => undefined }) },
     timers: { set: () => 0, clear: () => undefined },
     log: vi.fn(),
   });

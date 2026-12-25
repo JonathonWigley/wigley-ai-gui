@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { PagePictures } from '../../contracts/agent-forms';
 import type { Files } from '../../contracts/files';
 import { pagePathsIn } from '../page-block';
 import { type PageFileDeps, readPageFile } from '../page-file';
@@ -9,6 +10,15 @@ import { FORM_PAGES_FOLDER, type SavedFormPages } from './form-store';
 // content, and returns the copies by the path as written. Rejects with one
 // error naming every page that cannot be shown, copying none.
 export type KeepFormPages = (args: unknown) => Promise<SavedFormPages>;
+
+// Takes the pictures the live pages in a form's args count through. `needs`
+// is false when `take` would take none; `take` draws a page file from its copy
+// in `copies` and rejects with an error naming every page that cannot count.
+// Both read the args as sent, as a held form shows them.
+export interface TakePagePictures {
+  needs(args: unknown): boolean;
+  take(args: unknown, copies: SavedFormPages): Promise<PagePictures>;
+}
 
 export function createFormPages(
   deps: Omit<PageFileDeps, 'files'> & {

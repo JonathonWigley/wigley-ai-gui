@@ -1228,11 +1228,37 @@ function unknownLayoutRound(run: number) {
   };
 }
 
-// The two results the script checks: the fixture round's answers and the
-// unknown-layout round's refusal.
+// A look sign-off whose mock page draws and whose render page draws nothing,
+// which ask_round refuses once the app has drawn both.
+function blankPageRound(run: number) {
+  const page = (body: string) => `\`\`\`html\n${body}\n\`\`\``;
+  return {
+    heading: 'Blank page form',
+    overview: `Run ${run}: signs off a page that draws nothing.`,
+    questions: [
+      {
+        title: 'Never shows',
+        kind: 'design',
+        context: [
+          page('<!-- Mock: drawn page --><p>A drawn page.</p>'),
+          page('<!-- Render: blank page --><div></div>'),
+        ].join('\n\n'),
+        summary: 'Does it match?',
+        choices: ['Yes', 'No'],
+        recommend: 1,
+        rationale: 'Yes is the default.',
+        look: { sign_off: 1 },
+      },
+    ],
+  };
+}
+
+// The results the script checks: the fixture round's answers and the refusals
+// of the unknown-layout and blank-page rounds.
 interface FormsSelfTestResult {
   fixture: ToolResult;
   unknownLayout: ToolResult;
+  blankPage: ToolResult;
 }
 
 function fixtureProblems(result: ToolResult, chips: ChipPaths): string[] {
@@ -1261,6 +1287,17 @@ function unknownLayoutProblems(result: ToolResult): string[] {
     ],
   ];
   return checks.filter(([passed]) => !passed).map(([, problem]) => problem);
+}
+
+// The blank-page round must fail naming the page that draws nothing, and not
+// the one that draws.
+function blankPageProblems(result: ToolResult): string[] {
+  const text = result.content[0]?.text ?? '';
+  const isRight =
+    result.isError === true &&
+    text.includes('page "Render: blank page" draws nothing') &&
+    !text.includes('drawn page');
+  return isRight ? [] : [`blank page answer: ${JSON.stringify(text)}`];
 }
 
 // What the fixture's answers must come back as after the steps.
@@ -1481,7 +1518,7 @@ export function formsSelfTestScript(
         layoutsAsk.catch(() => undefined);
         routedAsk.catch(() => undefined);
         presentingAsk.catch(() => undefined);
-        const unknownLayout = roundsShown.then(() => {
+        const refused = roundsShown.then(async () => {
           if (thisOpen !== latestOpen) {
             return new Promise<never>(() => {});
           }
@@ -1498,12 +1535,18 @@ export function formsSelfTestScript(
           );
           const idleRelay = connect(idleSessionId, null, 'codex');
           started.push(idleRelay, idle);
-          return askFixtureRound(idleRelay, unknownLayoutRound(run));
+          return {
+            unknownLayout: await askFixtureRound(
+              idleRelay,
+              unknownLayoutRound(run),
+            ),
+            blankPage: await askFixtureRound(idleRelay, blankPageRound(run)),
+          };
         });
-        return Promise.all([fixture, unknownLayout]).then(
-          ([askedFixture, unknownLayoutResult]) => ({
+        return Promise.all([fixture, refused]).then(
+          ([askedFixture, refusals]) => ({
             fixture: askedFixture,
-            unknownLayout: unknownLayoutResult,
+            ...refusals,
           }),
         );
       });
@@ -1611,10 +1654,12 @@ export function formsSelfTestScript(
       },
     ],
     problems: (result) => {
-      const { fixture, unknownLayout } = result as FormsSelfTestResult;
+      const { fixture, unknownLayout, blankPage } =
+        result as FormsSelfTestResult;
       return [
         ...fixtureProblems(fixture, chips),
         ...unknownLayoutProblems(unknownLayout),
+        ...blankPageProblems(blankPage),
       ];
     },
   };

@@ -111,6 +111,7 @@ function foreignForm(
     answers_held_at: null,
     shown_to_user: false,
     pages: {},
+    page_pictures: {},
   };
 }
 
@@ -186,6 +187,7 @@ describe('createFolderFormStore', () => {
     expect(saved).toEqual({
       id: '1000-00000001',
       pages: {},
+      page_pictures: {},
       fingerprint: 'fp',
       args: { heading: 'h' },
       body: { note: 'n' },
@@ -1093,7 +1095,8 @@ describe('createFolderFormStore', () => {
     const store = storeIn(formsDir);
     const args = { heading: '```html\n/w/a.html\n```' };
     store.create(MINE, 'fp', args, null, null, {}, false, {
-      '/w/a.html': '/copy/a.html',
+      pages: { '/w/a.html': '/copy/a.html' },
+      pictures: {},
     });
 
     expect(store.recentArgs(1)).toEqual([
@@ -1414,17 +1417,20 @@ describe('createFolderFormStore', () => {
     expect(store.newestFor('recent')?.id).toBe(recent.id);
   });
 
-  it('prunes a page copy past the window only when no form left names it', async () => {
-    const copy = (name: string) => `${formsDir}/pages/${name}.html`;
+  it('prunes a page copy or picture past the window only when no form left names it', async () => {
+    const copy = (name: string) => `${formsDir}/pages/${name}`;
     nowMs = 2_000_000_000_000 - (RETENTION_SECONDS + 60) * 1000;
-    for (const name of ['named', 'unnamed']) {
+    for (const name of ['named.html', 'pictured.png', 'unnamed.html']) {
       await files.write(copy(name), name);
     }
     nowMs = 2_000_000_000_000;
-    await files.write(copy('new'), 'new');
+    await files.write(copy('new.html'), 'new');
     const writer = storeIn(formsDir);
     writer.create(MINE, 'recent', ARGS, null, null, {}, false, {
-      '/work/a.html': copy('named'),
+      pages: { '/work/a.html': copy('named.html') },
+      pictures: {
+        key: [{ path: copy('pictured.png'), alt: 'Mock', isReference: true }],
+      },
     });
     await writer.flushed();
 
@@ -1434,6 +1440,7 @@ describe('createFolderFormStore', () => {
     expect(left.map((entry) => entry.path).toSorted()).toEqual([
       'named.html',
       'new.html',
+      'pictured.png',
     ]);
   });
 

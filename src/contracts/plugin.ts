@@ -45,6 +45,7 @@ import type { ProcessInspector } from './process-inspector';
 import type { ProcessRunner } from './processes';
 import type { PullRequests } from './pull-requests';
 import type { ScreenCapture } from './screen-capture';
+import type { VisualPictures } from './visual-pictures';
 import type { SessionHost } from './session-host';
 import type { ConfigProblem } from './settings';
 import type {
@@ -1248,6 +1249,7 @@ export interface MainServices {
   systemStats: SystemStats;
   processInspector: ProcessInspector | null;
   screenCapture: ScreenCapture;
+  visualPictures: VisualPictures;
   agentHarnesses: AgentHarnessRegistry;
   demoSteps: DemoStepRegistry<DemoMainStep>;
   agentEnvironment: Readonly<Record<string, string>>;
