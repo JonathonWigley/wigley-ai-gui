@@ -8015,12 +8015,31 @@ describe('createChatSessions restart', () => {
   // listeners, or reports a resting row's long-gone process as ended again.
   it.each<{
     given: string;
-    arrange(test: Awaited<ReturnType<typeof startedAndSent>>): void;
+    arrange(
+      test: Awaited<ReturnType<typeof startedAndSent>>,
+    ): void | Promise<void>;
     processEnded: object[];
   }>([
     {
       given: 'a running row',
       arrange: () => undefined,
+      processEnded: [
+        {
+          sessionId: ROW_ID,
+          hostSessionId: 'fake-session-1',
+          reason: 'crash',
+          code: null,
+          error: 'spawn failed',
+        },
+      ],
+    },
+    {
+      given: 'a restart waiting on work that ended at idle',
+      arrange: async (test) => {
+        test.process.events.agentEvent(backgroundEvent(1000, 1));
+        await test.chat.restart(ROW_ID);
+        test.process.events.agentEvent(backgroundEvent(1000, 0));
+      },
       processEnded: [
         {
           sessionId: ROW_ID,
@@ -8040,7 +8059,7 @@ describe('createChatSessions restart', () => {
     'restart_StartThrows_RestsTheRowWithTheReasonAndRejects given $given',
     async ({ arrange, processEnded }) => {
       const test = await startedAndSent();
-      arrange(test);
+      await arrange(test);
       await flush();
       const emittedFrom = test.emitted.length;
       const restedFrom = test.sent('sessionRested').length;

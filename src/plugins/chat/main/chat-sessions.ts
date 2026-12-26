@@ -9783,7 +9783,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       const isWaiting = session.restart.stage === 'pending';
       if (isWaiting && !isBusyForRestart(session)) {
         // Its background work ended at idle and no turn followed.
-        runPendingRestart(session);
+        await runRestart(session, session.restart);
         return;
       }
       log(
