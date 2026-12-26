@@ -31,6 +31,7 @@ import { mailboxMainPart } from './mailbox/main/start';
 import { managersMainPart } from './managers/main/start';
 import { notesMainPart } from './notes/main/start';
 import { ownRestartMainPart } from './own-restart/main/start';
+import { pausesMainPart } from './pauses/main/start';
 import { permissionReviewMainPart } from './permission-review/main/start';
 import { practiceMainPart } from './practice/main/start';
 import { primerMainPart } from './primer/main/start';
@@ -82,6 +83,7 @@ export const mainParts: readonly MainPart[] = [
   checksMainPart,
   mailboxMainPart,
   waitsMainPart,
+  pausesMainPart,
   boardMainPart,
   docsMainPart,
   settingsMainPart,

@@ -118,6 +118,20 @@ describe('the agent plugin folder', () => {
       timeout: 5,
     },
     {
+      event: 'PostToolUse',
+      matcher: undefined,
+      script: 'scripts/pauses/hook.py',
+      mode: '',
+      timeout: 5,
+    },
+    {
+      event: 'PostToolUseFailure',
+      matcher: undefined,
+      script: 'scripts/pauses/hook.py',
+      mode: '',
+      timeout: 5,
+    },
+    {
       event: 'PreToolUse',
       matcher: 'Bash',
       script: 'scripts/checks/hook.py',
