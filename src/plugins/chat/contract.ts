@@ -674,7 +674,8 @@ export interface ChatChannel extends ChannelShape {
     // nothing.
     loadHistory(sessionId: string): Promise<void>;
     restartText(sessionId: string, entryId: string): Promise<string | null>;
-    // Adds a notice entry to the session's chat, kept across a page reload.
+    // Adds a notice entry to the session's chat, kept across a page reload. For answering a command the user
+    // typed: a chat-only row draws it even inside a turn mail alone started.
     notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
     accountStatus(profile: string): Promise<AccountStatus>;
     // Starts sign-in `id` to the profile; throws while any sign-in runs. The
@@ -1237,7 +1238,8 @@ export interface ChatMainExports {
   // `ChatSessions.restart` says, and logs and does nothing for a session chat does not hold.
   restart(sessionId: string): Promise<void>;
   // Adds a notice entry to the session's chat, kept across a page reload; logs and adds nothing for a session chat
-  // does not hold.
+  // does not hold. For answering a command the user typed: a chat-only row draws it even inside a turn mail alone
+  // started.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   stopTask(sessionId: string, taskId: string): boolean;
   findTask(

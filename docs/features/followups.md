@@ -1500,7 +1500,7 @@ because the earlier items rewrite many of these tests anyway.
   resting-start settles) and not in `writeNextQueued`; review rounds of session-restart fixed this mechanism three
   times (interrupt hold, busy causes, background waits). A restart waiting only on background work runs only at a
   later harness idle, so when no turn follows a background end (tasks stopped by an interrupt at idle) it waits for
-  the user's next turn. Step back: one run point, possibly fed by the harness reporting a task it stopped.
+  the user's next turn or a second `/restart`. Step back: one run point, possibly fed by the harness reporting a task it stopped.
 - **A restart at a turn's idle may cut off Claude's queued notification turn** — *needs a feature plan*: when
   background work ends during a user turn, the turn's idle runs a waiting `/restart` at once; if Claude had a
   task-notification turn queued behind that idle, the swap ends the process first. Whether a resumed conversation

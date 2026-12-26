@@ -444,7 +444,8 @@ interview on 2026-10-23; this file is the record of both.
       draws each user entry with its mail taken out, with its images; an entry left with no text and no images draws
       nothing, and neither does a pending row whose message carries mail. A harness turn that mail alone started (its
       first message came before any work of the agent's, and each message it took in holds mail and, app notes
-      aside, no other text or image) draws nothing there from that message on: no steps, no reply, no result, an error notice and a message tool call excepted. A message of the user's that joins such a turn draws the whole
+      aside, no other text or image) draws nothing there from that message on: no steps, no reply, no result, an
+      error notice, a notice answering a command the user typed (`answersUser`) and a message tool call excepted. A message of the user's that joins such a turn draws the whole
       turn, and the list rebuilds when one does. Every other turn mail started draws as before. A message tool call
       is the main agent's call of a tool another plugin adds through `addMessageTool`, whose input's `text` is a
       non-blank string and whose call did not fail: every row draws it as a plain assistant message holding that
@@ -729,8 +730,9 @@ interview on 2026-10-23; this file is the record of both.
     when the process is idle, as an idle point does. Background work ending does not: a restart waiting on it runs
     at the next harness idle after the work ends. Claude usually runs a turn of its own on a task's notification or
     a subagent's hand-back; when none follows (tasks stopped by an interrupt at idle, for example), the restart waits
-    for the end of the user's next turn, so a message sent meanwhile runs under the old rules first. A second
-    `/restart` while one waits or runs adds nothing, and logs it. The turn that ends still raises its usual
+    for the end of the user's next turn, so a message sent meanwhile runs under the old rules first, or for a second
+    `/restart`. A second `/restart` while one waits shows its notice again, or runs the waiting one when nothing
+    keeps the row busy any more; while one runs it only logs. The turn that ends still raises its usual
     turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches; a rest, a
     failed attach or the harness leaving adds
     the info notice `Restart dropped: the session stopped; type /restart again`, and the others drop it silently. A resting row
@@ -782,7 +784,8 @@ interview on 2026-10-23; this file is the record of both.
   `run({ sessionId, profile, args })` in place of sending, and clears the box; attached images stay. A registered
   name wins over the agent's command of the same name. The `/` completion offers the registered commands and the
   agent's, without repeats (§ Slash completion). A handler reports through chat's `notice` channel call, which adds a notice entry
-  main keeps, in a resting session too. Chat registers `/login` (the sign-in dialog for the session's profile), `/logout` (signs the profile
+  main keeps, in a resting session too, and which a chat-only row draws even inside a turn mail alone started
+  (`answersUser`), as it draws `/restart`'s own notices. Chat registers `/login` (the sign-in dialog for the session's profile), `/logout` (signs the profile
   out) and `/status`, each reporting through a notice, never a toast (`/logout`: `Signed out of <profile>`; `/status`: `<profile>: signed in as <account>` or `<profile>: not signed in`).
   Chat's `/restart` is skipped with the log line `/restart skipped: /restart is already registered` when another command holds the name.
 - **Images**: pasting an image file into the composer, or dropping one anywhere on the Chat tab, attaches it: PNG, JPEG, GIF and WebP;

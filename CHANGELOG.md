@@ -10,6 +10,13 @@ changes for the user.
 
 - An agent is told when its work was held up, for how long and why, on its next tool result or at the start of its next turn: the machine slept, a usage or spend limit, an expired sign-in, a full context window, the network or the provider was out, or the user stopped it.
 
+## 1.148.3 — 2026-12-26
+
+### Fixed
+
+- `/restart` typed in a manager's chat shows its notices also while the manager works on its workers' messages; so do `/restart-all`, `/status` and `/logout`.
+- `/restart` typed again while a restart waits shows what it waits on again, or restarts now when nothing keeps the session busy any more, instead of doing nothing.
+
 ## 1.148.2 — 2026-12-26
 
 ### Fixed

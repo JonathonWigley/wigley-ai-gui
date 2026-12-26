@@ -182,6 +182,8 @@ type AnyChatEntry =
       at: number;
       text: string;
       tone: 'info' | 'error';
+      // The app's answer to a command the user typed: a chat-only row draws it even inside a turn it leaves out.
+      answersUser?: true;
       raw: unknown[];
     }
   // One per finished compaction (outcome `done`). `afterTokens` is null until the adapter knows the size the compaction

@@ -89,6 +89,7 @@ import {
   type WaitVerdict,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
+import { mailTurnEntryIds } from '../mail-turns';
 import {
   type EnvelopeHeader,
   envelopeLine,
@@ -4222,6 +4223,7 @@ describe('createChatSessions', () => {
         at: 1000,
         text: 'Signed out of work',
         tone: 'info',
+        answersUser: true,
         raw: [],
       },
       {
@@ -4230,6 +4232,7 @@ describe('createChatSessions', () => {
         at: 1000,
         text: 'Status not read',
         tone: 'error',
+        answersUser: true,
         raw: [],
       },
     ];
@@ -7538,7 +7541,7 @@ describe('createChatSessions restart', () => {
     expect(test.logged).toContain(`session ${ROW_ID} restarted`);
   });
 
-  // Breaks if a mid-turn restart ends the turn, shows its notice twice,
+  // Breaks if a mid-turn restart ends the turn, leaves a repeat unanswered,
   // swallows the turn's `turnFinished`, or lets the queued message run ahead
   // of the restart's compaction.
   it('restart_MidTurn_WaitsForTheTurnThenRunsAheadOfTheQueue', async () => {
@@ -7567,7 +7570,7 @@ describe('createChatSessions restart', () => {
       noticesOf(test).filter(
         (notice) => notice.text === RESTART_WAITS_NOTICE.text,
       ),
-    ).toEqual([RESTART_WAITS_NOTICE]);
+    ).toEqual([RESTART_WAITS_NOTICE, RESTART_WAITS_NOTICE]);
     expect(atTurnFinished[0]).toEqual({ processes: 1, oldEnded: false });
     expect(writtenWithNow({ process: old })).toEqual([[IDLE_SEND.text, false]]);
     expect(
@@ -7576,6 +7579,48 @@ describe('createChatSessions restart', () => {
       ),
     ).toEqual(['compact', LATER.text]);
     expect(noticesOf(test)).toContainEqual(RESTARTED_NOTICE);
+  });
+
+  // Breaks if a /restart typed while mail runs a manager's turn is answered by
+  // a notice that chat leaves out with the turn.
+  it('restart_InATurnMailStarted_IsAnsweredWhereTheUserSeesIt', async () => {
+    const test = await startedAndSent();
+    test.process.events.agentEvent(backgroundEvent(1000, 1));
+    test.activity('working');
+    test.process.events.entry(userEntry('u-mail', MAIL_FROM_PLANNER));
+
+    await test.chat.restart(ROW_ID);
+    await test.chat.restart(ROW_ID);
+
+    const { entries } = test.chat.sessions()[0];
+    const hidden = mailTurnEntryIds(entries);
+    const shown = entries.filter(({ id }) => !hidden.has(id));
+    expect(hidden).toContain('u-mail');
+    expect(shown.slice(-2)).toMatchObject([
+      RESTART_WAITS_FOR_WORK_NOTICE,
+      RESTART_WAITS_FOR_WORK_NOTICE,
+    ]);
+  });
+
+  // Breaks if a restart whose work ended at idle, with no turn after it, stays
+  // stuck when the user types it again, or says it waits for a turn.
+  it('restart_TypedAgainOnceNothingKeepsTheRowBusy_RestartsNow', async () => {
+    const test = await startedAndSent();
+    test.process.events.agentEvent(backgroundEvent(1000, 1));
+    await test.chat.restart(ROW_ID);
+    test.process.events.agentEvent(backgroundEvent(1000, 0));
+    await flushRestart();
+    const startsBefore = startsOf(test).length;
+
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+
+    expect(startsBefore).toBe(1);
+    expect(startsOf(test)).toHaveLength(2);
+    expect(answersOf(test)).toEqual([
+      RESTART_WAITS_FOR_WORK_NOTICE.text,
+      RESTARTED_NOTICE.text,
+    ]);
   });
 
   // Breaks if a send while the restart starts writes ahead of its compaction
@@ -7907,6 +7952,7 @@ describe('createChatSessions restart', () => {
 
       expect(processes).toBe(1);
       expect(noticesOf(test).at(-1)).toEqual(NOTHING_TO_RESTART_NOTICE);
+      expect(answersOf(test)).toEqual([NOTHING_TO_RESTART_NOTICE.text]);
       expect(
         test.harness.processes.map((process) => process.calls.length),
       ).toEqual(callsBefore);
@@ -7969,12 +8015,31 @@ describe('createChatSessions restart', () => {
   // listeners, or reports a resting row's long-gone process as ended again.
   it.each<{
     given: string;
-    arrange(test: Awaited<ReturnType<typeof startedAndSent>>): void;
+    arrange(
+      test: Awaited<ReturnType<typeof startedAndSent>>,
+    ): void | Promise<void>;
     processEnded: object[];
   }>([
     {
       given: 'a running row',
       arrange: () => undefined,
+      processEnded: [
+        {
+          sessionId: ROW_ID,
+          hostSessionId: 'fake-session-1',
+          reason: 'crash',
+          code: null,
+          error: 'spawn failed',
+        },
+      ],
+    },
+    {
+      given: 'a restart waiting on work that ended at idle',
+      arrange: async (test) => {
+        test.process.events.agentEvent(backgroundEvent(1000, 1));
+        await test.chat.restart(ROW_ID);
+        test.process.events.agentEvent(backgroundEvent(1000, 0));
+      },
       processEnded: [
         {
           sessionId: ROW_ID,
@@ -7994,7 +8059,7 @@ describe('createChatSessions restart', () => {
     'restart_StartThrows_RestsTheRowWithTheReasonAndRejects given $given',
     async ({ arrange, processEnded }) => {
       const test = await startedAndSent();
-      arrange(test);
+      await arrange(test);
       await flush();
       const emittedFrom = test.emitted.length;
       const restedFrom = test.sent('sessionRested').length;
@@ -8214,13 +8279,8 @@ describe('createChatSessions restart', () => {
       expect(
         test.harness.processes.filter((process) => process.request.resume),
       ).toEqual([]);
-      const notices = test.chat.sessions().flatMap((row) => row.entries);
       expect(
-        notices.filter(
-          (entry) =>
-            entry.kind === 'notice' &&
-            entry.text === RESTART_DROPPED_NOTICE.text,
-        ),
+        answersOf(test).filter((text) => text === RESTART_DROPPED_NOTICE.text),
       ).toHaveLength(dropNotices);
     },
   );
@@ -9738,6 +9798,16 @@ function noticesOf(test: ReturnType<typeof setUp>, row = 0) {
       ? [{ kind: entry.kind, tone: entry.tone, text: entry.text }]
       : [],
   );
+}
+
+// The texts of the notices marked as answers to the user's own command.
+function answersOf(test: ReturnType<typeof setUp>) {
+  return test.chat
+    .sessions()
+    .flatMap(({ entries }) => entries)
+    .flatMap((entry) =>
+      entry.kind === 'notice' && entry.answersUser === true ? [entry.text] : [],
+    );
 }
 
 function startsOf(test: ReturnType<typeof setUp>) {
