@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.148.2 — 2026-12-26
+
 ### Fixed
 
 - App update: an update no longer fails because the app is slow to quit. The installer waits up to 2 minutes, then puts the new version in; an app that has hung gets a message saying to force-quit it.
