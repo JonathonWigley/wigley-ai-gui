@@ -9350,8 +9350,8 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if a real manager's foreground Agent call is not moved to the background, or a worker's, a demo manager's,
-  // an unlinked session's or another request's is; if a real manager's `git push` or edit in a repo outside its domain
+  // Breaks if a real manager's own run is not refused, or a worker's, a demo manager's, an unlinked session's or another
+  // request's is; if a real manager's `git push` or edit in a repo outside its domain
   // is not refused, or a worker's or a demo manager's push is; or if the manager's domain folder does not reach the
   // guard from the listed ledgers, so an edit in it is refused.
   const GIT_PUSH = { mode: 'bash', command: 'git push', cwd: '/x' };
@@ -9365,32 +9365,32 @@ describe('managersMainPart', () => {
     {
       given: 'a real manager',
       sessionId: 'm',
-      request: { mode: 'agent' },
-      reply: { background: true },
+      request: { mode: 'own-run' },
+      reply: { refuse: expect.any(String) },
     },
     {
       given: 'its worker',
       sessionId: 'w',
-      request: { mode: 'agent' },
-      reply: { background: false },
+      request: { mode: 'own-run' },
+      reply: {},
     },
     {
       given: 'a demo manager',
       sessionId: 'd1',
-      request: { mode: 'agent' },
-      reply: { background: false },
+      request: { mode: 'own-run' },
+      reply: {},
     },
     {
       given: 'an unlinked session',
       sessionId: 'n',
-      request: { mode: 'agent' },
-      reply: { background: false },
+      request: { mode: 'own-run' },
+      reply: {},
     },
     {
       given: 'another request',
       sessionId: 'm',
       request: { mode: 'stop' },
-      reply: { background: false },
+      reply: {},
     },
     {
       given: "a real manager's git push",

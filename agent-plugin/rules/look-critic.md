@@ -26,8 +26,8 @@ sees the miss.
 - Nothing of the worker's own words about the render: its summary, rationale and claims stay out of the prompt. A
   critic that reads "the layout matches" agrees with it.
 
-Start it as a fresh read-only subagent on Opus at medium effort, in the background, one per item. It reads images
-with its Read tool and writes nothing but its report. Its prompt says that it sends messages only to you.
+Start it as a new worker on Opus at medium effort, one per item. Its start message is the prompt below and one more
+line: save the verdict to a file in the scratchpad, edit nothing else, and name the file on the result's `Paths:` line.
 
 ## The prompt
 
@@ -67,7 +67,7 @@ OVERLAP: none | <each overlap or clip, one line each>
   user cannot judge what the critic could not see either: the worker sends a readable crop.
 
 The **checklist** is the critic's region lines that are not Present, plus its overlap lines, word for word. The
-manager passes the critic's final message whole as the look's `looks` entry `report`, and the app reads the
+manager passes the critic's report file whole as the look's `looks` entry `report`, and the app reads the
 checklist from it: back to the worker on a send-back, and leading the item's rationale on a fail the manager passes.
 
 ## Recording each round

@@ -1195,16 +1195,16 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   still knows no manager.
 - **Stop hooks**: the manager has three Stop hooks, each its own hook and script: the completion check (The
   completion check), the route gate (Capture and the route gate) and the hold reminder (The stop hold).
-- **The agent guard**: a PreToolUse hook on `Agent`, `Bash`, the file-edit tools and the lookup tools (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
-  asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
-  For a real manager the handler answers `background: true`, and the hook rewrites the call to
-  `run_in_background: true`, so no subagent holds the manager's turn (managers/D33). A worker, a demo manager and an
-  unlinked session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
+- **The agent guard**: a PreToolUse hook on `Agent`, `Monitor`, `Bash`, the file-edit tools and the lookup tools
+  (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only) asks the `managers` handler `managers.agentGuard`.
+  It denies a real manager's Agent, Monitor and background Bash call with the handler's `refuse` text, which sends the
+  job to a worker, so nothing of a manager's runs between messages. The manager role's settings are the main block: they
+  turn those tools off at the process start and stop a command at two minutes, with no app needed. The guard covers a
+  session made a manager while it runs, where no time limit on a foreground command applies. A worker, a demo manager
+  and an unlinked session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
   environment holds `WIGLEY_SESSION_WORKER`, set by the worker role at its process start, asks nothing unless its row is
   in `manager-rows.json`, the list of real managers' row ids the app writes to its endpoint folder
-  (`manager-rows-file.ts`), so a row tagged manager mid-run is guarded without a restart. The hook sets no
-  permission decision, so auto mode refuses the moved call once and the manager re-sends it with the quoted input,
-  which then runs in the background: the user chose to keep auto mode's review of the launch over saving that retry.
+  (`manager-rows-file.ts`), so a row tagged manager mid-run is guarded without a restart.
   The same hook, on `Bash` and on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, asks for a real manager's main
   agent too, and denies the call with the handler's `refuse` text. On `Read`, `Grep`, `Glob`, `WebSearch` and `WebFetch`
   the hook asks in `lookup` mode, and a Bash run of a lookup program asks in `bash` mode, so its refusal check still

@@ -8,9 +8,9 @@ import {
 } from '../../../shared/command-match';
 import type { HookHandler } from '../../sessions/contract';
 
-// The hook the `auri` plugin's agent-guard script asks before a main agent's foreground Agent call, its Bash call
-// naming git, `wigley-push`, transport or a lookup program, its file edit, and its Read, Grep, Glob, WebSearch and
-// WebFetch call (a lookup).
+// The hook the `auri` plugin's agent-guard script asks before a main agent's Agent, Monitor and background Bash call,
+// its Bash call naming git, `wigley-push`, transport or a lookup program, its file edit, and its Read, Grep, Glob,
+// WebSearch and WebFetch call (a lookup).
 export const AGENT_GUARD_HOOK = 'managers.agentGuard';
 
 export interface AgentGuardDeps {
@@ -33,6 +33,9 @@ export interface AgentGuard {
   forget(rowId: string): void;
 }
 
+export const OWN_RUN_REFUSAL =
+  'A manager runs no subagent, watch or background command, so this call is refused. Give the job to the worker that owns it, or to a new one when none does (`manager-reference/routing.md`).';
+
 // `{command}` is the refused program and its subcommand, as `git push`.
 export const GIT_REFUSAL =
   'A manager does no repo work, so `{command}` is refused here. Hand the change to a worker: a new one on the `worker` route, or a running worker that passes the amend test (`manager-reference/routing.md`). When the user approved a push, forward that approval to the worker (`manager-reference/approvals.md`), and the worker runs it and resolves any conflict itself.';
@@ -43,7 +46,7 @@ export const WRITE_REFUSAL =
 
 // `{count}` is the turn's lookups so far.
 export const LOOKUP_NUDGE =
-  'Lookup {count} this turn. A question that takes more than a lookup or two goes to the worker that owns its item, or to a background agent (Agent with run_in_background), rather than read further yourself: inline reads fill the context you route with. This reminder comes once per turn.';
+  'Lookup {count} this turn. A question that takes more than a lookup or two goes to the worker that owns its item, or to a new one when none does, rather than read further yourself: inline reads fill the context you route with. This reminder comes once per turn.';
 
 // The git flags before a subcommand that take the next word as their value.
 const GIT_VALUE_FLAGS = ['-C', '-c', '--git-dir', '--work-tree'];
@@ -138,16 +141,15 @@ export const LOOKUP_COMMANDS: readonly CommandPattern[] = [
 ];
 
 type GuardRequest =
-  | { mode: 'agent' }
+  | { mode: 'own-run' }
   | { mode: 'lookup' }
   | { mode: 'bash'; command: string; cwd: string }
   | { mode: 'write'; path: string }
-  | { mode: 'malformed' }
-  | { mode: 'other' };
+  | { mode: 'malformed' };
 
 // Answers the agent guard. Only a real manager's main agent is guarded; every other session's call runs as asked.
-// `agent`: a foreground Agent call runs in the background (`{ background }`), since a manager never blocks on a
-// subagent (managers/D33). `bash`: a git run that writes history or moves a branch, `wigley-push` and transport are
+// `own-run`: an Agent, Monitor or background Bash call is refused, so nothing of a manager's runs between messages.
+// `bash`: a git run that writes history or moves a branch, `wigley-push` and transport are
 // refused, but for a `git commit` whose `--` pathspecs all lie in the manager's domain folders. `write`: an edit inside
 // a git working tree outside the manager's domain folders is refused, both sides resolved through symlinks. A refusal
 // answers `{ refuse }` and a pass `{}`; a malformed request or a failing file lookup passes, and so do every commit and
@@ -176,11 +178,11 @@ export function createAgentGuard(deps: AgentGuardDeps): AgentGuard {
     if (request.mode === 'lookup') {
       return isManager ? countedLookup(session.id) : {};
     }
-    if (request.mode === 'agent' || request.mode === 'other') {
-      return { background: request.mode === 'agent' && isManager };
-    }
     if (!isManager || request.mode === 'malformed') {
       return {};
+    }
+    if (request.mode === 'own-run') {
+      return { refuse: OWN_RUN_REFUSAL };
     }
     const domains = deps.domainFoldersOf(session.id);
     let refuse: string | null;
@@ -214,10 +216,10 @@ export function createAgentGuard(deps: AgentGuardDeps): AgentGuard {
 
 function guardRequestOf(raw: unknown, paths: Paths): GuardRequest {
   if (typeof raw !== 'object' || raw === null) {
-    return { mode: 'other' };
+    return { mode: 'malformed' };
   }
   const { mode, command, cwd, path } = raw as Record<string, unknown>;
-  if (mode === 'agent' || mode === 'lookup') {
+  if (mode === 'own-run' || mode === 'lookup') {
     return { mode };
   }
   const isBash =
@@ -233,9 +235,7 @@ function guardRequestOf(raw: unknown, paths: Paths): GuardRequest {
   if (isWrite) {
     return { mode, path };
   }
-  return mode === 'bash' || mode === 'write'
-    ? { mode: 'malformed' }
-    : { mode: 'other' };
+  return { mode: 'malformed' };
 }
 
 // The git refusal naming the line's first guarded run that is not a domain-file commit, every commit counting as one
