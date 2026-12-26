@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.148.3 — 2026-12-26
+
 ### Fixed
 
 - `/restart` typed in a manager's chat shows its notices also while the manager works on its workers' messages; so do `/restart-all`, `/status` and `/logout`.
