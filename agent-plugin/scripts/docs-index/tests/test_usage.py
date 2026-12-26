@@ -59,10 +59,7 @@ class UsageTests(unittest.TestCase):
             {"from": "~/trees/app-ai-*/", "source": "ai", "under": ""},
             {"from": "~/trees/app*/", "source": "app", "under": ""},
             {"from": "~/.claude/plugins/cache/market/{x}/*/", "source": "ai", "under": "plugins/{x}/"},
-            {"from": "~/linked/plugins/cache/market/{x}/*/", "source": "ai", "under": "plugins/{x}/"},
         ]
-        (self.home / ".claude").mkdir()
-        (self.home / "linked").symlink_to(self.home / ".claude")
 
     def _doc(self, id, was=(), loads_as=()):
         path = self.source / id.partition(":")[2]
@@ -114,7 +111,27 @@ class UsageTests(unittest.TestCase):
         found = self._usage(self._doc(SKILL))
 
         self.assertEqual(found["docs"], {SKILL: {"last": IN_WINDOW, "by": [_by("direct", automatic=1, opened=1)]}})
-        self.assertEqual(found["unmatched"], {"paths": 0, "loads": 0})
+        self.assertEqual(found["unmatched"], {"paths": 0, "loads": 0, "names": {}})
+
+    @unittest.skipIf(os.name == "nt", "a symlink needs a privilege on Windows")
+    def test_two_rules_that_lead_to_one_folder_are_one_rule(self):
+        self.cache.mkdir(parents=True)
+        (self.home / "linked").symlink_to(self.home / ".claude")
+        self.copies.append(
+            {"from": "~/linked/plugins/cache/market/{x}/*/", "source": "ai", "under": "plugins/{x}/"})
+        self._write_run("s1", _read_row(self.cache / "p" / "1.0.0" / "skills" / "k" / "SKILL.md"))
+
+        self.assertEqual(self._usage(self._doc(SKILL))["docs"][SKILL]["by"], [_by("direct", opened=1)])
+
+    def test_a_name_no_one_doc_holds_is_listed_with_its_runs(self):
+        for name in ("s1", "s2"):
+            self._write_run(name, *[_tool_row("Agent", {"subagent_type": type}) for type in ("p:old", "p:scout", "p:two")])
+
+        found = self._usage(self._doc(AGENT, loads_as=["subagent:p:scout", "subagent:p:two"]),
+                            self._doc(RULES, loads_as=["subagent:p:two"]))
+
+        self.assertEqual(found["unmatched"],
+                         {"paths": 0, "loads": 0, "names": {"subagent:p:old": 2, "subagent:p:two": 2}})
 
     def test_a_transcript_copied_to_another_project_folder_is_one_run(self):
         row = _read_row(self.source / "rules" / "a.md")
@@ -157,7 +174,8 @@ class UsageTests(unittest.TestCase):
 
                 self.assertEqual([id for id, doc in found["docs"].items() if doc["by"]],
                                  [] if expected is None else [expected])
-                self.assertEqual(found["unmatched"], {"paths": int(expected is None), "loads": int(expected is None)})
+                self.assertEqual(found["unmatched"], {"paths": int(expected is None), "loads": int(expected is None),
+                                                      "names": {}})
 
     def test_only_a_load_inside_the_window_counts(self):
         old_skill = str(self.source / "plugins" / "p" / "skills" / "k" / "SKILL.md")
@@ -181,7 +199,7 @@ class UsageTests(unittest.TestCase):
                         _read_row(elsewhere / "b.md"), _read_row(elsewhere / "code.py"))
         self._write_run("s2", _read_row(elsewhere / "a.md"))
 
-        self.assertEqual(self._usage()["unmatched"], {"paths": 2, "loads": 3})
+        self.assertEqual(self._usage()["unmatched"], {"paths": 2, "loads": 3, "names": {}})
 
     def test_a_run_counts_under_the_project_its_first_folder_belongs_to(self):
         repo = self.home / "code" / "tool"

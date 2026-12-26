@@ -5,11 +5,12 @@ the real machine is read or written."""
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import tempfile
 import unittest
 from collections import Counter
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import closing, redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -573,7 +574,17 @@ class DocsIndexTests(unittest.TestCase):
             "runs": [group],
             "docs": {"a:AGENTS.md": {"last": "2026-01-01T00:00:00.000Z",
                                      "by": [{**group, "automatic": 0, "opened": 1}]}},
-            "unmatched": {"paths": 0, "loads": 0}})
+            "unmatched": {"paths": 0, "loads": 0, "names": {}}})
+
+    def test_a_command_exits_1_and_says_so_for_a_record_of_a_newer_version(self):
+        self._run(["context", str(self.home)])
+        with closing(sqlite3.connect(self.home.joinpath(*RECORD_PATH_PARTS))) as db:
+            db.execute("PRAGMA user_version = 99")
+
+        code, out, err = self._run(["context", str(self.home)])
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("version 99", err)
 
     def test_usage_exits_1_for_a_doc_list_that_does_not_read(self):
         texts = {"absent": None, "not json": "no", "not an object": "[]",

@@ -36,7 +36,7 @@ from contributions import Contributions, load_contributions
 from discover import Discovery, discover, discover_folder
 from doc_fields import with_doc_fields
 from environment import Environment
-from load_store import machine_load_times, open_record
+from load_store import RecordTooNew, machine_load_times, open_record
 from loads import last_loaded, session_load_times
 from loads_check import check_points, missing_loads
 from model import Context, Entry, Owner, State, document
@@ -68,6 +68,14 @@ def main(argv: list[str] | None = None, env: Environment | None = None) -> int:
     args = _parser().parse_args(argv)
     contributions_path = None if args.contributions is None else Path(expand_home(args.contributions, env.home))
     contributions = load_contributions(contributions_path, env.home)
+    try:
+        return _run(args, env, contributions)
+    except RecordTooNew as exc:
+        print(f"docs index: {exc}", file=sys.stderr)
+        return 1
+
+
+def _run(args: argparse.Namespace, env: Environment, contributions: Contributions) -> int:
     if args.command == "build":
         return _build(env, contributions, args.stdout)
     if args.command == "context":

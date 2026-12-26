@@ -23,6 +23,8 @@ DIRECT = "direct"
 WORKER_NOTE = "You are a worker of the manager session"
 MANAGER_HEADING = re.compile(r"^# Manager rules\r?$", re.MULTILINE)
 FIRST_CARD = re.compile(r"^Your cards: ([\w.-]+)/I\d", re.MULTILINE)
+RULES_AREA = re.compile(r"^Rules from ([\w.-]+):\r?$", re.MULTILINE)
+SHARED_RULES_AREA = "managers"
 
 FILE_ATTACHMENT_TYPES = ("file", "compact_file_reference")
 AUTOMATIC_ATTACHMENT_TYPES = ("instructions", "nested_memory")
@@ -208,8 +210,17 @@ def _add_snapshot(run: RunLoads, row: dict) -> None:
         run.role = WORKER
     elif run.role == DIRECT and MANAGER_HEADING.search(prompt):
         run.role = MANAGER
-    if run.area is None and (card := FIRST_CARD.search(prompt)):
-        run.area = card[1]
+    if run.area is None:
+        run.area = _prompt_area(prompt)
+
+
+def _prompt_area(prompt: str) -> str | None:
+    if card := FIRST_CARD.search(prompt):
+        return card[1]
+    if WORKER_NOTE not in prompt:
+        return None
+    areas = set(RULES_AREA.findall(prompt)) - {SHARED_RULES_AREA}
+    return areas.pop() if len(areas) == 1 else None
 
 
 def _row_paths(row: dict) -> Iterator[tuple[object, str]]:

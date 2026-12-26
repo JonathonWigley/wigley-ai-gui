@@ -2,6 +2,8 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import closing, redirect_stderr
@@ -16,6 +18,7 @@ from load_store import OLD_TIMES_PATH_PARTS, RECORD_PATH_PARTS, RecordTooNew, ma
 FIXED_NOW = datetime(2026, 10, 26, tzinfo=timezone.utc)
 ALWAYS = "2000-01-01T00:00:00.000Z"
 WORKER_PROMPT = "Intro.\nYou are a worker of the manager session \"M\".\nYour cards: auri/I7, managers/I2"
+RULES_PROMPT = "You are a worker of the manager session \"M\".\nRules from managers:\nx\nRules from {}:\nx"
 MANAGER_PROMPT = "Intro.\n# Manager rules\nMore."
 
 
@@ -81,7 +84,6 @@ class LoadRecordTests(unittest.TestCase):
         _write_rows(personal / "s2" / "subagents" / "agent-x.jsonl", _read_row(self.b, _time(1)))
         _write_rows(workflow / "agent-y.jsonl", _read_row(self.c, _time(2)))
         _write_rows(workflow / "journal.jsonl", _read_row(self.a, _time(3)))
-        (self.project.parent / "-dev-linked").symlink_to(self.project)
 
         self._read()
 
@@ -91,6 +93,15 @@ class LoadRecordTests(unittest.TestCase):
             ("s1", None, "direct", "/dev/a", ".claude")])
         self.assertEqual([(session, path) for session, path, *_ in self._loads()],
                          [("agent-x", self.b), ("agent-y", self.c), ("s1", self.a)])
+
+    @unittest.skipIf(os.name == "nt", "a symlink needs a privilege on Windows")
+    def test_a_transcript_under_a_linked_project_folder_is_one_run(self):
+        _write_rows(self.s1, _read_row(self.a, _time(0)))
+        (self.project.parent / "-dev-linked").symlink_to(self.project)
+
+        self._read()
+
+        self.assertEqual(self._loads(), [("s1", self.a, "opened", _time(0), _time(0), 1)])
 
     def test_rows_stay_when_their_transcript_is_deleted(self):
         _write_rows(self.s1, _read_row(self.a, _time(0)), _read_row(self.a, _time(1)))
@@ -144,6 +155,11 @@ class LoadRecordTests(unittest.TestCase):
             "worker": ([WORKER_PROMPT, MANAGER_PROMPT], ("worker", "auri")),
             "worker later": ([MANAGER_PROMPT, WORKER_PROMPT], ("worker", "auri")),
             "manager": (["Intro.", MANAGER_PROMPT], ("manager", None)),
+            "worker with no card": ([RULES_PROMPT.format("auri")], ("worker", "auri")),
+            "worker with a card and rules": ([f"{RULES_PROMPT.format('auri')}\nYour cards: app/I7"], ("worker", "app")),
+            "worker with rules of two areas": ([RULES_PROMPT.format("auri:\nx\nRules from app")], ("worker", None)),
+            "worker with shared rules alone": ([RULES_PROMPT.format("managers")], ("worker", None)),
+            "manager that quotes rules": ([MANAGER_PROMPT + "\nRules from auri:"], ("manager", None)),
             "heading in a line": (["Read # Manager rules first."], ("direct", None)),
             "none": ([], ("direct", None)),
         }
@@ -161,17 +177,18 @@ class LoadRecordTests(unittest.TestCase):
                     self.assertEqual(self._rows(f"SELECT role, area FROM runs WHERE session = '{transcript.stem}'"),
                                      [expected])
 
-    def test_a_transcript_shorter_than_its_offset_replaces_its_rows(self):
-        _write_rows(self.s1, _snapshot_row(WORKER_PROMPT), _read_row(self.a, _time(0)), _read_row(self.b, _time(1)))
-        _write_rows(self.project / "s2.jsonl", _read_row(self.a, _time(0)))
+    def test_a_transcript_shorter_than_its_offset_keeps_its_rows_and_joins_the_new_ones(self):
+        _write_rows(self.s1, _snapshot_row(WORKER_PROMPT), _read_row(self.a, _time(0)), _read_row(self.b, _time(1)),
+                    _read_row(self.b, _time(3)))
         self._read()
-        _write_rows(self.s1, _read_row(self.b, _time(2)), mode="w")
+        _write_rows(self.s1, _read_row(self.b, _time(3)), _read_row(self.c, _time(4)), mode="w")
 
         self._read()
 
-        self.assertEqual(self._loads(), [("s1", self.b, "opened", _time(2), _time(2), 1),
-                                         ("s2", self.a, "opened", _time(0), _time(0), 1)])
-        self.assertEqual(self._rows("SELECT role, area FROM runs WHERE session = 's1'"), [("direct", None)])
+        self.assertEqual(self._loads(), [("s1", self.a, "opened", _time(0), _time(0), 1),
+                                         ("s1", self.b, "opened", _time(1), _time(3), 2),
+                                         ("s1", self.c, "opened", _time(4), _time(4), 1)])
+        self.assertEqual(self._rows("SELECT role, area FROM runs"), [("worker", "auri")])
 
     def test_two_runs_at_once_count_a_load_once(self):
         _write_rows(self.s1, _read_row(self.a, _time(0)))
@@ -280,6 +297,31 @@ class LoadRecordTests(unittest.TestCase):
                 self.assertEqual(kept.read_bytes(), damaged)
                 self.assertEqual(err.getvalue().count(str(kept)), 1)
                 self.assertEqual([load[:2] for load in self._loads()], [("s1", self.a)])
+
+    def test_runs_that_meet_a_damaged_record_at_once_move_it_aside_once(self):
+        for number in range(8):
+            _write_rows(self.project / f"s{number}.jsonl", _read_row(self.a, _time(0)))
+        damaged = b"not a database, " * 64
+        self.db_path.parent.mkdir(parents=True)
+        self.db_path.write_bytes(damaged)
+        script = """import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from environment import Environment
+from load_store import machine_load_times
+sys.stdin.readline()
+machine_load_times(Environment(home=Path(sys.argv[1]), now=lambda: datetime.now(timezone.utc)))
+"""
+        runs = [subprocess.Popen([sys.executable, "-c", script, str(self.home)], cwd=Path(load_store.__file__).parent,
+                                 stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(4)]
+        for run in runs:
+            run.stdin.write("\n")
+            run.stdin.flush()
+        errors = [run.communicate()[1] for run in runs]
+
+        self.assertEqual([run.returncode for run in runs], [0] * 4, errors)
+        self.assertEqual([file.read_bytes() for file in self.db_path.parent.glob("loads.db.unreadable-*")], [damaged])
+        self.assertEqual(len(self._loads()), 8)
 
     def test_a_record_of_a_newer_version_is_left_as_it_is(self):
         _write_rows(self.s1, _read_row(self.a, _time(0)))

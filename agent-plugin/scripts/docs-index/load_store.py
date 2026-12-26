@@ -7,7 +7,7 @@ import sqlite3
 import sys
 import threading
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +20,7 @@ from loads import (AUTOMATIC, DIRECT, JOURNAL_NAME, MANAGER, OPENED, SHELL, WORK
 RECORD_PATH_PARTS = (".agents", "wigley-docs", "loads.db")
 OLD_TIMES_PATH_PARTS = (".agents", "wigley-docs", "loads.json")
 OLD_TIMES_VERSION = 1
+LOCK_NAME = "loads.lock"
 
 HELPER = "helper"
 ROLES_FIRST_WINS = (HELPER, WORKER, MANAGER, DIRECT)
@@ -96,13 +97,14 @@ def machine_load_times(env: Environment) -> dict[str, str]:
 def open_record(env: Environment) -> Iterator[LoadRecord]:
     path = env.home.joinpath(*RECORD_PATH_PARTS)
     path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        db = _connect(path)
-    except sqlite3.DatabaseError as error:
-        if not _is_damage(error):
-            raise
-        _move_aside(path, env.now(), str(error))
-        db = _connect(path)
+    with _only_run_in(path.parent):
+        try:
+            db = _connect(path)
+        except sqlite3.DatabaseError as error:
+            if not _is_damage(error):
+                raise
+            _move_aside(path, env.now(), str(error))
+            db = _connect(path)
     try:
         yield LoadRecord(db, env)
     finally:
@@ -171,10 +173,7 @@ class LoadRecord:
                        VALUES (?, 0, ?, ?, ?, ?)""",
                     (str(transcript.path), transcript.session, transcript.parent, DIRECT, transcript.profile)
                 ).lastrowid
-            elif read.start == 0:
-                self._db.execute("DELETE FROM loads WHERE run = ?", (run,))
-                role, area, cwd = DIRECT, None, None
-            self._add_loads(run, found)
+            self._add_loads(run, found, "MAX(count, excluded.count)" if read.start == 0 else "count + excluded.count")
             if transcript.parent is None:
                 role = min(role, found.role, key=ROLES_FIRST_WINS.index)
                 area = area or found.area
@@ -183,30 +182,42 @@ class LoadRecord:
             self._db.execute("UPDATE runs SET offset = ?, role = ?, area = ?, cwd = ? WHERE id = ?",
                              (offset, role, area, cwd or found.cwd, run))
 
-    def _add_loads(self, run: int, found: RunLoads) -> None:
+    def _add_loads(self, run: int, found: RunLoads, joined_count: str) -> None:
         self._db.executemany("INSERT OR IGNORE INTO paths (path) VALUES (?)", [(path,) for path, _ in found.loads])
         self._db.executemany(
-            """INSERT INTO loads (run, path, way, first, last, count)
-               VALUES (?, (SELECT id FROM paths WHERE path = ?), ?, ?, ?, ?)
-               ON CONFLICT (run, path, way) DO UPDATE SET
-                   first = MIN(first, excluded.first), last = MAX(last, excluded.last), count = count + excluded.count""",
+            f"""INSERT INTO loads (run, path, way, first, last, count)
+                VALUES (?, (SELECT id FROM paths WHERE path = ?), ?, ?, ?, ?)
+                ON CONFLICT (run, path, way) DO UPDATE SET
+                    first = MIN(first, excluded.first), last = MAX(last, excluded.last), count = {joined_count}""",
             [(run, path, way, span.first, span.last, span.count) for (path, way), span in found.loads.items()])
 
     def _import_old_times(self) -> None:
         path = self._env.home.joinpath(*OLD_TIMES_PATH_PARTS)
-        try:
-            text = path.read_bytes()
-        except FileNotFoundError:
-            return
-        times = _old_times(text)
-        if times is None:
-            _move_aside(path, self._env.now(), "not a load cache this script knows")
-            return
-        with _transaction(self._db):
-            self._db.executemany(
-                """INSERT INTO imported_times (path, last) VALUES (?, ?)
-                   ON CONFLICT (path) DO UPDATE SET last = MAX(last, excluded.last)""", times)
-        path.unlink(missing_ok=True)
+        with _only_run_in(path.parent):
+            try:
+                text = path.read_bytes()
+            except OSError:
+                return
+            times = _old_times(text)
+            if times is None:
+                _move_aside(path, self._env.now(), "not a load cache this script knows")
+                return
+            with _transaction(self._db):
+                self._db.executemany(
+                    """INSERT INTO imported_times (path, last) VALUES (?, ?)
+                       ON CONFLICT (path) DO UPDATE SET last = MAX(last, excluded.last)""", times)
+            with suppress(OSError):
+                path.unlink()
+
+
+@contextmanager
+def _only_run_in(folder: Path) -> Iterator[None]:
+    lock = sqlite3.connect(folder / LOCK_NAME, timeout=BUSY_TIMEOUT_SECONDS, isolation_level=None)
+    try:
+        lock.execute("BEGIN EXCLUSIVE")
+        yield
+    finally:
+        lock.close()
 
 
 def _connect(path: Path) -> sqlite3.Connection:

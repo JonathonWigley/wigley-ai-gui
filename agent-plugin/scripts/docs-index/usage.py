@@ -12,7 +12,7 @@ from typing import Callable, Iterable
 
 from config import expand_home
 from load_store import LoadRecord, Run
-from loads import AUTOMATIC, OPENED, format_time
+from loads import AUTOMATIC, COMMAND_KEY_PREFIX, OPENED, SUBAGENT_KEY_PREFIX, format_time
 
 USAGE_VERSION = 1
 DOC_LIST_VERSION = 1
@@ -98,6 +98,7 @@ def usage(record: LoadRecord, doc_list: DocList, now: datetime, days: int) -> di
     runs = set()
     ways: dict[tuple[str, int], set[str]] = defaultdict(set)
     unmatched = set()
+    unmatched_names = set()
     for transcript_run, path, way in record.loads_since(since):
         run = one_copy[transcript_run]
         runs.add(run)
@@ -105,6 +106,8 @@ def usage(record: LoadRecord, doc_list: DocList, now: datetime, days: int) -> di
             ways[doc, run].add(way)
         elif path.endswith(".md"):
             unmatched.add((path, run))
+        elif path.startswith((SUBAGENT_KEY_PREFIX, COMMAND_KEY_PREFIX)):
+            unmatched_names.add((path, run))
     run_counts = Counter(map(group_of, runs))
     return {
         "version": USAGE_VERSION,
@@ -113,7 +116,8 @@ def usage(record: LoadRecord, doc_list: DocList, now: datetime, days: int) -> di
         "recordSince": record.oldest_time(),
         "runs": _group_rows({group: {"runs": count} for group, count in run_counts.items()}),
         "docs": _doc_rows(doc_list.ids, _last_times(record, doc_of), ways, group_of),
-        "unmatched": {"paths": len({path for path, _ in unmatched}), "loads": len(unmatched)},
+        "unmatched": {"paths": len({path for path, _ in unmatched}), "loads": len(unmatched),
+                      "names": dict(sorted(Counter(name for name, _ in unmatched_names).items()))},
     }
 
 

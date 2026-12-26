@@ -645,16 +645,19 @@ deletes old transcripts, and then this record is the only copy, so **no change m
 
 **Reading.** `build`, `context` and `usage` first read what each transcript gained since its offset, in a
 pool of processes when that is a lot. A transcript's rows and its offset are written in one transaction, and
-two runs at once wait for each other and count a row once. A transcript shorter than its offset is read again
-from the start and replaces its rows. A project folder that links to another is read once. `session` neither
-reads nor writes the record.
+two runs at once wait for each other and count a row once. Opening the record and importing an old `loads.json`
+hold `loads.lock` beside it, so one run alone moves a damaged file aside. A transcript shorter than its offset is
+read again from the start and joined to the rows it has: the earliest first time, the latest last time and the
+larger count. A project folder that links to another is read once. `session` neither reads nor writes the record.
 
 **Role**, first match wins: a run under `subagents/` is `helper`; a prompt snapshot that holds
 `You are a worker of the manager session` makes a `worker`; one with the line `# Manager rules` makes a
 `manager`; any other run is `direct`, one with no prompt snapshot included.
 
-**Area**: the part before `/I<n>` of the first card on a snapshot's `Your cards:` line, else null. A helper takes
-its parent's when the record is queried.
+**Area**: the part before `/I<n>` of the first card on a snapshot's `Your cards:` line. A worker whose prompt names
+no card takes the area of its one `Rules from <area>:` line, the shared `managers` rules left out: that is the
+nearest area with rules of its own, so it can be the parent of the worker's. Else null. A helper takes its parent's
+when the record is queried.
 
 **An old `loads.json`**, the cache this record replaced, gives `lastLoaded` times and no usage number, and is then
 removed. Each run looks for one, because an older installed script writes it again.
@@ -685,7 +688,7 @@ removed. Each run looks for one, because an older installed script writes it aga
       ]
     }
   },
-  "unmatched": { "paths": 0, "loads": 0 }
+  "unmatched": { "paths": 0, "loads": 0, "names": { "subagent:<name>": 1 } }
 }
 ```
 
@@ -716,11 +719,13 @@ The doc list is the caller's file. `usage` reads these fields of it:
   `<source>:<under>`, and the result is a doc's `id`, or a `was` id that one doc alone holds. In `from`, `*` is
   one folder name or a part of one, and `{x}` is one folder name that `under` can repeat.
 - **Unmatched.** A path in the window that ends `.md` and leads to no doc, or that two different rules hold, is
-  counted and never guessed: `paths` distinct paths, `loads` one per run and path.
+  counted and never guessed: `paths` distinct paths, `loads` one per run and path. `names` holds each subagent or
+  command no one doc's `loadsAs` holds, with its runs: a built-in one, or one whose doc needs the name added.
 - **Project.** The source of the `copies` rule that holds the git top folder of the run's first `cwd`, else that
   folder's name; the `cwd` itself when no repo holds it. It is worked out at each call, so a corrected doc list
   corrects old runs too.
-- **Exit codes.** 0 with the JSON. 1 with the reason on stderr for a doc list that does not read.
+- **Exit codes.** 0 with the JSON. 1 with the reason on stderr for a doc list that does not read, or a record of a
+  newer version.
 
 ## Loads check
 
