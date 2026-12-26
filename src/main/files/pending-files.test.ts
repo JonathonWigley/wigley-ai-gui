@@ -3,7 +3,7 @@ import type { Files } from '../../contracts/files';
 import { createMemoryFiles } from '../../shared/memory-files';
 import { READ_HOLD_MS, trackPendingFiles } from './pending-files';
 
-const LONG_MS = READ_HOLD_MS * 100;
+const LONG_MS = READ_HOLD_MS * 10;
 
 // A read and a write that wait for the test to end them, and whether the wait on them has settled.
 function startPending() {
