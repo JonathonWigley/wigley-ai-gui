@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.146.0 — 2026-12-25
+
 ### Added
 
 - A click on a picture in chat, a form, a primer or a doc opens it full size, as an html page's expand control does, and `Esc` closes it. `v` on a chat entry opens its pictures as well.
