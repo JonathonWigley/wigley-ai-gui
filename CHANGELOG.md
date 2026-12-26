@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.147.0 — 2026-12-25
+
 ### Added
 
 - Docs index: every load of a doc is kept in `~/.agents/wigley-docs/loads.db`, also after Claude Code deletes the transcript.
