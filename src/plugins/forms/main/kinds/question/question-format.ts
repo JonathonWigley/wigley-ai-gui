@@ -128,8 +128,9 @@ const SETTLE_AUDIT_DESCRIPTION =
 const LOOK_DESCRIPTION =
   'Send it when the user signs off a look. sign_off is the 1-based choice ' +
   'that approves the look, and approves no action. The summary or context ' +
-  'shows, by absolute path, a reference image whose alt text starts with ' +
-  '"Reference" or "Mock", and a render image.';
+  'shows a reference and a render, each an image by absolute path, the ' +
+  'reference with alt text starting "Reference" or "Mock", or a live html ' +
+  'page holding the comment <!-- Mock --> or <!-- Render -->.';
 
 const RESEARCH_DESCRIPTION =
   "Required from a manager's worker, except on a look sign-off or a " +

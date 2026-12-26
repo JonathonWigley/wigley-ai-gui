@@ -94,20 +94,21 @@ One decision per question; a yes-or-no that blocks the rest stands on its own.
     one exists. Build each mock per the `visuals` skill's Mocking a decision. Mocks the user asked for go in the form
     that asks about them.
   - A question that asks the user to **sign off a look** built in the run shows the reference beside each render: the
-    artist's screen, the reference image, or the layout mock drawn from it, as an image whose alt text starts with
-    `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`). A layout mock drawn in html is saved as an image
-    first: a look sign-off counts only images. (A `design` question with no `look` field may show an html mock holding
-    an html comment that starts `<!-- Mock` instead.) A render alone gives the user nothing to judge it against. Game UI
+    artist's screen, the reference image, or the layout mock drawn from it. Each side is an image, the reference's alt
+    text starting with `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`), or an ` ```html ` block whose
+    page holds the comment `<!-- Reference: … -->`, `<!-- Mock: … -->` or `<!-- Render: … -->`. What you have as an
+    html page goes in live, not as a screenshot. The look critic sees a page only as it first opens, so another state
+    to judge goes in as its own page. A render alone gives the user nothing to judge it against. Game UI
     is rendered at a phone's size and shown as the whole screen once and a readable crop of each region; app UI as the
     element cropped tight, captured at the live app's window size, in real 2x pixels (`visuals` skill, Mocking a
-    decision). The plugin's `ask_round` hook refuses a `design` question whose images include no reference or mock, and
-    an image that is missing, blank, tiny, older than the session or mostly empty margin. Before the form goes out,
+    decision). The plugin's `ask_round` hook refuses a `design` question that shows a render with no reference or mock,
+    and an image that is missing, blank, tiny, older than the session or mostly empty margin. Before the form goes out,
     check each render by the look critic's prompt and verdict
     ([`../../rules/look-critic.md`](../../rules/look-critic.md)). This check never stands in for the manager's critic.
   - A look sign-off carries `look: { sign_off: <choice number> }`, the 1-based choice that approves the look. The
     field tells a manager to run its look critic before the user sees the form, and tells the critic's record which
-    pick is the approval. The app refuses a look question that shows no reference or mock image, or no render image,
-    in its summary and context; whose `sign_off` names no choice, or a choice that approves an action; or whose title
+    pick is the approval. The app refuses a look question that shows no reference or mock, or no render, in its
+    summary and context; whose `sign_off` names no choice, or a choice that approves an action; or whose title
     another look question in the same form has, since send-backs are counted by title.
   - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in
     the order of the choices. The app draws it in place.
