@@ -22,7 +22,9 @@ Decisions:
 
 - C1: the reply's text comes out under the event that fired, for both events and with an `agent_id` · shown by: cases in `test_hook.py`
   Proof: test_the_reply_text_comes_out_under_the_event_that_fired, both events, one with an agent_id
+  Review: proven · test_hook.py compares the whole output for both events, one with an agent_id; 3 tests pass · reviewer
 - C2: no app, no reply, a refused reply and a session the app did not start each print nothing and exit 0 · shown by: cases in `test_hook.py`
   Proof: test_asks_nothing and test_no_text_from_the_app_prints_nothing
+  Review: proven · test_hook.py: seven inputs ask nothing and six answers print nothing, each with exit 0 · reviewer
 - C3: it adds under 100 ms to a tool call when nothing is owed · shown by: the median of 20 timed runs against a live channel in 05
   Proof: 46 ms median of 20 against a stand-in channel; the live channel is timed in 05

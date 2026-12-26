@@ -65,7 +65,7 @@ Critical path: 01 → 02 → 04
 - [x] [The pauses plugin](02-pauses-plugin.md) — after 01, 03
 
 ### Wave 3
-- [x] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
+- [ ] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
 - [ ] [Final verification](05-final-verification.md)
 
 ## Hand-off
@@ -85,15 +85,20 @@ Review base: 81325072af895f42f42a51ced875893962f1a2cc
 - 02 · deep · 04e98f81d · 24 tests passed · concerns: a limit and a user stop that overlap are both told in full
 - 04 · standard · 52de97b18 · docs only · concerns: none
 ### Contract changes
+- 01: a turn's end no longer ends the failing state, so a subagent's later reply still sends requestsRecovered; the next turn's start still ends it with no event · review round 1
 ### Rulings
 - asleepMs rounds to whole ms and rejects when python3 prints no number · group 01
 - a pause that ended in a replay is not told: when it ended is unknown · group 02
 - growth under 1 s is no sleep, and a reading over 3 s counts as failed: the hook gives up at 5 s · group 02
 - a block starts once chat marks the row blocked, at the refusal's time, so a refused note or swap turn is no pause · group 02
+- supersedes the reading cap above: the hook gives up at 3 s, so a reading over 1.5 s counts as failed and a pause is not taken past 2.5 s · review round 1
+- a stop or a block ends at the start of the next turn the main agent works in; a turn a slash command starts is none · review round 1
+- the run time is left out when the harness's duration_ms shows the call waited first · review round 1
+- sleep with no agent running stays inside the open pause; the design says so · review round 1
 ### Fixes in place
 - src/shared/agent-plugin.test.ts — the pinned hook list lacked the new hook — two rows added · group 03
 ### Review depth
 - second bug hunt: yes · lifecycle, async readings and a shared contract (High)
 ### Review rounds
-- Round 1 · 52de97b18 · reading
+- Round 1 · 52de97b18 · changes asked: 15 findings from two readers, all fixed in c8ea1b9b8
 ### Test gate
