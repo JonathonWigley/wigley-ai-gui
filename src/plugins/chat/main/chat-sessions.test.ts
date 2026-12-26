@@ -89,6 +89,7 @@ import {
   type WaitVerdict,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
+import { mailTurnEntryIds } from '../mail-turns';
 import {
   type EnvelopeHeader,
   envelopeLine,
@@ -4222,6 +4223,7 @@ describe('createChatSessions', () => {
         at: 1000,
         text: 'Signed out of work',
         tone: 'info',
+        answersUser: true,
         raw: [],
       },
       {
@@ -4230,6 +4232,7 @@ describe('createChatSessions', () => {
         at: 1000,
         text: 'Status not read',
         tone: 'error',
+        answersUser: true,
         raw: [],
       },
     ];
@@ -7538,7 +7541,7 @@ describe('createChatSessions restart', () => {
     expect(test.logged).toContain(`session ${ROW_ID} restarted`);
   });
 
-  // Breaks if a mid-turn restart ends the turn, shows its notice twice,
+  // Breaks if a mid-turn restart ends the turn, leaves a repeat unanswered,
   // swallows the turn's `turnFinished`, or lets the queued message run ahead
   // of the restart's compaction.
   it('restart_MidTurn_WaitsForTheTurnThenRunsAheadOfTheQueue', async () => {
@@ -7567,7 +7570,7 @@ describe('createChatSessions restart', () => {
       noticesOf(test).filter(
         (notice) => notice.text === RESTART_WAITS_NOTICE.text,
       ),
-    ).toEqual([RESTART_WAITS_NOTICE]);
+    ).toEqual([RESTART_WAITS_NOTICE, RESTART_WAITS_NOTICE]);
     expect(atTurnFinished[0]).toEqual({ processes: 1, oldEnded: false });
     expect(writtenWithNow({ process: old })).toEqual([[IDLE_SEND.text, false]]);
     expect(
@@ -7576,6 +7579,27 @@ describe('createChatSessions restart', () => {
       ),
     ).toEqual(['compact', LATER.text]);
     expect(noticesOf(test)).toContainEqual(RESTARTED_NOTICE);
+  });
+
+  // Breaks if a /restart typed while mail runs a manager's turn is answered by
+  // a notice that chat leaves out with the turn.
+  it('restart_InATurnMailStarted_IsAnsweredWhereTheUserSeesIt', async () => {
+    const test = await startedAndSent();
+    test.process.events.agentEvent(backgroundEvent(1000, 1));
+    test.activity('working');
+    test.process.events.entry(userEntry('u-mail', MAIL_FROM_PLANNER));
+
+    await test.chat.restart(ROW_ID);
+    await test.chat.restart(ROW_ID);
+
+    const { entries } = test.chat.sessions()[0];
+    const hidden = mailTurnEntryIds(entries);
+    const shown = entries.filter(({ id }) => !hidden.has(id));
+    expect(hidden).toContain('u-mail');
+    expect(shown.slice(-2)).toMatchObject([
+      RESTART_WAITS_FOR_WORK_NOTICE,
+      RESTART_WAITS_FOR_WORK_NOTICE,
+    ]);
   });
 
   // Breaks if a send while the restart starts writes ahead of its compaction

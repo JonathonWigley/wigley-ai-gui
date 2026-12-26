@@ -245,6 +245,20 @@ describe('mail turns', () => {
       hidden: ['u1', 'r1'],
     },
     {
+      given: "an answer to the user's own command in a mail turn",
+      entries: [
+        user('u1', MAIL),
+        {
+          ...errorNotice('n1'),
+          tone: 'info',
+          answersUser: true,
+        } as ChatEntry,
+        { ...errorNotice('n2'), tone: 'info' } as ChatEntry,
+        result('r1'),
+      ],
+      hidden: ['u1', 'n2', 'r1'],
+    },
+    {
       given: 'a turn that took in no message',
       entries: [reply('a1'), result('r1')],
       hidden: [],

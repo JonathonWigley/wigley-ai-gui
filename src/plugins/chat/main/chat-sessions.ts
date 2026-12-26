@@ -633,8 +633,9 @@ export interface ChatSessions {
   // or a waiting permission card keeps it busy, with a turn or without, it
   // waits with the info notice `Restart waits for background work and
   // permission cards to finish`, queued messages go at idle as usual, and it
-  // runs at the first idle the row is busy with none of these; a restart already waiting or running makes a
-  // second one log and add nothing. From its start until its compaction
+  // runs at the first idle the row is busy with none of these. A second one
+  // while a restart waits adds the notice of what it waits on again; while one
+  // runs it only logs. From its start until its compaction
   // begins, a send queues and nothing writes. The compaction's `done` end
   // adds the info notice `Session restarted: current rules loaded`; any other
   // end, or a compaction that does not start, adds the error notice
@@ -2199,7 +2200,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session: HeldSession,
     text: string,
     tone: 'info' | 'error',
-  ): ChatEntry {
+  ): Extract<ChatEntry, { kind: 'notice' }> {
     session.noticeCount += 1;
     return {
       kind: 'notice',
@@ -2217,6 +2218,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     tone: 'info' | 'error',
   ) {
     session.slots.putEntry(nextNotice(session, text, tone));
+  }
+
+  // A notice answering a command the user typed, drawn whatever turn it lands
+  // in.
+  function addAnswer(
+    session: HeldSession,
+    text: string,
+    tone: 'info' | 'error',
+  ) {
+    const notice = nextNotice(session, text, tone);
+    session.slots.putEntry({ ...notice, answersUser: true });
   }
 
   // Sets or ends what blocks the row, and the timer of its reset with it.
@@ -4017,7 +4029,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const isCleanExit = code === 0 && error === null;
     addExitNotice(session, { code, error }, harnessLabel);
     if (isRestartDropped) {
-      addNotice(session, RESTART_DROPPED_TEXT, 'info');
+      addAnswer(session, RESTART_DROPPED_TEXT, 'info');
     }
     send('sessionRested', { sessionId, error });
     clearBackground(session);
@@ -5154,7 +5166,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     clearCompaction(session, profileDirOf(profile));
     clearBackground(session);
     if (session.restart?.stage === 'pending') {
-      addNotice(session, RESTART_DROPPED_TEXT, 'info');
+      addAnswer(session, RESTART_DROPPED_TEXT, 'info');
     }
     forgetRestart(session);
     cancelWaitingCards(session);
@@ -5208,7 +5220,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     letGoOfProcess(session);
     clearCompaction(session, session.processProfileDir);
     if (session.restart?.stage === 'pending') {
-      addNotice(session, RESTART_DROPPED_TEXT, 'info');
+      addAnswer(session, RESTART_DROPPED_TEXT, 'info');
     }
     forgetRestart(session);
     clearBackground(session);
@@ -9762,13 +9774,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const hasConversation =
       session.hostId !== null && session.pendingClear === null && session.sent;
     if (!hasConversation) {
-      addNotice(session, NOTHING_TO_RESTART_TEXT, 'info');
+      addAnswer(session, NOTHING_TO_RESTART_TEXT, 'info');
       return;
     }
     if (session.restart !== null) {
       log(
         `restart for session ${sessionId} ignored: a restart already waits or runs`,
       );
+      if (session.restart.stage === 'pending') {
+        answerRestartWaits(session);
+      }
       return;
     }
     const run: RestartRun = {
@@ -9788,13 +9803,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function waitToRestart(session: HeldSession, run: RestartRun) {
     run.stage = 'pending';
+    answerRestartWaits(session);
+    log(`restart of session ${session.sessionId} waits for the row to idle`);
+    run.callSettled.resolve();
+  }
+
+  function answerRestartWaits(session: HeldSession) {
     // Work outside the turn outlasts the turn, so its notice wins.
     const waitsText = hasWorkOutsideTurn(session)
       ? RESTART_WAITS_FOR_WORK_TEXT
       : RESTART_WAITS_TEXT;
-    addNotice(session, waitsText, 'info');
-    log(`restart of session ${session.sessionId} waits for the row to idle`);
-    run.callSettled.resolve();
+    addAnswer(session, waitsText, 'info');
   }
 
   // Runs the row's waiting restart unless the row is busy; true while it
@@ -10106,7 +10125,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ) {
     const { sessionId } = session;
     forgetRestart(session);
-    addNotice(
+    addAnswer(
       session,
       restartedText(compaction, rulesChangeAhead(session)),
       'info',
@@ -10546,7 +10565,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`notice for unknown session ${sessionId} ignored`);
         return;
       }
-      addNotice(session, text, tone);
+      addAnswer(session, text, tone);
     },
     stopTask(sessionId, taskId) {
       const agentProcess = attachedProcessFor('stopTask', sessionId);

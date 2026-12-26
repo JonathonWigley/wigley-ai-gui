@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- `/restart` typed in a manager's chat always shows its answer, also while the manager works on its workers' messages; so do `/restart-all` and `/status`.
+- `/restart` typed again while a restart waits shows what it waits on again, instead of nothing.
+
 ## 1.148.2 — 2026-12-26
 
 ### Fixed
