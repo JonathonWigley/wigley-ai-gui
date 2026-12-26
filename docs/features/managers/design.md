@@ -1198,10 +1198,12 @@ worker directly. The pinned manager rules hold the other half: its replies carry
 - **The agent guard**: a PreToolUse hook on `Agent`, `Monitor`, `Bash`, the file-edit tools and the lookup tools
   (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only) asks the `managers` handler `managers.agentGuard`.
   It denies a real manager's Agent, Monitor and background Bash call, a command left running with `&` included, with the
-  handler's `refuse` text, which sends the job to a worker, so nothing of a manager's runs between messages. The manager role's settings are the main block: they
-  turn those tools off at the process start and stop a command at two minutes, with no app needed. The guard covers a
-  session made a manager while it runs, where no time limit on a foreground command applies and web search still runs,
-  counted as a lookup. It alone catches an `&`, in every manager. A worker, a demo manager and an unlinked session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
+  handler's `refuse` text, which sends the job to a worker, so nothing of a manager's runs between messages. An `&` whose
+  shell then runs a bare `wait` passes, since the call ends with its commands. The manager role's settings are the main
+  block: they turn those tools off at the process start and stop a command at two minutes, with no app needed. The guard
+  covers a session made a manager while it runs, where no time limit on a foreground command applies and web search
+  still runs, counted as a lookup. It alone catches an `&`, in every manager. A worker, a demo manager and an unlinked
+  session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
   environment holds `WIGLEY_SESSION_WORKER`, set by the worker role at its process start, asks nothing unless its row is
   in `manager-rows.json`, the list of real managers' row ids the app writes to its endpoint folder
   (`manager-rows-file.ts`), so a row tagged manager mid-run is guarded without a restart.
@@ -1228,7 +1230,8 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   demo manager and an unlinked session are never refused. Known limits: a program word split by quotes (`g''it push`), a
   wrapper (`env`, `command`, `sh -c`), a repo change made through a Bash file write (`sed -i`, a redirect, `cp`) and a
   git subcommand outside the list (`branch -f`, `tag`, `stash`) are not caught; the manager rules still say every repo
-  change goes to a worker.
+  change goes to a worker. Nor is a command detached inside a quoted script or a substitution (`bash -c 'a &'`,
+  `$(a &)`) or by its own program (`screen -dm`).
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 

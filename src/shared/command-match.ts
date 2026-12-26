@@ -16,11 +16,13 @@ type Variables = ReadonlyMap<string, string>;
 // The operator that ends a segment; null at the end of the text.
 type Joiner = '&&' | '||' | '|' | ';' | '&' | '\n' | null;
 
-// A segment's words and joiner, how many `(` subshells open just before it
-// and close just after it, and the same for groups of either bracket.
+// A segment's words and joiner, how many `(` subshells the joiner stands in,
+// how many open just before the segment and close just after it, and the same
+// for groups of either bracket.
 type Segment = {
   words: string[];
   joiner: Joiner;
+  joinerDepth: number;
   subshellsOpened: number;
   subshellsClosed: number;
   groupsOpened: number;
@@ -74,10 +76,13 @@ function segmentsOf(text: string): Segment[] {
     word = '';
     wordStarted = false;
   };
+  const subshellDepth = (): number =>
+    openGroups.filter((group) => group === '(').length;
   const pushSegment = (joiner: Joiner): void => {
     segments.push({
       words,
       joiner,
+      joinerDepth: subshellDepth(),
       subshellsOpened,
       subshellsClosed: 0,
       groupsOpened,
@@ -91,6 +96,7 @@ function segmentsOf(text: string): Segment[] {
     if (afterGroup) {
       if (joinerTaker !== null) {
         joinerTaker.joiner = joiner;
+        joinerTaker.joinerDepth = subshellDepth();
       }
     } else if (words.length > 0) {
       pushSegment(joiner);
@@ -638,11 +644,33 @@ function matchOf(
   };
 }
 
-// Whether a Bash command's text ends any command with `&`, which leaves it
-// running in the background; a heredoc's body and a `#` comment count for
-// nothing.
+// Whether a Bash command's text leaves a command running in the background
+// with `&`. A bare `wait` that always runs after the last `&`, both outside
+// any subshell, ends the call with its commands, so nothing is left; a
+// heredoc's body and a `#` comment count for nothing.
 export function runsInBackground(command: string): boolean {
-  return segmentsOf(command).some(({ joiner }) => joiner === '&');
+  let isLeftRunning = false;
+  let depth = 0;
+  let before: Joiner = null;
+  for (const segment of segmentsOf(command)) {
+    const { words, joiner, joinerDepth } = segment;
+    depth += segment.subshellsOpened;
+    const isBareWait = words.length === 1 && words[0] === 'wait';
+    const alwaysRuns = before === '&' || before === ';' || before === '\n';
+    if (isBareWait && alwaysRuns && joiner !== '|' && depth === 0) {
+      isLeftRunning = false;
+    }
+    if (joiner === '&') {
+      // A subshell's own jobs are out of reach of a `wait` after it.
+      if (joinerDepth > 0) {
+        return true;
+      }
+      isLeftRunning = true;
+    }
+    depth -= segment.subshellsClosed;
+    before = joiner;
+  }
+  return isLeftRunning;
 }
 
 // Every segment of a Bash command's text that runs a pattern in `patterns`,

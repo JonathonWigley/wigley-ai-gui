@@ -396,12 +396,20 @@ describe('command matching', () => {
 });
 
 describe('runsInBackground', () => {
-  // Breaks if a command left running with `&` reads as a foreground one, or an `&` that backgrounds nothing (`&&`, a
-  // redirection, a quoted one, a heredoc's) reads as one that does.
+  // Breaks if a command left running with `&` reads as a foreground one, an `&` that backgrounds nothing (`&&`, a
+  // redirection, a quoted one, a heredoc's) reads as one that does, or a `wait` is not credited with ending the jobs it
+  // covers, or is credited with jobs it does not.
   it.each([
     { command: 'nohup npm test > out.log 2>&1 &', expected: true },
     { command: 'sleep 9 & echo started', expected: true },
     { command: '(sleep 9 &)', expected: true },
+    { command: 'a & b & wait', expected: false },
+    { command: '(a; b) > o & c &\nwait; echo done', expected: false },
+    { command: '(a &); wait', expected: true },
+    { command: 'a & (b; wait)', expected: true },
+    { command: 'a & wait; b &', expected: true },
+    { command: 'a & b && wait', expected: true },
+    { command: 'a & wait &', expected: true },
     { command: 'a && b', expected: false },
     { command: 'npm test 2>&1', expected: false },
     { command: 'npm test &> out.log', expected: false },

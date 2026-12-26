@@ -9,9 +9,9 @@ mode and can be denied with the app's `refuse` text, so nothing of a manager's r
 role's settings turn these off too; the hook covers a session made a manager while it runs. A Bash call
 that leaves a command running with `&`, or runs git, `wigley-push` or transport, and a file edit, can be denied the same
 way, so a manager does no repo work itself; a Bash line naming a lookup program is sent to the app to be counted. A
-Read, Grep, Glob, WebSearch or WebFetch call asks in `lookup` mode; for it and for a Bash lookup the app counts the turn's
-lookups, and past the manager's limit answers a `nudge` once per turn, which the hook adds to the agent's context
-without deciding the call.
+Read, Grep, Glob, WebSearch or WebFetch call asks in `lookup` mode; for it and for a Bash lookup the app counts the
+turn's lookups, and past the manager's limit answers a `nudge` once per turn, which the hook adds to the agent's
+context without deciding the call.
 It prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a call with nothing to
 ask about, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get nothing.
 relay/README.md § The relay holds the wire. Standard library only.
