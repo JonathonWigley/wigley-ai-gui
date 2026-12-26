@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { coreScopeSlot } from '../../../contracts/core-state';
 import type { ListPickerService } from '../../../contracts/list-picker';
 import type {
   CommandInfo,
@@ -1068,6 +1069,7 @@ describe('sessions page part', () => {
     setup.exports
       .addDrawer('s1', {
         id: 'drawer',
+        scope: 'drawers.drawer',
         element: document.createElement('div'),
         shown,
         focus: () => undefined,
@@ -1322,6 +1324,36 @@ describe('sessions page part', () => {
     expect(setup.exports.shownSessionId()).toBe('s2');
     expect(focused()).toBeNull();
     expect(focusBox).not.toHaveBeenCalled();
+    await setup.harness.stop();
+  });
+
+  // Breaks: a click on another pane's terminal typing into its Chat box.
+  it("a press in another pane's drawer gives the drawer the keys", async () => {
+    installFocusFakeDom((name, value) => vi.stubGlobal(name, value));
+    const focusBox = vi.fn();
+    const setup = await startApplied(['s1', 's2'], 's1', savedSplit('a'), {
+      parts: [chatFocusBoxPart(focusBox)],
+    });
+    setup.addTab('s2');
+    const element = document.createElement('div');
+    const focus = vi.fn(() => element.focus());
+    setup.exports
+      .addDrawer('s2', {
+        id: 'drawer',
+        scope: 'drawers.drawer',
+        element,
+        shown: () => undefined,
+        focus,
+      })
+      .open({ focus: false });
+    element.focus();
+
+    setup.harness.fireWindow('pointerdown', { target: element });
+    setup.harness.fireWindow('pointerup');
+
+    expect(setup.exports.shownSessionId()).toBe('s2');
+    expect(focusBox).not.toHaveBeenCalled();
+    expect(focus).toHaveBeenCalledTimes(1);
     await setup.harness.stop();
   });
 
@@ -1767,6 +1799,7 @@ describe('the sessions list in the page part', () => {
     const element = document.createElement('div');
     const drawer = {
       id: 'drawer',
+      scope: 'drawers.drawer',
       element,
       shown: () => undefined,
       focus: vi.fn(() => element.focus()),
@@ -1789,6 +1822,76 @@ describe('the sessions list in the page part', () => {
     expect(setup.linesFrom(start)).toContain('keys to pane label s1');
     await setup.harness.stop();
   });
+
+  // Breaks: a click out of the terminal leaving its keys in force, so Enter in
+  // the chat box adds a line.
+  it.each<{
+    case: string;
+    scope?: string;
+    focus: 'drawer' | 'box' | 'none';
+    by?: 'focusout' | 'scope';
+    handsBack: boolean;
+  }>([
+    { case: 'a click into the chat box', focus: 'box', handsBack: true },
+    { case: 'a click on no box', focus: 'none', handsBack: true },
+    {
+      case: 'a dialog closing with focus outside',
+      focus: 'none',
+      by: 'scope',
+      handsBack: true,
+    },
+    {
+      case: 'the window losing focus to another app, or a move inside the drawer',
+      focus: 'drawer',
+      handsBack: false,
+    },
+    {
+      case: 'the drawer taking its scope as it takes focus',
+      focus: 'drawer',
+      by: 'scope',
+      handsBack: false,
+    },
+    {
+      case: 'a view that set its own scope',
+      scope: 'other.list',
+      focus: 'none',
+      handsBack: false,
+    },
+  ])(
+    'drawerKeys_EndOnceFocusLeavesTheDrawer: $case',
+    async ({ scope = 'drawers.drawer', focus, by = 'focusout', handsBack }) => {
+      const setup = await startWithList(['s1'], 's1');
+      const shownTab = setup.addTab('s1');
+      const element = document.createElement('div');
+      setup.exports
+        .addDrawer('s1', {
+          id: 'drawer',
+          scope: 'drawers.drawer',
+          element,
+          shown: () => undefined,
+          focus: () => element.focus(),
+        })
+        .open({ focus: true });
+      await settle();
+      const shownBefore = shownTab.mock.calls.length;
+
+      setup.harness.changeBase(scope);
+      if (focus !== 'drawer') {
+        (document as unknown as FocusFakeDocument).activeElement = null;
+      }
+      if (by === 'scope') {
+        setup.harness.state.publish(coreScopeSlot).set(scope);
+      } else {
+        asFake(setup.mode.element).fire('focusout', {
+          relatedTarget: focus === 'box' ? document.createElement('div') : null,
+        });
+      }
+      await settle();
+
+      expect(shownTab).toHaveBeenCalledTimes(shownBefore + (handsBack ? 1 : 0));
+      await setup.harness.stop();
+    },
+  );
 
   it.each<{
     case: string;

@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- With the session's terminal open, every chat key works again once you click out of the terminal: `Enter` sends the message instead of adding a line.
+- Clicking a terminal in another pane types into that terminal, not into the pane's chat box.
+
 ## 1.148.0 — 2026-12-26
 
 ### Changed

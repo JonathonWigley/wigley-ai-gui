@@ -62,6 +62,7 @@ function drawerView(id: string) {
   const element = new FocusFakeElement('div');
   return {
     id,
+    scope: 'drawers.drawer',
     element: asHtml(element),
     shown: vi.fn(),
     focus: vi.fn(() => element.focus()),

@@ -12,6 +12,7 @@ import type {
 import type { TerminalExit } from '../../../contracts/terminals';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
+import { qualify } from '../../../shared/plugin-manifests';
 import {
   followRows,
   NEEDS_YOU_ACTIVITY,
@@ -340,6 +341,7 @@ export const terminalPagePart: PagePart<typeof terminalManifest> = {
       root.addEventListener('focusin', () => api.keys.setScope(SCOPE));
       const handle = sessions.addDrawer(sessionId, {
         id: VIEW_ID,
+        scope: qualify(terminalManifest.id, SCOPE),
         element: root,
         shown() {
           screen.fit();

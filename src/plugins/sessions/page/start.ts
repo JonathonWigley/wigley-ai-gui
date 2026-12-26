@@ -1,5 +1,8 @@
 import './sessions.css';
-import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
+import {
+  coreAgentHarnessesSlot,
+  coreScopeSlot,
+} from '../../../contracts/core-state';
 import type { PaneDirection } from '../../../contracts/panes';
 import type {
   PageApi,
@@ -341,6 +344,7 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
             isPressSelection(selectionAtPress, atRelease) &&
             pane.contains(textSelection?.anchorNode ?? null),
           isFocusInPane: pane.contains(focused),
+          isFocusInDrawer: view.tabs.holdsDrawerFocus(),
           doesFocusTakeText: holdsTextEntry(focused),
           isChatTabShown:
             sessionId !== null &&
@@ -352,6 +356,10 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
           return;
         }
         blurFocusedElement();
+        if (action === 'toDrawer') {
+          view.tabs.moveDrawerFocus('down');
+          return;
+        }
         const canFocusBox =
           action === 'toBox' &&
           sessionId !== null &&
@@ -525,6 +533,26 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
     };
     view.element.addEventListener('pointerdown', endListByMain, true);
     view.element.addEventListener('focusin', endListByMain);
+
+    // A drawer sets its scope as it takes focus, but a click out of it, or a
+    // dialog closing over it, sets none, and the box then clicked would run
+    // none of its keys. Read once the move settled, so a view that set its own
+    // scope keeps it. `movedTo` is where focus is going, null for no element; a
+    // window blur keeps `activeElement`, so the drawer keeps its keys.
+    const endStaleDrawerKeys = (movedTo: Node | null) =>
+      queueMicrotask(() => {
+        const focused = movedTo ?? document.activeElement;
+        const isStale =
+          !isStopped && view.tabs.isDrawerScopeStale(api.keys.scope(), focused);
+        if (isStale) {
+          log('drawer left');
+          model.setMainScope();
+        }
+      });
+    view.element.addEventListener('focusout', (event) =>
+      endStaleDrawerKeys(event.relatedTarget as Node | null),
+    );
+    api.state.read(coreScopeSlot).on(() => endStaleDrawerKeys(null));
 
     registerDemoSteps(api.services, {
       activate: exports.activate,

@@ -322,6 +322,8 @@ export interface PressedPaneFacts {
   hasSelectionInPane: boolean;
   // The element holding keyboard focus sits inside the pressed pane.
   isFocusInPane: boolean;
+  // It sits inside that pane's drawer.
+  isFocusInDrawer: boolean;
   // The element holding keyboard focus takes typed text.
   doesFocusTakeText: boolean;
   // The pressed pane's visible tab is a Chat tab, whose text box is its box.
@@ -332,24 +334,31 @@ export interface PressedPaneFacts {
 
 // Where that release sends the keys: `keep` leaves them where the press put
 // them; `letGo` has whatever holds focus let go; `toBox` lets go too, and the
-// pane's Chat box, when its visible tab has one, takes them in insert mode.
-export type PressedFocusAction = 'keep' | 'letGo' | 'toBox';
+// pane's Chat box, when its visible tab has one, takes them in insert mode;
+// `toDrawer` focuses the pane's drawer afresh.
+export type PressedFocusAction = 'keep' | 'letGo' | 'toBox' | 'toDrawer';
 
 // A selection the press made in the pane stays, and so does the focus it came
 // with. A text box the press focused keeps the keys, the Chat box going
 // through `toBox` to enter insert mode at its caret. Any other focus, or one
 // outside the pane, lets go. Over an open popup any focus in the pane stays,
 // and one outside it lets go with no chat box under the popup taking the keys.
+// A press in the drawer goes back to it, since focusing the pane gave the keys
+// to its tab or popup.
 export function pressedFocusAction(
   facts: PressedPaneFacts,
 ): PressedFocusAction {
   const {
     hasSelectionInPane,
     isFocusInPane,
+    isFocusInDrawer,
     doesFocusTakeText,
     isChatTabShown,
     isPopupOpen,
   } = facts;
+  if (isFocusInDrawer) {
+    return 'toDrawer';
+  }
   if (isPopupOpen) {
     return hasSelectionInPane || isFocusInPane ? 'keep' : 'letGo';
   }

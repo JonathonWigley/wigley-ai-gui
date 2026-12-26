@@ -392,6 +392,7 @@ describe('pane-sessions', () => {
   const noFacts = {
     hasSelectionInPane: false,
     isFocusInPane: false,
+    isFocusInDrawer: false,
     doesFocusTakeText: false,
     isChatTabShown: false,
     isPopupOpen: false,
@@ -460,6 +461,16 @@ describe('pane-sessions', () => {
       name: 'a focus in the pane stays over an open popup, the Chat tab under it',
       facts: { isFocusInPane: true, isChatTabShown: true, isPopupOpen: true },
       action: 'keep',
+    },
+    {
+      name: "the drawer's terminal takes the keys back, the Chat tab over it",
+      facts: {
+        isFocusInPane: true,
+        isFocusInDrawer: true,
+        doesFocusTakeText: true,
+        isChatTabShown: true,
+      },
+      action: 'toDrawer',
     },
     {
       name: 'a selection in the pane stays over an open popup',

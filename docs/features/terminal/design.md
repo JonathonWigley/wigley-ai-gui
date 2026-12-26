@@ -70,6 +70,8 @@ Enter. The terminal is for running commands, not for editing in a shell: it keep
 - Alt+j moves focus down into a visible drawer from the bottom of the pane's tab, after the tab's own moves (Chat's
   transcript, then its box), and Alt+k moves it back out to the tab's keys, Chat's transcript: the drawer joins the
   session pane's focus moves below the tab.
+- The terminal's keys end once focus leaves it, however it leaves: a click into the chat box, the transcript or a popup,
+  or a dialog closing over it, gives the keys to what the focused pane shows. Switching to another app keeps them.
 - A session switch hands the keys to the shown session's tab, as it does from Chat's box: the drawer, like the box,
   does not take focus back when its session shows again.
 

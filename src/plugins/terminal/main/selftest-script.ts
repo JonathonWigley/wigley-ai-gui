@@ -19,7 +19,7 @@ export interface TerminalSelfTestDeps {
 const GROUPS: SelfTestGroup[] = [
   {
     name: 'drawer',
-    why: "The chord opens the session's terminal, a typed line reaches its shell, Esc returns to the session, and the leader chord closes the drawer.",
+    why: "The chord opens the session's terminal, a typed line reaches its shell, a click into the chat box hands Enter back to it, Esc returns to the session, and the leader chord closes the drawer.",
     steps: [
       {
         keys: ['<C-`>'],
@@ -31,6 +31,18 @@ const GROUPS: SelfTestGroup[] = [
       {
         keys: [...'echo hi', 'Enter'],
         expect: `[terminal] line sent in ${SELFTEST_PROJECT_NAME}`,
+      },
+      {
+        click:
+          '.session-area:has(.session-drawer-host:not([hidden])) .chat-composer .cm-content',
+        keys: [...'ihi', 'Enter'],
+        expect: `[chat] sent a message in ${SELFTEST_PROJECT_NAME}`,
+        why: 'A click from the terminal into the chat box gives it its own keys, so Enter sends.',
+      },
+      {
+        keys: ['<A-j>', ...'echo again', 'Enter'],
+        expect: `[terminal] line sent in ${SELFTEST_PROJECT_NAME}`,
+        why: 'The terminal, focused again, has its own keys back.',
       },
       {
         keys: ['Escape'],

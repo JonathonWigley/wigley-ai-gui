@@ -1,6 +1,7 @@
 import type { CommandKey } from '../../contracts/commands';
 import type { ActivityTone, RowEmphasis } from '../../contracts/contributions';
 import type { Disposable } from '../../contracts/disposable';
+import type { ViewScope } from '../../contracts/keymap';
 import type { PresenterRoute } from '../../contracts/presenter-route';
 import type {
   ChannelShape,
@@ -671,9 +672,13 @@ export interface SessionPopupHandle extends Disposable {
 // (the terminal); the layout's `drawer` part frames `element`. One per session.
 // `shown` runs each time the drawer becomes visible: opened in a visible
 // frame, or its frame shown. `focus` runs when sessions moves focus into the
-// drawer (Alt+j, or `open({ focus: true })`).
+// drawer (Alt+j, or `open({ focus: true })`). `scope` is the qualified scope
+// the drawer's plugin sets while the drawer holds focus; found in force with
+// focus elsewhere, sessions gives the focused pane's visible surface its scope
+// back, moving no focus.
 export interface SessionDrawerView {
   id: string;
+  scope: ViewScope;
   element: HTMLElement;
   shown(): void;
   focus(): void;
