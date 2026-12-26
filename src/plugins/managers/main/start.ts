@@ -2826,6 +2826,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         await seeds.settled();
         initiativesWatch.dispose();
         cardSync.dispose();
+        // A message the user just typed is captured by a run of its own, which the writer's dispose would kill.
+        await writer.settled();
         writer.dispose();
         standing.dispose();
         beyondStanding.dispose();

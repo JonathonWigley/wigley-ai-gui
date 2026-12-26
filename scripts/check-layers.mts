@@ -696,6 +696,11 @@ const CORE_LAYERS: Record<string, LayerRule> = {
     layers: ['src/contracts', 'src/shared', 'src/main/files'],
     packages: ['node:'],
   },
+  // Tracks calls over the memory adapter.
+  'src/main/files/pending-files.test.ts': {
+    layers: ['src/contracts', 'src/shared', 'src/main/files'],
+    packages: [],
+  },
   'src/main/processes': { layers: ['src/contracts'], packages: ['node:'] },
   // Finds a program on the PATH with the pure shared program lookup.
   'src/main/processes/node-processes.ts': {

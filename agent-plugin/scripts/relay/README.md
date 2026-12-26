@@ -995,8 +995,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   build. When the endpoint file's channel accepts, it asks the process the file's `pid`
   names to quit: SIGTERM on macOS and Linux, which Electron turns into its normal quit,
   and on Windows a close of its main window, as wigley-ai-gui's `npm run install-app`
-  does. It waits up to 15 s for that process to exit and never force-kills it: a quit
-  still running at 15 s fails the restart, naming the process, and starts nothing. On
+  does. It waits up to 120 s for that process to exit and never force-kills it: a quit
+  still running then fails the restart, naming the process, and starts nothing. On
   macOS and Linux a zombie counts as exited (`ps` state `Z`), as an app the relay started
   stays one after its quit, since the relay never reaps it. It then starts the app as
   Starting the app describes. With no app answering, it is a plain start.

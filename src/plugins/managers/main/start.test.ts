@@ -8945,6 +8945,50 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if a stop kills the run that captures a message the user just typed, which loses it.
+  it('dispose_WaitsForACaptureInFlight', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await scriptDocsLedger(part, []);
+    const { processes } = part.harness;
+    const run = processes.run.bind(processes);
+    const captured = deferred<ProcessResult>();
+    const signals: (AbortSignal | undefined)[] = [];
+    processes.run = (command, args, options) => {
+      if (command === 'intake' && args[0] === 'capture') {
+        signals.push(options?.signal);
+        return captured.promise;
+      }
+      return run(command, args, options);
+    };
+    await part.emit('chat.typedSent', {
+      sessionId: 'm',
+      text: 'Ship the docs',
+      images: 0,
+    });
+    disposals.splice(0);
+
+    const stopped = part.harness.stop();
+    await settleRuns();
+    const during = {
+      aborted: signals.map((signal) => signal?.aborted),
+      writerStopped: disposals.includes('writer'),
+    };
+    captured.resolve(FAILED_RUN);
+    await stopped;
+
+    expect({
+      during,
+      writerStopped: disposals.includes('writer'),
+    }).toEqual({
+      during: { aborted: [false], writerStopped: false },
+      writerStopped: true,
+    });
+  });
+
   // Breaks if the watch's first list runs before the managers file loaded or chat's restore settled, so a renumber it
   // reads reaches no restored card link.
   it.each<{ given: string; first: 'load' | 'restore' }>([

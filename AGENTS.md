@@ -155,8 +155,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   and after a live start once the parts that start brought up have started: put work that needs its siblings
   started there, not in `start`. A part's optional `mayStop()` gives a reason in words the user reads when it must
   not stop now (a round is open); the switch asks it before a switch-off, and a restart and quit do not. Quit
-  stops every main part this way, waits for every stop in every mode, and logs `quit is waiting on <ids>` after 5
-  seconds; from its first task on main sends the page no plugin message: those stops end rows the next start
+  stops every main part this way, waits for every stop and then every file change still being written, in every mode,
+  and logs `quit is waiting on <names>` after 5 seconds; from its first task on main sends the page no plugin message: those stops end rows the next start
   restores, and a page told of it would save them as gone (panes, recency).
 - **A registration** — a listener, a handler, a contribution, a scope, a mode, a timer, a watch, a command —
   returns a `Disposable` (`src/contracts/disposable.ts`), so a plugin can stop and start again. The plugin API
@@ -877,7 +877,7 @@ name and prints its file and line.
   uncommitted edits nor the dev app's `.vite/build` are touched, and runs `npm ci` there when its `node_modules` is
   missing or the lockfile changed since the last one; the repo's `postinstall` (`scripts/node-pty-helper-mode.mts`)
   runs with it and makes node-pty's macOS `spawn-helper` executable. It copies the packaged app beside the install while the
-  stable app still runs, then quits that app, never force-killing it: one still running after 15 s fails the install
+  stable app still runs, then quits that app, never force-killing it: one still running after 120 s fails the install
   and leaves the installed app untouched, the staged copy waiting for the next run, which deletes it. Quitting ends
   no session: the session host keeps running from the old build (`docs/features/session-host/design.md`). On macOS
   it then swaps the copy in for `/Applications/wigley-ai-gui.app`. On Windows a running host locks its exe's folder,

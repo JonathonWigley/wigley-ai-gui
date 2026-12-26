@@ -34,13 +34,13 @@ import {
   parseMacProcessList,
   parseWindowsProcessList,
   processesToQuit,
+  QUIT_LIMIT_MS,
+  quitAndWait,
   type StableProcess,
 } from './install-steps.mts';
 
 const REPO_DIR = path.resolve(import.meta.dirname, '..');
 const LOCK_HASH_FILE = '.install-app-lock-hash';
-const QUIT_TIMEOUT_MS = 15_000;
-const POLL_MS = 500;
 // Windows refuses a rename or a delete with these codes for a moment after the
 // app's processes exit, while their handles release.
 const RENAME_RETRY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
@@ -76,7 +76,7 @@ async function installOnMac(
   const running = stableProcessesToQuit(paths);
   const wasRunning = running.length > 0;
   if (wasRunning) {
-    await quitStableApp(paths, running);
+    await quitStableApp(paths);
   }
   try {
     try {
@@ -114,7 +114,7 @@ async function installOnWindows(
   }
   const toQuit = stableProcessesToQuit(paths);
   if (toQuit.length > 0) {
-    await quitStableApp(paths, toQuit);
+    await quitStableApp(paths);
   }
   try {
     if (!isAlreadyInstalled) {
@@ -297,12 +297,29 @@ function listMacProcesses(): ListedProcess[] {
   return parseMacProcessList(output);
 }
 
-// Asks the stable app's `processes` to quit and waits for them to exit. Never
+// Asks the stable app to quit and waits for it to exit (`quitAndWait`). Never
 // force-kills: the app holds the user's open rounds.
-async function quitStableApp(
+async function quitStableApp(paths: InstallPaths): Promise<void> {
+  const isGone = await quitAndWait({
+    running: () => stableProcessesToQuit(paths),
+    ask: (processes) => askToQuit(paths, processes),
+    now: () => Date.now(),
+    wait: async (ms) => {
+      await wait(ms);
+    },
+    report: (line) => console.log(line),
+  });
+  if (!isGone) {
+    throw new Error(
+      `The app did not quit within ${QUIT_LIMIT_MS / 1000} s, so it is probably hung. Nothing was installed. Force-quit it, then run the update again.`,
+    );
+  }
+}
+
+function askToQuit(
   paths: InstallPaths,
   processes: readonly StableProcess[],
-): Promise<void> {
+): void {
   if (IS_WINDOWS) {
     // Only the main process has a window; closing it quits the app. A pid that
     // exited before this script reads it is not a failure, nor is one that
@@ -319,15 +336,6 @@ async function quitStableApp(
       '-e',
       `tell application "${paths.installDir}" to quit`,
     ]);
-  }
-  const deadline = Date.now() + QUIT_TIMEOUT_MS;
-  while (stableProcessesToQuit(paths).length > 0) {
-    if (Date.now() > deadline) {
-      throw new Error(
-        `The stable app did not quit within ${QUIT_TIMEOUT_MS / 1000} s; quit it and run install-app again. Nothing was installed.`,
-      );
-    }
-    await wait(POLL_MS);
   }
 }
 

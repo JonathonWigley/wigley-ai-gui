@@ -2,6 +2,7 @@
 // arguments name, where it builds, what it installs from the build and where on
 // each OS, whether the build worktree needs `npm ci`, what each OS's process
 // list says, which processes are the stable app and which of them the run quits,
+// how long it waits for them to quit,
 // and what cleaning the Windows install root deletes.
 // `scripts/install-app.mts` runs the steps.
 import path from 'node:path';
@@ -32,6 +33,64 @@ export interface StableProcess {
 
 export interface ListedProcess extends StableProcess {
   commandLine: string;
+}
+
+// How long a quit may take. The app holds its quit until every save has
+// finished, which took 22 s on a busy Mac, so an app still running after this
+// long is taken as hung.
+export const QUIT_LIMIT_MS = 120_000;
+// How long a quit runs before the run says that it is waiting.
+const QUIT_REPORT_MS = 10_000;
+const QUIT_POLL_MS = 500;
+
+export interface QuitDeps {
+  // The stable app's processes that this run must see gone.
+  running(): readonly StableProcess[];
+  ask(processes: readonly StableProcess[]): void;
+  now(): number;
+  wait(ms: number): Promise<void>;
+  report(line: string): void;
+}
+
+// Asks the running app to quit and waits until none of it runs: true then, false
+// when some still runs after QUIT_LIMIT_MS. A process that appears during the
+// wait is asked too, since a relay starts the app again when a tool call finds
+// it gone. An `ask` that throws is reported and waited out: an app that ends
+// before it answers, or is too busy to, fails it. Reports once, after QUIT_REPORT_MS, that the app is still quitting.
+export async function quitAndWait(deps: QuitDeps): Promise<boolean> {
+  const startedAt = deps.now();
+  const asked = new Set<number>();
+  let hasReported = false;
+  for (;;) {
+    const running = deps.running();
+    if (running.length === 0) {
+      return true;
+    }
+    const elapsedMs = deps.now() - startedAt;
+    if (elapsedMs >= QUIT_LIMIT_MS) {
+      return false;
+    }
+    const unasked = running.filter(({ pid }) => !asked.has(pid));
+    if (unasked.length > 0) {
+      try {
+        deps.ask(unasked);
+      } catch (error) {
+        deps.report(
+          `${error instanceof Error ? error.message : String(error)}\nStill waiting for the app to quit`,
+        );
+      }
+      for (const { pid } of unasked) {
+        asked.add(pid);
+      }
+    }
+    if (!hasReported && elapsedMs >= QUIT_REPORT_MS) {
+      hasReported = true;
+      deps.report(
+        `The app is still quitting; waiting up to ${QUIT_LIMIT_MS / 1000} s for it to save and close`,
+      );
+    }
+    await deps.wait(QUIT_POLL_MS);
+  }
 }
 
 const DEFAULT_REF = 'main';

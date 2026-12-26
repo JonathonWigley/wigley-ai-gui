@@ -56,8 +56,8 @@ export interface Updater {
 // install's shell writes it), the status is `installing` and polled for up to
 // `RESUMED_INSTALL_CAP_MS`, then dropped to `none`; with a non-zero code and
 // an update the first check finds, `failed` with the log's tail, since an
-// install that gave up while the app was quitting (install-app waits 15 s, and
-// the app's own quit has no cap) starts nothing again. An install another
+// install that gave up on an app that never finished quitting starts nothing
+// again. An install another
 // build started, or a zero code, shows nothing.
 export function createUpdater(deps: UpdaterDeps): Updater {
   const { status, timers, log } = deps;

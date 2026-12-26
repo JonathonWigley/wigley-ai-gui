@@ -67,6 +67,11 @@ export interface NodeFilesOptions {
   // or a recursive rm under the self-test and a drive run.
   trashItem: (path: string) => Promise<void>;
   os: OsName;
+  // Whether the process is about to end. On macOS a watch disposed from then on
+  // goes silent and stays open, and the OS closes it with the process: each
+  // close waits about 100 ms on the main thread for the stream's rebuild. Left
+  // out, every dispose closes its watch.
+  isQuitting?: () => boolean;
 }
 
 // `Files` over the disk, through `node:fs`. Paths are absolute. `trash` hands
@@ -89,7 +94,7 @@ export function createNodeFiles(options: NodeFilesOptions): Files {
     readBytes: (file) => readFile(file),
     list: listFolder,
     watch: (folder, onChange, watchOptions) =>
-      watchDebounced(options.os, folder, onChange, watchOptions),
+      watchDebounced(options, folder, onChange, watchOptions),
     stat: statPath,
     realPath: (file) => realpath(file),
     makeFolder: async (folder) => {
@@ -363,7 +368,7 @@ async function listFolder(
 }
 
 function watchDebounced(
-  os: OsName,
+  { os, isQuitting }: NodeFilesOptions,
   folder: string,
   onChange: (path: string) => void,
   options?: WatchOptions,
@@ -376,8 +381,13 @@ function watchDebounced(
     { timer: NodeJS.Timeout; fromTempOnly: boolean }
   >();
   const recursive = options?.recursive ?? true;
+  let isDisposed = false;
   const watcher = watchFolder(folder, { recursive }, (_event, name) => {
-    if (name === null || isWatchedFolderItself(os, folder, name)) {
+    if (
+      isDisposed ||
+      name === null ||
+      isWatchedFolderItself(os, folder, name)
+    ) {
       return;
     }
     const changed = slashJoined(name);
@@ -415,13 +425,17 @@ function watchDebounced(
     liveMacWatches.add(live);
   }
   const dispose = () => {
-    watcher.close();
+    isDisposed = true;
+    const staysOpen = os === 'macos' && isQuitting?.() === true;
+    if (!staysOpen) {
+      watcher.close();
+    }
     for (const { timer } of pending.values()) {
       clearTimeout(timer);
     }
     pending.clear();
     clearTimeout(missedTimer);
-    if (liveMacWatches.delete(live)) {
+    if (liveMacWatches.delete(live) && !staysOpen) {
       announceStreamRebuilt();
     }
   };

@@ -8,7 +8,87 @@ import {
   parseMacProcessList,
   parseWindowsProcessList,
   processesToQuit,
+  QUIT_LIMIT_MS,
+  quitAndWait,
 } from './install-steps.mts';
+
+// Runs quitAndWait on a fake clock over an app whose process ids at each moment
+// `runningAt` names, and records whom it asked to quit and how long it took.
+async function quitOver(
+  runningAt: (ms: number) => number[],
+  onAsk: () => void = () => undefined,
+) {
+  let now = 0;
+  const asked: number[][] = [];
+  const reports: string[] = [];
+  const isGone = await quitAndWait({
+    running: () =>
+      runningAt(now).map((pid) => ({ pid, executable: MAC_BINARY })),
+    ask: (processes) => {
+      asked.push(processes.map(({ pid }) => pid));
+      onAsk();
+    },
+    now: () => now,
+    wait: async (ms) => {
+      now += ms;
+    },
+    report: (line) => reports.push(line),
+  });
+  return { isGone, asked, reports, tookMs: now };
+}
+
+describe('quitAndWait', () => {
+  it.each<{
+    name: string;
+    runningAt: (ms: number) => number[];
+    isGone: boolean;
+    asked: number[][];
+  }>([
+    { name: 'not running', runningAt: () => [], isGone: true, asked: [] },
+    {
+      name: 'gone just inside the limit',
+      runningAt: (ms) => (ms < QUIT_LIMIT_MS ? [7] : []),
+      isGone: true,
+      asked: [[7]],
+    },
+    {
+      name: 'started again during the wait',
+      runningAt: (ms) => {
+        if (ms < 20_000) {
+          return [7];
+        }
+        return ms < 40_000 ? [8] : [];
+      },
+      isGone: true,
+      asked: [[7], [8]],
+    },
+    { name: 'hung', runningAt: () => [7], isGone: false, asked: [[7]] },
+  ])('an app $name', async ({ runningAt, isGone, asked }) => {
+    const result = await quitOver(runningAt);
+
+    expect(result.isGone).toBe(isGone);
+    expect(result.asked).toEqual(asked);
+  });
+
+  it('waits on when asking fails, as when the app ends before it answers', async () => {
+    const { isGone, reports } = await quitOver(
+      (ms) => (ms < 1_000 ? [7] : []),
+      () => {
+        throw new Error('Quitting the stable app exited 1');
+      },
+    );
+
+    expect(isGone).toBe(true);
+    expect(reports.join('\n')).toContain('Quitting the stable app exited 1');
+  });
+
+  it('gives up on a hung app at the limit, having said once that it waits', async () => {
+    const { tookMs, reports } = await quitOver(() => [7]);
+
+    expect(tookMs).toBe(QUIT_LIMIT_MS);
+    expect(reports).toHaveLength(1);
+  });
+});
 
 const USAGE = 'usage: npm run install-app -- [--ref <ref>]';
 

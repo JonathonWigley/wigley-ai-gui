@@ -85,9 +85,10 @@ the app still running sets `none` and checks again; this build is still the old 
 finds the update again.
 
 A swap that fails after the quit starts the old build again (`install-app`'s `finally`). A slow
-quit starts nothing: `install-app` waits 15 s for the app to quit and then gives up with `Nothing
-was installed`, while the app's own quit holds until its tasks settle, with no cap, so the app
-quits a moment later and the user is left with no app running. In both cases the error is only in
+quit only delays the swap: `install-app` waits up to 120 s for the app to go, and asks again when
+the app was started again meanwhile. An app still there after that is taken as hung: the install
+gives up with `Nothing was installed` and starts nothing, since only the user may force-quit an app
+that holds their open rounds. In both cases the error is only in
 the exit-code file, so a start reads it, but only when `install-from-commit` names the running
 build: a build installed another way (`npm run install-app` from a terminal) never shows an older
 build's failure.

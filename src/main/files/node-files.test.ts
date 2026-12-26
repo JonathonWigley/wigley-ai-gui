@@ -532,6 +532,50 @@ describe('createNodeFiles', () => {
     },
   );
 
+  // Closing a macOS watch blocks the main thread for about 100 ms, so a quit
+  // that closed each one took many seconds.
+  it.each<{ os: OsName; closed: boolean }>([
+    { os: 'macos', closed: false },
+    { os: 'linux', closed: true },
+  ])(
+    'watch_DisposedDuringAQuit_StaysOpenAndSilentOnMacOS: $os',
+    async ({ os, closed }) => {
+      let isQuitting = false;
+      const osFiles = createNodeFiles({
+        trashItem: async () => {},
+        os,
+        isQuitting: () => isQuitting,
+      });
+      const reports: string[] = [];
+      let otherMissed = 0;
+      let isClosed = false;
+      const other = osFiles.watch(path.join(root, 'other'), () => {}, {
+        onMissed: () => (otherMissed += 1),
+      });
+      const watch = osFiles.watch(root, (changed) => reports.push(changed));
+      const watcher = watchers.at(-1);
+      watcher?.once('close', () => (isClosed = true));
+      try {
+        await waitMs(3 * QUIET_MS);
+        const missedBefore = otherMissed;
+        // What making the folders reported.
+        reports.splice(0);
+        isQuitting = true;
+        watch.dispose();
+        await osFiles.write(path.join(root, 'late.txt'), 'text');
+        await waitMs(5 * QUIET_MS);
+
+        expect(isClosed).toBe(closed);
+        expect(reports).toEqual([]);
+        expect(otherMissed).toBe(missedBefore);
+      } finally {
+        isQuitting = false;
+        other.dispose();
+        watcher?.close();
+      }
+    },
+  );
+
   it.skipIf(!canSymlink)(
     'stat_FileFolderAndLink_IsFolderAndIsLink',
     async () => {

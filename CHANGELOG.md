@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- App update: an update no longer fails because the app is slow to quit. The installer waits up to 2 minutes, then puts the new version in; an app that has hung gets a message saying to force-quit it.
+- The app quits in well under a second on macOS, where it took 7 to 20 seconds with sessions open.
+- Quitting: a note, a setting, a doc or a message to a manager saved just before the quit always reaches the disk.
+
 ## 1.148.1 — 2026-12-26
 
 ### Fixed

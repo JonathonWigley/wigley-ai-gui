@@ -130,6 +130,7 @@ import { type DriveRun, startDriveRun } from './drive/drive-run';
 import type { DrivenWindow } from './drive/driven-window';
 import { electronDrivenWindow } from './electron-driven-window';
 import { createNodeFiles } from './files/node-files';
+import { trackPendingFiles } from './files/pending-files';
 import { createProcessGit } from './git/process-git';
 import {
   installWindowKeybindings,
@@ -516,10 +517,14 @@ const platform: Platform = platformFor(osPlatform(process.platform), {
   cwd: process.cwd(),
   isDev: appInstance.isDev,
 });
-const files = createNodeFiles({
-  trashItem: modeServices.trashItem,
-  os: platform.os,
-});
+const pendingFiles = trackPendingFiles(
+  createNodeFiles({
+    trashItem: modeServices.trashItem,
+    os: platform.os,
+    isQuitting: () => hasQuitStarted,
+  }),
+);
+const files = pendingFiles.files;
 const randomHex: RandomHex = () => randomBytes(4).toString('hex');
 const randomUuid: RandomUuid = () => randomUUID();
 const paths: Paths = platform.os === 'windows' ? windowsPaths : posixPaths;
@@ -599,7 +604,7 @@ function startQuitWork() {
 }
 
 // Starts the quit work on the first will-quit and holds the quit until every
-// task settles, with no cap, so each part's stop keeps its save, a drive
+// task settles and every file change has reached the disk, with no cap, so each part's stop keeps its save, a drive
 // `restart` finds the ui-state it left and a recording finishes encoding. A
 // second will-quit during the hold exits a drive run at once (another quit, or
 // the SIGTERM Electron turns into a quit); the live app keeps holding. A quit
@@ -614,9 +619,32 @@ function runQuitTasks(event: Event) {
   if (step === 'hold') {
     return;
   }
-  const work = startQuitWork();
-  logSlowQuit(work, stoppingParts, timers, quitLog);
-  void work.then(() => app.exit(0));
+  // A save its plugin does not wait for is still being written once the stops settle.
+  const saved = startQuitWork().then(() => pendingFiles.settled());
+  logSlowQuit(
+    saved,
+    () => [...stoppingParts(), ...pendingFiles.changes()],
+    timers,
+    quitLog,
+  );
+  void saved.then(endQuit);
+}
+
+// Ends the process once the quit's work has settled. On macOS it exits directly:
+// `app.exit`, which Electron's `process.exit` calls too, first closes every file
+// watch still open, about 100 ms each, and `files` left them open for the OS to
+// close. `reallyExit` runs no `exit` listener, so they run here: they release
+// the channel locks. It skips Chromium's shutdown, so the page must keep nothing
+// in Chromium's own storage that a quit has to save.
+function endQuit() {
+  if (platform.os !== 'macos') {
+    app.exit(0);
+    return;
+  }
+  app.releaseSingleInstanceLock();
+  process.emit('exit', 0);
+  // Node's own exit call, which its types leave out.
+  (process as unknown as { reallyExit(code: number): never }).reallyExit(0);
 }
 
 // The self-test gives plugins a fresh temp folder as the home folder. Its

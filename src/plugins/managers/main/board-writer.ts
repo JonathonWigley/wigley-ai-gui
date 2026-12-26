@@ -58,10 +58,12 @@ export type WriteOutcome =
 //
 // `capture` resolves with the new captured card's id, and rejects with the tool's reasons or the failure.
 // `write` resolves with the tool's outcome for `move`, `failed` when there is none, and never rejects.
+// `settled` resolves once every write asked for has run, those asked for while it waits included.
 // `dispose` stops every run in flight: later writes resolve `failed`, later captures reject.
 export interface BoardWriter {
   capture(ledger: string, text: string, source: string): Promise<CardId>;
   write(move: CardMove): Promise<WriteOutcome>;
+  settled(): Promise<void>;
 }
 
 // How one write went: ran with a result, found no program, or did not run.
@@ -293,6 +295,7 @@ export function createBoardWriter(deps: {
         queueMove(ref.ledger, { move, call, resolve });
       });
     },
+    settled: () => queue.settled(),
     dispose() {
       disposed = true;
       stopRuns.abort();

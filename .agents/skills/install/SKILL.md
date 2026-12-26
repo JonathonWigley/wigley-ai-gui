@@ -48,9 +48,9 @@ asks again. A certificate's identity outlasts a rebuild, so these steps run once
   wigley-ai-gui. When the toggle is missing, the user runs
   `tccutil reset SystemPolicyDocumentsFolder com.electron.wigley-ai-gui` and clicks Allow on the
   next prompt. Then check step 4 of **Steps**.
-- **`The stable app did not quit within 15 s`**: nothing was installed. Ask the user to quit the
-  app, then run the install again. The script never force-kills it, because the app holds the
-  user's open rounds.
+- **`The app did not quit within 120 s`**: the app is hung, and nothing was installed. Ask the user to
+  force-quit it, then run the install again. The script never force-kills it, because the app holds
+  the user's open rounds.
 - **`Replacing /Applications/wigley-ai-gui.app failed`**: relay the message, which names where the
   previous app now sits.
 - **A build error**: the previous app is still installed. Fix the build and run the install again.

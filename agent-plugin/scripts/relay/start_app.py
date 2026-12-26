@@ -28,7 +28,8 @@ ENDPOINT_DIR = Path.home() / ".agents" / "wigley-ai-gui"
 DEV_ENDPOINT_DIR = Path.home() / ".agents" / "wigley-ai-gui-dev"
 START_LOG = "start.log"
 LAUNCH_WAIT_SECONDS = 45.0
-QUIT_WAIT_SECONDS = 15.0
+# The app holds its quit until every save has finished; one still running after this long is taken as hung.
+QUIT_WAIT_SECONDS = 120.0
 POLL_SECONDS = 0.25
 ERROR_INVALID_PARAMETER = 87  # Windows: OpenProcess names no process with this id
 
