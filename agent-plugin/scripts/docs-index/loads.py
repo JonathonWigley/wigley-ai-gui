@@ -66,6 +66,7 @@ class RunLoads:
     cwd: str | None = None
     role: str = DIRECT
     area: str | None = None
+    rules_area: str | None = None
 
     def add(self, path: str, way: str, time: str) -> None:
         span = self.loads.get((path, way))
@@ -210,13 +211,13 @@ def _add_snapshot(run: RunLoads, row: dict) -> None:
         run.role = WORKER
     elif run.role == DIRECT and MANAGER_HEADING.search(prompt):
         run.role = MANAGER
-    if run.area is None:
-        run.area = _prompt_area(prompt)
+    if run.area is None and (card := FIRST_CARD.search(prompt)):
+        run.area = card[1]
+    if run.rules_area is None:
+        run.rules_area = _rules_area(prompt)
 
 
-def _prompt_area(prompt: str) -> str | None:
-    if card := FIRST_CARD.search(prompt):
-        return card[1]
+def _rules_area(prompt: str) -> str | None:
     if WORKER_NOTE not in prompt:
         return None
     areas = set(RULES_AREA.findall(prompt)) - {SHARED_RULES_AREA}

@@ -638,7 +638,7 @@ deletes old transcripts, and then this record is the only copy, so **no change m
 
 | Table            | One row per                   | Holds                                                                                                                                                  |
 | ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `runs`           | transcript                    | its real path, the offset read up to, session id, parent session id (null for a main run), role, area, first `cwd`, profile (the config folder's name) |
+| `runs`           | transcript                    | its real path, the offset read up to, session id, parent session id (null for a main run), role, area, rules area, first `cwd`, profile (the config folder's name) |
 | `paths`          | loaded path                   | the real path when it was read, `subagent:<name>` or `command:<name>`                                                                                  |
 | `loads`          | run, path and way             | the first time, the last time, how many times                                                                                                          |
 | `imported_times` | path from an old `loads.json` | its last time, with no run                                                                                                                             |
@@ -654,10 +654,11 @@ larger count. A project folder that links to another is read once. `session` nei
 `You are a worker of the manager session` makes a `worker`; one with the line `# Manager rules` makes a
 `manager`; any other run is `direct`, one with no prompt snapshot included.
 
-**Area**: the part before `/I<n>` of the first card on a snapshot's `Your cards:` line. A worker whose prompt names
-no card takes the area of its one `Rules from <area>:` line, the shared `managers` rules left out: that is the
-nearest area with rules of its own, so it can be the parent of the worker's. Else null. A helper takes its parent's
-when the record is queried.
+**Area**: the part before `/I<n>` of the first card on the first snapshot with a `Your cards:` line. A worker with no
+card in any snapshot takes the area of its one `Rules from <area>:` line, the shared `managers` rules left out: that
+is the nearest area with rules of its own, so it can be the parent of the worker's. The record keeps the two apart
+(`area`, `rules_area`), so a card seen later still wins. Else null. A helper takes its parent's when the record is
+queried.
 
 **An old `loads.json`**, the cache this record replaced, gives `lastLoaded` times and no usage number, and is then
 removed. Each run looks for one, because an older installed script writes it again.

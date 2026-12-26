@@ -13,7 +13,7 @@ from unittest import mock
 
 import load_store
 from environment import Environment
-from load_store import OLD_TIMES_PATH_PARTS, RECORD_PATH_PARTS, RecordTooNew, machine_load_times, open_record
+from load_store import OLD_TIMES_PATH_PARTS, RECORD_PATH_PARTS, RecordTooNew, Run, machine_load_times, open_record
 
 FIXED_NOW = datetime(2026, 10, 26, tzinfo=timezone.utc)
 ALWAYS = "2000-01-01T00:00:00.000Z"
@@ -157,6 +157,8 @@ class LoadRecordTests(unittest.TestCase):
             "manager": (["Intro.", MANAGER_PROMPT], ("manager", None)),
             "worker with no card": ([RULES_PROMPT.format("auri")], ("worker", "auri")),
             "worker with a card and rules": ([f"{RULES_PROMPT.format('auri')}\nYour cards: app/I7"], ("worker", "app")),
+            "worker given a card after rules": ([RULES_PROMPT.format("app"), WORKER_PROMPT], ("worker", "auri")),
+            "worker with a card before rules": ([WORKER_PROMPT, RULES_PROMPT.format("app")], ("worker", "auri")),
             "worker with rules of two areas": ([RULES_PROMPT.format("auri:\nx\nRules from app")], ("worker", None)),
             "worker with shared rules alone": ([RULES_PROMPT.format("managers")], ("worker", None)),
             "manager that quotes rules": ([MANAGER_PROMPT + "\nRules from auri:"], ("manager", None)),
@@ -174,8 +176,10 @@ class LoadRecordTests(unittest.TestCase):
                             self._read()
                     self._read()
 
-                    self.assertEqual(self._rows(f"SELECT role, area FROM runs WHERE session = '{transcript.stem}'"),
-                                     [expected])
+                    with open_record(self.env) as record:
+                        found = [(run.role, run.area) for run in record.runs().values()
+                                 if run.session == transcript.stem]
+                    self.assertEqual(found, [expected])
 
     def test_a_transcript_shorter_than_its_offset_keeps_its_rows_and_joins_the_new_ones(self):
         _write_rows(self.s1, _snapshot_row(WORKER_PROMPT), _read_row(self.a, _time(0)), _read_row(self.b, _time(1)),
@@ -322,6 +326,23 @@ machine_load_times(Environment(home=Path(sys.argv[1]), now=lambda: datetime.now(
         self.assertEqual([run.returncode for run in runs], [0] * 4, errors)
         self.assertEqual([file.read_bytes() for file in self.db_path.parent.glob("loads.db.unreadable-*")], [damaged])
         self.assertEqual(len(self._loads()), 8)
+
+    def test_a_record_of_the_first_version_keeps_its_rows(self):
+        self.db_path.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(self.db_path)) as db:
+            for statement in load_store.MIGRATIONS[0]:
+                db.execute(statement)
+            db.execute("INSERT INTO runs VALUES (1, '/gone.jsonl', 9, 'gone', NULL, 'worker', 'auri', '/dev/a', '.claude')")
+            db.execute("INSERT INTO paths VALUES (1, ?)", (self.a,))
+            db.execute("INSERT INTO loads VALUES (1, 1, 'opened', ?, ?, 2)", (_time(0), _time(1)))
+            db.execute("PRAGMA user_version = 1")
+            db.commit()
+
+        self._read()
+
+        self.assertEqual(self._loads(), [("gone", self.a, "opened", _time(0), _time(1), 2)])
+        with open_record(self.env) as record:
+            self.assertEqual(record.runs(), {1: Run("gone", None, "worker", "auri", "/dev/a")})
 
     def test_a_record_of_a_newer_version_is_left_as_it_is(self):
         _write_rows(self.s1, _read_row(self.a, _time(0)))

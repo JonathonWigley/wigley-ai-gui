@@ -55,6 +55,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         ) WITHOUT ROWID""",
         "CREATE TABLE imported_times (path TEXT PRIMARY KEY, last TEXT NOT NULL) WITHOUT ROWID",
     ),
+    ("ALTER TABLE runs ADD COLUMN rules_area TEXT",),
 )
 
 
@@ -136,7 +137,8 @@ class LoadRecord:
 
     def runs(self) -> dict[int, Run]:
         return {row[0]: Run(*row[1:])
-                for row in self._db.execute("SELECT id, session, parent, role, area, cwd FROM runs")}
+                for row in self._db.execute(
+                    "SELECT id, session, parent, role, COALESCE(area, rules_area), cwd FROM runs")}
 
     def loads_since(self, since: str) -> list[tuple[int, str, str]]:
         return self._db.execute(
@@ -162,9 +164,9 @@ class LoadRecord:
             return
         transcript = read.transcript
         with _transaction(self._db):
-            row = self._db.execute("SELECT id, offset, role, area, cwd FROM runs WHERE transcript = ?",
+            row = self._db.execute("SELECT id, offset, role, area, rules_area, cwd FROM runs WHERE transcript = ?",
                                    (str(transcript.path),)).fetchone()
-            run, held_offset, role, area, cwd = row or (None, None, DIRECT, None, None)
+            run, held_offset, role, area, rules_area, cwd = row or (None, None, DIRECT, None, None, None)
             if held_offset != read.held_offset:
                 return
             if run is None:
@@ -177,10 +179,11 @@ class LoadRecord:
             if transcript.parent is None:
                 role = min(role, found.role, key=ROLES_FIRST_WINS.index)
                 area = area or found.area
+                rules_area = rules_area or found.rules_area
             else:
                 role = HELPER
-            self._db.execute("UPDATE runs SET offset = ?, role = ?, area = ?, cwd = ? WHERE id = ?",
-                             (offset, role, area, cwd or found.cwd, run))
+            self._db.execute("UPDATE runs SET offset = ?, role = ?, area = ?, rules_area = ?, cwd = ? WHERE id = ?",
+                             (offset, role, area, rules_area, cwd or found.cwd, run))
 
     def _add_loads(self, run: int, found: RunLoads, joined_count: str) -> None:
         self._db.executemany("INSERT OR IGNORE INTO paths (path) VALUES (?)", [(path,) for path, _ in found.loads])
