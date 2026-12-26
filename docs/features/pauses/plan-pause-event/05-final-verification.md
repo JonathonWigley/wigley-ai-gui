@@ -24,4 +24,6 @@ Decisions: a drive run with the real harness and the fake system stats counts a 
 - C4: typecheck, lint, the unit tests, the hook's Python tests and `npm run selftest -- --plugin chat,demo` pass · shown by: their output on the final commit
   Proof: on f17298d9a: tsc clean, npm run lint clean, 3782 picked unit tests and 3 Python tests pass; selftest chat,demo fails one step (chat resting session, iagainEscapeEnter), which fails the same on the base 25d0234d5; logs /private/tmp/claude-502/-Users-jonathonwigley-Documents-ai/828463f8-1d83-46c0-b36e-03a5b50f796f/scratchpad/selftest3.log and base1.log; an earlier run (/private/tmp/claude-502/-Users-jonathonwigley-Documents-ai/828463f8-1d83-46c0-b36e-03a5b50f796f/scratchpad/selftest2.log) failed a config reload step that passed in the other two
   Review: not-proven · no self-test run passed: selftest3.log fails iagainEscapeEnter, as base1.log does without this change, and selftest2.log fails 19 steps from a config reload; no saved output found for the 3782 unit tests · reviewer, live run
+  Review: accepted · ruled by the manager Auri, message 16916: iagainEscapeEnter is an unstable step from before this change · manager
 - C5: the words read right after a real night of sleep · shown by: not checked
+  Review: not-checked · only a real night of sleep settles it · builder

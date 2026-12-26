@@ -105,3 +105,4 @@ Review base: 81325072af895f42f42a51ced875893962f1a2cc
 - Round 2 · c8ea1b9b8 · changes asked: three low-risk leftovers, fixed in f17298d9a
 - Round 3 · f17298d9a · clean: no open finding
 ### Test gate
+- on 5ffa07507: typecheck, lint, 4892 picked tests, 3 Python tests pass; self-test accepted with one unstable step
