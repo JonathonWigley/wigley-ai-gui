@@ -66,7 +66,7 @@ Critical path: 01 → 02 → 04
 
 ### Wave 3
 - [x] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
-- [ ] [Final verification](05-final-verification.md)
+- [x] [Final verification](05-final-verification.md)
 
 ## Hand-off
 
@@ -85,6 +85,7 @@ Review base: 81325072af895f42f42a51ced875893962f1a2cc
 - 02 · deep · 04e98f81d · 24 tests passed · concerns: a limit and a user stop that overlap are both told in full
 - 04 · standard · 52de97b18 · docs only · concerns: none
 - 04 · standard · c8ea1b9b8 · reviewer read every line against the code, round 2 · concerns: none
+- 05 · deep · 5ffa07507 · concerns: one missed config reload in three self-test runs, cause unknown
 ### Contract changes
 - 01: a turn's end no longer ends the failing state, so a subagent's later reply still sends requestsRecovered; the next turn's start still ends it with no event · review round 1
 ### Rulings
