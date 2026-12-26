@@ -636,12 +636,12 @@ deletes old transcripts, and then this record is the only copy, so **no change m
 - It never holds transcript text: only paths, names, ids, times, counts and the fields below. A path or name of
   more than one line, or a name of more than one word, is dropped.
 
-| Table            | One row per                   | Holds                                                                                                                                                  |
-| ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Table            | One row per                   | Holds                                                                                                                                                              |
+| ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `runs`           | transcript                    | its real path, the offset read up to, session id, parent session id (null for a main run), role, area, rules area, first `cwd`, profile (the config folder's name) |
-| `paths`          | loaded path                   | the real path when it was read, `subagent:<name>` or `command:<name>`                                                                                  |
-| `loads`          | run, path and way             | the first time, the last time, how many times                                                                                                          |
-| `imported_times` | path from an old `loads.json` | its last time, with no run                                                                                                                             |
+| `paths`          | loaded path                   | the real path when it was read, `subagent:<name>` or `command:<name>`                                                                                              |
+| `loads`          | run, path and way             | the first time, the last time, how many times                                                                                                                      |
+| `imported_times` | path from an old `loads.json` | its last time, with no run                                                                                                                                         |
 
 **Reading.** `build`, `context` and `usage` first read what each transcript gained since its offset, in a
 pool of processes when that is a lot. A transcript's rows and its offset are written in one transaction, and
