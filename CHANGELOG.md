@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.150.0 — 2026-12-26
+
 ### Changed
 
 - A manager no longer starts subagents, watches or background commands: the call is refused with a line that sends the job to a worker, so an idle manager has nothing of its own running and `/restart` does not wait on it. Its checks, research and look reviews go to workers.
