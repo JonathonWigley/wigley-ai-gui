@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- Docs index: the README is formatted, so `npm run lint` passes again.
+
 ## 1.147.0 — 2026-12-25
 
 ### Added
