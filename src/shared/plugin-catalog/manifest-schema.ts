@@ -169,6 +169,7 @@ export const manifestSchema: object = {
     },
     readsEverySlot: { const: true },
     demoSkip: STRING,
+    designDocs: { type: 'array', items: STRING },
   },
   additionalProperties: false,
 };

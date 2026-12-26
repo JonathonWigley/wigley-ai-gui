@@ -93,6 +93,10 @@ one core seam, the same shape as the resize target. Resize falls through the sam
 own divider, then the chat pane's divider, then the side bar. Focus stops at the outer edge and
 does not wrap, as the user's tmux binds stop at `pane_at_left` and the other edges.
 
+**Under a pushed scope.** While a dialog, a confirm, a picker or help is open, the core asks neither the
+view nor the panes to move. A move would change the set scope, whose `onBaseChanged` dismisses the pushed
+scope, or move focus behind it.
+
 ## Look
 
 - The focused pane draws an accent border, and unfocused panes are not dimmed, as the user's tmux

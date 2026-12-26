@@ -62,5 +62,6 @@ export const mailboxManifest = definePlugin({
         "The mailbox layout the session hub's Messages section draws in: a folder name in mailbox's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/mailbox/design.md'],
   themeTokens: {},
 });

@@ -39,5 +39,6 @@ export const autoCompactManifest = definePlugin({
         'Stop a compaction, a /compact you type included, once it has run this many minutes, so the messages waiting on it go out; 0 sets no deadline.',
     },
   },
+  designDocs: ['docs/features/auto-compact/design.md'],
   themeTokens: {},
 });

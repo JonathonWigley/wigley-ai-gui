@@ -177,5 +177,6 @@ export const backlogManifest = definePlugin({
         'The folder each repo whose features home is outside the repo starts sessions in and resolves paths against: a list of { "repo", "folder" }.',
     },
   },
+  designDocs: ['docs/features/backlog/design.md'],
   themeTokens: {},
 });

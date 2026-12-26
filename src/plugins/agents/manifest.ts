@@ -21,5 +21,6 @@ export const agentsManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/agent-tower/design.md'],
   themeTokens: {},
 });

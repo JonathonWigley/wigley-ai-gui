@@ -16,5 +16,6 @@ export const markdownBlocksManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/visuals/design.md'],
   themeTokens: {},
 });

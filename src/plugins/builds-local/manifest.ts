@@ -14,5 +14,6 @@ export const buildsLocalManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/builds/design.md'],
   themeTokens: {},
 });

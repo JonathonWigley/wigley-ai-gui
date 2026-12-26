@@ -205,5 +205,6 @@ export const labelsManifest = definePlugin({
         "The Labels layout: a folder name in labels' layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/grader-labels/design.md'],
   themeTokens: {},
 });

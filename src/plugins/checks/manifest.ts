@@ -28,5 +28,6 @@ export const checksManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/worker-stop-gates/design.md'],
   themeTokens: {},
 });

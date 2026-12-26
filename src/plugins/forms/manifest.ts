@@ -290,6 +290,10 @@ export const formsManifest = definePlugin({
         'The most repeated questions asked in a day, across every session.',
     },
   },
+  designDocs: [
+    'docs/features/forms-probes/design.md',
+    'docs/features/agent-chat/design.md',
+  ],
   themeTokens: {
     'origin-caused': { kind: 'color', default: 'var(--wg-status-error)' },
     'origin-pre-existing': { kind: 'color', default: '#eba0ac' },

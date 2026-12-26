@@ -167,5 +167,6 @@ export const factoryManifest = definePlugin({
         "The Factory layout: a folder name in factory's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/factory/design.md'],
   themeTokens: {},
 });

@@ -74,5 +74,6 @@ export const agentStripManifest = definePlugin({
         "The agent-strip layout the boxes above the Chat composer draw in: a folder name in agent-strip's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/chat-bar/design.md'],
   themeTokens: {},
 });

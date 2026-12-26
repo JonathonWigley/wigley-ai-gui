@@ -245,7 +245,9 @@ export type SettingInfos<T> = [SettingPath<T>] extends [never]
 // unlisted plugin there is no problem and reads `undefined`; `readsEverySlot`
 // lets the main part read any slot by its id, as `MainPluginState` says.
 // `demoSkip` is one sentence on why the plugin has no demo step; the demo's
-// coverage check accepts it in place of a step.
+// coverage check accepts it in place of a step. `designDocs` holds the repo paths
+// of the design docs that say how the plugin is meant to work, the main one
+// first; every built-in declares it, empty when no design doc covers the plugin.
 export interface PluginManifest<
   C extends string = string,
   S extends string = string,
@@ -275,6 +277,7 @@ export interface PluginManifest<
   themeTokens: Readonly<Record<string, TokenDecl>>;
   readsEverySlot?: true;
   demoSkip?: string;
+  designDocs?: readonly string[];
 }
 
 // The plugins whose slots `M`'s part in process `P` may read: itself, its

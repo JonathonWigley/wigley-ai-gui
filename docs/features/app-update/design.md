@@ -36,7 +36,8 @@ clone git cannot read (moved, deleted, broken) makes `resolveCommit` reject, and
 
 An app started from Finder fetches over ssh with the login shell's `SSH_AUTH_SOCK`, which main
 takes along with its PATH (`AGENTS.md` § Dev quirks); launchd's own agent holds no key for a host
-whose ssh config reads `IdentityAgent SSH_AUTH_SOCK`.
+whose ssh config reads `IdentityAgent SSH_AUTH_SOCK`. The read of the login shell ends at its end marker,
+not when stdout closes, since a process the user's profile starts can hold stdout open for good.
 
 ## The install
 
@@ -62,6 +63,11 @@ origin/main's: only the build is origin/main. The clone should sit on `main`, as
 wigley landing rule; a clone on another branch may run an older installer, one that bakes no commit
 and so leaves the new build with no button. An install that finds the clone off `main` logs a
 warning and goes on.
+
+**The bundle's name on macOS.** Packaging shows the app as Auri by rewriting `CFBundleName` and
+`CFBundleDisplayName`, and must then rename the `wigley-ai-gui Helper*.app` bundles to match: Electron finds its
+helpers by `CFBundleName`, so without the rename the app does not start. The rewrite breaks the signature, so
+`forge.config.mts`'s `postPackage` signs again afterwards and refuses an `osxSign` config, which would sign before it.
 
 ## States
 

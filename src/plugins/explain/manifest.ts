@@ -43,5 +43,6 @@ export const explainManifest = definePlugin({
         'The layout that draws each explanation block, its drawing card and its error view: a folder in the layouts/explain folder, or default.',
     },
   },
+  designDocs: ['docs/features/explain/design.md'],
   themeTokens: {},
 });

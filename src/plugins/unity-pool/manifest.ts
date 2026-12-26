@@ -61,5 +61,6 @@ export const unityPoolManifest = definePlugin({
         "The unity-pool layout the row badge and the right-bar panel draw in: a folder name in unity-pool's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/unity-pool/design.md'],
   themeTokens: {},
 });

@@ -68,5 +68,6 @@ export const autoRetroManifest = definePlugin({
         "How many minutes before the scheduled retro task's run the queued retros run as one batch.",
     },
   },
+  designDocs: ['docs/features/auto-retro/design.md'],
   themeTokens: {},
 });

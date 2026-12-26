@@ -33,5 +33,6 @@ export const sessionStashManifest = definePlugin({
         "The session-stash layout the stash dialog draws in: a folder name in session-stash's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/session-stash/design.md'],
   themeTokens: {},
 });

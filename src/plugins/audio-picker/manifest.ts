@@ -108,5 +108,6 @@ export const audioPickerManifest = definePlugin({
       description: 'Which layout draws the audio picker.',
     },
   },
+  designDocs: ['docs/features/audio-picker/design.md'],
   themeTokens: {},
 });

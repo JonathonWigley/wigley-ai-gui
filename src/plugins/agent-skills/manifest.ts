@@ -25,5 +25,6 @@ export const agentSkillsManifest = definePlugin({
         "The agent-skills layout the session hub's Skills section draws in: a folder name in agent-skills' layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/chat-bar/design.md'],
   themeTokens: {},
 });

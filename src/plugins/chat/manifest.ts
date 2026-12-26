@@ -342,6 +342,14 @@ export const chatManifest = definePlugin({
       description: 'The role a session takes when nothing picks one.',
     },
   },
+  designDocs: [
+    'docs/features/agent-chat/design.md',
+    'docs/features/chat-bar/design.md',
+    'docs/features/background-waits/design.md',
+    'docs/features/projects/design.md',
+    'docs/features/session-clock/design.md',
+    'docs/features/injected-text-not-user/design.md',
+  ],
   themeTokens: {
     'side-section-floor': { kind: 'length', default: '64px' },
     'side-shrinks-last-floor': { kind: 'length', default: '160px' },

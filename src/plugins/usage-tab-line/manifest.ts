@@ -13,5 +13,6 @@ export const usageTabLineManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/usage/design.md'],
   themeTokens: {},
 });

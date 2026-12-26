@@ -28,5 +28,6 @@ export const scopedAgentsManifest = definePlugin({
         "The ask box layout: a folder name in scoped-agents' layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/scoped-agents/design.md'],
   themeTokens: {},
 });

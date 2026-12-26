@@ -95,5 +95,6 @@ export const schedulingManifest = definePlugin({
         "The Schedules layout: a folder name in scheduling's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/scheduled-tasks/design.md'],
   themeTokens: {},
 });

@@ -120,5 +120,9 @@ export const workflowManifest = definePlugin({
         "The layout that draws every declared workflow's chip, composer strip and side pane: a folder in the layouts/workflow folder, or default.",
     },
   },
+  designDocs: [
+    'docs/features/workflow/design.md',
+    'docs/features/workflow-levels/design.md',
+  ],
   themeTokens: {},
 });

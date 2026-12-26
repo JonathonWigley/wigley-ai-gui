@@ -16,5 +16,6 @@ export const windowManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: [],
   themeTokens: {},
 });

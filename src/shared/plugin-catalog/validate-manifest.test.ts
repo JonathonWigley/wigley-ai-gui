@@ -512,6 +512,18 @@ describe('validateManifest', () => {
       },
     ],
     [
+      'designDocs must be a list of strings',
+      (m) => {
+        m.designDocs = 'docs/design.md';
+      },
+    ],
+    [
+      'designDocs must be a list of strings',
+      (m) => {
+        m.designDocs = [7];
+      },
+    ],
+    [
       'Plugin "notes-plus" declares no scope "other"',
       (m) => {
         m.keys.binds[0].scope = 'other';

@@ -25,6 +25,7 @@ export const ownRestartManifest = definePlugin({
         'A long manager session goes on as a fresh conversation in the same row, with what it needs carried over. Off, it is compacted. Needs the carry-over program.',
     },
   },
+  designDocs: ['docs/features/own-restart/design.md'],
   themeTokens: {},
   demoSkip:
     'A demo session is never saved, so it never restarts; the chat preview shows the restart line.',

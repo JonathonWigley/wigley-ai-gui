@@ -224,6 +224,7 @@ export const workManifest = definePlugin({
         'The Auri project each Jira project starts sessions in: a list of { "jiraProject", "project" }.',
     },
   },
+  designDocs: ['docs/features/work-inbox/design.md'],
   themeTokens: {},
   demoSkip:
     'A data plugin: the Inbox and Board views draw its state, and their demo steps show it.',

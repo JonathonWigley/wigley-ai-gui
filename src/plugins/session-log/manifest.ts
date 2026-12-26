@@ -20,5 +20,6 @@ export const sessionLogManifest = definePlugin({
         'How many recently closed sessions the start prompt lists; 0 hides the section.',
     },
   },
+  designDocs: ['docs/features/session-log/design.md'],
   themeTokens: {},
 });

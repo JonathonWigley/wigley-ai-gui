@@ -232,6 +232,10 @@ export const docsManifest = definePlugin({
       description: "How many commits the Main page's Recent changes lists.",
     },
   },
+  designDocs: [
+    'docs/features/docs-browser/design.md',
+    'docs/features/docs-wiki/design.md',
+  ],
   themeTokens: {
     'aside-width': { kind: 'length', default: '240px' },
   },

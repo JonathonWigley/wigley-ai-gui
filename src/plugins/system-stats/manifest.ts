@@ -48,6 +48,7 @@ export const systemStatsManifest = definePlugin({
         'The layout that draws the system stats panel: a folder in the layouts/system-stats folder, or default.',
     },
   },
+  designDocs: ['docs/features/system-stats/design.md'],
   themeTokens: {
     'column-width': { kind: 'length', default: '56px' },
   },

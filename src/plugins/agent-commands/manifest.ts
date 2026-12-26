@@ -16,6 +16,7 @@ export const agentCommandsManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/agent-commands/design.md'],
   themeTokens: {},
   readsEverySlot: true,
 });

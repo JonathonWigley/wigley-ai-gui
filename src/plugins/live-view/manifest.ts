@@ -41,5 +41,6 @@ export const liveViewManifest = definePlugin({
         "The live-view layout the session hub's Live section draws in: a folder name in live-view's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/live-view/design.md'],
   themeTokens: {},
 });

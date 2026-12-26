@@ -13,5 +13,6 @@ export const buildsTeamcityManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/builds/design.md'],
   themeTokens: {},
 });

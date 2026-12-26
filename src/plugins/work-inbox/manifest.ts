@@ -166,5 +166,6 @@ export const workInboxManifest = definePlugin({
         "The Inbox layout: a folder name in work-inbox's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/work-inbox/design.md'],
   themeTokens: {},
 });

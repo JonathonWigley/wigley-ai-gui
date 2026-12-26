@@ -146,6 +146,7 @@ export const notesManifest = definePlugin({
         "The notes layout the note popup draws in: a folder name in notes' layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/notes/design.md'],
   themeTokens: {
     'markup-red': { kind: 'color', default: 'var(--wg-status-error)' },
     'markup-yellow': { kind: 'color', default: 'var(--wg-status-warning)' },

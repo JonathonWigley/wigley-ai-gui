@@ -60,5 +60,6 @@ export const usageManifest = definePlugin({
         "The layout that draws the status-bar plan line, each session's usage line and the usage details: a folder in the layouts/usage folder, or default.",
     },
   },
+  designDocs: ['docs/features/usage/design.md'],
   themeTokens: {},
 });

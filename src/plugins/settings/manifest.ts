@@ -103,5 +103,6 @@ export const settingsManifest = definePlugin({
         "The Settings mode layout: a folder name in settings' layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/settings/design.md'],
   themeTokens: {},
 });

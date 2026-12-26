@@ -76,6 +76,7 @@ const MANIFEST_FIELDS = membersOf({
   themeTokens: true,
   readsEverySlot: true,
   demoSkip: true,
+  designDocs: true,
 } satisfies Record<keyof PluginManifest, true>);
 
 const SCHEMA_FIELD = '$schema';
@@ -218,6 +219,15 @@ function shapeProblems(raw: JsonObject): string[] {
   }
   if (raw.demoSkip !== undefined && typeof raw.demoSkip !== 'string') {
     problems.push('demoSkip must be a string');
+  }
+  if (
+    raw.designDocs !== undefined &&
+    !(
+      Array.isArray(raw.designDocs) &&
+      raw.designDocs.every((doc) => typeof doc === 'string')
+    )
+  ) {
+    problems.push('designDocs must be a list of strings');
   }
   return problems;
 }

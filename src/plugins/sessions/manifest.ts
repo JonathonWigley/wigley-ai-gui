@@ -211,6 +211,12 @@ export const sessionsManifest = definePlugin({
         'The most characters a session title may hold; longer titles from the agent or the rename dialog are refused, and a first-message title is cut.',
     },
   },
+  designDocs: [
+    'docs/features/session-groups/design.md',
+    'docs/features/session-popups/design.md',
+    'docs/features/session-titles/design.md',
+    'docs/features/chat-panes/design.md',
+  ],
   themeTokens: {
     'popup-top': { kind: 'raw', default: '15%' },
   },

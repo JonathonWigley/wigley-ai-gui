@@ -27,6 +27,7 @@ export const contextSourcesManifest = definePlugin({
   },
   // The sources' colours by place in the list: Catppuccin Mocha's lavender, teal, pink, sky, maroon, overlay 2,
   // rosewater, surface 2, flamingo and subtext 0, leaving out the accent's, the links' and every status's hue.
+  designDocs: ['docs/features/chat-bar/design.md'],
   themeTokens: {
     'series-1': { kind: 'color', default: '#b4befe' },
     'series-2': { kind: 'color', default: '#94e2d5' },

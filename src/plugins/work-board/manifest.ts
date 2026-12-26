@@ -154,5 +154,6 @@ export const workBoardManifest = definePlugin({
         "The Board layout: a folder name in work-board's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/work-inbox/design.md'],
   themeTokens: {},
 });

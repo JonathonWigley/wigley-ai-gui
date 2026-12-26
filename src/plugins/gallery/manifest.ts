@@ -48,5 +48,6 @@ export const galleryManifest = definePlugin({
         "The gallery layout Gallery mode draws in: a folder name in gallery's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/ui-design/design.md'],
   themeTokens: {},
 });

@@ -48,5 +48,6 @@ export const visualManifest = definePlugin({
         'The layout that draws each visual, its drawing card and the full-size overlay: a folder in the layouts/visual folder, or default.',
     },
   },
+  designDocs: ['docs/features/visuals/design.md'],
   themeTokens: {},
 });

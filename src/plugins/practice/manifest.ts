@@ -159,5 +159,6 @@ export const practiceManifest = definePlugin({
         "The Practice layout: a folder name in practice's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/practice/design.md'],
   themeTokens: {},
 });

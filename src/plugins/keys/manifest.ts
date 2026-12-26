@@ -74,6 +74,10 @@ export const keysManifest = definePlugin({
         'The layout that draws help, which-key and the Keys button: a folder in the layouts/keys folder, or default.',
     },
   },
+  designDocs: [
+    'docs/features/key-hints/design.md',
+    'docs/features/leader-keys/design.md',
+  ],
   themeTokens: {
     'which-key-command': { kind: 'color', default: 'var(--wg-fg-secondary)' },
     'which-key-prefix': { kind: 'color', default: 'var(--wg-accent)' },

@@ -83,6 +83,7 @@ export function definePlugin<
     themeTokens: Readonly<Record<string, TokenDecl>>;
     readsEverySlot?: true;
     demoSkip?: string;
+    designDocs?: readonly string[];
   } & NullKindsDeclared<NoInfer<T>>,
 ): typeof manifest {
   const idProblem = pluginIdProblem(manifest.id);

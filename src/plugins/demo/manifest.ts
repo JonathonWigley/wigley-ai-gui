@@ -72,5 +72,6 @@ export const demoManifest = definePlugin({
         'The layout that draws the Demo panel and the caption: a folder in the layouts/demo folder, or default.',
     },
   },
+  designDocs: ['docs/features/demo/design.md'],
   themeTokens: {},
 });

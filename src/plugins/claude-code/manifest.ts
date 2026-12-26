@@ -163,5 +163,9 @@ export const claudeCodeManifest = definePlugin({
         'The context, in tokens, at which a session on a model no family rule places in a tier restarts as a fresh conversation. Read at each check. It must be under the compact window of an unplaced model. Acts only on the sessions own-restart.workers and own-restart.managers cover.',
     },
   },
+  designDocs: [
+    'docs/features/agent-harnesses/design.md',
+    'docs/features/agent-chat/design.md',
+  ],
   themeTokens: {},
 });

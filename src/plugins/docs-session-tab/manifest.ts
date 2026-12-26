@@ -16,5 +16,6 @@ export const docsSessionTabManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/docs-browser/design.md'],
   themeTokens: {},
 });

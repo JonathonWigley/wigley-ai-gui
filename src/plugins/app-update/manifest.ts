@@ -44,5 +44,6 @@ export const appUpdateManifest = definePlugin({
         'The layout that draws the title bar update button: a folder in the layouts/app-update folder, or default.',
     },
   },
+  designDocs: ['docs/features/app-update/design.md'],
   themeTokens: {},
 });

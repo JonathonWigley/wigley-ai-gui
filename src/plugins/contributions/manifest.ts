@@ -19,5 +19,6 @@ export const contributionsManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/feature-contributions/design.md'],
   themeTokens: {},
 });

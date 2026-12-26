@@ -24,5 +24,6 @@ export const agentLinesManifest = definePlugin({
         "The agent-lines layout the working line under each session row draws in: a folder name in agent-lines' layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/agent-tower/design.md'],
   themeTokens: {},
 });

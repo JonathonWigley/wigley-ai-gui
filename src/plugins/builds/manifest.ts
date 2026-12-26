@@ -217,5 +217,6 @@ export const buildsManifest = definePlugin({
         'The layout that draws Builds mode and the session parts: a folder in the layouts/builds folder, or default.',
     },
   },
+  designDocs: ['docs/features/builds/design.md'],
   themeTokens: {},
 });

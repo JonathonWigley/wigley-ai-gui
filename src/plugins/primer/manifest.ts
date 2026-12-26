@@ -148,5 +148,6 @@ export const primerManifest = definePlugin({
         "The primer layout that draws the primer popup: a folder name in the primer's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/primer/design.md'],
   themeTokens: {},
 });

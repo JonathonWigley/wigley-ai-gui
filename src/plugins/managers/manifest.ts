@@ -250,5 +250,10 @@ export const managersManifest = definePlugin({
         "The roles a manager starts without naming an Initiatives card. A start in any other role but the manager's must name one.",
     },
   },
+  designDocs: [
+    'docs/features/managers/design.md',
+    'docs/features/roles/design.md',
+    'docs/features/worker-stop-gates/design.md',
+  ],
   themeTokens: {},
 });

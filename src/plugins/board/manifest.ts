@@ -30,5 +30,6 @@ export const boardManifest = definePlugin({
         'How many minutes a claim holds when the agent names no length.',
     },
   },
+  designDocs: ['docs/features/board/design.md'],
   themeTokens: {},
 });

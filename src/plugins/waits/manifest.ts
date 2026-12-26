@@ -15,5 +15,6 @@ export const waitsManifest = definePlugin({
   scopes: {},
   settings: {},
   settingInfo: {},
+  designDocs: ['docs/features/background-waits/design.md'],
   themeTokens: {},
 });

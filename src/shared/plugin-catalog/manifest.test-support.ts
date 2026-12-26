@@ -60,5 +60,6 @@ export function validManifest(): RawManifest {
     themeTokens: { accent: { kind: 'color', default: '#3366ff' } },
     readsEverySlot: true,
     demoSkip: 'It draws nothing the user sees.',
+    designDocs: ['docs/design.md'],
   };
 }

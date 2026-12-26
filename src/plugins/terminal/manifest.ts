@@ -48,5 +48,6 @@ export const terminalManifest = definePlugin({
         "The terminal layout the drawer's header draws in: a folder name in terminal's layouts folder, or default.",
     },
   },
+  designDocs: ['docs/features/terminal/design.md'],
   themeTokens: {},
 });
