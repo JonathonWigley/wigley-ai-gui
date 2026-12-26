@@ -9,8 +9,6 @@
 - **Measuring sleep** — how the app knows the Mac slept.
 - **Limits** — what is not told.
 
-Planned: nothing here is built until `plan-pause-event/` is done.
-
 ## Goal
 
 An agent whose work was held up knows that it was, for how long and why, so it never hunts for a hang that was a pause.
@@ -63,3 +61,4 @@ with no such reading counts the gap itself.
 - A pause is held in memory: one not told before the app restarts is lost.
 - A subagent that makes no further tool call after a pause is not told.
 - A session the app did not start is told nothing.
+- A pause that ended while the app was closed is not told, nor how long a call from before then really ran.
