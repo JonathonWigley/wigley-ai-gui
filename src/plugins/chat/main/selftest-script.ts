@@ -435,6 +435,24 @@ const VISUAL_STEPS: SelfTestStep[] = [
   { keys: ['h'], expect: '[visual] visual overlay showing 1 of 2' },
   { keys: ['h'], expect: '[visual] no previous visual' },
   { keys: ['Escape'], expect: '[visual] visual overlay closed' },
+  {
+    keys: sendKeys('![Missing render](/missing-render.png)'),
+    expect: '[chat] result entry added in chat-second',
+    why: 'The fake echoes the message, so the reply draws the picture too. No such file exists, so it draws as its alt text.',
+  },
+  {
+    click: '.chat-assistant img.md-picture',
+    keys: [],
+    expect: '[visual] visual overlay showing 1 of 1',
+    why: 'A click on a picture opens it in the full-size view.',
+  },
+  { keys: ['Escape'], expect: '[visual] visual overlay closed' },
+  {
+    keys: ['v'],
+    expect: '[visual] visual overlay showing 1 of 1',
+    why: "From the rest position, the reply's last block, v opens its picture.",
+  },
+  { keys: ['Escape'], expect: '[visual] visual overlay closed' },
   stepToSessionRow(
     '<A-S-o>',
     '[chat] Chat tab shown in chat-selftest',
@@ -1215,7 +1233,7 @@ const GROUPS: SelfTestGroup[] = [
   },
   {
     name: 'visuals',
-    why: "fake: visual draws the settings mockup and the flowchart in chat-second's transcript as live visuals, the second block first showing as the drawing card while the fake holds it open; v from the rest position opens the overlay on the second visual, and on the reply's first block on its first visual, l and h step through both and stop at either end, and Esc closes it.",
+    why: "fake: visual draws the settings mockup and the flowchart in chat-second's transcript as live visuals, the second block first showing as the drawing card while the fake holds it open; v from the rest position opens the overlay on the second visual, and on the reply's first block on its first visual, l and h step through both and stop at either end, and Esc closes it. A click on a picture, or v on it, opens the picture the same way.",
     steps: VISUAL_STEPS,
   },
   {

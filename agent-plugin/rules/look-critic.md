@@ -17,8 +17,8 @@ sees the miss.
 ## What the critic gets
 
 - **The reference**: each image the item labels `Reference` or `Mock`, by absolute path. A reference that is a
-  Figma node or an artist prefab reaches the critic as its saved image or render, never as a name. A layout mock
-  saved as an `.html` file is read as its markup: each element's box and where it sits.
+  Figma node or an artist prefab reaches the critic as its saved image or render, never as a name. A live html page,
+  reference or render, reaches it as the pictures the app took of the page, which the Images block lists.
 - **The renders**: the whole screen once, and each crop the item carries. A crop smaller than about 400 px on its
   long side, or text the critic cannot read, needs a zoomed crop. When the item has none, the critic marks those
   regions Unknown.

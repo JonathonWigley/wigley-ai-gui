@@ -23,9 +23,10 @@ export function registerDemoSteps(
       order: 110,
       title: 'Visuals',
       caption:
-        'HTML an agent writes, or a page on disk it names, draws as a live visual, with a full-size view, and an image or video on disk shows by its path.',
+        'HTML an agent writes, or a page on disk it names, draws as a live visual, and an image or video on disk shows by its path. A visual or an image opens full size.',
       files: [
         'src/plugins/visual/page/html-fence.ts',
+        'src/plugins/visual/page/picture.ts',
         'src/plugins/visual/page/visual-overlay.ts',
         'src/shared/page-file.ts',
         'src/shared/sample-visuals.ts',

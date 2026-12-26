@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VisualFrame } from '../../contracts/visual-frames';
+import type { VisualFrame, VisualTheme } from '../../contracts/visual-frames';
 import {
   asFake,
   type FakeElement,
   installFakeDom,
 } from '../../shared/page/test-dom';
-import type { VisualTheme } from '../../shared/visual-messages';
 import { createVisualFrames } from './visual-frames';
 
 function deferred<T>() {

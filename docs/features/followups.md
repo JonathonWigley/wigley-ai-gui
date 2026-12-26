@@ -1110,9 +1110,8 @@ because the earlier items rewrite many of these tests anyway.
   or refuse the send-back when the line is not written.
 - **Look-image rules held twice: images.ts and the look-checks hook** — *needs a feature plan*: the app's
   `src/plugins/forms/main/images.ts` and the hook's `agent-plugin/scripts/look-checks/looks.py` each hold the
-  image-path patterns, and nothing checks they agree. Their reference rules differ too: the hook takes an html
-  mock as a `design` question's reference, while the app requires an image. Settle one rule and one source, or add a
-  drift test that spans both.
+  image-path patterns, and nothing checks they agree. Both read a live page's label too, by
+  patterns of their own. Settle one source, or add a drift test that spans both.
 - **Forms self-test's cancelled preview fails after a mid-run page reload** — *agent-ready*: the forms self-test's
   cancelled-preview step assumes main's forms state is fresh on each page load, so it fails only when an earlier step
   reloaded the page (seen in the managers-gaps final verification). Have the step set up its own state, or reset it.

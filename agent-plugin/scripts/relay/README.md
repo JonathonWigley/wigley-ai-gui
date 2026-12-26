@@ -135,7 +135,8 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   The call fails when `sign_off` names no choice of the question or a choice an `approves` entry tags; when the
   question's `summary` and `context` show no image whose alt text starts `Reference` or `Mock` (any case), or no
   other image (the render), each a markdown or `<img>` image by absolute path; and when two look questions in one
-  round have the same `title`.
+  round have the same `title`. An html block whose page holds a comment starting `Mock`, `Reference` or `Render` counts
+  as that image, and the call fails when the page draws nothing.
 
   A question may carry **`research`** — `{ "findings": [<id>, ...], "searches": [<query>, ...], "forked": "<line>" }`:
   the evidence behind a question the asking agent's settle test left open (the `auri` plugin's forms skill § Questions,
@@ -537,11 +538,13 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `row_id`, `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, and
 `findings`, `memory_reviews` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
-`review`, `sent_back`, `rework`, `cancelled_by`, `answers_held_at`, `shown_to_user` and `pages`.
+`review`, `sent_back`, `rework`, `cancelled_by`, `answers_held_at`, `shown_to_user`, `pages` and `page_pictures`.
 `pages` maps each page file an html block in `args` names, by its path as written, to the form's own copy of it in
 `~/.agents/wigley-forms/rounds/pages/`, the page as it was when the form was sent and as the user saw it. It is `{}`
 on a form that names none, and absent on a file saved before the field existed. A copy no saved form names is deleted
 at an app start once it is 90 days old.
+`page_pictures` maps each html page of a look question, by its path as written or an inline page's hash, to the
+`{ path, alt, isReference }` pictures it counts through. It is absent on a file saved before the field existed.
 `answers_held_at` is the time (epoch seconds) the user submitted an open form whose answers a reviewing session
 holds, `body` being those answers; it is `null` otherwise, once the form finishes or goes back to the user, and
 absent on a file saved before the field existed.

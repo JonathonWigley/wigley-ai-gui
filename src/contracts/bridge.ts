@@ -5,6 +5,7 @@ import type { Log } from './log';
 import type { CatalogProblem } from './plugin-catalog';
 import type { AppConfig } from './settings';
 import type { SlotChange, StateSnapshot } from './state';
+import type { VisualTheme } from './visual-frames';
 
 export const BRIDGE_CHANNELS = {
   chooseFolder: 'bridge:choose-folder',
@@ -28,6 +29,7 @@ export const BRIDGE_CHANNELS = {
   stateWrite: 'bridge:state-write',
   uiStateRead: 'bridge:ui-state-read',
   uiStateWrite: 'bridge:ui-state-write',
+  visualThemeApplied: 'bridge:visual-theme-applied',
 } as const;
 
 export type PluginPartsRequest =
@@ -60,6 +62,9 @@ export interface Bridge {
   // Keeps a visual's source in main and resolves the `wigley-visual:` URL that
   // serves it; the same source always gets the same URL.
   serveVisual(source: string): Promise<string>;
+  // Hands main the theme each visual now draws with, for the pictures it takes
+  // of them.
+  visualThemeApplied(theme: VisualTheme): void;
   // Every saved ui-state key, qualified by its plugin id (`forms.rail`), and
   // its value.
   uiState(): Promise<Record<string, unknown>>;

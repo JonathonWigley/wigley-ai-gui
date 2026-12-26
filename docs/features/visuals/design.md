@@ -77,9 +77,21 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
     shown, or takes over 10 seconds to read, sends the call back, naming the file, so the user never opens a form with
     a hole in it and one stuck file never holds back the session's later forms. A reviewing manager's
     change may name no page file the form does not already hold.
-  - **Images to judge stay in the form's text.** A form's look check, and the `Images:` lines a reviewing manager gets,
-    read a field's own text and not the page files it names: they run where the form is parsed, which reads no file. A
-    look sign-off therefore shows its render and reference as images in the text.
+  - **A page counts in a look sign-off.** A sign-off needs a mock and a render, and either may be a live page, inline or
+    by path. The page says which it is in a comment, `<!-- Mock … -->`, `<!-- Reference … -->` or `<!-- Render … -->`
+    (`pageLabelOf` in `src/plugins/forms/main/images.ts`). A page with no such comment, or one holding a reference
+    image, counts through the images inside it. `createLookPages` in `src/plugins/forms/main/look-pages.ts` runs as the
+    form is sent, on the form's own page copies.
+  - **The look critic judges a picture of the page.** The critic opens files, not frames, so the app draws each
+    labelled page in a hidden window (`src/main/visual-pictures/`) and saves the picture beside the form's page copies,
+    with a page taller than 1,000 pixels also cut into parts a model can read. The page runs under the frame's own
+    rights (its sandbox, and a header denying the camera, the microphone and the like), in the user's theme and at the
+    width their form draws it, up to 4,000 pixels, which the forms window measures and reports
+    (`src/plugins/forms/page/page-widths.ts`). The camera waits for fonts and images. The saved form's `page_pictures`
+    and the manager's `Images:` lines name the pictures, so the critic compares them after the worker's file is gone.
+  - **A page that shows nothing never counts.** A blank page, a broken image, a page too large to draw, and one
+    page sent as both sides each send the call back, naming the page. A page with no label is held to it too. A picture
+    holds only what a page shows on opening, so another state to judge is a page of its own.
   - **A file that cannot be shown leaves one line.** The layout's `error` part names the file and the reason, never an
     empty frame.
 - **Local images, by absolute path.** Agents show renders and screenshots they wrote to disk, and a `data:` URI
@@ -116,7 +128,8 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
 - **A served document, not `srcdoc`.** A `srcdoc`, `data:` or `blob:` frame inherits the page's CSP, which forbids
   inline script. A document served on its own scheme carries its own CSP header.
 - **Kept by content hash, in memory.** The same source always gets the same URL, so a redraw or a page reload
-  serves it again with no state to sync. Nothing is written to disk but a form's copies of the page files it names.
+  serves it again with no state to sync. Nothing is written to disk but a form's copies of the page files it names and
+  its pictures of the pages it signs off.
 - **Everywhere markdown renders, except the user's own messages.** Agent replies, forms rounds, the primer and the
   docs browser all render visuals, since an agent may put a mockup in any of them. A user message and a
   non-markdown file in the docs browser keep their html block as code (`liveFences: false`), so pasting a snippet into
@@ -158,8 +171,9 @@ points at the `auri:visuals` skill (`agent-plugin/skills/visuals/SKILL.md`), whi
   width lives on the visual's host for the view's life: a redraw keeps it, a page reload goes back to the mark.
   Letting the whole column take the pane's width was tried and dropped: every line of prose ran the full pane.
 - **Focus.** A click gives the visual the user's clicks and typing; `Esc` inside it hands focus back to the page.
-- **Overlay.** `v` on the focused chat entry opens its visuals full size, at the first one in the cursor's block when it holds one; `h`/`l` move between them and `Esc` closes.
-  Each visual also carries an expand control, which is the route outside chat.
+- **Overlay.** `v` on the focused chat entry opens its visuals and pictures full size, at the first one in the cursor's block when it holds one; `h`/`l` move between them and `Esc` closes.
+  Each visual also carries an expand control, which is the route outside chat. A picture has none: a click on it opens
+  it, wherever markdown draws it, and does nothing else: in a form's choice it does not pick the choice.
 - **No library.** Agents draw flowcharts as SVG by hand. A Mermaid or chart renderer is one more fence contribution
   later, and any package is the user's per-package ask.
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Settings } from '../contracts/settings';
 import type { Theme } from '../contracts/theme';
-import type { VisualTheme } from '../shared/visual-messages';
+import type { VisualTheme } from '../contracts/visual-frames';
 import { createThemeApplier } from './theme';
 
 function fakeRoot() {

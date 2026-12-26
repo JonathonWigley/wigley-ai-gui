@@ -11,7 +11,7 @@ import {
   RoundError,
   type RoundItemPath,
 } from '../../../contract';
-import { markdownImages } from '../../images';
+import { imagesInText, lookShortfall, shownImages } from '../../images';
 import { BUILT_IN_KIND_SPECS } from '../../../item-kinds';
 import {
   answerResult,
@@ -128,8 +128,9 @@ const SETTLE_AUDIT_DESCRIPTION =
 const LOOK_DESCRIPTION =
   'Send it when the user signs off a look. sign_off is the 1-based choice ' +
   'that approves the look, and approves no action. The summary or context ' +
-  'shows, by absolute path, a reference image whose alt text starts with ' +
-  '"Reference" or "Mock", and a render image.';
+  'shows a reference and a render, each an image by absolute path, the ' +
+  'reference with alt text starting "Reference" or "Mock", or a live html ' +
+  'page holding the comment <!-- Mock --> or <!-- Render -->.';
 
 const RESEARCH_DESCRIPTION =
   "Required from a manager's worker, except on a look sign-off or a " +
@@ -292,7 +293,8 @@ function parseSettleAudit(
 }
 
 // Reads the summary's and context's text only, never the disk, so a saved
-// round re-parses the same.
+// round re-parses the same. A look that names a page file passes unread: the
+// open counts that page (`createLookPages`).
 function parseLook(
   raw: unknown,
   choiceCount: number,
@@ -339,25 +341,10 @@ function parseLook(
       detail: 'Tag the gated action on a question of its own.',
     });
   }
-  const images = [
-    ...markdownImages(summary, null),
-    ...markdownImages(context, null),
-  ];
-  const references = images.filter((image) => image.isReference).length;
-  const renders = images.length - references;
-  if (references < 1 || renders < 1) {
-    throw new RoundError({
-      path: at,
-      problem:
-        `has a look field but shows ${references} Reference or Mock ` +
-        `image${references === 1 ? '' : 's'} and ${renders} render ` +
-        `image${renders === 1 ? '' : 's'} in its summary and context; a ` +
-        'look sign-off shows at least one of each.',
-      detail:
-        'Show the reference as an image whose alt text starts with ' +
-        '"Reference" or "Mock", and each render as another image, both by ' +
-        'absolute path: ![Reference](/abs/ref.png) ![Render](/abs/render.png).',
-    });
+  const shown = [summary, context].map(imagesInText);
+  const short = lookShortfall(shown.flatMap(({ images }) => images));
+  if (short !== null && shown.every(({ isWhole }) => isWhole)) {
+    throw new RoundError({ path: at, ...short });
   }
   return { sign_off: signOff };
 }
@@ -741,8 +728,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
   approvedActions: questionApprovedActions,
   reviewText: questionReviewText,
   research: ({ title, research }) => ({ title, research }),
-  images: (question, homeDir) => [
-    ...markdownImages(question.summary, homeDir),
-    ...markdownImages(question.context, homeDir),
+  images: (question, homeDir, pagePictures) => [
+    ...shownImages(question.summary, homeDir, pagePictures),
+    ...shownImages(question.context, homeDir, pagePictures),
   ],
 };

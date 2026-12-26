@@ -374,7 +374,7 @@
                     "minimum": 1
                   }
                 },
-                "description": "Send it when the user signs off a look. sign_off is the 1-based choice that approves the look, and approves no action. The summary or context shows, by absolute path, a reference image whose alt text starts with \"Reference\" or \"Mock\", and a render image."
+                "description": "Send it when the user signs off a look. sign_off is the 1-based choice that approves the look, and approves no action. The summary or context shows a reference and a render, each an image by absolute path, the reference with alt text starting \"Reference\" or \"Mock\", or a live html page holding the comment <!-- Mock --> or <!-- Render -->."
               },
               "research": {
                 "type": "object",

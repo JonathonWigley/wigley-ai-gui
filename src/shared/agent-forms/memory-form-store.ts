@@ -5,6 +5,7 @@ import {
   autoAnsweredRecord,
   formQueries,
   isFinished,
+  NO_KEPT_PAGES,
   openRecord,
   type SavedAgentForm,
   sentBackEntry,
@@ -32,7 +33,7 @@ export function createMemoryFormStore(
       toolUseId,
       fields = {},
       atOnce = false,
-      pages = {},
+      kept = NO_KEPT_PAGES,
     ) => {
       const record = openRecord(
         owner,
@@ -44,7 +45,7 @@ export function createMemoryFormStore(
         clock,
         randomHex,
         atOnce,
-        pages,
+        kept,
       );
       records.push(record);
       return record;
@@ -56,7 +57,7 @@ export function createMemoryFormStore(
       body,
       toolUseId,
       fields = {},
-      pages = {},
+      kept = NO_KEPT_PAGES,
     ) => {
       const record = autoAnsweredRecord(
         openRecord(
@@ -69,7 +70,7 @@ export function createMemoryFormStore(
           clock,
           randomHex,
           false,
-          pages,
+          kept,
         ),
       );
       records.push(record);

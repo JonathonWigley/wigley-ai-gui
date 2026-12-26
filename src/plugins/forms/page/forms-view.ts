@@ -46,6 +46,7 @@ import defaultLayout from '../layouts/default/layout.js';
 import type { Layout } from '../layouts/layout';
 import { type BoxRef, isBoxInRoundView, isBoxShown } from './boxes';
 import type { FormsContributions } from './contributions';
+import type { PageWidthReports } from './page-widths';
 import {
   type FormsAction,
   type FormsState,
@@ -103,6 +104,8 @@ export interface FormsViewDeps {
   platform: OsName;
   state: LayoutState;
   uiState: UiState;
+  // Hears the widths each round draws a live page at.
+  pageWidths: PageWidthReports;
   timers: Timers;
   drops: Pick<PageDrops, 'addTarget' | 'savePasted'>;
   toast(text: string, tone: ToastTone): void;
@@ -541,6 +544,7 @@ function showRound(
       platform: deps.platform,
       state: deps.state,
       uiState: deps.uiState,
+      pageWidths: deps.pageWidths,
       timers: deps.timers,
       log: deps.log,
     },

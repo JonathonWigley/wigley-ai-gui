@@ -1709,6 +1709,13 @@ function startRouted(setup: RoutedSetup = {}) {
       homeDir: '/home/user',
       alerts: { setOpenCount() {} },
       git: { originRepoName: () => Promise.resolve(null) } as never,
+      visualPictures: {
+        take: (source) =>
+          Promise.resolve({
+            whole: new TextEncoder().encode(source),
+            parts: [],
+          }),
+      },
     },
   });
   if (setup.unansweredPoll === true) {
@@ -4855,6 +4862,42 @@ describe('presenter route', () => {
         action: 'send_back',
       },
     ]);
+    await routed.harness.stop();
+  });
+
+  // Breaks if a look's pages are sent back by the worker's own file or not at
+  // all, or the render's picture is named as a reference.
+  it('sendBackRound_LookOfLivePages_NamesTheMocksPicture', async () => {
+    const routed = startRouted();
+    const mock = '<!-- Mock: shop --><p>mock</p>';
+    const page = (source: string) => `\n\`\`\`html\n${source}\n\`\`\`\n`;
+    const asked = callAskRound(routed.worker, {
+      ...LOOK_ROUND_ARGS,
+      questions: [
+        {
+          ...LOOK_QUESTION,
+          summary: 'Does the popup match the mock?',
+          context: page(mock) + page('<!-- Render --><p>built</p>'),
+        },
+      ],
+    });
+    await vi.waitFor(() => expect(heldRoundId(routed)).not.toBe(''));
+
+    await callTool(routed.presenter, 'send_back_round', {
+      round_id: heldRoundId(routed),
+      looks: [failOf(1)],
+      items: [],
+    });
+    const { rework } = payloadOf(await asked.result) as {
+      rework: { items: { references: string[] }[] };
+    };
+
+    const { references } = rework.items[0];
+    expect(
+      await Promise.all(
+        references.map((path) => routed.harness.files.read(path)),
+      ),
+    ).toEqual([mock]);
     await routed.harness.stop();
   });
 

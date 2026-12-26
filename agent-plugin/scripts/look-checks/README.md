@@ -15,9 +15,8 @@ This hook stops a form whose images cannot be judged before the form opens, so t
 `hook.py` runs on `PreToolUse` for the `auri` server's `ask_round` tool. It reads the markdown fields of the form's
 questions (`summary`, `context`), findings (`finding`), memory reviews (`summary`, `intro`, `rule`, `evidence`,
 `if_discarded`, `replacement`, `sources`) for images, markdown `![alt](path)` and `<img>` alike, whose path is absolute
-after `~` expansion. A page file an html block names by its full path is read as if the block held it, so its images get
-the same checks; a file over 5 MB or that cannot be read is passed over. A field that holds a list, such as a memory
-review's `evidence`, is read through the `text` of each of its items. When a check fails, it denies the call with one
+after `~` expansion. A page file an html block names is read as if the block held it; one over 5 MB or that cannot be
+read is passed over. A field that holds a list, such as `evidence`, is read through the `text` of each item. When a check fails, it denies the call with one
 line per failure under a short opening line, and the agent fixes the images and sends the form again. The checks live in
 `looks.py`.
 
@@ -26,8 +25,8 @@ It runs for every caller, subagents included.
 ## The checks
 
 - **Reference gate** (every time, on questions only): a question with `kind` `design` that shows an image needs its reference beside the
-  render: an image whose alt text starts with `Reference` or `Mock`, or an html mock: an html comment starting
-  `<!-- Mock`, in any case, anywhere in the item's text or in a page file an html block of it names.
+  render: an image whose alt text starts with `Reference` or `Mock`, or an html page whose first label is
+  `<!-- Mock … -->` or `<!-- Reference … -->`, in any case.
 - **Missing** (every time): no file at the path.
 - **Empty** (every time): a zero-byte file.
 - **Tiny** (every time): a PNG under 64 px on its long edge.
@@ -36,7 +35,7 @@ It runs for every caller, subagents included.
 - **Uncropped** (once per heading): under 15% of the thumbnail differs from its background colour, so the image is
   mostly margin. It skips an image whose item shows another, non-reference image (its crops).
 
-An image whose alt text starts with `Reference` or `Mock` gets only the missing and empty checks. Failures list in
+A reference image, and any image inside a labelled page, gets only the missing and empty checks. Failures list in
 form order: questions, then findings, then memory reviews. A once-per-heading check denies a heading once: the resend of the
 same form passes, since the stale and uncropped checks may be wrong, and the reason says so when only those fired.
 The reason keeps under Claude Code's 10,000-character cap on hook text: whole failure lines past it are dropped and

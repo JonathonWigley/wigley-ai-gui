@@ -4,11 +4,17 @@ import { visualHashOf, visualUrl } from '../../shared/visual-url';
 import { decideHeightReport } from './visual-height';
 
 // Each visual's own CSP: inline script and style, `data:` images and fonts,
-// local images and videos on its own scheme (`<img src="/Users/me/a.png">`
+// the frame's own sandbox, so a visual drawn as its own window is held as its
+// frame is, local images and videos on its own scheme (`<img src="/Users/me/a.png">`
 // and `<video src="/Users/me/a.mp4">` resolve there), and no network;
 // `default-src 'none'` covers every fetch directive left out.
 const VISUAL_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: wigley-visual:; media-src wigley-visual:; font-src data:; form-action 'none'; base-uri 'none'";
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: wigley-visual:; media-src wigley-visual:; font-src data:; form-action 'none'; base-uri 'none'; sandbox allow-scripts";
+
+// What a frame of the page never has, denied to a visual drawn as its own
+// window too.
+const VISUAL_PERMISSIONS =
+  'camera=(), microphone=(), display-capture=(), geolocation=(), clipboard-read=(), clipboard-write=(), midi=(), usb=(), serial=(), hid=(), bluetooth=(), payment=(), fullscreen=(), screen-wake-lock=(), idle-detection=(), local-fonts=(), window-management=()';
 
 // Runs in the frame before the visual's own scripts: keeps the root hidden
 // until the page's first theme message and applies each one, measures the
@@ -93,6 +99,7 @@ export function createVisualDocuments(): VisualDocuments {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': VISUAL_CSP,
+          'Permissions-Policy': VISUAL_PERMISSIONS,
         },
       });
     },

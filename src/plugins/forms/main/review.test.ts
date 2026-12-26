@@ -4,6 +4,7 @@ import type {
   AgentFormHolds,
   AgentFormListener,
   AgentFormPresenter,
+  PagePictures,
 } from '../../../contracts/agent-forms';
 import type { Timers } from '../../../contracts/ambient';
 import type {
@@ -188,6 +189,7 @@ function handOff(
     kinds?: readonly MainItemKind[];
     sendBacksUsed?: ReadonlyMap<string, number>;
     sections?: readonly WrittenSection[];
+    pagePictures?: PagePictures;
   } = {},
 ): string {
   return handOffText(options.kinds ?? BUILT_IN_KINDS, {
@@ -199,6 +201,7 @@ function handOff(
     sections: options.sections ?? [],
     savedPath: HAND_OFF_SAVED_PATH,
     homeDir: '/home/user',
+    pagePictures: options.pagePictures ?? {},
     sendBacksUsed: options.sendBacksUsed ?? new Map(),
   });
 }
@@ -269,6 +272,7 @@ describe('handOffText', () => {
     hookLines: readonly string[];
     sendBacksUsed?: ReadonlyMap<string, number>;
     sections?: readonly WrittenSection[];
+    pagePictures?: PagePictures;
     lines: readonly string[];
   }>([
     {
@@ -310,6 +314,38 @@ describe('handOffText', () => {
         '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png · render /r/crop-1.png',
         'Looks:',
         lookLine(1, 'Shop popup', 1),
+        HOOK_LINE,
+        LOOK_NEXT_LINE,
+      ],
+    },
+    {
+      case: 'a look question of two live pages, one with parts',
+      round: () =>
+        roundOf({
+          questions: [
+            lookQuestion('Shop popup', {
+              summary: 'Does it match?',
+              context:
+                '```html\n/w/mock.html\n```\n\n```html\n/w/render.html\n```',
+            }),
+          ],
+        }),
+      hookLines: [HOOK_LINE],
+      pagePictures: {
+        '/w/mock.html': [{ path: '/p/a.png', alt: 'Mock', isReference: true }],
+        '/w/render.html': [
+          { path: '/p/b.png', alt: 'Render', isReference: false },
+          { path: '/p/c.png', alt: 'Render, part 1 of 1', isReference: false },
+        ],
+      },
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        questionLine(1, 'Shop popup'),
+        'Images:',
+        '- question 1 "Shop popup": reference /p/a.png · render /p/b.png · render /p/c.png',
+        'Looks:',
+        lookLine(1, 'Shop popup', 0),
         HOOK_LINE,
         LOOK_NEXT_LINE,
       ],
@@ -586,6 +622,7 @@ describe('handOffText', () => {
       hookLines,
       sendBacksUsed,
       sections,
+      pagePictures,
       lines,
     }) => {
       expect(
@@ -594,6 +631,7 @@ describe('handOffText', () => {
           hookLines,
           sendBacksUsed,
           sections,
+          pagePictures,
         }).split('\n'),
       ).toEqual(lines);
     },
@@ -1237,6 +1275,7 @@ describe('answersHandOffText', () => {
         sections: [],
         savedPath: SAVED_PATH,
         homeDir: '/home/user',
+        pagePictures: {},
         sendBacksUsed: new Map(),
       });
 
@@ -1464,7 +1503,13 @@ function reviewHoldOf(
   const holdRound = (
     formId: string,
     form: Round = roundOf({ questions: [question()] }),
-  ) => review.routing.held({ formId, ownerSessionId: OWNER, form });
+  ) =>
+    review.routing.held({
+      formId,
+      ownerSessionId: OWNER,
+      form,
+      pagePictures: {},
+    });
   const holdAnswers = (
     formId: string,
     form: Round = roundOf({ questions: [question()] }),
@@ -1473,6 +1518,7 @@ function reviewHoldOf(
       formId,
       ownerSessionId: OWNER,
       form,
+      pagePictures: {},
       body: body([answer({ choice: 1 })]),
       answeredAt: 1700.5,
     });

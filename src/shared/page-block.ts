@@ -21,13 +21,36 @@ export function pagePathOf(source: string): string | null {
   return PAGE_PATH.test(text) ? text : null;
 }
 
+// A closed html block: its text, the page file it names (null when it holds the
+// page itself), and its fence lines, `start` and `end`, by index.
+export interface PageBlock {
+  text: string;
+  path: string | null;
+  start: number;
+  end: number;
+}
+
+// The html blocks of `text`, in order.
+export function pageBlocksIn(text: string): PageBlock[] {
+  return fencedBlocks(text.split('\n')).flatMap((block) =>
+    block.closed && block.info.split(/\s+/)[0].toLowerCase() === PAGE_LANGUAGE
+      ? [
+          {
+            text: block.text,
+            path: pagePathOf(block.text),
+            start: block.start,
+            end: block.end,
+          },
+        ]
+      : [],
+  );
+}
+
 // `text` with each closed html block that names a page naming what `rename`
 // returns for its path instead; every other line as it was.
 function renamedPages(text: string, rename: (path: string) => string): string {
   const lines = text.split('\n');
-  for (const { info, start, end, closed, text: body } of fencedBlocks(lines)) {
-    const language = info.split(/\s+/)[0].toLowerCase();
-    const path = closed && language === PAGE_LANGUAGE ? pagePathOf(body) : null;
+  for (const { path, start, end } of pageBlocksIn(text)) {
     if (path !== null) {
       const at = lines.findIndex(
         (line, index) => index > start && index < end && line.includes(path),
@@ -59,6 +82,16 @@ function withStrings(
     );
   }
   return value;
+}
+
+// The html blocks in the strings of `value`, plain JSON data, at any depth.
+export function pageBlocksOf(value: unknown): PageBlock[] {
+  const found: PageBlock[] = [];
+  withStrings(value, (text) => {
+    found.push(...pageBlocksIn(text));
+    return text;
+  });
+  return found;
 }
 
 // Every page file the html blocks in the strings of `value`, plain JSON data,

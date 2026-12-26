@@ -49,6 +49,7 @@ import {
 } from '../../../shared/page/ui/key-anchors';
 import { createSplit, type Split } from '../../../shared/page/ui/split';
 import type { FormsContributions } from './contributions';
+import type { PageWidthReports } from './page-widths';
 import type { BoxRef } from './boxes';
 import { railItems, type RoundState, type TextTarget } from './round-model';
 import { roundInfo } from './kinds/card-parts';
@@ -109,6 +110,8 @@ export interface RoundViewDeps {
   platform: OsName;
   state: LayoutState;
   uiState: UiState;
+  // Hears the widths the round draws a live page at.
+  pageWidths: PageWidthReports;
   timers: Timers;
   log: PluginLog;
 }
@@ -230,6 +233,10 @@ export function createRoundView(
   let picks = pickRoundLayouts(round, shown.user, shown.layouts);
   let builtKinds = round.kinds;
   let parts = build(round, picks);
+  const widthWatch = deps.pageWidths.watch(split.end, () => ({
+    items: parts.itemsPane,
+    capped: parts.pager.slot,
+  }));
 
   const view: RoundView = {
     element: root,
@@ -326,8 +333,9 @@ export function createRoundView(
     },
     resizeTarget: split,
     dispose() {
-      callEach<{ dispose(): void }>([parts, split, keysChange], (each) =>
-        each.dispose(),
+      callEach<{ dispose(): void }>(
+        [parts, split, keysChange, widthWatch],
+        (each) => each.dispose(),
       );
     },
   };

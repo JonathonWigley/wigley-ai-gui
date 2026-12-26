@@ -1,4 +1,4 @@
-import type { ColorScheme } from '../contracts/theme';
+import type { VisualTheme } from '../contracts/visual-frames';
 
 // The messages the page and a visual's frame trade through `postMessage`. The
 // frame's origin is opaque, so each side checks the event's `source` (the
@@ -9,14 +9,6 @@ export const VISUAL_MESSAGES = {
   height: 'wigley-visual:height',
   escape: 'wigley-visual:escape',
 } as const;
-
-// The page's theme as its theme applier wrote it: each custom property in
-// write order (the tokens, then the reduced overrides while transparency is
-// reduced, then the font settings), and the colour scheme.
-export interface VisualTheme {
-  properties: readonly (readonly [name: string, value: string])[];
-  colorScheme: ColorScheme;
-}
 
 // Page → frame, on the frame's load and on every theme change.
 export interface VisualThemeMessage extends VisualTheme {

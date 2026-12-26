@@ -69,6 +69,7 @@ import {
   type HeldRound,
   LOOK_VERDICTS_FILE,
   type MainItemKind,
+  type PageWidths,
   type Round,
   type RoundCards,
   roundErrorOf,
@@ -96,6 +97,7 @@ import { registerDemoSteps } from './demo-steps';
 import { createFormSendBacks, type FormSendBacks } from './form-send-backs';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { createKindRegistry } from './kinds/registry';
+import { createLookPages } from './look-pages';
 import { createLookVerdicts, type LookVerdicts } from './look-verdicts';
 import {
   ROUND_ANSWER_TOOL,
@@ -158,6 +160,13 @@ const ASK_ROUND_RULES: readonly AskRoundRule[] = [
   rawHtmlPage,
   recordIdInText,
 ];
+
+// The widths a form draws a live page at until a page first reports the user's.
+const DEFAULT_PAGE_WIDTHS: PageWidths = {
+  reading: 596,
+  readingBesideWide: 670,
+  wide: 1160,
+};
 
 // The agents' FormsService over the saved-round folder, its calls waiting for
 // the folder's first read, and the layout preview over a FormsService of its
@@ -244,6 +253,11 @@ function createForms(
     files: services.files,
     path: services.paths.join(services.homeDir, FORM_SEND_BACKS_FILE),
   });
+  const roundsDir = services.paths.join(services.homeDir, SAVED_ROUNDS_FOLDER);
+  let pageWidths = DEFAULT_PAGE_WIDTHS;
+  api.channel.handle('pageWidths', (widths) => {
+    pageWidths = widths;
+  });
   const loaded = store.load();
   const presenter = createAgentFormChannelPresenter({
     channel: api.channel,
@@ -308,7 +322,16 @@ function createForms(
       files: services.files,
       paths: services.paths,
       homeDir: services.homeDir,
-      dir: services.paths.join(services.homeDir, SAVED_ROUNDS_FOLDER),
+      dir: roundsDir,
+    }),
+    takePictures: createLookPages({
+      files: services.files,
+      paths: services.paths,
+      homeDir: services.homeDir,
+      dir: roundsDir,
+      pictures: services.visualPictures,
+      widths: () => pageWidths,
+      kinds,
     }),
     defaultDeadlineSeconds,
     timers: services.timers,

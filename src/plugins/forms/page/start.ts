@@ -57,6 +57,7 @@ import {
 import { mountFormsView } from './forms-view';
 import { BUILT_IN_PAGE_KINDS } from './kinds/formats';
 import { createPageKinds } from './kinds/page-kinds';
+import { createPageWidthReports } from './page-widths';
 import { readLayout } from './layout/read-layout';
 import { roundLayoutNames } from './layout/layout-resolver';
 import { presentedRoundOf } from './presented-round';
@@ -235,6 +236,11 @@ function startOverOrigins(
     platform: api.platform.os,
     state: api.state.forLayouts,
     uiState: services.uiState,
+    pageWidths: createPageWidthReports({
+      uiState: services.uiState,
+      send: (widths) => api.channel.invoke('pageWidths', widths),
+      log: services.log,
+    }),
     timers: services.timers,
     drops: api.drops,
     toast: services.toast,

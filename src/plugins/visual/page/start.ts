@@ -20,6 +20,7 @@ import { registerDemoSteps } from './demo-steps';
 import { createHtmlFence } from './html-fence';
 import { readVisualLayout } from './layout/read-visual-layout';
 import { createVisualParts } from './layout/visual-parts';
+import { listenToPictureClicks } from './picture';
 import { createVisualCommands } from './visual-commands';
 import { createVisualOverlay } from './visual-overlay';
 import { createVisualRegistry } from './visual-registry';
@@ -34,8 +35,8 @@ type VisualApi = PageApi<
 // Contributes the live `html` fence to the markdown service while it runs, so
 // every markdown owner draws an agent's html block as a visual through the
 // `visual.layout` layout, and the full-size overlay, which `v` opens on the
-// visuals of the entry `chat.focus` names and each visual's expand control on
-// that visual, and `w` and each visual's widen control flip a visual's width;
+// visuals and pictures of the entry `chat.focus` names, each visual's expand
+// control on that visual and a click on any drawn picture on that picture, and `w` and each visual's widen control flip a visual's width;
 // each live view and the open overlay draw again on each layouts set. A stop
 // closes the overlay and disposes every live view. Registers the visuals' demo
 // step, which shows its session through sessions' `activate`.
@@ -76,6 +77,10 @@ export const visualPagePart: PagePart<typeof visualManifest> = {
       expand: (source) => void api.commands.run(visualExpandCommand, source),
     });
     services.markdown.addFence(fence.contribution);
+    const pictureClicks = listenToPictureClicks(
+      document,
+      (source) => void api.commands.run(visualExpandCommand, source),
+    );
     const sessions = api.dependency(sessionsPageKey);
     registerDemoSteps(services, {
       activate: (sessionId) => sessions.activate(sessionId),
@@ -101,13 +106,18 @@ export const visualPagePart: PagePart<typeof visualManifest> = {
           focus: () => focusSlot.get() ?? null,
           registry,
           overlay,
+          page: document,
           log: services.log,
         }),
         expand: ({ arg }: PageCommandContext<string>) => overlay.open([arg], 0),
       },
       dispose() {
         callEach<() => void>(
-          [() => overlay.close(), () => fence.dispose()],
+          [
+            () => pictureClicks.dispose(),
+            () => overlay.close(),
+            () => fence.dispose(),
+          ],
           (step) => step(),
         );
       },

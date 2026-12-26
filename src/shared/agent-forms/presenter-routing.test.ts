@@ -100,6 +100,7 @@ describe('presenterRouting', () => {
       formId: 'f1',
       ownerSessionId: 'worker',
       form: 'form',
+      pagePictures: {},
       body: 'picked',
       answeredAt: null,
     };

@@ -6,6 +6,7 @@ import type {
   AgentFormSettle,
   HeldAgentAnswers,
   HeldAgentForm,
+  PagePictures,
   ReviewResearch,
 } from '../../../contracts/agent-forms';
 import type { Clock } from '../../../contracts/ambient';
@@ -1097,9 +1098,14 @@ function withVerdictLines(round: Round, judged: readonly JudgedLook[]): Round {
   return { ...round, items: { ...round.items, [kind.spec.id]: questions } };
 }
 
-// The paths of the look question's Reference or Mock images, in order.
-function referencesOf(look: LookQuestion, homeDir: string): string[] {
-  return (look.kind.images?.(look.item, homeDir) ?? [])
+// The paths of the look question's Reference or Mock images, in order, a live
+// page's being those of its pictures.
+function referencesOf(
+  look: LookQuestion,
+  homeDir: string,
+  pagePictures: PagePictures,
+): string[] {
+  return (look.kind.images?.(look.item, homeDir, pagePictures) ?? [])
     .filter((image) => image.isReference)
     .map((image) => image.path);
 }
@@ -1449,7 +1455,7 @@ export function createReviewTools(deps: {
       index: entry.index,
       title: look.title,
       checklist: entry.checklist,
-      references: referencesOf(look, deps.homeDir),
+      references: referencesOf(look, deps.homeDir, call.held.pagePictures),
     }));
     const rework: RoundRework = {
       items: reworkOrder(call.kinds, [...lookItems, ...call.noted]),

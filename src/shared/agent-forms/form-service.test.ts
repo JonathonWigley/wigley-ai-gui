@@ -23,7 +23,11 @@ import { isJsonObject } from '../json';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
 import { posixPaths } from '../paths/posix-paths';
 import { NO_CLAIMS } from './form-owner.test-support';
-import { createFormPages, type KeepFormPages } from './form-pages';
+import {
+  createFormPages,
+  type KeepFormPages,
+  type TakePagePictures,
+} from './form-pages';
 import {
   afterLoad,
   cancelOpenForm,
@@ -124,6 +128,7 @@ function newService(
     autoAnswer?: AgentFormAutoAnswer<TestForm, TestBody, TestPayload>;
     clock?: { now: () => number };
     keepPages?: KeepFormPages;
+    takePictures?: TakePagePictures;
   } = {},
 ) {
   return createAgentFormService({
@@ -315,10 +320,12 @@ describe('a form whose html block names a page file', () => {
   function pageSession(
     routing?: AgentFormRouting<TestForm, TestBody>,
     info?: AgentFormOwnerInfo,
+    takePictures?: TakePagePictures,
   ): AgentFormSession<TestPayload> {
     canWake = true;
     const more = {
       ...(routing === undefined ? {} : { routing }),
+      ...(takePictures === undefined ? {} : { takePictures }),
       keepPages: createFormPages({
         files,
         paths: posixPaths,
@@ -371,6 +378,60 @@ describe('a form whose html block names a page file', () => {
     await session.open(PAGE_ARGS, null, live());
 
     expect(held.map(({ form }) => form)).toEqual([parse(PAGE_ARGS)]);
+  });
+
+  it('takes pictures off the copies, hands them over with the held form and keeps them over a restart', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    const held: HeldAgentForm<TestForm>[] = [];
+    const routing = {
+      ...routingTo({ hold: true, holdAnswers: false }),
+      held: (form: HeldAgentForm<TestForm>) => held.push(form),
+    };
+    const session = pageSession(routing, undefined, {
+      needs: () => true,
+      take: async (args, copies) => ({
+        [PAGE]: [
+          {
+            path: '/shot.png',
+            alt: `${(args as TestForm).heading}: ${await files.read(copies[PAGE])}`,
+            isReference: true,
+          },
+        ],
+      }),
+    });
+    await session.open(PAGE_ARGS, null, live());
+    await store.flushed();
+    files.remove(PAGE);
+    store = newStore();
+    await store.load();
+    await pageSession(routing).collect(null, live());
+
+    const pagePictures = {
+      [PAGE]: [
+        {
+          path: '/shot.png',
+          alt: 'Pick a look: <p>first</p>',
+          isReference: true,
+        },
+      ],
+    };
+    expect(held.map((form) => form.pagePictures)).toEqual([
+      pagePictures,
+      pagePictures,
+    ]);
+  });
+
+  it('opens nothing when a page cannot count', async () => {
+    await files.write(PAGE, '<p>first</p>');
+    const session = pageSession(undefined, undefined, {
+      needs: () => true,
+      take: () => Promise.reject(new Error('draws nothing')),
+    });
+
+    await expect(session.open(PAGE_ARGS, null, live())).rejects.toThrow(
+      'draws nothing',
+    );
+    expect(presenter.shown).toEqual([]);
   });
 
   it('re-attaches the same send, and opens another form once the page changed', async () => {
@@ -2216,7 +2277,14 @@ describe('routing', () => {
       expect(placesOf(presenter.shown)).toEqual(shown);
       expect(routed.held).toEqual(
         isHeld
-          ? [{ formId: id, ownerSessionId: 'app-1', form: parse(NAMING_ARGS) }]
+          ? [
+              {
+                formId: id,
+                ownerSessionId: 'app-1',
+                form: parse(NAMING_ARGS),
+                pagePictures: {},
+              },
+            ]
           : [],
       );
     },
@@ -2691,7 +2759,12 @@ describe('routing', () => {
 
     expect(presenter.shown).toEqual([]);
     expect(held).toEqual([
-      { formId: earlier.id, ownerSessionId: 'app-1', form: parse(NAMING_ARGS) },
+      {
+        formId: earlier.id,
+        ownerSessionId: 'app-1',
+        form: parse(NAMING_ARGS),
+        pagePictures: {},
+      },
     ]);
     expect(payload.outcome).toBe('open');
   });
@@ -2862,6 +2935,7 @@ describe('routing', () => {
       formId: newestSaved(fingerprintOf(NAMING_ARGS)).id,
       ownerSessionId: 'app-1',
       form: parse(NAMING_ARGS),
+      pagePictures: {},
       body: body(note),
       answeredAt: nowMs / 1000,
     };

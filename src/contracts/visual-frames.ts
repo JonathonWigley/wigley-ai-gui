@@ -1,3 +1,13 @@
+import type { ColorScheme } from './theme';
+
+// The page's theme as its theme applier wrote it: each custom property in
+// write order (the tokens, then the reduced overrides while transparency is
+// reduced, then the font settings), and the colour scheme.
+export interface VisualTheme {
+  properties: readonly (readonly [name: string, value: string])[];
+  colorScheme: ColorScheme;
+}
+
 export interface VisualFrame {
   readonly element: HTMLElement;
   dispose(): void;

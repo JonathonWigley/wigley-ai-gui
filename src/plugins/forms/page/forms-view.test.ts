@@ -186,6 +186,7 @@ function formPopupSetup(
     platform: 'macos',
     state: noLayoutState,
     uiState: uiStateOver(new Map()),
+    pageWidths: { watch: () => ({ dispose: () => undefined }) },
     timers: { set: () => 0, clear: () => undefined },
     drops: {
       addTarget: (target) => {
