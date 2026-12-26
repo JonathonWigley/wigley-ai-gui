@@ -3,7 +3,7 @@
 **Contents**
 
 - **Intent** — a fresh reader compares the render with its reference before the user sees it.
-- **What the critic gets** — the reference, the crops, the rubric, and nothing of the worker's account.
+- **What the critic gets** — the reference, the crops, and nothing of the worker's account.
 - **The prompt** — the text to give the critic, filled in.
 - **The verdict** — the lines the critic returns, and what makes a fail.
 - **Recording each round** — the store the app writes from `looks`, the send-back count, and `record.py report`.
@@ -22,7 +22,6 @@ sees the miss.
 - **The renders**: the whole screen once, and each crop the item carries. A crop smaller than about 400 px on its
   long side, or text the critic cannot read, needs a zoomed crop. When the item has none, the critic marks those
   regions Unknown.
-- **The rubric** below, word for word.
 - Nothing of the worker's own words about the render: its summary, rationale and claims stay out of the prompt. A
   critic that reads "the layout matches" agrees with it.
 
@@ -78,10 +77,9 @@ also counts the send-backs, so the count survives a compaction.
 The app is the one writer of the record. Each `looks` entry of an accepted `pass_round` or `send_back_round` call adds
 one line to `~/.agents/wigley-forms/look-verdicts.jsonl`: `at`, `round`, `worker`, `worker_row`, `look` (the item's
 title), `verdict`, `regions` and `action` (`send_back` for a fail entry of a `send_back_round` call, `pass` for every
-other entry). A line with no
-`action`, written before the field existed, reads as `pass`. The send-backs of a look are the fail lines with action
-`send_back` for that worker row and look title, across rounds; the hand-off's Looks line shows the count, and two is
-the most. A title reused by a worker in another session starts again at 0.
+other entry). The send-backs of a look are the fail lines with action `send_back` for that worker row and look title,
+across rounds; the hand-off's Looks line shows the count, and two is the most. A title reused by a worker in
+another session starts again at 0.
 
 `record.py report` joins the recorded verdicts with the user's answer to the item, read from the saved round file
 `~/.agents/wigley-forms/rounds/<round id>.json`. The script is `../scripts/look-critic/record.py` from this `rules`
