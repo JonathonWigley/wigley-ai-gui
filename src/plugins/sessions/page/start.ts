@@ -331,7 +331,18 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
       keys: api.keys,
       timers: api.services.timers,
       harnesses: () => harnesses.all(),
-      panesChanged: () => model.panesChanged(),
+      // A drawer the change left outside the focused pane lets go of the focus,
+      // so `settleDrawerKeys` never gives it back the keys.
+      panesChanged() {
+        const focused = document.activeElement;
+        const isDrawerLeft =
+          view.tabs.drawerHolding(focused) !== null &&
+          view.panes.paneHolding(focused) !== view.panes.focusedPaneId();
+        if (isDrawerLeft) {
+          blurFocusedElement();
+        }
+        model.panesChanged();
+      },
       paneFocused: (paneId) => model.paneFocused(paneId),
       paneKeyFocused: () => keysToFocusedPane(),
       cursorMoved: (row) => logListCursor(row),

@@ -1822,6 +1822,40 @@ describe('the sessions list in the page part', () => {
     await setup.harness.stop();
   });
 
+  // Breaks: the terminal of the session just left taking the keys back.
+  it.each([
+    { case: 'in the same pane', uiState: undefined },
+    { case: 'to one in another pane', uiState: savedSplit('a') },
+  ])('sessionSwitch_FromADrawer_LetsItGo: $case', async ({ uiState }) => {
+    const setup = await startWithList(['s1', 's2'], 's1', uiState);
+    const shownS2 = setup.addTab('s2');
+    const element = document.createElement('div');
+    const focusDrawer = vi.fn(() => element.focus());
+    setup.exports
+      .addDrawer('s1', {
+        id: 'drawer',
+        scope: 'drawers.drawer',
+        element,
+        shown: () => undefined,
+        focus: focusDrawer,
+      })
+      .open({ focus: true });
+    await settle();
+    focusDrawer.mockClear();
+
+    setup.exports.activate('s2');
+    setup.harness.changeBase('chat.chat');
+    setup.harness.state.publish(coreScopeSlot).set('chat.chat');
+    await settle();
+
+    expect(setup.exports.shownSessionId()).toBe('s2');
+    expect(document.activeElement).toBeNull();
+    expect([shownS2.mock.calls.length, focusDrawer.mock.calls.length]).toEqual([
+      1, 0,
+    ]);
+    await setup.harness.stop();
+  });
+
   // Breaks: a click out of the terminal leaving its keys in force, so Enter in
   // the chat box adds a line; or a view shown over the focused terminal taking
   // its keys, so Esc no longer leaves it.
