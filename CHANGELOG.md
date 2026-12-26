@@ -10,6 +10,12 @@ changes for the user.
 
 - With the presenter on, the form tool and the forms skill send agents to the presenter's start note for what background a question holds.
 
+## 1.150.0 — 2026-12-26
+
+### Changed
+
+- A manager no longer starts subagents, watches or background commands: the call is refused with a line that sends the job to a worker, so an idle manager has nothing of its own running and `/restart` does not wait on it. Its checks, research and look reviews go to workers.
+
 ## 1.149.0 — 2026-12-26
 
 ### Added

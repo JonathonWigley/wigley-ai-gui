@@ -40,9 +40,8 @@ builds none of it.
 ## Other routes
 
 - `rule`: close its card once the rule is recorded or declined (`recording-rules.md`).
-- `research`: start a subagent that can edit files, since a reader cannot, to fill the draft `research new` makes. When it
-  reports, run `research file` on the draft before its answer goes into a form, a ruling or a brief: a finding left
-  unfiled is missed by the next search.
+- `research`: start a `docs` worker, which files its report (`research file`) before it answers: a finding left unfiled
+  is missed by the next search.
 - `correction`: add it with `--corrects <earlier id>`; the earlier card keeps its request and, when it was closed,
   reopens as not started.
 - `park`: an idea with no action yet, `intake park <ledger> <id> --why "<why>"`.

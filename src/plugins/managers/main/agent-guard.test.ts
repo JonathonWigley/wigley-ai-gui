@@ -11,6 +11,7 @@ import {
   GUARDED_COMMANDS,
   LOOKUP_COMMANDS,
   LOOKUP_NUDGE,
+  OWN_RUN_REFUSAL,
   WRITE_REFUSAL,
 } from './agent-guard';
 
@@ -113,7 +114,7 @@ describe('createAgentGuard', () => {
   // Breaks if a manager's history-writing git run, `wigley-push` or transport passes, a read-only git run or a quoted
   // `git push` is refused, a domain-file commit is refused or one reaching outside its domain passes, an edit in a
   // clone or worktree outside the manager's domains passes, an edit in a domain folder by either spelling or a scratch
-  // edit outside every repo is refused, a worker is refused anything, or the Agent call's background answer changes;
+  // edit outside every repo is refused, a worker is refused anything, or a manager's own run passes;
   // or if a commit exemption holds for a pathspec before `--`, a widening flag, a cd or `-C` folder outside the domain,
   // a pathspec only the shell spells out, another repo or a symlink out of the domain, a redirection reads as a
   // pathspec, a joined `-S` or `-u` value reads as flags, `~/` is not read as home, a lookup failure or a malformed
@@ -410,15 +411,26 @@ describe('createAgentGuard', () => {
       reply: {},
     },
     {
-      case: "the manager's Agent call",
-      request: { mode: 'agent' },
-      reply: { background: true },
+      case: "the manager's own run",
+      request: { mode: 'own-run' },
+      reply: { refuse: OWN_RUN_REFUSAL },
     },
     {
-      case: "a worker's Agent call",
+      case: "a worker's own run",
       sessionId: 'w',
-      request: { mode: 'agent' },
-      reply: { background: false },
+      request: { mode: 'own-run' },
+      reply: {},
+    },
+    {
+      case: 'a command left running with &',
+      request: bash('nohup npm test > out.log 2>&1 &'),
+      reply: { refuse: OWN_RUN_REFUSAL },
+    },
+    {
+      case: "a worker's command left running with &",
+      sessionId: 'w',
+      request: bash('npm test &'),
+      reply: {},
     },
   ])('agentGuard_RefusesManagerRepoWork: $case', async (row) => {
     const guard = createAgentGuard({

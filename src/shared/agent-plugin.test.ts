@@ -161,7 +161,7 @@ describe('the agent plugin folder', () => {
     },
     {
       event: 'PreToolUse',
-      matcher: 'Agent',
+      matcher: 'Agent|Monitor',
       script: 'scripts/agent-guard/hook.py',
       mode: '',
       timeout: 5,

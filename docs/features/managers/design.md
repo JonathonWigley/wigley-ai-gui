@@ -977,7 +977,7 @@ managers plugin supplies the reviewer through the presenter route and reads the 
 
 The manager acts through three commands run with `run_command` and `session` the worker's row: `workflow.approveReview`,
 `workflow.sendBackReview` (at most 2 per plan file) and `workflow.handReviewToUser`; they run with no Allow
-(§ Sessions and workflow with no Allow). The manager never blocks on the worker (D33): the hold waits with no countdown,
+(§ Sessions and workflow with no Allow). The manager never blocks on the worker (D225): the hold waits with no countdown,
 survives the manager's stop and an app restart, and ends through the manager's commands, the user's own Clear & build
 or Build in new session (which records a `stage-released` event for the manager), the worker leaving the stage, or an
 unlink. The manager's steps are `agent-plugin/rules/manager-reference/reviewing-plans.md` § A held plan.
@@ -1195,16 +1195,18 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   still knows no manager.
 - **Stop hooks**: the manager has three Stop hooks, each its own hook and script: the completion check (The
   completion check), the route gate (Capture and the route gate) and the hold reminder (The stop hold).
-- **The agent guard**: a PreToolUse hook on `Agent`, `Bash`, the file-edit tools and the lookup tools (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
-  asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
-  For a real manager the handler answers `background: true`, and the hook rewrites the call to
-  `run_in_background: true`, so no subagent holds the manager's turn (managers/D33). A worker, a demo manager and an
-  unlinked session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
+- **The agent guard**: a PreToolUse hook on `Agent`, `Monitor`, `Bash`, the file-edit tools and the lookup tools
+  (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only) asks the `managers` handler `managers.agentGuard`.
+  It denies a real manager's Agent, Monitor and background Bash call, a command left running with `&` included, with the
+  handler's `refuse` text, which sends the job to a worker, so nothing of a manager's runs between messages. An `&` whose
+  shell then runs a bare `wait` passes, since the call ends with its commands. The manager role's settings are the main
+  block: they turn those tools off at the process start and stop a command at two minutes, with no app needed. The guard
+  covers a session made a manager while it runs, where no time limit on a foreground command applies and web search
+  still runs, counted as a lookup. It alone catches an `&`, in every manager. A worker, a demo manager and an unlinked
+  session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
   environment holds `WIGLEY_SESSION_WORKER`, set by the worker role at its process start, asks nothing unless its row is
   in `manager-rows.json`, the list of real managers' row ids the app writes to its endpoint folder
-  (`manager-rows-file.ts`), so a row tagged manager mid-run is guarded without a restart. The hook sets no
-  permission decision, so auto mode refuses the moved call once and the manager re-sends it with the quoted input,
-  which then runs in the background: the user chose to keep auto mode's review of the launch over saving that retry.
+  (`manager-rows-file.ts`), so a row tagged manager mid-run is guarded without a restart.
   The same hook, on `Bash` and on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, asks for a real manager's main
   agent too, and denies the call with the handler's `refuse` text. On `Read`, `Grep`, `Glob`, `WebSearch` and `WebFetch`
   the hook asks in `lookup` mode, and a Bash run of a lookup program asks in `bash` mode, so its refusal check still
@@ -1228,7 +1230,8 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   demo manager and an unlinked session are never refused. Known limits: a program word split by quotes (`g''it push`), a
   wrapper (`env`, `command`, `sh -c`), a repo change made through a Bash file write (`sed -i`, a redirect, `cp`) and a
   git subcommand outside the list (`branch -f`, `tag`, `stash`) are not caught; the manager rules still say every repo
-  change goes to a worker.
+  change goes to a worker. Nor is a command detached inside a quoted script or a substitution (`bash -c 'a &'`,
+  `$(a &)`) or by its own program (`screen -dm`).
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 

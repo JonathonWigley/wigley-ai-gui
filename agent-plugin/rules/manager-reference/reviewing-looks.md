@@ -9,10 +9,10 @@
 A look item is a question with a `look` field; the hand-off's Looks block lists each one. Review the form's other items by
 `reviewing-forms.md`.
 
-1. Start the critic for each look item, with the inputs and prompt in [look-critic.md](../look-critic.md). The Images
+1. Start a critic worker for each look item, by [look-critic.md](../look-critic.md) § What the critic gets. The Images
    block gives the reference and render paths.
 2. Put each critic's report in the `looks` argument of the call that ends the review, one entry per look item:
-   `index` (the question's 1-based number) and `report` (the critic's final message, whole and unedited). The app
+   `index` (the question's 1-based number) and `report` (the critic's report file, whole and unedited). The app
    reads the verdict, the `REGIONS` line and the checklist from the report, refuses a report not in the critic's
    shape, and records each entry (look-critic.md, Recording each round), so you record nothing by script. Never
    summarise or reword the critic's lines: the user and the worker see them as the critic wrote them.

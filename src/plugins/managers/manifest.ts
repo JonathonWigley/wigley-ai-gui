@@ -232,7 +232,7 @@ export const managersManifest = definePlugin({
     lookupNudgeAfter: {
       label: 'Manager lookup nudge',
       description:
-        "How many lookups (reads, greps, searches) a manager's main agent makes in one turn before the agent guard reminds it, once, to hand the question to a worker or a background agent. 0 sends none.",
+        "How many lookups (reads, greps, searches) a manager's main agent makes in one turn before the agent guard reminds it, once, to hand the question to a worker. 0 sends none.",
     },
     staleCardHours: {
       label: 'Stale card hours',

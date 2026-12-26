@@ -935,11 +935,9 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     `WIGLEY_SESSION_WORKER` (the worker role's `claude.settings.json` sets it), unless `manager-rows.json` in the
     endpoint folder, `{ "rows": [str] }`, lists its `WIGLEY_SESSION_ROW`: the app writes its managers' row ids there,
     so a session tagged manager while its process runs is guarded:
-    - on `Agent`, request `{ "mode": "agent" }`, reply `{ "background": bool }`: for `background: true` it prints a
-      PreToolUse `updatedInput` holding the call's input with `run_in_background: true`. It asks only on an Agent
-      call whose `run_in_background` is not already true.
-    - on `Bash`, request `{ "mode": "bash", "command": str, "cwd": str }` (`cwd` from the hook input), asked only when
-      the command holds `git`, `wigley-push`, `transport` or a lookup program (`cat`, `head`, `tail`, `sed`, `grep`,
+    - on `Agent`, `Monitor`, and `Bash` with `run_in_background` true, request `{ "mode": "own-run" }`.
+    - on any other `Bash`, request `{ "mode": "bash", "command": str, "cwd": str }` (`cwd` from the hook input), asked
+      only when the command holds a lone `&`, `git`, `wigley-push`, `transport` or a lookup program (`cat`, `head`, `tail`, `sed`, `grep`,
       `rg`, `find`, `ls`, `wc`, `jq`, `transcript-recall`, `transcript-search`, `research`, `decision`, `intake`) as a
       whole word; the app's command matcher decides.
     - on `Edit`, `Write` and `MultiEdit` (`tool_input.file_path`) and `NotebookEdit` (`tool_input.notebook_path`),
@@ -947,7 +945,7 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     - on `Read`, `Grep`, `Glob`, `WebSearch` and `WebFetch`, request `{ "mode": "lookup" }`, which counts the call
       as a lookup of the manager's turn.
 
-    The `bash` and `write` reply is `{ "refuse"?: str }`: a non-blank `refuse` prints a PreToolUse
+    The `own-run`, `bash` and `write` reply is `{ "refuse"?: str }`: a non-blank `refuse` prints a PreToolUse
     `permissionDecision: "deny"` with it as `permissionDecisionReason`. A `lookup` or `bash` reply may instead carry
     `{ "nudge"?: str }`: a non-empty `nudge` prints a PreToolUse `additionalContext` with it and decides nothing, so
     the call runs. Any other reply prints nothing. Every request

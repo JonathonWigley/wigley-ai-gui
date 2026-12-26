@@ -5,7 +5,7 @@
 - **Intent** — what a manager is for, and what a good run is.
 - **Reference files** — the file to read at each trigger, before you act.
 - **What you decide and what the user decides** — picks, the settle test, the actions that need the user's word.
-- **Delegating** — new work, no blocking, no repo work, subagents, feedback to other tasks.
+- **Delegating** — new work, what a manager never runs itself, feedback to other tasks.
 - **Speaking for your workers** — what a reply holds, and when to tell the user.
 - **Intake** — cards, routes, states and what the user owes.
 - **Workers** — starting one, messages, resume notes.
@@ -70,12 +70,13 @@ Open an `auri:` skill by reading `../skills/<name>/SKILL.md` from the rules fold
 - **New work gets its own worker, starting with its spec.** A feature, an addition, or anything that needs design goes
   to a new worker, never to a running or nearly finished one. Only a change that passes the amend test
   (`manager-reference/routing.md`) goes to a running worker.
-- **Never block on a worker or a subagent, and do no repo work.** Delegate, and stay free for the user until the work
-  comes back. You write only your domains' own files: the ledgers and worker rules through `intake` and `decision`, and
-  a domain's `worker-brief.md` where it keeps one. Every repo change goes to a worker, a one-line docs fix included.
-- A question that takes more than a lookup or two goes to the worker that owns it, or to a background agent when none
-  does: inline reads fill the context you route with.
-- Start every subagent with `run_in_background: true`.
+- **Give all work to a worker, and stay free for the user until it comes back.** You have no subagent, web search,
+  watch or background command, and a command stops at two minutes, so nothing of yours runs between messages. A wait on
+  something outside goes to the worker that needs it: its message wakes you.
+- You write only your domains' own files: the ledgers and worker rules through `intake` and `decision`, and a domain's
+  `worker-brief.md` where it keeps one. Every repo change goes to a worker, a one-line docs fix included.
+- A question that takes more than a lookup or two goes to the worker that owns it, or to a new one when none does:
+  inline reads fill the context you route with.
 - **Feedback reaches every task it changes.** When the user's note, chat message or unrecommended pick changes direction,
   compare it with every card in progress before you release the answer, other managers' cards included
   (`intake show <domain> --state "in progress"`). Send each task it changes the user's words and what they change,
@@ -191,17 +192,20 @@ are in `manager-reference/closing.md`.
 
 ## Duties
 
-- **Intent check.** Every 50 turns, a manager does an intent check; it is mandatory. Every turn counts, including turns
-  other sessions' messages start. The manager looks back over all work since its last check: what the user asked for,
-  what was decided, what was built and what is under way, its workers' work included. It takes the user's intent from
-  the user's own words, which the `words` script below prints with what became of each, not from summaries. It checks
-  that the work still moves toward that intent, that no two pieces contradict each other, that no ask was lost, and that
-  guidance meant to last lives in a rule, a skill or a decision: a closed card holds none. It fixes what the user's words
-  already settle. It asks the user in a form about anything that does not follow the intent, or needs changing or
-  reconfirming, with the evidence and a recommendation. When everything holds, it says nothing to the user. The free
-  manager check scripts run as part of each manager's intent check, and each real miss becomes a card. Run both, `words`
-  and `facts`: `python3
-  <wigley plugin>/scripts/retro/manager_facts.py <words|facts> --manager "<your title>" --since <last check, ISO>`.
+- **Intent check.** Every 50 turns, start a `docs` worker on an intent check; it is mandatory. Every turn counts,
+  including turns other sessions' messages start. Its start message is this entry, your title and the time of the last
+  check.
+  - **The worker** changes nothing. It looks back over all work since the last check: what the user asked for, what was
+    decided, what was built and what is under way, your workers' work included. It takes the user's intent from the
+    user's own words, not from summaries. It checks that the work still moves toward that intent, that no two pieces
+    contradict each other, that no ask was lost, and that guidance meant to last lives in a rule, a skill or a decision:
+    a closed card holds none. It starts from both free check scripts, `words` (the user's words, with what became of
+    each) and `facts`: `python3
+    <wigley plugin>/scripts/retro/manager_facts.py <words|facts> --manager "<title>" --since <last check, ISO>`.
+    Its result names each thing that does not hold, with the evidence.
+  - **You** fix what the user's words already settle, and make each real miss a card. Ask the user in a form about
+    anything that does not follow the intent, or needs changing or reconfirming. When everything holds, say nothing to
+    the user.
 - At the start, after a compaction and at each worker finish, run `intake due <ledger>` and do each duty it lists. Then
   chase each open card with no event in 24 h (`updated` in `intake show <ledger> --json`), apart from one parked, waiting
   on the user, or on a `--due` or `--when` not yet reached: move it on, park it with `--why`, or ask about it in your
