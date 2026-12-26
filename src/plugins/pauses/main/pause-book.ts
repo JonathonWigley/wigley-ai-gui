@@ -48,7 +48,9 @@ export interface PauseBookDeps {
 
 interface OpenEntry {
   agentIds: readonly string[];
-  sleptMs: Map<string, number>;
+  // Each agent's sleeps since the pause began. One that came after its end can
+  // be among them: an end is sometimes found late.
+  sleeps: Map<string, Slept[]>;
 }
 
 interface Row {
@@ -108,7 +110,7 @@ export function createPauseBook(deps: PauseBookDeps): PauseBook {
       const entry: OpenEntry = {
         agentIds:
           holdsUp === 'main' ? [MAIN_AGENT_ID] : deps.agentsOf(sessionId),
-        sleptMs: new Map(),
+        sleeps: new Map(),
       };
       row.open.add(entry);
       return {
@@ -121,10 +123,13 @@ export function createPauseBook(deps: PauseBookDeps): PauseBook {
             if (rows.get(sessionId) !== row) {
               return;
             }
-            const lasted = endedAt - at;
-            const msWithout = (sleptMs: number) =>
-              Math.max(0, lasted - sleptMs);
             const { agentIds } = entry;
+            const msOf = (agentId: string) => {
+              const sleptMs = (entry.sleeps.get(agentId) ?? [])
+                .filter(({ from }) => from < endedAt)
+                .reduce((sum, { ms }) => sum + ms, 0);
+              return Math.max(0, endedAt - at - sleptMs);
+            };
             close(
               row,
               {
@@ -133,11 +138,14 @@ export function createPauseBook(deps: PauseBookDeps): PauseBook {
                 why,
                 startedAt: at,
                 endedAt,
-                pausedMs: msWithout(Math.max(0, ...entry.sleptMs.values())),
+                pausedMs: Math.min(
+                  Math.max(0, endedAt - at),
+                  ...agentIds.map(msOf),
+                ),
                 resetsAt,
                 agentIds,
               },
-              (agentId) => msWithout(entry.sleptMs.get(agentId) ?? 0),
+              msOf,
             );
           });
         },
@@ -147,14 +155,15 @@ export function createPauseBook(deps: PauseBookDeps): PauseBook {
     sleepers(sessionId, agentIds, why) {
       const row = rowOf(sessionId);
       const openThen = [...row.open];
-      return ({ from, to, ms }) => {
+      return (slept) => {
+        const { from, to, ms } = slept;
         if (rows.get(sessionId) !== row) {
           return;
         }
-        for (const { agentIds: heldUp, sleptMs } of openThen) {
+        for (const { agentIds: heldUp, sleeps } of openThen) {
           for (const agentId of heldUp) {
             if (agentIds.includes(agentId)) {
-              sleptMs.set(agentId, (sleptMs.get(agentId) ?? 0) + ms);
+              sleeps.set(agentId, [...(sleeps.get(agentId) ?? []), slept]);
             }
           }
         }

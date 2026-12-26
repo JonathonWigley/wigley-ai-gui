@@ -467,6 +467,24 @@ describe('pausesMainPart on a stopped or refused turn', () => {
     );
   });
 
+  it('takes no sleep off a stop that came after the agent resumed', async () => {
+    const pauses = startPauses();
+    pauses.event('turnStarted');
+    pauses.harness.emit('chat.turnInterrupted', { sessionId: ROW });
+    pauses.event('turnEnded');
+    pauses.pass(300_000);
+    pauses.event('turnStarted');
+    await pauses.sleep(NIGHT_MS);
+    pauses.startTool('t1');
+
+    expect(await pauses.endTool('t1')).toBe(
+      [
+        'Paused 5m 00s: the user stopped you.',
+        'Paused 15m 25s: the Mac was asleep.',
+      ].join('\n'),
+    );
+  });
+
   it('ends a limit when the agent works again, though chat still shows it', async () => {
     const pauses = startPauses();
     pauses.event('turnStarted');

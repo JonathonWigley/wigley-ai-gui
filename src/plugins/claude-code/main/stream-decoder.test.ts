@@ -1579,6 +1579,7 @@ describe('createStreamDecoder', () => {
       lines: [
         messageStart('m1'),
         apiRetry(1, 529),
+        line(assistantEvent('m1', [{ type: 'text', text: 'ok' }])),
         messageDelta('end_turn'),
         messageStart('m2'),
       ],

@@ -252,6 +252,10 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
       event: AgentEvent,
       isReplayed: boolean,
     ) {
+      // It can come after the row closed, whose record is gone.
+      if (event.type === 'sessionEnded') {
+        return;
+      }
       const pauses = pausesOf(sessionId);
       switch (event.type) {
         case 'turnStarted':

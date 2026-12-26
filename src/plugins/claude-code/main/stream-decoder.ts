@@ -297,15 +297,21 @@ function isMainModelReply(event: Json, message: Json): boolean {
   );
 }
 
-function isProviderReply(event: Json): boolean {
+// The id of the provider's reply that the line opens or carries a block of;
+// null for any other line, a reply Claude made up included.
+function providerReplyId(event: Json): string | null {
   if (event.type === 'stream_event') {
-    return asJson(event.event).type === 'message_start';
+    const inner = asJson(event.event);
+    return inner.type === 'message_start'
+      ? asString(asJson(inner.message).id)
+      : null;
   }
-  return (
+  const message = asJson(event.message);
+  const isReply =
     event.type === 'assistant' &&
-    asJson(event.message).model !== SYNTHETIC_MODEL &&
-    event.is_api_error_message !== true
-  );
+    message.model !== SYNTHETIC_MODEL &&
+    event.is_api_error_message !== true;
+  return isReply ? asString(message.id) : null;
 }
 
 // The text of a message's text content, a string or text blocks.
@@ -462,6 +468,8 @@ export function createStreamDecoder(
   let turnApiError: Json = {};
   let limitResetsAt: number | null = null;
   let isFailingRequests = false;
+  // The last reply of each agent, by the call that started it, '' the main one.
+  const lastReplyIds = new Map<string, string>();
   // The model of the main conversation's last reply, whose context window a
   // result reports.
   let lastMainModel: string | null = null;
@@ -1112,7 +1120,15 @@ export function createStreamDecoder(
       });
       return;
     }
-    if (isFailingRequests && isProviderReply(event)) {
+    const replyId = providerReplyId(event);
+    if (replyId === null) {
+      return;
+    }
+    // A reply begun before the failure goes on arriving through it.
+    const parentCallId = asString(event.parent_tool_use_id);
+    const isNewReply = lastReplyIds.get(parentCallId) !== replyId;
+    lastReplyIds.set(parentCallId, replyId);
+    if (isFailingRequests && isNewReply) {
       isFailingRequests = false;
       out.agentEvents.push({ type: 'requestsRecovered' });
     }
