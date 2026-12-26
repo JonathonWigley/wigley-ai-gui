@@ -6,6 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Docs index: every load of a doc is kept in `~/.agents/wigley-docs/loads.db`, also after Claude Code deletes the transcript.
+- Docs index: `docs_index.py usage --days <N> --doc-list <file>` prints how many runs loaded each doc, by role, manager area and project.
+
+### Changed
+
+- Docs index: `loads.db` replaces the `loads.json` cache. An existing `loads.json` is imported, then removed.
+
 ## 1.145.0 — 2026-12-25
 
 ### Added
