@@ -570,7 +570,9 @@ export interface ChatSessions {
   // The texts `recordTyped` kept for the row, oldest first, those before a
   // clear included; [] for a row chat does not hold.
   userTyped(sessionId: string): readonly string[];
-  // Adds an app notice to the session's entries, as harness entries travel.
+  // Adds an app notice to the session's entries, as harness entries travel. For
+  // answering a command the user typed: a chat-only row draws it even inside a
+  // turn mail alone started.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   stopTask(sessionId: string, taskId: string): boolean;
   findTask(
@@ -634,13 +636,13 @@ export interface ChatSessions {
   // waits with the info notice `Restart waits for background work and
   // permission cards to finish`, queued messages go at idle as usual, and it
   // runs at the first idle the row is busy with none of these. A second one
-  // while a restart waits adds the notice of what it waits on again; while one
-  // runs it only logs. From its start until its compaction
+  // while a restart waits adds the notice of what it waits on again, or runs
+  // it when nothing keeps the row busy any more; while one runs it only logs.
+  // From its start until its compaction
   // begins, a send queues and nothing writes. The compaction's `done` end
   // adds the info notice `Session restarted: current rules loaded`; any other
-  // end, or a compaction that does not start, adds the error notice
-  // `Restarted, but the compaction failed: the old rules are still loaded
-  // (<outcome or reason>)`; queued messages then go out as after any
+  // end, a compaction that does not start and a restart that runs none add the
+  // info notice `restartedText` words; queued messages then go out as after any
   // compaction. A row with no conversation to resume (no host id, a clear
   // pending, nothing sent) gets the info notice `Nothing to restart: this
   // session's next start loads the current rules`. A start that throws rests
@@ -9778,10 +9780,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     if (session.restart !== null) {
+      const isWaiting = session.restart.stage === 'pending';
+      if (isWaiting && !isBusyForRestart(session)) {
+        // Its background work ended at idle and no turn followed.
+        runPendingRestart(session);
+        return;
+      }
       log(
         `restart for session ${sessionId} ignored: a restart already waits or runs`,
       );
-      if (session.restart.stage === 'pending') {
+      if (isWaiting) {
         answerRestartWaits(session);
       }
       return;
@@ -9843,7 +9851,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // its own: a restart they kept waiting runs now when the row's process is
   // idle. Background work ending does not: Claude usually runs a turn of its
   // own on a task's notification or a subagent's hand-back, and the idle after
-  // it runs the restart; when none follows, the next turn's idle runs it.
+  // it runs the restart; when none follows, the next turn's idle or a second
+  // `/restart` runs it.
   function runPendingRestartAtIdle(session: HeldSession) {
     const isIdle =
       session.process !== null &&

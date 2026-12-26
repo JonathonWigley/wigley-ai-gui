@@ -8,8 +8,8 @@ changes for the user.
 
 ### Fixed
 
-- `/restart` typed in a manager's chat always shows its answer, also while the manager works on its workers' messages; so do `/restart-all` and `/status`.
-- `/restart` typed again while a restart waits shows what it waits on again, instead of nothing.
+- `/restart` typed in a manager's chat shows its notices also while the manager works on its workers' messages; so do `/restart-all`, `/status` and `/logout`.
+- `/restart` typed again while a restart waits shows what it waits on again, or restarts now when nothing keeps the session busy any more, instead of doing nothing.
 
 ## 1.148.2 — 2026-12-26
 

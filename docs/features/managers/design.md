@@ -1182,7 +1182,7 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   its transcript draws no mailbox row (the demo step's managers hide none). A row tagged a manager hides them from the
   tag on, and an untagged row draws them again. A worker's chat draws each delivered message as a collapsed row with
   its sender tag (`docs/features/mailbox/design.md` § What the user sees). A hiding row also draws nothing of a turn
-  that mailbox messages alone started, and its end marks nothing, so a worker message that needs nothing of the user
+  that mailbox messages alone started but the exceptions in `docs/features/agent-chat/design.md`, and its end marks nothing, so a worker message that needs nothing of the user
   leaves nothing in the manager's chat. The manager answers its workers with `send_message`, so its answers show in
   Messages. A `tell_user` call is the exception.
 - **Telling the user**: a manager's main agent calls the `auri` server's `tell_user` with markdown `text` once when
