@@ -1,6 +1,6 @@
 # 01 — Readings: time asleep and failed requests
 
-Status: not started
+Status: done
 Rung: hard · adds `SystemStats.asleepMs` and two agent events that 02 uses
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
@@ -26,5 +26,8 @@ Decisions:
 ## Checks
 
 - C1: the Mac adapter turns the clocks' difference into ms and rejects on a failed command · shown by: a case in `mac-system-stats.test.ts` over a fake runner, and one real reading compared with the precondition's command
+  Proof: mac-system-stats.test.ts: 925.4567 s gives 925457 ms, and a failed python3 rejects; one real reading 770075986 ms beside the command's 770075.98599 s
 - C2: retries, then a reply, give one `requestsFailing` and one `requestsRecovered` in that order, and a status 529 gives `provider` · shown by: cases in `stream-decoder.test.ts`, which fail with the decoder change removed
+  Proof: decode_FailedRequests_* in stream-decoder.test.ts; all 4 fail with the tracking call removed
 - C3: a turn that gives up after its retries sends no `requestsRecovered` · shown by: a case in `stream-decoder.test.ts` whose lines hold the synthetic API-error `assistant` line before the `result`
+  Proof: decode_FailedRequests_* case 'given up, then the next turn replies': requestsFailing and turnEnded only

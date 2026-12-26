@@ -58,14 +58,14 @@ Changed: the agent event type and its Claude adapter, `SystemStats` and its adap
 Critical path: 01 → 02 → 04
 
 ### Wave 1
-- [ ] [Readings: time asleep and failed requests](01-readings.md)
-- [ ] [The tool hook](03-tool-hook.md)
+- [x] [Readings: time asleep and failed requests](01-readings.md)
+- [x] [The tool hook](03-tool-hook.md)
 
 ### Wave 2
-- [ ] [The pauses plugin](02-pauses-plugin.md) — after 01, 03
+- [x] [The pauses plugin](02-pauses-plugin.md) — after 01, 03
 
 ### Wave 3
-- [ ] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
+- [x] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
 - [ ] [Final verification](05-final-verification.md)
 
 ## Hand-off
@@ -77,12 +77,23 @@ as a reply, and C3's lines) and in 02 (a block closes an open network pause).
 
 ## Run log
 
-Review base: 
+Review base: 81325072af895f42f42a51ced875893962f1a2cc
 
 ### Groups
+- 01 · hard · d555155cf · 236 tests passed in the two files · concerns: no real api_retry output was captured: the lines follow the plan's field list
+- 03 · standard · b8cc5a8f2 · 3 Python tests passed; the hook list test passes at 04e98f81d · concerns: one Python start, about 45 ms, after every tool call
+- 02 · deep · 04e98f81d · 24 tests passed · concerns: a limit and a user stop that overlap are both told in full
+- 04 · standard · 52de97b18 · docs only · concerns: none
 ### Contract changes
 ### Rulings
+- asleepMs rounds to whole ms and rejects when python3 prints no number · group 01
+- a pause that ended in a replay is not told: when it ended is unknown · group 02
+- growth under 1 s is no sleep, and a reading over 3 s counts as failed: the hook gives up at 5 s · group 02
+- a block starts once chat marks the row blocked, at the refusal's time, so a refused note or swap turn is no pause · group 02
 ### Fixes in place
+- src/shared/agent-plugin.test.ts — the pinned hook list lacked the new hook — two rows added · group 03
 ### Review depth
+- second bug hunt: yes · lifecycle, async readings and a shared contract (High)
 ### Review rounds
+- Round 1 · 52de97b18 · reading
 ### Test gate

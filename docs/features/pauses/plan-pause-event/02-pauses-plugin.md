@@ -1,6 +1,6 @@
 # 02 — The pauses plugin
 
-Status: not started
+Status: done
 Rung: deep · session lifecycle events, async sleep readings and two outlets share one record
 Wave: 2 · Depends on: 01, 03 (both list `README.md`)
 Plan: [plan.md](plan.md)
@@ -78,10 +78,18 @@ Decisions:
 ## Checks
 
 - C1: a Bash call slept through for 925 s of 926 answers `Paused 15m 25s: the Mac was asleep. This command ran for 1s.`, and the same agent's next call answers nothing · shown by: a case in `start.test.ts` through the hook handler
+  Proof: start.test.ts: tells the call that was slept through, with how long it ran, and once
 - C2: with a main agent and a subagent running, each is told of the sleep on its own next call, and an idle session is told nothing · shown by: cases in `start.test.ts`
+  Proof: start.test.ts: tells each running agent on its own next call, and an idle session nothing
 - C3: many short sleeps in one call add up to one line, and under a minute says nothing · shown by: cases in `start.test.ts`
+  Proof: start.test.ts: adds short sleeps up, and says nothing of a sum under a minute
 - C4: a gap in which the machine did not sleep is no pause · shown by: a case with an unchanged `asleepMs`
+  Proof: start.test.ts: counts only the sleep in a gap, row 'none of it asleep'
 - C5: a limit, an expired sign-in and a user's stop each lead the next turn with their line, once, and a returned prefix is told again · shown by: cases in `start.test.ts`
+  Proof: start.test.ts: leads the next turn, once, four rows, each given back and told again
 - C6: a network pause with sleep inside gives two lines whose times do not overlap · shown by: a case in `start.test.ts`
+  Proof: start.test.ts: takes the sleep inside a network pause off it; takes off a sleep still being read when the network comes back
 - C7: a reason no built-in names is told after one `begin` and `end`, and `pauses.ended` carries it · shown by: a case that calls the exports
+  Proof: start.test.ts: tells a reason another plugin names, and emits it
 - C8: closing or clearing a row drops its pauses, and stopping the plugin leaves no timer or listener · shown by: cases over the harness's `counts()`
+  Proof: start.test.ts: drops the pauses of the row (closed, cleared); leaves no timer, listener or outlet once stopped

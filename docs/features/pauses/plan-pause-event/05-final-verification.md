@@ -1,6 +1,6 @@
 # 05 — Final verification
 
-Status: not started
+Status: in progress
 Wave: 3 · Depends on: 04 (it runs on the final code)
 Plan: [plan.md](plan.md)
 

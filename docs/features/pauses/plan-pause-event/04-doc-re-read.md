@@ -1,6 +1,6 @@
 # 04 — Doc re-read
 
-Status: not started
+Status: done
 Rung: standard · default
 Wave: 3 · Depends on: 01 (its behaviour), 02 (its behaviour), 03 (its behaviour)
 Plan: [plan.md](plan.md)
@@ -14,3 +14,4 @@ Decisions: the design matches the committed code · its `Planned:` line goes
 ## Checks
 
 - C1: every line of the design is true of the code · shown by: the reviewer's read of both
+  Proof: re-read against 04e98f81d; the Planned line is gone and the replay limit added
