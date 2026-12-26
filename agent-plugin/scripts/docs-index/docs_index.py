@@ -1,10 +1,11 @@
 """The docs index's command line: build writes ~/.agents/wigley-docs/index.json,
 context prints the index document for one folder, session the one for one
-Claude Code session, and loads-check the files a session's folder is
-predicted to load at launch that its instructions loads left out. build and
-context also read every Claude Code transcript for each entry's last-loaded
-time and write the loads cache; session reads its own transcripts' times
-alone. Those three read each entry's headings and links from its file.
+Claude Code session, loads-check the files a session's folder is
+predicted to load at launch that its instructions loads left out, and usage
+how many runs loaded each doc of a list. build, context and usage add every
+Claude Code transcript's new rows to the load record; session reads its own
+transcripts' times alone. build, context and session read each entry's
+headings and links from its file.
 
 The composition root: the only module that builds an Environment over the real
 home and clock. Every other module takes the Environment it is handed, so a
@@ -25,6 +26,7 @@ import sys
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Mapping
 
 from atomic_write import write_through_temp
 from claude_rules import ClaudeRules
@@ -34,15 +36,18 @@ from contributions import Contributions, load_contributions
 from discover import Discovery, discover, discover_folder
 from doc_fields import with_doc_fields
 from environment import Environment
-from loads import LoadTimes, last_loaded, machine_load_times, session_load_times
+from load_store import machine_load_times, open_record
+from loads import last_loaded, session_load_times
 from loads_check import check_points, missing_loads
 from model import Context, Entry, Owner, State, document
 from rules import LoadRules, repo_roots_holding
 from session import SessionNotFound, read_session, session_context
+from usage import DocListError, read_doc_list, usage
 
 INDEX_PATH_PARTS = (".agents", "wigley-docs", "index.json")
 GENERATED_AT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 SHARED_SOURCES = ("global", "plugin")
+MAX_DAYS = 36500
 
 
 def build_context(env: Environment, folder: Path, discovery: Discovery, rules: list[LoadRules]) -> Context:
@@ -69,6 +74,8 @@ def main(argv: list[str] | None = None, env: Environment | None = None) -> int:
         return _context(env, contributions, args.dir)
     if args.command == "loads-check":
         return _loads_check(env, contributions, args.id)
+    if args.command == "usage":
+        return _usage(env, args.days, args.doc_list)
     return _session(env, contributions, args.id)
 
 
@@ -86,7 +93,17 @@ def _parser() -> argparse.ArgumentParser:
     loads_check = commands.add_parser(
         "loads-check", help="print each launch file a Claude Code session's instructions loads left out")
     loads_check.add_argument("id")
+    usage_command = commands.add_parser("usage", help="print how many agent runs loaded each doc of a list, and whose")
+    usage_command.add_argument("--days", metavar="N", type=_days, required=True, help="count the last N days")
+    usage_command.add_argument("--doc-list", metavar="FILE", required=True, help="the docs to count, as JSON")
     return parser
+
+
+def _days(text: str) -> int:
+    days = int(text)
+    if not 1 <= days <= MAX_DAYS:
+        raise ValueError(text)
+    return days
 
 
 def _configured(env: Environment) -> tuple[Environment, Config]:
@@ -134,9 +151,22 @@ def _session(env: Environment, contributions: Contributions, session_id: str) ->
     except SessionNotFound as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    times = session_load_times(session.transcript)
+    times = session_load_times(session.transcript, env.home)
     entries = _finished_entries(env, contributions, [*discovery.entries, *new_entries], times)
     print(_serialize(document(entries, [context], _generated_at(env))))
+    return 0
+
+
+def _usage(env: Environment, days: int, doc_list_arg: str) -> int:
+    env, _ = _configured(env)
+    try:
+        doc_list = read_doc_list(Path(expand_home(doc_list_arg, env.home)), env.home)
+    except DocListError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    with open_record(env) as record:
+        record.read_new_rows()
+        print(_serialize(usage(record, doc_list, env.now(), days)))
     return 0
 
 
@@ -161,13 +191,13 @@ def _loads_check(env: Environment, contributions: Contributions, session_id: str
 
 
 def _finished_entries(env: Environment, contributions: Contributions, entries: list[Entry],
-                      times: LoadTimes) -> list[Entry]:
+                      times: Mapping[str, str]) -> list[Entry]:
     """Each entry, in order, as the index document holds it: with its last-loaded
     time, its headings and its links."""
     return with_doc_fields(_with_last_loaded(env, entries, times), env.home, contributions.link_prefixes)
 
 
-def _with_last_loaded(env: Environment, entries: list[Entry], times: LoadTimes) -> list[Entry]:
+def _with_last_loaded(env: Environment, entries: list[Entry], times: Mapping[str, str]) -> list[Entry]:
     """Each entry, in order, with its last-loaded time from times."""
     return [replace(entry, last_loaded=last_loaded(env, entry, times)) for entry in entries]
 

@@ -2,7 +2,7 @@
 
 **Contents**
 
-- **Commands** — `build`, `context <dir>`, `session <id>` and `loads-check <id>`, the
+- **Commands** — `build`, `context <dir>`, `session <id>`, `loads-check <id>` and `usage`, the
   `--contributions` option, and what each prints or writes.
 - **Config** — the machine-local file that picks the repos.
 - **Contributions file** — the global folders, skill link prefixes and features homes the app hands
@@ -11,8 +11,10 @@
 - **The index file** — the JSON schema the wigley-ai-gui docs browser reads.
 - **Headings and links** — which entries carry them, the reference forms, the target rules and `raw`.
 - **Load states** — the five states and the Claude Code and Codex rules behind them.
-- **Last loaded** — when a session last loaded each entry, read from Claude Code transcripts, and
-  the cache that keeps the read incremental.
+- **Last loaded** — when a session last loaded each entry, and which transcript rows are loads.
+- **Load record** — `loads.db`, the only copy of a load once its transcript is deleted: what it holds, what
+  a change to it must keep, and how a run's role and area are found.
+- **Usage** — `usage`: the doc list it reads, how a loaded path maps to a doc, and what is counted.
 - **Loads check** — `loads-check <id>`: the predicted launch files a session's main, subagent or
   post-compaction instructions load left out, its check points, exit codes and installed path.
 - **Local commands** — the test suite.
@@ -27,13 +29,14 @@ Standard library only, Python 3.11 or later (`tomllib`).
 
 ## Commands
 
-| Command                                  | Writes                                                                          | Prints                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `python3 docs_index.py build`            | `~/.agents/wigley-docs/index.json` (temp file, then rename) and the loads cache | nothing                                          |
-| `python3 docs_index.py build --stdout`   | the same files                                                                  | the same JSON                                    |
-| `python3 docs_index.py context <dir>`    | the loads cache                                                                 | an index document for `<dir>` alone              |
-| `python3 docs_index.py session <id>`     | nothing                                                                         | an index document for one Claude Code session    |
-| `python3 docs_index.py loads-check <id>` | nothing                                                                         | the session's missing launch files (Loads check) |
+| Command                                                    | Writes                                                                          | Prints                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `python3 docs_index.py build`                              | `~/.agents/wigley-docs/index.json` (temp file, then rename) and the load record | nothing                                          |
+| `python3 docs_index.py build --stdout`                     | the same files                                                                  | the same JSON                                    |
+| `python3 docs_index.py context <dir>`                      | the load record                                                                 | an index document for `<dir>` alone              |
+| `python3 docs_index.py session <id>`                       | nothing                                                                         | an index document for one Claude Code session    |
+| `python3 docs_index.py loads-check <id>`                   | nothing                                                                         | the session's missing launch files (Loads check) |
+| `python3 docs_index.py usage --days <N> --doc-list <file>` | the load record                                                                 | how many runs loaded each doc (Usage)            |
 
 Each command takes `--contributions <file>` before the command name
 (`docs_index.py --contributions <file> build`): the file the app writes with the global folders,
@@ -60,6 +63,8 @@ folder, resolves no skill link and finds no feature home.
 - `loads-check <id>` finds the transcript as `session` does and prints each file Claude Code's
   rules predict at launch for the session's folder that the session's instructions loads left out
   (Loads check).
+- `usage --days <N> --doc-list <file>` counts, over the last N days, the runs that loaded each doc of the
+  list, by who ran them (Usage). It walks no docs and reads no contributions.
 
 A Claude Code settings file, `installed_plugins.json` or `~/.codex/config.toml` that is unreadable
 reads as empty, and a value in one of the wrong shape reads as its default; each prints one stderr
@@ -340,8 +345,8 @@ All three commands print or write one document:
 - `walked` — every other path a walk reached the entry's file by, through a symlinked file or
   folder, in walk order; `[]` when only the real path reached it. The docs browser trashes the link
   behind each one along with the file.
-- `lastLoaded` — the `timestamp` text, unchanged, of the latest transcript row that loads the entry (Last
-  loaded): ISO 8601 with a UTC offset, usually `Z`. `null` when no transcript read shows one, and always for a `hook` or `plugin`.
+- `lastLoaded` — the time of the latest transcript row that loads the entry (Last loaded): ISO 8601 in UTC,
+  with milliseconds and a `Z`. `null` when no transcript read shows one, and always for a `hook` or `plugin`.
 - `headings` — `[{ "level": int, "text": str, "line": int }]`: the file's headings at all six levels
   in file order (Headings and links). `line` is 1-based in the file; `text` has its closing hashes,
   backticks and `*` removed. `[]` for an entry with no body.
@@ -589,23 +594,28 @@ list of loaded files and are not read.
 
 **Loads**: a row whose top-level `timestamp` is absent, does not parse as ISO 8601, or carries no UTC
 offset is skipped (`api-request-blob` rows repeat tool calls without a timestamp). Each of these counts
-as a load at its row's `timestamp`, kept as written:
+as a load at its row's `timestamp`, kept in UTC with milliseconds:
 
-| Row                                                        | Loads                                                                                                 |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `instructions` attachment                                  | each `attachment.files[].path`                                                                        |
-| `nested_memory` attachment                                 | `attachment.path`                                                                                     |
-| `file`, `compact_file_reference` attachment                | `attachment.filename` (an `@` mention, and its re-reference after compaction)                         |
-| user text beginning `Base directory for this skill: <dir>` | `<dir>/SKILL.md` (a skill invoked by tool or slash command)                                           |
-| `invoked_skills` attachment                                | `<dir>/SKILL.md` from the first line of each `skills[].content` (skills re-injected after compaction) |
-| assistant `tool_use` named `Read`                          | `input.file_path`                                                                                     |
-| assistant `tool_use` named `Agent` or `Task`               | the subagent named `input.subagent_type`                                                              |
-| user text holding `<command-name>/<name></command-name>`   | the command named `<name>`                                                                            |
+| Row                                                        | Loads                                                                                                 | Way         |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------- |
+| `instructions` attachment                                  | each `attachment.files[].path`                                                                        | `automatic` |
+| `nested_memory` attachment                                 | `attachment.path`                                                                                     | `automatic` |
+| `file`, `compact_file_reference` attachment                | `attachment.filename` (an `@` mention, and its re-reference after compaction)                         | `opened`    |
+| user text beginning `Base directory for this skill: <dir>` | `<dir>/SKILL.md` (a skill invoked by tool or slash command)                                           | `opened`    |
+| `invoked_skills` attachment                                | `<dir>/SKILL.md` from the first line of each `skills[].content` (skills re-injected after compaction) | `opened`    |
+| assistant `tool_use` named `Read`                          | `input.file_path`                                                                                     | `opened`    |
+| assistant `tool_use` named `Agent` or `Task`               | the subagent named `input.subagent_type`                                                              | `opened`    |
+| user text holding `<command-name>/<name></command-name>`   | the command named `<name>`                                                                            | `opened`    |
+| assistant `tool_use` named `Bash`                          | each absolute or `~/` path ending `.md` in `input.command`                                            | `shell`     |
+
+A `shell` row does not prove that the run read the file, so it sets no `lastLoaded` and counts in no usage
+number. The load record keeps it.
 
 Rows are matched as Claude Code writes them, compact JSON with `attachment.type` first in an
 attachment row's `attachment`: a line is parsed only when it is an attachment row of a type above, or
-holds `"name":"Read"`, `"name":"Agent"`, `"name":"Task"`, `Base directory for this skill` or
-`<command-name>`.
+holds `"name":"Read"`, `"name":"Agent"`, `"name":"Task"`, `Base directory for this skill`,
+`<command-name>`, or both `"name":"Bash"` and `.md`. The run's first `cwd` and its prompt snapshots are
+read too (Load record).
 
 A path matches an entry when its real path is the real path of one of the entry's locations: its
 own path, a `walked` path or an `installed` path. A subagent or command name matches by its
@@ -614,17 +624,103 @@ listing spelling, as the session states' listings do (Load states, Session). An 
 and a `Read` of its settings file or install folder is not a load of it, as the session context leaves
 them out (Session). A path or name no entry holds is dropped; it adds no entry.
 
-**Cache**: `~/.agents/wigley-docs/loads.json`, written by `build` and `context` (temp file, then
-rename; the temp file is `loads.json.<pid>.tmp`, so two runs at once never share one). It keeps
-`version` (the integer 1), `transcripts` (per transcript, the integer byte offset read up to: the end
-of its last complete line), and `paths` and `names` (the latest time of each loaded real path, and of
-each loaded subagent and command name). A run reads each transcript from its offset, so only rows
-appended since the last run are parsed; a transcript shorter than its offset is read again from the
-start. Times only grow, so a re-read and two runs writing the cache at once leave correct times. A
-cache that is unreadable, not a JSON object, of another `version`, lacks `transcripts`, `paths` or
-`names` as an object, holds an offset that is not a non-negative integer, or holds a time that is not
-a string with a UTC offset is rebuilt from every transcript, whole: one bad value drops the entire
-cache. `session` reads and writes no cache.
+## Load record
+
+`~/.agents/wigley-docs/loads.db` (SQLite) keeps every load of every Claude Code run on the machine. Claude Code
+deletes old transcripts, and then this record is the only copy, so **no change may lose or alter its rows**:
+
+- A new shape is a new step at the end of `MIGRATIONS` in `load_store.py`, which changes the rows in place. Steps
+  already released stay as they are. A record of a newer version than the script knows is refused, unchanged.
+- A file that does not open is renamed `loads.db.unreadable-<time>`, named on stderr and never deleted. A new
+  record then starts from the transcripts still on disk.
+- It never holds transcript text: only paths, names, ids, times, counts and the fields below. A path or name of
+  more than one line, or a name of more than one word, is dropped.
+
+| Table            | One row per                   | Holds                                                                                                                                                  |
+| ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `runs`           | transcript                    | its real path, the offset read up to, session id, parent session id (null for a main run), role, area, first `cwd`, profile (the config folder's name) |
+| `paths`          | loaded path                   | the real path when it was read, `subagent:<name>` or `command:<name>`                                                                                  |
+| `loads`          | run, path and way             | the first time, the last time, how many times                                                                                                          |
+| `imported_times` | path from an old `loads.json` | its last time, with no run                                                                                                                             |
+
+**Reading.** `build`, `context` and `usage` first read what each transcript gained since its offset, in a
+pool of processes when that is a lot. A transcript's rows and its offset are written in one transaction, and
+two runs at once wait for each other and count a row once. A transcript shorter than its offset is read again
+from the start and replaces its rows. A project folder that links to another is read once. `session` neither
+reads nor writes the record.
+
+**Role**, first match wins: a run under `subagents/` is `helper`; a prompt snapshot that holds
+`You are a worker of the manager session` makes a `worker`; one with the line `# Manager rules` makes a
+`manager`; any other run is `direct`, one with no prompt snapshot included.
+
+**Area**: the part before `/I<n>` of the first card on a snapshot's `Your cards:` line, else null. A helper takes
+its parent's when the record is queried.
+
+**An old `loads.json`**, the cache this record replaced, gives `lastLoaded` times and no usage number, and is then
+removed. Each run looks for one, because an older installed script writes it again.
+
+## Usage
+
+`python3 docs_index.py usage --days <N> --doc-list <file>` prints, as two-space JSON:
+
+```json
+{
+  "version": 1,
+  "days": 30,
+  "since": "<time>",
+  "recordSince": "<time of the oldest load, or null>",
+  "runs": [{ "role": "worker", "area": "auri", "project": "ai", "runs": 12 }],
+  "docs": {
+    "<doc id>": {
+      "last": "<time or null>",
+      "by": [
+        {
+          "role": "worker",
+          "area": "auri",
+          "project": "ai",
+          "runs": 9,
+          "automatic": 9,
+          "opened": 1
+        }
+      ]
+    }
+  },
+  "unmatched": { "paths": 0, "loads": 0 }
+}
+```
+
+The doc list is the caller's file. `usage` reads these fields of it:
+
+```json
+{
+  "version": 1,
+  "docs": [
+    {
+      "id": "app:docs/a.md",
+      "path": "/dev/app/docs/a.md",
+      "was": ["app:a.md"],
+      "loadsAs": ["subagent:a"]
+    }
+  ],
+  "copies": [{ "from": "~/worktrees/app-*/", "source": "app", "under": "" }]
+}
+```
+
+- **What counts.** `runs` counts the runs with an `automatic` or `opened` load whose last time is in the window.
+  A run counts once per doc, however many copies of it the run loaded; `automatic` and `opened` say how many of
+  those runs got it each way, so one run can be in both. Two transcripts of one session id and one parent are
+  one run: a transcript copied to another project folder. `last` is the doc's last load at any time, an imported
+  one included. Every doc of the list is in `docs`, a never-loaded one with `last` null and `by` empty.
+- **Path to doc.** The doc whose real path it is; else, for `subagent:<name>` or `command:<name>`, the doc whose
+  `loadsAs` holds it; else the doc that a `copies` rule leads to: the rule turns the start of the path into
+  `<source>:<under>`, and the result is a doc's `id`, or a `was` id that one doc alone holds. In `from`, `*` is
+  one folder name or a part of one, and `{x}` is one folder name that `under` can repeat.
+- **Unmatched.** A path in the window that ends `.md` and leads to no doc, or that two different rules hold, is
+  counted and never guessed: `paths` distinct paths, `loads` one per run and path.
+- **Project.** The source of the `copies` rule that holds the git top folder of the run's first `cwd`, else that
+  folder's name; the `cwd` itself when no repo holds it. It is worked out at each call, so a corrected doc list
+  corrects old runs too.
+- **Exit codes.** 0 with the JSON. 1 with the reason on stderr for a doc list that does not read.
 
 ## Loads check
 

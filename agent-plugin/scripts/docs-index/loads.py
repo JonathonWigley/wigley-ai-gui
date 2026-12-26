@@ -1,124 +1,113 @@
-"""Reads load events from Claude Code transcripts: each row that loads a file,
-a subagent or a command, at the row's timestamp (README § Last loaded).
-
-machine_load_times reads every transcript in the Claude config folders and
-keeps the loads cache, ~/.agents/wigley-docs/loads.json: each transcript's
-offset read up to and the times found so far, so a run parses only rows
-appended since the last one. A cache of another shape reads as empty and is
-rebuilt. session_load_times reads one session's transcript and its subagents'
-alone, with no cache. Both skip a transcript that cannot be read. last_loaded
-matches an entry's locations against those times: by real path, and by
-listing name for a subagent or a command; a hook or a plugin has no time.
-"""
-
 from __future__ import annotations
 
 import json
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Mapping
 
-from atomic_write import write_through_temp
+from config import expand_home
 from environment import Environment
 from listing import listing_name
 from model import UNLOADED_KINDS, Entry
 
+AUTOMATIC = "automatic"
+OPENED = "opened"
+SHELL = "shell"
+
+WORKER = "worker"
+MANAGER = "manager"
+DIRECT = "direct"
+WORKER_NOTE = "You are a worker of the manager session"
+MANAGER_HEADING = re.compile(r"^# Manager rules\r?$", re.MULTILINE)
+FIRST_CARD = re.compile(r"^Your cards: ([\w.-]+)/I\d", re.MULTILINE)
+
 FILE_ATTACHMENT_TYPES = ("file", "compact_file_reference")
-LOAD_ATTACHMENT_TYPES = frozenset(kind.encode() for kind in
-                                  ("instructions", "nested_memory", *FILE_ATTACHMENT_TYPES, "invoked_skills"))
-# Claude Code writes compact JSON with an attachment row's own type first in its attachment object.
+AUTOMATIC_ATTACHMENT_TYPES = ("instructions", "nested_memory")
+SNAPSHOT_ATTACHMENT_TYPE = "prompt_snapshot"
+LOAD_ATTACHMENT_TYPES = frozenset(
+    kind.encode() for kind in (*AUTOMATIC_ATTACHMENT_TYPES, *FILE_ATTACHMENT_TYPES, "invoked_skills"))
 ATTACHMENT_TYPE_KEY = b'"attachment":{"type":"'
-# Bytes every other load row holds; a line with none is never parsed.
 LOAD_MARKERS = (b'"name":"Read"', b'"name":"Agent"', b'"name":"Task"',
                 b"Base directory for this skill", b"<command-name>")
+SHELL_MARKER = b'"name":"Bash"'
+CWD_MARKER = b'"cwd":"'
+SNAPSHOT_MARKERS = (WORKER_NOTE.encode(), b"# Manager rules", b"Your cards: ")
 SKILL_BASE_PREFIX = "Base directory for this skill: "
 COMMAND_NAME = re.compile(r"<command-name>/([^<]+)</command-name>")
+SHELL_MD = re.compile(r"(?<![\w/.~-])((?:~|/)[\w./~-]+\.md)\b")
+CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]")
 SUBAGENT_KEY_PREFIX = "subagent:"
 COMMAND_KEY_PREFIX = "command:"
 NAME_KEY_PREFIXES = {"subagent": SUBAGENT_KEY_PREFIX, "command": COMMAND_KEY_PREFIX}
-LOADS_PATH_PARTS = (".agents", "wigley-docs", "loads.json")
-CACHE_VERSION = 1
 JOURNAL_NAME = "journal.jsonl"
 SUBAGENT_TOOL_NAMES = ("Agent", "Task")
 
 
 @dataclass
-class LoadTimes:
-    """The latest load time of each loaded real path, and of each
-    subagent:<name> and command:<name> key, as the loading row's timestamp."""
+class LoadSpan:
+    first: str
+    last: str
+    count: int = 1
 
-    paths: dict[str, str] = field(default_factory=dict)
-    names: dict[str, str] = field(default_factory=dict)
-
-    def merge(self, other: LoadTimes) -> None:
-        """Keep, per key, the later of this time and other's."""
-        for path, time in other.paths.items():
-            _keep_later(self.paths, path, time)
-        for name, time in other.names.items():
-            _keep_later(self.names, name, time)
+    def add(self, time: str) -> None:
+        self.first = min(self.first, time)
+        self.last = max(self.last, time)
+        self.count += 1
 
 
-def read_loads(transcript: Path, offset: int = 0) -> tuple[LoadTimes, int]:
-    """The loads in the transcript's complete lines from offset on, and the
-    offset of the end of the last complete line."""
-    loads = LoadTimes()
-    real_paths: dict[str, str] = {}
+@dataclass
+class RunLoads:
+    loads: dict[tuple[str, str], LoadSpan] = field(default_factory=dict)
+    cwd: str | None = None
+    role: str = DIRECT
+    area: str | None = None
+
+    def add(self, path: str, way: str, time: str) -> None:
+        span = self.loads.get((path, way))
+        if span is None:
+            self.loads[path, way] = LoadSpan(time, time)
+        else:
+            span.add(time)
+
+
+def read_loads(transcript: Path, home: Path, offset: int = 0) -> tuple[RunLoads, int]:
+    run = RunLoads()
+    real_paths: dict[str, str | None] = {}
     with transcript.open("rb") as file:
         file.seek(offset)
         for line in file:
             if not line.endswith(b"\n"):
                 break
             offset += len(line)
-            if _may_hold_loads(line):
-                _add_row_loads(loads, line, real_paths)
-    return loads, offset
+            if _may_hold_loads(line) or (run.cwd is None and CWD_MARKER in line):
+                _add_row(run, line, home, real_paths)
+    return run, offset
 
 
 def _may_hold_loads(line: bytes) -> bool:
-    """Whether the line can be a load row: an attachment row of a load type,
-    or another row holding a load marker."""
     type_start = line.find(ATTACHMENT_TYPE_KEY)
     if type_start < 0:
-        return any(marker in line for marker in LOAD_MARKERS)
+        return any(marker in line for marker in LOAD_MARKERS) or (SHELL_MARKER in line and b".md" in line)
     type_start += len(ATTACHMENT_TYPE_KEY)
-    return line[type_start:line.find(b'"', type_start)] in LOAD_ATTACHMENT_TYPES
+    kind = line[type_start:line.find(b'"', type_start)]
+    if kind == SNAPSHOT_ATTACHMENT_TYPE.encode():
+        return any(marker in line for marker in SNAPSHOT_MARKERS)
+    return kind in LOAD_ATTACHMENT_TYPES
 
 
-def machine_load_times(env: Environment) -> LoadTimes:
-    """The load times of every transcript in env's Claude config folders,
-    each read from its cached offset, merged onto the cached times; writes
-    the cache back with each transcript found and its new offset."""
-    times, offsets = _read_cache(env.home.joinpath(*LOADS_PATH_PARTS))
-    read_offsets: dict[str, int] = {}
-    for transcript in _machine_transcripts(env):
-        key = str(transcript)
-        offset = offsets.get(key, 0)
-        try:
-            size = transcript.stat().st_size
-            if size != offset:
-                loads, offset = read_loads(transcript, offset if size > offset else 0)
-                times.merge(loads)
-        except OSError:
-            continue
-        read_offsets[key] = offset
-    _write_cache(env.home.joinpath(*LOADS_PATH_PARTS),
-                 {"version": CACHE_VERSION, "transcripts": read_offsets, "paths": times.paths, "names": times.names})
-    return times
-
-
-def session_load_times(transcript: Path) -> LoadTimes:
-    """The load times of one session: its transcript and every subagent
-    transcript beside it, each read whole; a transcript that cannot be read,
-    gone since the glob or refused, is skipped as the machine scan skips it."""
-    times = LoadTimes()
+def session_load_times(transcript: Path, home: Path) -> dict[str, str]:
+    times: dict[str, str] = {}
     for file in [transcript, *subagent_transcripts(transcript)]:
         try:
-            times.merge(read_loads(file, 0)[0])
+            run, _ = read_loads(file, home)
         except OSError:
             continue
+        for (path, way), span in run.loads.items():
+            if way != SHELL:
+                times[path] = max(times.get(path, span.last), span.last)
     return times
 
 
@@ -129,7 +118,7 @@ def subagent_transcripts(transcript: Path) -> list[Path]:
             if path.name != JOURNAL_NAME]
 
 
-def last_loaded(env: Environment, entry: Entry, times: LoadTimes) -> str | None:
+def last_loaded(env: Environment, entry: Entry, times: Mapping[str, str]) -> str | None:
     """The latest time among the entry's locations: each location's real
     path, and for a subagent or command its listing name there. None when no
     location has a time, and for a hook or plugin, which no row loads."""
@@ -138,120 +127,131 @@ def last_loaded(env: Environment, entry: Entry, times: LoadTimes) -> str | None:
     name_prefix = NAME_KEY_PREFIXES.get(entry.kind)
     candidates: list[str | None] = []
     for location in entry.locations:
-        candidates.append(times.paths.get(os.path.realpath(location.path)))
+        candidates.append(times.get(os.path.realpath(location.path)))
         if name_prefix is not None:
-            candidates.append(times.names.get(name_prefix + listing_name(env, entry, location)))
-    found = [time for time in candidates if time is not None]
-    return max(found, key=datetime.fromisoformat, default=None)
+            candidates.append(times.get(name_prefix + listing_name(env, entry, location)))
+    return max((time for time in candidates if time is not None), default=None)
 
 
-def _machine_transcripts(env: Environment) -> Iterator[Path]:
-    """Each main-session and subagent transcript in env's Claude config
-    folders, in folder order, journal.jsonl left out."""
-    for folder in env.claude_config_dirs:
-        for pattern in ("projects/*/*.jsonl", "projects/*/*/subagents/**/*.jsonl"):
-            yield from (path for path in sorted(folder.glob(pattern)) if path.name != JOURNAL_NAME)
-
-
-def _read_cache(path: Path) -> tuple[LoadTimes, dict[str, int]]:
-    """The cached times and transcript offsets; empty when the cache is
-    absent, unreadable or of another shape."""
+def utc_time(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
     try:
-        cache = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return LoadTimes(), {}
-    if not _is_valid_cache(cache):
-        return LoadTimes(), {}
-    return LoadTimes(paths=cache["paths"], names=cache["names"]), cache["transcripts"]
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            return None
+        return format_time(parsed)
+    except (ValueError, OverflowError):
+        return None
 
 
-def _is_valid_cache(cache: object) -> bool:
-    if not isinstance(cache, dict):
-        return False
-    version = cache.get("version")
-    is_this_version = type(version) is int and version == CACHE_VERSION
-    transcripts, paths, names = cache.get("transcripts"), cache.get("paths"), cache.get("names")
-    has_valid_offsets = isinstance(transcripts, dict) and all(
-        type(offset) is int and offset >= 0 for offset in transcripts.values())
-    has_valid_times = all(isinstance(times, dict) and all(_is_offset_time(time) for time in times.values())
-                          for times in (paths, names))
-    return is_this_version and has_valid_offsets and has_valid_times
+def format_time(time: datetime) -> str:
+    return time.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def _write_cache(path: Path, cache: dict) -> None:
-    """Write through a temp file named for this process, so two runs at once never share one."""
-    write_through_temp(path, path.with_name(f"{path.name}.{os.getpid()}.tmp"), json.dumps(cache))
-
-
-def _add_row_loads(loads: LoadTimes, line: bytes, real_paths: dict[str, str]) -> None:
-    """Add the row's loads to loads; real_paths caches each path's real path across one read."""
+def _add_row(run: RunLoads, line: bytes, home: Path, real_paths: dict[str, str | None]) -> None:
     try:
         row = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
         return
     if not isinstance(row, dict):
         return
-    time = _row_time(row)
+    if run.cwd is None and _is_plain(row.get("cwd")):
+        run.cwd = row["cwd"]
+    _add_snapshot(run, row)
+    time = utc_time(row.get("timestamp"))
     if time is None:
         return
-    for path in _row_paths(row):
-        if isinstance(path, str) and path and os.path.isabs(path):
-            _keep_later(loads.paths, _real_path(real_paths, path), time)
-    for prefix, name in _row_names(row):
-        if isinstance(name, str) and name:
-            _keep_later(loads.names, prefix + name, time)
+    for path, way in _row_paths(row):
+        if isinstance(path, str) and is_loaded_path(path):
+            _add_path(run, path, way, time, real_paths)
+    for path in _shell_paths(row):
+        _add_path(run, expand_home(path, home), SHELL, time, real_paths)
+    for name in _row_names(row):
+        run.add(name, OPENED, time)
 
 
-def _real_path(real_paths: dict[str, str], path: str) -> str:
-    """os.path.realpath(path), resolved once per path held in real_paths."""
-    real = real_paths.get(path)
-    if real is None:
-        real = real_paths[path] = os.path.realpath(path)
-    return real
+def _add_path(run: RunLoads, path: str, way: str, time: str, real_paths: dict[str, str | None]) -> None:
+    if path not in real_paths:
+        real = os.path.realpath(path)
+        real_paths[path] = real if _is_plain(real) else None
+    real = real_paths[path]
+    if real is not None:
+        run.add(real, way, time)
 
 
-def _row_time(row: dict) -> str | None:
-    """The row's timestamp when it parses with a UTC offset, else None."""
-    time = row.get("timestamp")
-    return time if _is_offset_time(time) else None
+def is_loaded_path(path: str) -> bool:
+    name_prefix = next((prefix for prefix in NAME_KEY_PREFIXES.values() if path.startswith(prefix)), None)
+    if name_prefix is None:
+        return _is_plain(path) and os.path.isabs(path)
+    name = path[len(name_prefix):]
+    return _is_plain(name) and len(name.split()) == 1
 
 
-def _is_offset_time(value: object) -> bool:
-    """Whether value is a string datetime.fromisoformat parses with a UTC offset."""
-    if not isinstance(value, str):
+def _is_plain(value: object) -> bool:
+    if not isinstance(value, str) or not value or CONTROL_CHARACTER.search(value):
         return False
     try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
         return False
-    return parsed.tzinfo is not None
+    return True
 
 
-def _row_paths(row: dict) -> Iterator[object]:
+def _add_snapshot(run: RunLoads, row: dict) -> None:
+    attachment = _as_dict(row.get("attachment"))
+    if row.get("type") != "attachment" or attachment.get("type") != SNAPSHOT_ATTACHMENT_TYPE:
+        return
+    blocks = attachment.get("systemPrompt")
+    prompt = "\n".join(block for block in blocks if isinstance(block, str)) if isinstance(blocks, list) else ""
+    if WORKER_NOTE in prompt:
+        run.role = WORKER
+    elif run.role == DIRECT and MANAGER_HEADING.search(prompt):
+        run.role = MANAGER
+    if run.area is None and (card := FIRST_CARD.search(prompt)):
+        run.area = card[1]
+
+
+def _row_paths(row: dict) -> Iterator[tuple[object, str]]:
     kind = row.get("type")
     if kind == "attachment":
-        yield from _attachment_paths(_as_dict(row.get("attachment")))
+        attachment = _as_dict(row.get("attachment"))
+        way = AUTOMATIC if attachment.get("type") in AUTOMATIC_ATTACHMENT_TYPES else OPENED
+        for path in _attachment_paths(attachment):
+            yield path, way
     elif kind == "user":
         content = _as_dict(row.get("message")).get("content")
-        if isinstance(content, list):
-            for item in _dicts(content):
-                if item.get("type") == "text":
-                    yield from _skill_file(item.get("text"))
+        for item in _dicts(content):
+            if item.get("type") == "text":
+                for path in _skill_file(item.get("text")):
+                    yield path, OPENED
     elif kind == "assistant":
         for tool_input in _tool_inputs(row, ("Read",)):
-            yield tool_input.get("file_path")
+            yield tool_input.get("file_path"), OPENED
 
 
-def _row_names(row: dict) -> Iterator[tuple[str, object]]:
+def _shell_paths(row: dict) -> Iterator[str]:
+    if row.get("type") != "assistant":
+        return
+    for tool_input in _tool_inputs(row, ("Bash",)):
+        command = tool_input.get("command")
+        if isinstance(command, str):
+            yield from (path for path in set(SHELL_MD.findall(command)) if path.startswith(("/", "~/")))
+
+
+def _row_names(row: dict) -> Iterator[str]:
     kind = row.get("type")
+    names: list[tuple[str, object]] = []
     if kind == "user":
         content = _as_dict(row.get("message")).get("content")
         if isinstance(content, str):
-            for match in COMMAND_NAME.finditer(content):
-                yield COMMAND_KEY_PREFIX, match.group(1).strip()
+            names = [(COMMAND_KEY_PREFIX, name.strip()) for name in COMMAND_NAME.findall(content)]
     elif kind == "assistant":
-        for tool_input in _tool_inputs(row, SUBAGENT_TOOL_NAMES):
-            yield SUBAGENT_KEY_PREFIX, tool_input.get("subagent_type")
+        names = [(SUBAGENT_KEY_PREFIX, tool_input.get("subagent_type"))
+                 for tool_input in _tool_inputs(row, SUBAGENT_TOOL_NAMES)]
+    for prefix, name in names:
+        if isinstance(name, str) and is_loaded_path(prefix + name):
+            yield prefix + name
 
 
 def _attachment_paths(attachment: dict) -> Iterator[object]:
@@ -280,12 +280,6 @@ def _tool_inputs(row: dict, tool_names: tuple[str, ...]) -> Iterator[dict]:
     for item in _dicts(_as_dict(row.get("message")).get("content")):
         if item.get("type") == "tool_use" and item.get("name") in tool_names:
             yield _as_dict(item.get("input"))
-
-
-def _keep_later(times: dict[str, str], key: str, time: str) -> None:
-    held = times.get(key)
-    if held is None or datetime.fromisoformat(time) > datetime.fromisoformat(held):
-        times[key] = time
 
 
 def _as_dict(value: object) -> dict:

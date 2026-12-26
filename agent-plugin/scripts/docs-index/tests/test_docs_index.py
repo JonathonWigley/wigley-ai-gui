@@ -20,7 +20,7 @@ import session
 from contributions import Contributions, load_contributions
 from docs_index import INDEX_PATH_PARTS, main
 from environment import Environment
-from loads import LOADS_PATH_PARTS
+from load_store import RECORD_PATH_PARTS
 
 FIXED_NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 USER_CONTRIBUTIONS = {
@@ -494,7 +494,7 @@ class DocsIndexTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(discovering.call_args.args[2], expected)
 
-    def test_build_writes_last_loaded_and_the_loads_cache(self):
+    def test_build_writes_last_loaded_and_the_load_record(self):
         repo = self._repo_with_agents_md("a")
         (repo / "CLAUDE.md").write_text("# Claude\n", encoding="utf-8")
         self._write_transcript("s1", _read_row(repo / "AGENTS.md", "2026-10-26T21:01:32.174Z"))
@@ -506,8 +506,7 @@ class DocsIndexTests(unittest.TestCase):
         entries = {entry["id"]: entry for entry in doc["entries"]}
         self.assertEqual(entries[str(repo / "AGENTS.md")]["lastLoaded"], "2026-10-26T21:01:32.174Z")
         self.assertIsNone(entries[str(repo / "CLAUDE.md")]["lastLoaded"])
-        cache = json.loads(self.home.joinpath(*LOADS_PATH_PARTS).read_text(encoding="utf-8"))
-        self.assertEqual(cache["version"], 1)
+        self.assertTrue(self.home.joinpath(*RECORD_PATH_PARTS).exists())
 
     def test_a_failed_index_write_raises_and_leaves_no_temp_file(self):
         self._repo_with_agents_md("a")
@@ -526,7 +525,7 @@ class DocsIndexTests(unittest.TestCase):
         self.assertFalse(index_path.exists())
         self.assertEqual(list(index_path.parent.glob("*.tmp")), [])
 
-    def test_context_prints_last_loaded_and_writes_the_loads_cache(self):
+    def test_context_prints_last_loaded_and_writes_the_load_record(self):
         repo = self._repo_with_agents_md("a")
         self._write_transcript("s1", _read_row(repo / "AGENTS.md", "2026-10-26T21:01:32.174Z"))
 
@@ -535,7 +534,7 @@ class DocsIndexTests(unittest.TestCase):
         self.assertEqual(code, 0)
         entries = {entry["id"]: entry for entry in json.loads(out)["entries"]}
         self.assertEqual(entries[str(repo / "AGENTS.md")]["lastLoaded"], "2026-10-26T21:01:32.174Z")
-        self.assertTrue(self.home.joinpath(*LOADS_PATH_PARTS).exists())
+        self.assertTrue(self.home.joinpath(*RECORD_PATH_PARTS).exists())
 
     def test_session_uses_only_its_own_transcripts_times(self):
         repo = self._repo_with_agents_md("a")
@@ -553,9 +552,44 @@ class DocsIndexTests(unittest.TestCase):
 
         self.assertEqual(code, 0)
         entries = {entry["id"]: entry for entry in json.loads(out)["entries"]}
-        self.assertEqual(entries[str(repo / "AGENTS.md")]["lastLoaded"], "2026-10-01T00:00:00Z")
-        self.assertEqual(entries[str(extra)]["lastLoaded"], "2026-10-01T00:00:01Z")
-        self.assertFalse(self.home.joinpath(*LOADS_PATH_PARTS).exists())
+        self.assertEqual(entries[str(repo / "AGENTS.md")]["lastLoaded"], "2026-10-01T00:00:00.000Z")
+        self.assertEqual(entries[str(extra)]["lastLoaded"], "2026-10-01T00:00:01.000Z")
+        self.assertFalse(self.home.joinpath(*RECORD_PATH_PARTS).exists())
+
+    def test_usage_reads_new_rows_and_prints_the_contract_shape(self):
+        repo = self._repo_with_agents_md("a")
+        doc_list = self.home / "docs.json"
+        doc_list.write_text(json.dumps({"version": 1, "copies": [], "docs": [
+            {"id": "a:AGENTS.md", "path": str(repo / "AGENTS.md"), "was": [], "loadsAs": []}]}), encoding="utf-8")
+        self._write_transcript("s1", {"type": "user", "cwd": str(repo)},
+                               _read_row(repo / "AGENTS.md", "2026-01-01T00:00:00.000Z"))
+
+        code, out, _ = self._run(["usage", "--days", "30", "--doc-list", "~/docs.json"])
+
+        self.assertEqual(code, 0)
+        group = {"role": "direct", "area": None, "project": "a", "runs": 1}
+        self.assertEqual(json.loads(out), {
+            "version": 1, "days": 30, "since": "2025-12-03T03:04:05.000Z", "recordSince": "2026-01-01T00:00:00.000Z",
+            "runs": [group],
+            "docs": {"a:AGENTS.md": {"last": "2026-01-01T00:00:00.000Z",
+                                     "by": [{**group, "automatic": 0, "opened": 1}]}},
+            "unmatched": {"paths": 0, "loads": 0}})
+
+    def test_usage_exits_1_for_a_doc_list_that_does_not_read(self):
+        texts = {"absent": None, "not json": "no", "not an object": "[]",
+                 "another version": '{"version": 2, "docs": [], "copies": []}', "no docs": '{"version": 1, "copies": []}',
+                 "a doc with no id": '{"version": 1, "docs": [{}], "copies": []}'}
+        doc_list = self.home / "docs.json"
+        for label, text in texts.items():
+            with self.subTest(label):
+                doc_list.unlink(missing_ok=True)
+                if text is not None:
+                    doc_list.write_text(text, encoding="utf-8")
+
+                code, out, err = self._run(["usage", "--days", "30", "--doc-list", str(doc_list)])
+
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(str(doc_list), err)
 
     def _write_doc(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)

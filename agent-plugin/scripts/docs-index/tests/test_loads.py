@@ -1,6 +1,5 @@
-"""read_loads, LoadTimes, the machine and session scans and last_loaded on
-transcripts each test writes in its own temp home, some from the real rows in
-fixtures/attachment-rows."""
+"""read_loads, the session scan and last_loaded on transcripts each test writes
+in its own temp home, some from the real rows in fixtures/attachment-rows."""
 
 import json
 import os
@@ -12,8 +11,8 @@ from unittest import mock
 
 import loads
 from environment import Environment
-from loads import (LOADS_PATH_PARTS, SKILL_BASE_PREFIX, LoadTimes, _may_hold_loads, last_loaded, machine_load_times,
-                   read_loads, session_load_times)
+from loads import (AUTOMATIC, OPENED, SHELL, SKILL_BASE_PREFIX, LoadSpan, _may_hold_loads, last_loaded, read_loads,
+                   session_load_times)
 from model import Entry, Installed, Location, Owner
 
 FIXED_NOW = datetime(2026, 10, 26, tzinfo=timezone.utc)
@@ -54,10 +53,10 @@ def _refusing_read(refused):
     """A read_loads stand-in that raises PermissionError for refused and reads every other transcript."""
     real_read = loads.read_loads
 
-    def read(transcript, offset=0):
+    def read(transcript, *args):
         if transcript == refused:
             raise PermissionError(f"refused: {transcript}")
-        return real_read(transcript, offset)
+        return real_read(transcript, *args)
     return read
 
 
@@ -75,13 +74,9 @@ class _TempHomeTests(unittest.TestCase):
         self.home = Path(os.path.realpath(tmp.name))
         self.env = Environment(home=self.home, now=lambda: FIXED_NOW,
                                claude_config_dirs=(self.home / ".claude", self.home / ".claude-personal"))
-        self.cache_path = self.home.joinpath(*LOADS_PATH_PARTS)
 
     def _path(self, name):
         return str(self.home / name)
-
-    def _read_cache(self):
-        return json.loads(self.cache_path.read_text(encoding="utf-8"))
 
 
 class ReadLoadsTests(unittest.TestCase):
@@ -98,6 +93,10 @@ class ReadLoadsTests(unittest.TestCase):
 
     def _path(self, name):
         return str(self.home / name)
+
+    def _last_times(self):
+        run, _ = read_loads(self.transcript, self.home)
+        return {load: span.last for load, span in run.loads.items()}
 
     def test_each_load_row_counts_at_its_timestamp(self):
         skill_k = self.home / "skills" / "k"
@@ -119,23 +118,47 @@ class ReadLoadsTests(unittest.TestCase):
                       "<command-args></command-args>", _time(9)),
         )
 
-        loads, _ = read_loads(self.transcript)
+        self.assertEqual(self._last_times(), {
+            (self._path("a.md"), AUTOMATIC): _time(0),
+            (self._path("b.md"), AUTOMATIC): _time(0),
+            (self._path("c.md"), AUTOMATIC): _time(1),
+            (self._path("d.md"), OPENED): _time(2),
+            (self._path("e.md"), OPENED): _time(3),
+            (str(skill_k / "SKILL.md"), OPENED): _time(4),
+            (str(skill_r / "SKILL.md"), OPENED): _time(5),
+            (self._path("f.md"), OPENED): _time(6),
+            ("subagent:wigley:haiku", OPENED): _time(7),
+            ("subagent:scout", OPENED): _time(8),
+            ("command:wigley:make", OPENED): _time(9),
+        })
 
-        self.assertEqual(loads.paths, {
-            self._path("a.md"): _time(0),
-            self._path("b.md"): _time(0),
-            self._path("c.md"): _time(1),
-            self._path("d.md"): _time(2),
-            self._path("e.md"): _time(3),
-            str(skill_k / "SKILL.md"): _time(4),
-            str(skill_r / "SKILL.md"): _time(5),
-            self._path("f.md"): _time(6),
-        })
-        self.assertEqual(loads.names, {
-            "subagent:wigley:haiku": _time(7),
-            "subagent:scout": _time(8),
-            "command:wigley:make": _time(9),
-        })
+    def test_a_shell_command_names_each_absolute_or_home_markdown_path_once(self):
+        cases = {
+            "absolute": (f"cat {self._path('a.md')} && wc {self._path('a.md')}", [self._path("a.md")]),
+            "home": ("head -5 ~/notes/b.md", [self._path("notes/b.md")]),
+            "quoted": (f'cat "{self._path("a.md")}"', [self._path("a.md")]),
+            "relative": ("cat docs/a.md ./b.md ../c.md", []),
+            "another user's home": ("cat ~other/a.md", []),
+            "another file type": (f"cat {self._path('a.txt')} {self._path('a.mdx')}", []),
+        }
+        for label, (command, paths) in cases.items():
+            with self.subTest(label):
+                self.transcript.unlink(missing_ok=True)
+                self._append(_tool_row("Bash", {"command": command}, _time(0)))
+
+                run, _ = read_loads(self.transcript, self.home)
+
+                self.assertEqual(run.loads, {(path, SHELL): LoadSpan(_time(0), _time(0), 1) for path in paths})
+
+    def test_text_where_a_path_or_name_belongs_is_not_recorded(self):
+        self._append(
+            _read_row("/a line\nand another", _time(0)),
+            _attachment_row({"type": "nested_memory", "path": "/half \ud800 pair"}, _time(1)),
+            _tool_row("Agent", {"subagent_type": "find the bug"}, _time(2)),
+            _user_row("<command-name>/explain this to me</command-name>", _time(3)),
+        )
+
+        self.assertEqual(self._last_times(), {})
 
     def test_each_real_attachment_row_holds_its_load(self):
         def skill_files(attachment):
@@ -156,11 +179,12 @@ class ReadLoadsTests(unittest.TestCase):
                 transcript = self.home / name
                 transcript.write_bytes(line)
 
-                loaded, _ = read_loads(transcript)
+                run, _ = read_loads(transcript, self.home)
 
                 self.assertTrue(_may_hold_loads(line))
-                self.assertEqual(loaded.paths, {os.path.realpath(path): row["timestamp"]
-                                                for path in recorded_paths(row["attachment"])})
+                self.assertEqual({path: span.last for (path, _), span in run.loads.items()},
+                                 {os.path.realpath(path): row["timestamp"]
+                                  for path in recorded_paths(row["attachment"])})
 
     def test_rows_that_are_not_loads_add_nothing(self):
         self._append(
@@ -175,10 +199,7 @@ class ReadLoadsTests(unittest.TestCase):
             {"type": "api-request-shape", "timestamp": _time(7), "shape": "<command-name>/x</command-name>"},
         )
 
-        loads, _ = read_loads(self.transcript)
-
-        self.assertEqual(loads.paths, {})
-        self.assertEqual(loads.names, {})
+        self.assertEqual(self._last_times(), {})
 
     def test_a_non_load_attachment_row_is_never_parsed(self):
         self._append(
@@ -187,10 +208,10 @@ class ReadLoadsTests(unittest.TestCase):
         )
 
         with mock.patch.object(loads.json, "loads", wraps=json.loads) as parse:
-            read, _ = read_loads(self.transcript)
+            times = self._last_times()
 
         self.assertEqual(parse.call_count, 1)
-        self.assertEqual(read.paths, {self._path("f.md"): _time(1)})
+        self.assertEqual(times, {(self._path("f.md"), OPENED): _time(1)})
 
     def test_a_row_with_no_timestamp_is_skipped(self):
         read = _read_row(self._path("f.md"), "unused")
@@ -201,32 +222,19 @@ class ReadLoadsTests(unittest.TestCase):
             {**no_timestamp, "timestamp": "2026-10-26"},
         )
 
-        loads, _ = read_loads(self.transcript)
+        self.assertEqual(self._last_times(), {})
 
-        self.assertEqual(loads.paths, {})
-
-    def test_the_later_time_of_two_loads_is_kept(self):
+    def test_the_first_and_last_time_of_a_load_are_kept_in_utc(self):
         self._append(
             _read_row(self._path("f.md"), "2026-10-26T21:01:32.174Z"),
             _read_row(self._path("f.md"), "2026-10-26T09:00:00-13:00"),
             _read_row(self._path("f.md"), "2026-10-26T08:00:00.000Z"),
         )
 
-        loads, _ = read_loads(self.transcript)
+        run, _ = read_loads(self.transcript, self.home)
 
-        self.assertEqual(loads.paths[self._path("f.md")], "2026-10-26T09:00:00-13:00")
-
-    def test_merge_keeps_the_later_time_per_key(self):
-        held = LoadTimes(paths={"/x": "2026-10-02T00:00:00Z", "/y": "2026-10-02T00:00:00Z"},
-                         names={"command:a": "2026-10-01T00:00:00Z"})
-        other = LoadTimes(paths={"/x": "2026-10-03T00:00:00Z", "/y": "2026-10-01T00:00:00Z",
-                                 "/z": "2026-10-01T00:00:00Z"}, names={})
-
-        held.merge(other)
-
-        self.assertEqual(held.paths, {"/x": "2026-10-03T00:00:00Z", "/y": "2026-10-02T00:00:00Z",
-                                      "/z": "2026-10-01T00:00:00Z"})
-        self.assertEqual(held.names, {"command:a": "2026-10-01T00:00:00Z"})
+        self.assertEqual(run.loads, {(self._path("f.md"), OPENED): LoadSpan(
+            "2026-10-26T08:00:00.000Z", "2026-10-26T22:00:00.000Z", 3)})
 
     def test_a_line_that_is_not_json_is_skipped(self):
         self._append(_read_row(self._path("a.md"), _time(0)))
@@ -234,27 +242,26 @@ class ReadLoadsTests(unittest.TestCase):
             file.write('not json "name":"Read"\n')
         self._append(_read_row(self._path("b.md"), _time(1)))
 
-        loads, _ = read_loads(self.transcript)
-
-        self.assertEqual(loads.paths, {self._path("a.md"): _time(0), self._path("b.md"): _time(1)})
+        self.assertEqual(self._last_times(), {(self._path("a.md"), OPENED): _time(0),
+                                              (self._path("b.md"), OPENED): _time(1)})
 
     def test_resume_reads_only_appended_lines_and_stops_before_a_partial_line(self):
         self._append(_read_row(self._path("a.md"), _time(0)), _read_row(self._path("b.md"), _time(1)))
-        _, offset = read_loads(self.transcript)
+        _, offset = read_loads(self.transcript, self.home)
         self.assertEqual(offset, self.transcript.stat().st_size)
 
         self._append(_read_row(self._path("c.md"), _time(2)))
         size_before_partial = self.transcript.stat().st_size
         with self.transcript.open("a", encoding="utf-8") as file:
             file.write(json.dumps(_read_row(self._path("d.md"), _time(3)), separators=(",", ":")))
-        loads, new_offset = read_loads(self.transcript, offset)
-        self.assertEqual(loads.paths, {self._path("c.md"): _time(2)})
+        run, new_offset = read_loads(self.transcript, self.home, offset)
+        self.assertEqual(list(run.loads), [(self._path("c.md"), OPENED)])
         self.assertEqual(new_offset, size_before_partial)
 
         with self.transcript.open("a", encoding="utf-8") as file:
             file.write("\n")
-        loads, _ = read_loads(self.transcript, new_offset)
-        self.assertEqual(loads.paths, {self._path("d.md"): _time(3)})
+        run, _ = read_loads(self.transcript, self.home, new_offset)
+        self.assertEqual(list(run.loads), [(self._path("d.md"), OPENED)])
 
     def test_a_path_is_stored_under_its_real_path(self):
         (self.home / "real").mkdir()
@@ -262,142 +269,28 @@ class ReadLoadsTests(unittest.TestCase):
         (self.home / "link").symlink_to(self.home / "real")
         self._append(_read_row(self.home / "link" / "x.md", _time(0)))
 
-        loads, _ = read_loads(self.transcript)
-
-        self.assertEqual(loads.paths, {str(self.home / "real" / "x.md"): _time(0)})
+        self.assertEqual(self._last_times(), {(str(self.home / "real" / "x.md"), OPENED): _time(0)})
 
     def test_a_relative_path_is_skipped(self):
         self._append(_read_row("x.md", _time(0)))
 
-        loads, _ = read_loads(self.transcript)
-
-        self.assertEqual(loads.paths, {})
-
-
-class MachineLoadTimesTests(_TempHomeTests):
-    def setUp(self):
-        super().setUp()
-        self.s1 = self.home / ".claude" / "projects" / "-dev-a" / "s1.jsonl"
-
-    def test_reads_main_and_subagent_transcripts_and_skips_journal(self):
-        personal_s2 = self.home / ".claude-personal" / "projects" / "-dev-b" / "s2"
-        workflow = personal_s2 / "subagents" / "workflows" / "wf_1"
-        _write_rows(self.s1, _read_row(self._path("a.md"), _time(0)))
-        _write_rows(personal_s2 / "subagents" / "agent-x.jsonl", _read_row(self._path("b.md"), _time(1)))
-        _write_rows(workflow / "agent-y.jsonl", _read_row(self._path("c.md"), _time(2)))
-        _write_rows(workflow / "journal.jsonl", _read_row(self._path("d.md"), _time(3)))
-
-        times = machine_load_times(self.env)
-
-        self.assertEqual(times.paths, {self._path("a.md"): _time(0), self._path("b.md"): _time(1),
-                                       self._path("c.md"): _time(2)})
-
-    def test_writes_the_cache_with_offsets_and_times(self):
-        _write_rows(self.s1, _read_row(self._path("a.md"), _time(0)),
-                    _tool_row("Agent", {"subagent_type": "scout"}, _time(1)))
-
-        machine_load_times(self.env)
-
-        self.assertEqual(self._read_cache(), {"version": 1, "transcripts": {str(self.s1): self.s1.stat().st_size},
-                                              "paths": {self._path("a.md"): _time(0)},
-                                              "names": {"subagent:scout": _time(1)}})
-
-    def test_a_second_run_reads_only_appended_rows(self):
-        _write_rows(self.s1, _read_row(self._path("a.md"), _time(0)))
-        machine_load_times(self.env)
-        size1 = self.s1.stat().st_size
-        _write_rows(self.s1, _read_row(self._path("b.md"), _time(1)))
-
-        with mock.patch("loads.read_loads", wraps=loads.read_loads) as reader:
-            times = machine_load_times(self.env)
-
-        reader.assert_called_once_with(self.s1, size1)
-        self.assertEqual(times.paths, {self._path("a.md"): _time(0), self._path("b.md"): _time(1)})
-
-    def test_a_transcript_shorter_than_its_offset_is_read_from_the_start(self):
-        _write_rows(self.s1, _read_row(self._path("a.md"), _time(0)), _read_row(self._path("b.md"), _time(1)))
-        machine_load_times(self.env)
-        _write_rows(self.s1, _read_row(self._path("z.md"), _time(2)), mode="w")
-
-        with mock.patch("loads.read_loads", wraps=loads.read_loads) as reader:
-            times = machine_load_times(self.env)
-
-        reader.assert_called_once_with(self.s1, 0)
-        self.assertEqual(times.paths[self._path("z.md")], _time(2))
-        self.assertEqual(self._read_cache()["transcripts"], {str(self.s1): self.s1.stat().st_size})
-
-    def test_an_absent_or_corrupt_cache_is_rebuilt(self):
-        _write_rows(self.s1, _read_row(self._path("a.md"), _time(0)))
-        size = self.s1.stat().st_size
-        caches = {
-            "none": None,
-            "not json": "not json",
-            "version 2": json.dumps({"version": 2, "transcripts": {str(self.s1): size}, "paths": {}, "names": {}}),
-            "string offset": json.dumps({"version": 1, "transcripts": {str(self.s1): "12"}, "paths": {},
-                                         "names": {}}),
-            "time with no offset": json.dumps({"version": 1, "transcripts": {str(self.s1): size},
-                                               "paths": {self._path("a.md"): "2026-10-01T00:00:00"}, "names": {}}),
-        }
-        for label, text in caches.items():
-            with self.subTest(label):
-                self.cache_path.unlink(missing_ok=True)
-                if text is not None:
-                    self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-                    self.cache_path.write_text(text, encoding="utf-8")
-
-                times = machine_load_times(self.env)
-
-                self.assertEqual(times.paths, {self._path("a.md"): _time(0)})
-                self.assertEqual(self._read_cache()["version"], 1)
-
-    def test_times_of_a_transcript_gone_from_disk_are_kept(self):
-        gone = self.home / ".claude" / "projects" / "-dev-a" / "gone.jsonl"
-        self.cache_path.parent.mkdir(parents=True)
-        self.cache_path.write_text(json.dumps({"version": 1, "transcripts": {str(gone): 10},
-                                               "paths": {"/x": "2026-10-01T00:00:00Z"}, "names": {}}),
-                                   encoding="utf-8")
-
-        times = machine_load_times(self.env)
-
-        self.assertEqual(times.paths, {"/x": "2026-10-01T00:00:00Z"})
-        self.assertEqual(self._read_cache()["transcripts"], {})
-
-    def test_a_transcript_that_cannot_be_read_is_skipped(self):
-        refused = self.home / ".claude" / "projects" / "-dev-a" / "refused.jsonl"
-        _write_rows(self.s1, _read_row(self._path("a.md"), _time(0)))
-        _write_rows(refused, _read_row(self._path("b.md"), _time(1)))
-
-        with mock.patch("loads.read_loads", side_effect=_refusing_read(refused)):
-            times = machine_load_times(self.env)
-
-        self.assertEqual(times.paths, {self._path("a.md"): _time(0)})
-        self.assertEqual(self._read_cache()["transcripts"], {str(self.s1): self.s1.stat().st_size})
-
-    def test_a_failed_cache_write_raises_and_leaves_no_temp_file(self):
-        _write_rows(self.s1, _read_row(self._path("a.md"), _time(0)))
-
-        with mock.patch("os.replace", side_effect=OSError("disk full")):
-            with self.assertRaises(OSError):
-                machine_load_times(self.env)
-
-        self.assertFalse(self.cache_path.exists())
-        self.assertEqual(list(self.cache_path.parent.glob("*.tmp")), [])
+        self.assertEqual(self._last_times(), {})
 
 
 class SessionLoadTimesTests(_TempHomeTests):
     def test_reads_its_transcript_and_its_subagents_only(self):
         project = self.home / ".claude" / "projects" / "-dev-a"
         s1 = project / "s1.jsonl"
-        _write_rows(s1, _read_row(self._path("a.md"), _time(0)))
+        _write_rows(s1, _read_row(self._path("a.md"), _time(0)),
+                    _tool_row("Bash", {"command": f"cat {self._path('a.md')}"}, _time(4)))
         _write_rows(project / "s1" / "subagents" / "agent-x.jsonl", _read_row(self._path("b.md"), _time(1)))
         _write_rows(project / "s1" / "subagents" / "workflows" / "wf_1" / "journal.jsonl",
                     _read_row(self._path("c.md"), _time(2)))
         _write_rows(project / "s2.jsonl", _read_row(self._path("d.md"), _time(3)))
 
-        times = session_load_times(s1)
+        times = session_load_times(s1, self.home)
 
-        self.assertEqual(times.paths, {self._path("a.md"): _time(0), self._path("b.md"): _time(1)})
-        self.assertFalse(self.cache_path.exists())
+        self.assertEqual(times, {self._path("a.md"): _time(0), self._path("b.md"): _time(1)})
 
     def test_a_subagent_transcript_that_cannot_be_read_is_skipped(self):
         project = self.home / ".claude" / "projects" / "-dev-a"
@@ -407,9 +300,9 @@ class SessionLoadTimesTests(_TempHomeTests):
         _write_rows(refused, _read_row(self._path("b.md"), _time(1)))
 
         with mock.patch("loads.read_loads", side_effect=_refusing_read(refused)):
-            times = session_load_times(s1)
+            times = session_load_times(s1, self.home)
 
-        self.assertEqual(times.paths, {self._path("a.md"): _time(0)})
+        self.assertEqual(times, {self._path("a.md"): _time(0)})
 
 
 class LastLoadedTests(_TempHomeTests):
@@ -422,7 +315,7 @@ class LastLoadedTests(_TempHomeTests):
         link.symlink_to(agents_md)
         transcript = self.home / "session.jsonl"
         _write_rows(transcript, _read_row(link, _time(0)))
-        times, _ = read_loads(transcript)
+        times = session_load_times(transcript, self.home)
         entry = _entry(agents_md, "instructions", walked=((link, Owner("global")),))
 
         self.assertEqual(last_loaded(self.env, entry, times), _time(0))
@@ -437,10 +330,9 @@ class LastLoadedTests(_TempHomeTests):
         installed = Installed(Location(str(installed_skill), Owner("plugin", root=str(install), plugin="p@m")),
                               "claude", "1.0.0")
         entry = _entry(clone_skill, "skill", root=self.home / "dev" / "m", plugin="p@m", installed=(installed,))
-        times = LoadTimes(paths={str(clone_skill): "2026-10-01T00:00:00Z",
-                                 str(installed_skill): "2026-10-02T00:00:00Z"})
+        times = {str(clone_skill): _time(1), str(installed_skill): _time(2)}
 
-        self.assertEqual(last_loaded(self.env, entry, times), "2026-10-02T00:00:00Z")
+        self.assertEqual(last_loaded(self.env, entry, times), _time(2))
 
     def test_a_subagent_and_a_command_match_by_listing_name(self):
         cache = self.home / "cache" / "wigley"
@@ -451,8 +343,7 @@ class LastLoadedTests(_TempHomeTests):
                                 plugin="wigley@m")
         plain_subagent = _entry(self.home / ".claude" / "agents" / "haiku.md", "subagent", source="global",
                                 meta={"name": "haiku"})
-        times = LoadTimes(names={"subagent:wigley:haiku": _time(1), "command:make": _time(2),
-                                 "command:wigley:ship": _time(3)})
+        times = {"subagent:wigley:haiku": _time(1), "command:make": _time(2), "command:wigley:ship": _time(3)}
 
         self.assertEqual(last_loaded(self.env, subagent, times), _time(1))
         self.assertEqual(last_loaded(self.env, command, times), _time(2))
@@ -462,21 +353,21 @@ class LastLoadedTests(_TempHomeTests):
     def test_a_hook_or_plugin_has_no_time_though_its_file_was_read(self):
         settings = self.home / ".claude" / "settings.json"
         install = self.home / ".claude" / "plugins" / "cache" / "m" / "p" / "1.0.0"
-        times = LoadTimes(paths={str(settings): _time(0), str(install): _time(1)})
+        times = {str(settings): _time(0), str(install): _time(1)}
 
         self.assertIsNone(last_loaded(self.env, _entry(settings, "hook", source="global"), times))
         self.assertIsNone(last_loaded(self.env, _entry(install, "plugin", source="plugin", root=install,
                                                        plugin="p@m"), times))
 
     def test_an_entry_with_no_load_is_none(self):
-        self.assertIsNone(last_loaded(self.env, _entry(self.home / "a.md", "instructions"), LoadTimes()))
+        self.assertIsNone(last_loaded(self.env, _entry(self.home / "a.md", "instructions"), {}))
 
     def test_an_item_takes_its_files_time(self):
         followups = self.home / "f.md"
         item = Entry(id=f"{followups}#L10", kind="followup", source="features", repo=None, root=None, plugin=None,
                      path=str(followups), line=10, title="item", meta={})
 
-        self.assertEqual(last_loaded(self.env, item, LoadTimes(paths={str(followups): _time(0)})), _time(0))
+        self.assertEqual(last_loaded(self.env, item, {str(followups): _time(0)}), _time(0))
 
 
 if __name__ == "__main__":
