@@ -28,3 +28,5 @@ Decisions:
   Review: proven · test_hook.py: seven inputs ask nothing and six answers print nothing, each with exit 0 · reviewer
 - C3: it adds under 100 ms to a tool call when nothing is owed · shown by: the median of 20 timed runs against a live channel in 05
   Proof: 46 ms median of 20 against a stand-in channel; the live channel is timed in 05
+  Proof: live channel timing: see 05 C3, median 42 to 50 ms
+  Review: proven · 05 C3's live timing, median 42 to 50 ms at normal load; 20 runs of my own with no app took 38 ms, so nearly all of it is Python starting · reviewer, live run
