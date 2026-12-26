@@ -4,6 +4,7 @@ import {
   type CommandMatch,
   matchAllCommands,
   matchCommand,
+  runsInBackground,
 } from './command-match';
 
 const TESTS: CommandPattern = { program: 'npm', words: ['test'] };
@@ -391,5 +392,22 @@ describe('command matching', () => {
   ])('matches $case', ({ command, patterns, matches }) => {
     expect(matchAllCommands(command, patterns)).toEqual(matches);
     expect(matchCommand(command, patterns)).toEqual(matches.at(-1) ?? null);
+  });
+});
+
+describe('runsInBackground', () => {
+  // Breaks if a command left running with `&` reads as a foreground one, or an `&` that backgrounds nothing (`&&`, a
+  // redirection, a quoted one, a heredoc's) reads as one that does.
+  it.each([
+    { command: 'nohup npm test > out.log 2>&1 &', expected: true },
+    { command: 'sleep 9 & echo started', expected: true },
+    { command: '(sleep 9 &)', expected: true },
+    { command: 'a && b', expected: false },
+    { command: 'npm test 2>&1', expected: false },
+    { command: 'npm test &> out.log', expected: false },
+    { command: 'grep "a & b" x.md', expected: false },
+    { command: "cat <<'EOF'\na & b\nEOF", expected: false },
+  ])('$command: $expected', ({ command, expected }) => {
+    expect(runsInBackground(command)).toBe(expected);
   });
 });

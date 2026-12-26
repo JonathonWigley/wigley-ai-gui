@@ -937,7 +937,7 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     so a session tagged manager while its process runs is guarded:
     - on `Agent`, `Monitor`, and `Bash` with `run_in_background` true, request `{ "mode": "own-run" }`.
     - on any other `Bash`, request `{ "mode": "bash", "command": str, "cwd": str }` (`cwd` from the hook input), asked
-      only when the command holds `git`, `wigley-push`, `transport` or a lookup program (`cat`, `head`, `tail`, `sed`, `grep`,
+      only when the command holds a lone `&`, `git`, `wigley-push`, `transport` or a lookup program (`cat`, `head`, `tail`, `sed`, `grep`,
       `rg`, `find`, `ls`, `wc`, `jq`, `transcript-recall`, `transcript-search`, `research`, `decision`, `intake`) as a
       whole word; the app's command matcher decides.
     - on `Edit`, `Write` and `MultiEdit` (`tool_input.file_path`) and `NotebookEdit` (`tool_input.notebook_path`),

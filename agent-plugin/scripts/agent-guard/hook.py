@@ -6,11 +6,12 @@ listed in the app's `manager-rows.json`, `{"rows": [row id, ...]}` in the endpoi
 while its process runs keeps the flag until it restarts. A session without the flag asks, so a missing role file
 leaves a manager guarded. An Agent call, a Monitor call and a Bash call with `run_in_background` true ask in `own-run`
 mode and can be denied with the app's `refuse` text, so nothing of a manager's runs between messages. The manager
-role's settings turn these off too; the hook covers a session made a manager while it runs. A Bash call running git,
-`wigley-push` or transport, and a file edit, can be denied the same way, so a manager does no repo work itself; a Bash
-line naming a lookup program is sent to the app to be counted. A Read, Grep, Glob, WebSearch or WebFetch call asks in `lookup` mode; for it and for a Bash lookup the app
-counts the turn's lookups, and past the manager's limit answers a `nudge` once per turn, which the hook adds to the
-agent's context without deciding the call.
+role's settings turn these off too; the hook covers a session made a manager while it runs. A Bash call
+that leaves a command running with `&`, or runs git, `wigley-push` or transport, and a file edit, can be denied the same
+way, so a manager does no repo work itself; a Bash line naming a lookup program is sent to the app to be counted. A
+Read, Grep, Glob, WebSearch or WebFetch call asks in `lookup` mode; for it and for a Bash lookup the app counts the turn's
+lookups, and past the manager's limit answers a `nudge` once per turn, which the hook adds to the agent's context
+without deciding the call.
 It prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a call with nothing to
 ask about, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get nothing.
 relay/README.md § The relay holds the wire. Standard library only.
@@ -38,12 +39,16 @@ AGENT_GUARD_HOOK = "managers.agentGuard"
 WORKER_ENV = "WIGLEY_SESSION_WORKER"
 MANAGER_ROWS_FILE = "manager-rows.json"
 
-# A Bash command asks the app only when it holds one of these words; the app's command matcher decides. Each program
+# A Bash command asks the app only when it holds one of these words or a lone `&` (LONE_AMPERSAND); the app's command
+# matcher decides. Each program
 # of agent-guard.ts GUARDED_COMMANDS and LOOKUP_COMMANDS must be here.
 GUARDED_WORDS = re.compile(
     r"\b(git|wigley-push|transport|cat|head|tail|sed|grep|rg|find|ls|wc|jq|transcript-recall|transcript-search"
     r"|research|decision|intake)\b"
 )
+
+# An `&` that may leave a command running: none of `&&`, `&>`, `>&` and `<&`.
+LONE_AMPERSAND = re.compile(r"(?<![&<>])&(?![&>])")
 
 # Each file-edit tool and the `tool_input` field naming the file it writes.
 WRITE_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -68,8 +73,9 @@ def nudge(text: str) -> dict:
 
 def guard_request(hook_input: dict, env) -> dict | None:
     """The app request for an app session's main-agent Agent, Monitor or background Bash call, `{"mode": "own-run"}`,
-    any other Bash call holding a guarded word, `{"mode": "bash", "command", "cwd"}`, file edit, `{"mode": "write",
-    "path"}` with a relative path joined onto the input's `cwd`, or lookup tool call, `{"mode": "lookup"}`; None for any other call, and for one with no command or path."""
+    any other Bash call holding a guarded word or a lone `&`, `{"mode": "bash", "command", "cwd"}`, file edit,
+    `{"mode": "write", "path"}` with a relative path joined onto the input's `cwd`, or lookup tool call,
+    `{"mode": "lookup"}`; None for any other call, and for one with no command or path."""
     tool_input = hook_input.get("tool_input")
     if not isinstance(tool_input, dict) or not _is_main_agent_of_app_session(hook_input, env):
         return None
@@ -82,7 +88,9 @@ def guard_request(hook_input: dict, env) -> dict | None:
     cwd = hook_input.get("cwd")
     if tool_name == "Bash":
         command = tool_input.get("command")
-        if not isinstance(command, str) or not GUARDED_WORDS.search(command):
+        if not isinstance(command, str):
+            return None
+        if not GUARDED_WORDS.search(command) and not LONE_AMPERSAND.search(command):
             return None
         return {"mode": "bash", "command": command, "cwd": cwd}
     field = WRITE_TOOLS.get(tool_name) if isinstance(tool_name, str) else None

@@ -638,6 +638,13 @@ function matchOf(
   };
 }
 
+// Whether a Bash command's text ends any command with `&`, which leaves it
+// running in the background; a heredoc's body and a `#` comment count for
+// nothing.
+export function runsInBackground(command: string): boolean {
+  return segmentsOf(command).some(({ joiner }) => joiner === '&');
+}
+
 // Every segment of a Bash command's text that runs a pattern in `patterns`,
 // in line order, each read as `matchCommand` reads its match.
 export function matchAllCommands(

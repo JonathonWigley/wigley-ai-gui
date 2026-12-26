@@ -421,6 +421,17 @@ describe('createAgentGuard', () => {
       request: { mode: 'own-run' },
       reply: {},
     },
+    {
+      case: 'a command left running with &',
+      request: bash('nohup npm test > out.log 2>&1 &'),
+      reply: { refuse: OWN_RUN_REFUSAL },
+    },
+    {
+      case: "a worker's command left running with &",
+      sessionId: 'w',
+      request: bash('npm test &'),
+      reply: {},
+    },
   ])('agentGuard_RefusesManagerRepoWork: $case', async (row) => {
     const guard = createAgentGuard({
       isManager: (rowId) => rowId === 'm',

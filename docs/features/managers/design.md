@@ -977,7 +977,7 @@ managers plugin supplies the reviewer through the presenter route and reads the 
 
 The manager acts through three commands run with `run_command` and `session` the worker's row: `workflow.approveReview`,
 `workflow.sendBackReview` (at most 2 per plan file) and `workflow.handReviewToUser`; they run with no Allow
-(§ Sessions and workflow with no Allow). The manager never blocks on the worker (D33): the hold waits with no countdown,
+(§ Sessions and workflow with no Allow). The manager never blocks on the worker (D225): the hold waits with no countdown,
 survives the manager's stop and an app restart, and ends through the manager's commands, the user's own Clear & build
 or Build in new session (which records a `stage-released` event for the manager), the worker leaving the stage, or an
 unlink. The manager's steps are `agent-plugin/rules/manager-reference/reviewing-plans.md` § A held plan.
@@ -1197,11 +1197,11 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   completion check), the route gate (Capture and the route gate) and the hold reminder (The stop hold).
 - **The agent guard**: a PreToolUse hook on `Agent`, `Monitor`, `Bash`, the file-edit tools and the lookup tools
   (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only) asks the `managers` handler `managers.agentGuard`.
-  It denies a real manager's Agent, Monitor and background Bash call with the handler's `refuse` text, which sends the
-  job to a worker, so nothing of a manager's runs between messages. The manager role's settings are the main block: they
+  It denies a real manager's Agent, Monitor and background Bash call, a command left running with `&` included, with the
+  handler's `refuse` text, which sends the job to a worker, so nothing of a manager's runs between messages. The manager role's settings are the main block: they
   turn those tools off at the process start and stop a command at two minutes, with no app needed. The guard covers a
-  session made a manager while it runs, where no time limit on a foreground command applies. A worker, a demo manager
-  and an unlinked session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
+  session made a manager while it runs, where no time limit on a foreground command applies and web search still runs,
+  counted as a lookup. It alone catches an `&`, in every manager. A worker, a demo manager and an unlinked session run the call as asked, and a call passes unchanged when the app does not answer. A session whose
   environment holds `WIGLEY_SESSION_WORKER`, set by the worker role at its process start, asks nothing unless its row is
   in `manager-rows.json`, the list of real managers' row ids the app writes to its endpoint folder
   (`manager-rows-file.ts`), so a row tagged manager mid-run is guarded without a restart.

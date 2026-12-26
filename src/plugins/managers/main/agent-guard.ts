@@ -4,13 +4,14 @@ import type { Paths } from '../../../contracts/paths';
 import {
   type CommandMatch,
   matchAllCommands,
+  runsInBackground,
   withoutRedirections,
 } from '../../../shared/command-match';
 import type { HookHandler } from '../../sessions/contract';
 
 // The hook the `auri` plugin's agent-guard script asks before a main agent's Agent, Monitor and background Bash call,
-// its Bash call naming git, `wigley-push`, transport or a lookup program, its file edit, and its Read, Grep, Glob,
-// WebSearch and WebFetch call (a lookup).
+// its Bash call holding a lone `&` or naming git, `wigley-push`, transport or a lookup program, its file edit, and its
+// Read, Grep, Glob, WebSearch and WebFetch call (a lookup).
 export const AGENT_GUARD_HOOK = 'managers.agentGuard';
 
 export interface AgentGuardDeps {
@@ -148,11 +149,11 @@ type GuardRequest =
   | { mode: 'malformed' };
 
 // Answers the agent guard. Only a real manager's main agent is guarded; every other session's call runs as asked.
-// `own-run`: an Agent, Monitor or background Bash call is refused, so nothing of a manager's runs between messages.
-// `bash`: a git run that writes history or moves a branch, `wigley-push` and transport are
-// refused, but for a `git commit` whose `--` pathspecs all lie in the manager's domain folders. `write`: an edit inside
-// a git working tree outside the manager's domain folders is refused, both sides resolved through symlinks. A refusal
-// answers `{ refuse }` and a pass `{}`; a malformed request or a failing file lookup passes, and so do every commit and
+// `own-run`: an Agent, Monitor or background Bash call is refused, so nothing of a manager's runs between messages; a
+// `bash` line that leaves a command running with `&` is refused the same way. `bash`: a git run that writes history or
+// moves a branch, `wigley-push` and transport are refused, but for a `git commit` whose `--` pathspecs all lie in the
+// manager's domain folders. `write`: an edit inside a git working tree outside the manager's domain folders is refused,
+// both sides resolved through symlinks. A refusal answers `{ refuse }` and a pass `{}`; a malformed request or a failing file lookup passes, and so do every commit and
 // edit before the first ledger scan has run. `lookup` (a Read, Grep, Glob, WebSearch or WebFetch call), and a `bash`
 // line that runs a lookup program and is not refused, count one lookup of the row's turn, but not when the refusal
 // check failed; the first lookup past `lookupNudgeAfter` answers `{ nudge }`, once per turn.
@@ -181,7 +182,10 @@ export function createAgentGuard(deps: AgentGuardDeps): AgentGuard {
     if (!isManager || request.mode === 'malformed') {
       return {};
     }
-    if (request.mode === 'own-run') {
+    const isOwnRun =
+      request.mode === 'own-run' ||
+      (request.mode === 'bash' && runsInBackground(request.command));
+    if (isOwnRun) {
       return { refuse: OWN_RUN_REFUSAL };
     }
     const domains = deps.domainFoldersOf(session.id);
