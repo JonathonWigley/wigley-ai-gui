@@ -54,7 +54,7 @@ Decisions:
   its sleep is above 0 and a line is told: `This command ran for 1s.` for `Bash`, `This call ran for 1s.` for any other.
 - Sleep given to an agent is taken off every open pause that holds the same agent up.
 - A block starts at its `turnBlocked` event's `at`, and ends when `blocked` in `chat.session` goes null. A new block
-  replaces an open one. `stopped` starts on `chat.turnInterrupted`, or when `userStopped` turns true with none open, and
+  replaces an open one, and closes an open `network` or `provider` pause at its `at`. `stopped` starts on `chat.turnInterrupted`, or when `userStopped` turns true with none open, and
   closes an open `network` or `provider` pause.
 - Asking chat's send prefix, and `turnStarted`, both mean the main agent resumes: each ends an open `stopped`, and a
   `network` or `provider` pause its turn gave up on.

@@ -72,6 +72,9 @@ Critical path: 01 → 02 → 04
 
 Unsettled: nothing that is the user's.
 
+Watch read, one gap: the reply Claude makes up when it gives up on retries read as a recovery. Closed in 01 (what counts
+as a reply, and C3's lines) and in 02 (a block closes an open network pause).
+
 ## Run log
 
 Review base: 
