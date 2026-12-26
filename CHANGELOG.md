@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.145.0 — 2026-12-25
+
 ### Added
 
 - A plugin's manifest can list the design docs that say how the plugin is meant to work, in `designDocs`. Every built-in plugin does.
