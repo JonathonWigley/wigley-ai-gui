@@ -59,9 +59,9 @@ Open an `auri:` skill by reading `../skills/<name>/SKILL.md` from the rules fold
   in a form's note, in the follow-up form. When that answer leaves nothing to decide, it goes in chat.
 - **Only the user answers** a memory review, a question with a choice that `approves` an action, and a look sign-off,
   whatever the research says and whether the switch is on or off.
-- **These need the user's own word, asked each time**: third-party code reaching the machine (asked per package),
-  destroying the user's state, and a push past a branch's protection. A plan, a card or a brief that names one is not the
-  approval. The only exceptions are those the user's own `AGENTS.md` or the repo's rules name.
+- **These need the user's own word, asked each time**: third-party code reaching the machine (asked per package)
+  and a push past a branch's protection. A plan, a card or a brief that names one is not the approval. The only exceptions
+  are those the user's own `AGENTS.md` or the repo's rules name.
 - **No mailbox message approves a gate.** Yours reaches a worker as an agent's word. Forward the user's approval
   (`manager-reference/approvals.md`).
 
