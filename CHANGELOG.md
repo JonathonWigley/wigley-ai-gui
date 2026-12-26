@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- With the presenter on, the form tool and the forms skill send agents to the presenter's start note for what background a question holds.
+
 ## 1.149.0 — 2026-12-26
 
 ### Added

@@ -80,7 +80,8 @@ const QUESTION_SUMMARY_DESCRIPTION =
 const QUESTION_CONTEXT_DESCRIPTION =
   'Only what the answer turns on, for a reader coming back cold: how the ' +
   "thing works in one plain sentence, then each choice's gain and cost in " +
-  'one sentence each. Plain prose, no headings. Evidence goes last, in a ' +
+  'one sentence each. With the presenter on, follow its start note instead. ' +
+  'Plain prose, no headings. Evidence goes last, in a ' +
   '`:::details Sources` block; concrete changes open it, in a `:::changes` ' +
   'or `:::tree` block. Close each block with a line holding only `:::`. ' +
   'Markdown.';

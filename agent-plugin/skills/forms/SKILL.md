@@ -85,6 +85,7 @@ One decision per question; a yes-or-no that blocks the rest stands on its own.
 - **`context`** — only what the answer turns on, for a user coming back to the topic cold.
   - How the thing works in one plain sentence, then each choice's gain and cost in one sentence each. Why it needs
     deciding now is in the `summary`.
+  - With the presenter on, follow its start note instead.
   - Say what each feature, rule or name in the item is and where the user meets it, long-standing ones included.
   - Where the answer turns on it, say who added the thing and what changes for the user or the product's users.
   - A proposal for something new says that the agent searched for an existing one.
