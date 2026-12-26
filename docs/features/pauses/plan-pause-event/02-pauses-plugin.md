@@ -1,0 +1,87 @@
+# 02 — The pauses plugin
+
+Status: not started
+Rung: deep · session lifecycle events, async sleep readings and two outlets share one record
+Wave: 2 · Depends on: 01, 03 (both list `README.md`)
+Plan: [plan.md](plan.md)
+
+Files:     create `src/plugins/pauses/manifest.ts` · create `src/plugins/pauses/contract.ts` · create `src/plugins/pauses/main/start.ts` · create `src/plugins/pauses/main/pause-book.ts` · create `src/plugins/pauses/main/running-agents.ts` · create `src/plugins/pauses/main/sleep-watch.ts` · create `src/plugins/pauses/main/pause-text.ts` · test `src/plugins/pauses/main/start.test.ts` · test `src/plugins/pauses/main/pause-text.test.ts` · modify `src/plugins/manifests.ts` · modify `src/plugins/main.ts` · modify `README.md` · modify `CHANGELOG.md` · modify `AGENTS.md`
+Trees:     wigley-ai-gui@main
+Consumes:  `asleepMs(): Promise<number | null>` ← 01 · `{ type: 'requestsFailing'; at: number; cause: 'network' | 'provider' }` and `{ type: 'requestsRecovered'; at: number }` ← 01 · `addSendPrefix`, `toolCaller`, `chatSessionSlot`, `ChatMainEvents` in `src/plugins/chat/contract.ts` · `addHookHandler` in `src/plugins/sessions/contract.ts` · `appNoteBlock` in `src/shared/app-note.ts` · `formatDuration` in `src/shared/format-duration.ts` · `resetTimeText` in `src/shared/clock-text.ts`
+Produces:  `PausesMainExports`, `PausesMainEvents`, `pausesMainKey` and `PAUSES_HOOK_TOOL_ENDED = 'pauses.toolEnded'` in `src/plugins/pauses/contract.ts`, as below
+
+```ts
+export interface PauseStart {
+  sessionId: string; // the row's id
+  reason: string; // an open set: a new source names its own
+  why: string; // the words after "Paused 5m 02s: ", with no full stop
+  at: number; // epoch ms
+  holdsUp: 'main' | 'running'; // the main agent, or every agent running in the session
+  resetsAt?: number;
+}
+export interface OpenPause {
+  end(at: number): void; // a second call does nothing
+}
+export interface EndedPause {
+  sessionId: string;
+  reason: string;
+  why: string;
+  startedAt: number;
+  endedAt: number;
+  pausedMs: number;
+  resetsAt: number | null;
+  agentIds: readonly string[];
+}
+export interface PausesMainExports {
+  begin(pause: PauseStart): OpenPause;
+}
+export interface PausesMainEvents extends EventShape {
+  ended: EndedPause;
+}
+```
+
+Decisions:
+- `docs/features/pauses/design.md` holds the reasons table, who is told and what is measured. Follow it.
+- The hook request is `{ "toolUseId": str, "tool": str }` and the reply `{ "text"?: str }`. The handler checks for sleep and waits for a
+  reading under way before it answers. It finds the agent by the call's `toolStarted`, else by `chat.toolCaller`.
+- An agent is running from `turnStarted` to `turnEnded` (main) or `agentSpawned` to `agentFinished`. The main agent also
+  counts as running while any subagent or background task of its session runs. `chat.processEnded` ends them all.
+- Sleep is read when an agent event or the 5 s tick finds more than 10 s since the last look, before that event is
+  applied. The held-up agents and open tool calls are taken at that moment, and the time slept is given to each once
+  `asleepMs` answers: its growth since the last reading, at most the gap. Growth of 0 is no pause. A null or failed
+  reading counts the gap. The tick runs only while an agent runs.
+- A tool call's own sleep is kept on the call: ran = now − `toolStarted.at` − its sleep. That sentence is added only when
+  its sleep is above 0 and a line is told: `This command ran for 1s.` for `Bash`, `This call ran for 1s.` for any other.
+- Sleep given to an agent is taken off every open pause that holds the same agent up.
+- A block starts at its `turnBlocked` event's `at`, and ends when `blocked` in `chat.session` goes null. A new block
+  replaces an open one. `stopped` starts on `chat.turnInterrupted`, or when `userStopped` turns true with none open, and
+  closes an open `network` or `provider` pause.
+- Asking chat's send prefix, and `turnStarted`, both mean the main agent resumes: each ends an open `stopped`, and a
+  `network` or `provider` pause its turn gave up on.
+- The prefix takes what it tells; `returned` gives it back. It is `appNoteBlock('pauses', <lines>)`.
+- `chat.sessionClosed` and `chat.sessionCleared` drop the row's pauses, open ones included. An ended subagent's owed
+  pauses go with it.
+- Lines, one per reason in the order they began, each summed over its pauses, under 60 s left owed:
+  - `sleep`: `the Mac was asleep` on macOS, else `the computer was asleep`
+  - `limit`: `a limit was reached ("<the first line of the block's message>")`, and with a reset time
+    `, which resets at <resetTimeText>`
+  - `signIn`: `the sign-in had expired`
+  - `contextFull`: `the context window was full`
+  - `stopped`: `the user stopped you`
+  - `network`: `the network was out, so requests could not be sent`
+  - `provider`: `the model's provider was refusing requests`
+- The manifest's `demoSkip`: `It has no view of its own: a pause shows as a note to the agent.` It depends on `chat` and
+  `sessions`.
+- `README.md` gets the plugin's row, `CHANGELOG.md` an `Added` line under Unreleased, and `AGENTS.md`'s list of hook
+  handlers `pauses.toolEnded`.
+
+## Checks
+
+- C1: a Bash call slept through for 925 s of 926 answers `Paused 15m 25s: the Mac was asleep. This command ran for 1s.`, and the same agent's next call answers nothing · shown by: a case in `start.test.ts` through the hook handler
+- C2: with a main agent and a subagent running, each is told of the sleep on its own next call, and an idle session is told nothing · shown by: cases in `start.test.ts`
+- C3: many short sleeps in one call add up to one line, and under a minute says nothing · shown by: cases in `start.test.ts`
+- C4: a gap in which the machine did not sleep is no pause · shown by: a case with an unchanged `asleepMs`
+- C5: a limit, an expired sign-in and a user's stop each lead the next turn with their line, once, and a returned prefix is told again · shown by: cases in `start.test.ts`
+- C6: a network pause with sleep inside gives two lines whose times do not overlap · shown by: a case in `start.test.ts`
+- C7: a reason no built-in names is told after one `begin` and `end`, and `pauses.ended` carries it · shown by: a case that calls the exports
+- C8: closing or clearing a row drops its pauses, and stopping the plugin leaves no timer or listener · shown by: cases over the harness's `counts()`

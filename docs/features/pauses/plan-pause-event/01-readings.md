@@ -1,0 +1,28 @@
+# 01 — Readings: time asleep and failed requests
+
+Status: not started
+Rung: hard · adds `SystemStats.asleepMs` and two agent events that 02 uses
+Wave: 1 · Depends on: none
+Plan: [plan.md](plan.md)
+
+Files:     modify `src/contracts/system-stats.ts` · modify `src/main/system-stats/mac-system-stats.ts` · modify `src/main/system-stats/windows-system-stats.ts` · modify `src/main/system-stats/unavailable-system-stats.ts` · modify `src/shared/fake-system-stats.ts` · modify `src/contracts/agent.ts` · modify `src/plugins/claude-code/main/stream-decoder.ts` · modify `docs/features/agent-tower/design.md` · modify `docs/features/agent-chat/claude-stream.md` · test `src/main/system-stats/mac-system-stats.test.ts` · test `src/plugins/claude-code/main/stream-decoder.test.ts`
+Trees:     wigley-ai-gui@main
+Consumes:  none
+Produces:  `asleepMs(): Promise<number | null>` in `src/contracts/system-stats.ts` · `{ type: 'requestsFailing'; at: number; cause: 'network' | 'provider' }` and `{ type: 'requestsRecovered'; at: number }`, two `AgentEvent` members in `src/contracts/agent.ts`
+Decisions:
+- `asleepMs` is the machine's total time asleep since it started, in ms; null when the OS gives none. It rejects when a
+  command that should give it fails.
+- macOS runs `python3 -c` with the two clocks of `plan.md` § Preconditions. Windows, the unavailable adapter and the fake
+  resolve null.
+- The first `api_retry` line after a reply, or after a turn's start, sends `requestsFailing`: `network` when
+  `error_status` is null or missing, else `provider`. Further ones send nothing.
+- The next `assistant` or `stream_event` line sends `requestsRecovered` ahead of that line's own events. A turn's end or
+  a turn's start ends the failing state and sends nothing.
+- The raw entry the chat draws for `api_retry` stays as it is.
+- An exhaustive `switch` over `AgentEvent` elsewhere gets the two cases as no-ops, where the compiler asks.
+
+## Checks
+
+- C1: the Mac adapter turns the clocks' difference into ms and rejects on a failed command · shown by: a case in `mac-system-stats.test.ts` over a fake runner, and one real reading compared with the precondition's command
+- C2: retries, then a reply, give one `requestsFailing` and one `requestsRecovered` in that order, and a status 529 gives `provider` · shown by: cases in `stream-decoder.test.ts`, which fail with the decoder change removed
+- C3: a turn that gives up after its retries sends no `requestsRecovered` · shown by: a case in `stream-decoder.test.ts`

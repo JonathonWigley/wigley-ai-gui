@@ -1,0 +1,16 @@
+# 04 — Doc re-read
+
+Status: not started
+Rung: standard · default
+Wave: 3 · Depends on: 01 (its behaviour), 02 (its behaviour), 03 (its behaviour)
+Plan: [plan.md](plan.md)
+
+Files:     modify `docs/features/pauses/design.md`
+Trees:     wigley-ai-gui@main
+Consumes:  none
+Produces:  none
+Decisions: the design matches the committed code · its `Planned:` line goes
+
+## Checks
+
+- C1: every line of the design is true of the code · shown by: the reviewer's read of both

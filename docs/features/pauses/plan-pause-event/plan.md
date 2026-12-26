@@ -1,0 +1,85 @@
+# Pause event — plan
+
+Feature: pauses · Card: auri/I4320 · Implements: none · Ticket: none
+Target: main · Written: 2026-12-26
+
+REQUIRED SUB-SKILL: Use wigley:build to implement this plan
+
+## Goal
+
+auri/I4320. Every agent whose work was held up is told, once, for how long and why, on the result of the command that
+was paused or its next one, with how long the command really ran.
+
+## Architecture
+
+A main-only plugin `pauses` owns one record of pauses. Sources open and close pauses in it; two outlets (a tool hook and
+chat's send prefix) tell each agent what it is owed. Task 01 adds the two readings it lacks: the machine's total time
+asleep, and the harness's failed requests. `docs/features/pauses/design.md` is the behaviour.
+
+It moves to the two-process backend (auri/D4121) as is: the record and its sources to the agent host, `asleepMs` and the
+gap check to the command host.
+
+## Preconditions
+
+- wigley-ai-gui read at `25d0234d5`: `git merge-base HEAD origin/main`
+- A tool hook's `additionalContext` reaches the main agent and a subagent, on `PostToolUse` and `PostToolUseFailure`
+  (CLI 2.1.356, one Haiku run). A Bash call that outruns its timeout fires `PostToolUse` as it moves to the background.
+- Python's `CLOCK_MONOTONIC_RAW` minus `CLOCK_UPTIME_RAW` is the time asleep since boot on this Mac:
+  `python3 -c "import time;print(time.clock_gettime(time.CLOCK_MONOTONIC_RAW)-time.clock_gettime(time.CLOCK_UPTIME_RAW))"`
+- The CLI prints `system`/`api_retry` with `attempt`, `max_retries`, `retry_delay_ms` and `error_status`, null when no
+  connection was made. Whether a subagent's retry names its parent is not known, so no task rests on it.
+
+## Docs written ahead
+
+- `docs/features/pauses/design.md`, committed with this plan
+
+## Mandatory Reads
+
+- `AGENTS.md`, `.agents/skills/drive/SKILL.md`
+
+## Design Overview
+
+The user decided (form 1798265209-14f086ef): every agent that was held up is told, helpers included, right on the result
+of the paused command; the words say how long, why and how long the command really ran: "Paused 15m 25s: the Mac was
+asleep. This command ran for 1s."
+
+Limits from the brief: nothing keeps the Mac awake; a background timer keeps its place across a sleep; the words give
+the fact and the reason and no advice; a limit carries its reset time and nothing acts on it.
+
+Out of scope: restarting sessions after a limit, restart notes that failed on sleep, pauses kept over an app restart.
+
+## File Structure
+
+New: `src/plugins/pauses/` (`manifest.ts`, `contract.ts`, `main/`), `agent-plugin/scripts/pauses/`.
+Changed: the agent event type and its Claude adapter, `SystemStats` and its adapters, the plugin lists, the hook list.
+
+## Tasks
+
+Critical path: 01 → 02 → 04
+
+### Wave 1
+- [ ] [Readings: time asleep and failed requests](01-readings.md)
+- [ ] [The tool hook](03-tool-hook.md)
+
+### Wave 2
+- [ ] [The pauses plugin](02-pauses-plugin.md) — after 01, 03
+
+### Wave 3
+- [ ] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
+- [ ] [Final verification](05-final-verification.md)
+
+## Hand-off
+
+Unsettled: nothing that is the user's.
+
+## Run log
+
+Review base: 
+
+### Groups
+### Contract changes
+### Rulings
+### Fixes in place
+### Review depth
+### Review rounds
+### Test gate
