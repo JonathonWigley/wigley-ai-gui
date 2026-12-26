@@ -177,7 +177,7 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  `submitMessageSent` then gives fields to merge into the file, forms' `settle_audit_posted` once
                  the agent queued its line), a type's own fields (`openFields` as a new form opens,
                  `shownForm` to show the form from them, the page files its html blocks name (`form-pages.ts`: copied
-                 into the saved forms' `pages` folder as the form is sent, with pictures of a look's, the window's form naming the copies), `fieldsAfterSave` on each save; `SavedAgentForm.fields`,
+                 into the saved forms' `pages` folder as the form is sent, the window's form naming the copies), `fieldsAfterSave` on each save; `SavedAgentForm.fields`,
                  kept at the saved file's top level by `savedFormJson`), the service's `log` and `clock` deps
                  (`log` required when the type has any hook, `clock` when it has `fieldsAfterSave` or
                  `submitMessageSent`), the detach at an app quit (forms' and primer's `quit` stop: no waiting call is
@@ -268,7 +268,6 @@ src/main/        core main process; main.ts is its composition root
                  Linux; the badge sums the open counts each source sets. The app raises no system notification: a
                  finished turn or an open form marks its session's row instead
   images/        Electron's nativeImage behind ImageEncoder: re-encodes an image smaller, as PNG or JPEG only
-  visual-pictures/ draws a visual to a PNG in a hidden window, behind VisualPictures
   process-inspector/ the macOS adapter behind ProcessInspector (`lsof`,
                  `sample`, `ps`, `find`), each parser a pure function over a command's text;
                  `docs/features/background-waits/design.md`
@@ -498,7 +497,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  the review tools too), then
                  the layout check, refuses a reviewed round's item to lack unless it has a `look` or an
                  `approves` choice; each image's
-                 absolute path, by `images.ts`'s `shownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, read from the
+                 absolute path, read by `images.ts`'s `markdownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, read from the
                  hand-off's `delivered` receipt, and
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  the mailbox drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
@@ -851,7 +850,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  a file; `visual-registry.ts` the source of each closed
                  visual on the page; `visual-width.ts` a visual's width, the agent's wide mark and its flip;
                  `visual-overlay.ts` and `visual-commands.ts` the full-size overlay and its `v` key on chat's
-                 focused entry, opening at the first visual or picture in the cursor's block (`picture.ts`, a click's route too), `h`/`l` between visuals and `Esc` to
+                 focused entry, opening at the first visual in the cursor's block, `h`/`l` between visuals and `Esc` to
                  close, and the `w` key flipping that same visual's width),
                  layouts/ (the visual Layout contract and the built-in `default` layout);
                  `docs/features/visuals/design.md`
