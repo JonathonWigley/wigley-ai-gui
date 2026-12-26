@@ -31,6 +31,9 @@ Decisions:
 - C2: retries, then a reply, give one `requestsFailing` and one `requestsRecovered` in that order, and a status 529 gives `provider` · shown by: cases in `stream-decoder.test.ts`, which fail with the decoder change removed
   Proof: decode_FailedRequests_* in stream-decoder.test.ts; all 4 fail with the tracking call removed
   Review: proven · stream-decoder.test.ts expects one requestsFailing then one requestsRecovered, provider for 529; without trackFailedRequests neither event exists; tests pass · reviewer
+  Review: proven · at c8ea1b9b8 the decoder cases also pin a reply begun before the failure whose deltas end nothing; the retry, reply and 529 cases still pass · reviewer, round 2
+  Review: proven · at f17298d9a recovery needs a reply id not seen before for that agent; the retry, reply and 529 cases pass, and the old reply's assistant line now ends nothing · reviewer, round 3
 - C3: a turn that gives up after its retries sends no `requestsRecovered` · shown by: a case in `stream-decoder.test.ts` whose lines hold the synthetic API-error `assistant` line before the `result`
   Proof: decode_FailedRequests_* case 'given up, then the next turn replies': requestsFailing and turnEnded only
   Review: proven · the given-up case holds three made-up reply shapes before the result and expects no requestsRecovered; isProviderReply rejects each · reviewer
+  Review: proven · at c8ea1b9b8 the given-up case runs through the result and the next init with no requestsRecovered; a subagent's reply after the result sends it, which is the changed rule · reviewer, round 2
