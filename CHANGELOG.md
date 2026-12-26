@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.148.1 — 2026-12-26
+
 ### Fixed
 
 - With the session's terminal open, every chat key works again once you click out of the terminal: `Enter` sends the message instead of adding a line.
