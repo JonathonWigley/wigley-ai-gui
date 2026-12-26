@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.148.0 — 2026-12-26
+
 ### Changed
 
 - Agents no longer ask before they delete or overwrite the user's own data: the manager rules and the mailbox skill drop it from what needs the user's word.
