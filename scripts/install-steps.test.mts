@@ -22,7 +22,7 @@ async function quitOver(
   let now = 0;
   const asked: number[][] = [];
   const reports: string[] = [];
-  const isGone = await quitAndWait({
+  const outcome = await quitAndWait({
     running: () =>
       runningAt(now).map((pid) => ({ pid, executable: MAC_BINARY })),
     ask: (processes) => {
@@ -35,7 +35,7 @@ async function quitOver(
     },
     report: (line) => reports.push(line),
   });
-  return { isGone, asked, reports, tookMs: now };
+  return { ...outcome, asked, reports, tookMs: now };
 }
 
 describe('quitAndWait', () => {
@@ -93,6 +93,29 @@ describe('quitAndWait', () => {
       expect.stringContaining('Quitting the stable app exited 1'),
     ]);
   });
+
+  it.each([
+    { name: 'every ask failed', failsUntilMs: Infinity, askError: 'denied' },
+    {
+      name: 'only the first asks failed',
+      failsUntilMs: 10_000,
+      askError: null,
+    },
+  ])(
+    'gives up naming the failed ask only when $name',
+    async ({ failsUntilMs, askError }) => {
+      const result = await quitOver(
+        () => [7],
+        (ms) => {
+          if (ms < failsUntilMs) {
+            throw new Error('denied');
+          }
+        },
+      );
+
+      expect(result).toMatchObject({ isGone: false, askError });
+    },
+  );
 
   it('gives up on a hung app at the limit, having said once that it waits', async () => {
     const { tookMs, reports } = await quitOver(() => [7]);

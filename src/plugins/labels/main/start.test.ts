@@ -6,6 +6,7 @@ import type {
 import type { DemoMainStep } from '../../../contracts/demo';
 import type { Files } from '../../../contracts/files';
 import type { MainServices } from '../../../contracts/plugin';
+import type { ProcessResult } from '../../../contracts/processes';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import {
@@ -302,6 +303,35 @@ describe('labelsMainPart', () => {
       ]);
     },
   );
+
+  it('ends its stop only once the label being written is written, without killing it', async () => {
+    const { harness, ready } = startLabelsMain();
+    ready.resolve();
+    await flush();
+    const written = deferred<ProcessResult>();
+    const signals: (AbortSignal | undefined)[] = [];
+    harness.processes.run = (_command, _args, options) => {
+      signals.push(options?.signal);
+      return written.promise;
+    };
+    const kept = harness.invoke('keep', 'settles-or-asks', 'ex-203');
+    await flush();
+    let isStopped = false;
+
+    const stopped = harness.stop().then(() => {
+      isStopped = true;
+    });
+    await flush();
+    const during = {
+      isStopped,
+      aborted: signals.map((signal) => signal?.aborted),
+    };
+    written.resolve({ code: 1, stdout: '', stderr: '', timedOut: false });
+    await stopped;
+    await kept;
+
+    expect(during).toEqual({ isStopped: false, aborted: [false] });
+  });
 
   it('GIVEN the fixture write held WHEN contributions are ready THEN no read runs until the write settles', async () => {
     const gate = deferred<void>();

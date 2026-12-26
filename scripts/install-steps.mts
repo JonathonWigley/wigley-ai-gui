@@ -55,38 +55,45 @@ export interface QuitDeps {
   report(line: string): void;
 }
 
-// Asks the running app to quit and waits until none of it runs: true then, false
-// when some still runs after QUIT_LIMIT_MS. Asks again every QUIT_ASK_AGAIN_MS,
+// `askError` is why the last ask failed, null when it went out.
+export type QuitOutcome =
+  | { isGone: true }
+  | { isGone: false; askError: string | null };
+
+// Asks the running app to quit and waits until none of it runs, or until
+// QUIT_LIMIT_MS has passed. Asks again every QUIT_ASK_AGAIN_MS,
 // which an app already quitting ignores, and at once when a process appears
 // during the wait, since a relay starts the app again when a tool call finds it
 // gone. An `ask` that throws is waited out, as when the app ends before the ask
 // reaches it; each different error is reported once. Reports once, after
 // QUIT_REPORT_MS, that the app is still quitting.
-export async function quitAndWait(deps: QuitDeps): Promise<boolean> {
+export async function quitAndWait(deps: QuitDeps): Promise<QuitOutcome> {
   const startedAt = deps.now();
   const asked = new Set<number>();
   const askErrors = new Set<string>();
+  let askError: string | null = null;
   let lastAskMs = 0;
   let hasReported = false;
   for (;;) {
     const running = deps.running();
     if (running.length === 0) {
-      return true;
+      return { isGone: true };
     }
     const elapsedMs = deps.now() - startedAt;
     if (elapsedMs >= QUIT_LIMIT_MS) {
-      return false;
+      return { isGone: false, askError };
     }
     const hasNewProcess = running.some(({ pid }) => !asked.has(pid));
     if (hasNewProcess || elapsedMs - lastAskMs >= QUIT_ASK_AGAIN_MS) {
       lastAskMs = elapsedMs;
       try {
         deps.ask(running);
+        askError = null;
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!askErrors.has(message)) {
-          askErrors.add(message);
-          deps.report(`${message}\nStill waiting for the app to quit`);
+        askError = error instanceof Error ? error.message : String(error);
+        if (!askErrors.has(askError)) {
+          askErrors.add(askError);
+          deps.report(`${askError}\nStill waiting for the app to quit`);
         }
       }
       for (const { pid } of running) {

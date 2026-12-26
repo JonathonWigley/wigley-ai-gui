@@ -300,7 +300,7 @@ function listMacProcesses(): ListedProcess[] {
 // Asks the stable app to quit and waits for it to exit (`quitAndWait`). Never
 // force-kills: the app holds the user's open rounds.
 async function quitStableApp(paths: InstallPaths): Promise<void> {
-  const isGone = await quitAndWait({
+  const outcome = await quitAndWait({
     running: () => stableProcessesToQuit(paths),
     ask: (processes) => askToQuit(paths, processes),
     now: () => Date.now(),
@@ -309,11 +309,14 @@ async function quitStableApp(paths: InstallPaths): Promise<void> {
     },
     report: (line) => console.log(line),
   });
-  if (!isGone) {
-    throw new Error(
-      `The app did not quit within ${QUIT_LIMIT_MS / 1000} s, so it is probably hung. Nothing was installed. Force-quit it, then run the update again.`,
-    );
+  if (outcome.isGone) {
+    return;
   }
+  throw new Error(
+    outcome.askError === null
+      ? `The app did not quit within ${QUIT_LIMIT_MS / 1000} s, so it is probably hung. Nothing was installed. Force-quit it, then run the update again.`
+      : `The app could not be asked to quit. Nothing was installed. Quit it yourself, then run the update again. ${outcome.askError}`,
+  );
 }
 
 function askToQuit(

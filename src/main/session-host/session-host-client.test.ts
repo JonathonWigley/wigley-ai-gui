@@ -1565,11 +1565,16 @@ describe('createSessionHostClient', () => {
     const host = await startScriptedHost(channel, { heldHello: hello.promise });
     const client = clientRig(dir, channel).create();
     client.spawn(spawnRequest('a'), recordedEvents().events);
+    let isSent = false;
 
-    const sent = client.messagesSent();
+    const sent = client.messagesSent().then(() => {
+      isSent = true;
+    });
+    await vi.waitFor(() => expect(sentOfType(host, 'hello')).toHaveLength(1));
+    expect(isSent).toBe(false);
+
     hello.resolve();
     await sent;
-
     await vi.waitFor(() => expect(sentOfType(host, 'spawn')).toHaveLength(1));
   });
 

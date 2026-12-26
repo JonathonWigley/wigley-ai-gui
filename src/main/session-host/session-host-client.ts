@@ -68,7 +68,8 @@ export interface SessionHostClientDeps {
 export interface SessionHostClient extends SessionHost {
   readonly terminals: TerminalHost;
   // Resolves once every message given so far has left this process, those waiting for the connect included, or after
-  // MESSAGES_SENT_LIMIT_MS. The quit waits for it: exiting drops what the socket has not taken yet.
+  // MESSAGES_SENT_LIMIT_MS. The quit waits for it: exiting drops what the socket has not taken yet. It does not wait
+  // for a pending list held back until the older hosts have drained.
   messagesSent(): Promise<void>;
 }
 
