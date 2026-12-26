@@ -37,5 +37,7 @@ export interface SystemStats {
   sample(): Promise<SystemSample>;
   // One reading of the running processes and nothing else; rejects when it cannot be read.
   processes(): Promise<ProcessReading[]>;
+  // The machine's total time asleep since it started, in ms; null when the OS gives none. Rejects when it cannot be
+  // read.
   asleepMs(): Promise<number | null>;
 }

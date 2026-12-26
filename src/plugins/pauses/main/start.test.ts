@@ -41,6 +41,11 @@ const LIMIT: TurnBlock = {
   message: 'usage limit reached',
   resetsAt: null,
 };
+const CONTEXT_FULL: TurnBlock = {
+  reason: 'contextFull',
+  message: 'prompt is too long',
+  resetsAt: null,
+};
 const SIGN_IN: TurnBlock = {
   reason: 'signIn',
   message: 'signed out',
@@ -85,8 +90,11 @@ function startPauses(
     readPrefix?: (row: { rowId: string }) => SendPrefix | null;
   } = {};
   const callers = new Map<string, string>();
-  const toolCaller: ChatMainExports['toolCaller'] = async (_, toolUseId) =>
-    callers.get(toolUseId) ?? null;
+  const askedCallers: string[] = [];
+  const toolCaller: ChatMainExports['toolCaller'] = async (_, toolUseId) => {
+    askedCallers.push(toolUseId);
+    return callers.get(toolUseId) ?? null;
+  };
   const options = {
     dependencies: [
       fakeDependency(chatMainKey, (consumer) => ({
@@ -123,6 +131,7 @@ function startPauses(
     blocked: null,
     userStopped: false,
     replaying: false,
+    running: true,
   } as ChatSessionInfo;
   slot.set(ROW, info);
 
@@ -134,9 +143,10 @@ function startPauses(
     type: AgentEvent['type'],
     fields: object = {},
     replayed = false,
+    row = ROW,
   ) =>
     harness.emit('chat.agentEvent', {
-      sessionId: ROW,
+      sessionId: row,
       profileDir: null,
       hostSessionId: 'host-1',
       event: { type, at: now, ...fields },
@@ -148,6 +158,7 @@ function startPauses(
     setInfo,
     event,
     callers,
+    askedCallers,
     startTool(
       toolUseId: string,
       agentId: string = MAIN_AGENT_ID,
@@ -168,8 +179,13 @@ function startPauses(
       harness.advance(TICK_MS);
       await settle();
     },
-    async endTool(toolUseId: string, tool = 'Bash', row = ROW) {
-      const request = { toolUseId, tool };
+    async endTool(
+      toolUseId: string,
+      tool = 'Bash',
+      row = ROW,
+      durationMs?: number,
+    ) {
+      const request = { toolUseId, tool, durationMs };
       const reply = await outlets.hook?.({ id: row } as AgentSession, request);
       return reply?.text;
     },
@@ -221,6 +237,8 @@ describe('pausesMainPart on a sleep', () => {
     const pauses = startPauses();
     pauses.event('turnStarted');
     pauses.startHelper();
+    pauses.event('turnStarted', {}, false, 'row-2');
+    pauses.event('turnEnded', {}, false, 'row-2');
     await pauses.sleep(NIGHT_MS);
     pauses.startTool('main-call');
     pauses.startTool('helper-call', HELPER);
@@ -273,6 +291,87 @@ describe('pausesMainPart on a sleep', () => {
     expect(await pauses.endTool('t1')).toBe(text);
   });
 
+  it.each([
+    [
+      'the harness counts the sleep',
+      0,
+      NIGHT_MS + 2_000,
+      ' This command ran for 2s.',
+    ],
+    ['the harness leaves the sleep out', 0, 2_000, ' This command ran for 2s.'],
+    ['the call waited before it ran', 300_000, NIGHT_MS + 2_000, ''],
+  ])(
+    'says how long a call ran by what the harness measured: %s',
+    async (_, waited, durationMs, ran) => {
+      const pauses = startPauses();
+      pauses.event('turnStarted');
+      pauses.startTool('t1');
+      await pauses.sleep(NIGHT_MS);
+      pauses.pass(waited + 2_000);
+
+      expect(await pauses.endTool('t1', 'Bash', ROW, durationMs)).toBe(
+        `Paused 15m 25s: the Mac was asleep.${ran}`,
+      );
+    },
+  );
+
+  it('keeps a pause for the next call when the reading outlasts the hook', async () => {
+    const readings = [Promise.resolve(0), new Promise<number>(() => {})];
+    const pauses = startPauses(() => readings.shift() ?? Promise.resolve(0));
+    pauses.event('turnStarted');
+    pauses.startTool('t1');
+    await settle();
+    pauses.pass(NIGHT_MS);
+    const late = pauses.endTool('t1');
+    await settle();
+    pauses.pass(2_600);
+    pauses.harness.advance(1_500);
+
+    expect(await late).toBeUndefined();
+    pauses.startTool('t2');
+    expect(await pauses.endTool('t2')).toBe(
+      'Paused 15m 25s: the Mac was asleep.',
+    );
+  });
+
+  it('counts a second sleep that the reading for the first already held', async () => {
+    const readings = [0, 150_000, 150_000];
+    const pauses = startPauses(async () => readings.shift() ?? 150_000);
+    pauses.event('turnStarted');
+    pauses.startTool('t1');
+    await settle();
+    pauses.pass(70_000);
+    pauses.harness.advance(TICK_MS);
+    pauses.pass(80_000);
+
+    expect(await pauses.endTool('t1')).toBe(
+      'Paused 2m 30s: the Mac was asleep. This command ran for 0s.',
+    );
+  });
+
+  it('asks chat who made an unseen call, only once a pause is owed', async () => {
+    const pauses = startPauses();
+    pauses.event('turnStarted');
+    pauses.callers.set('unseen', MAIN_AGENT_ID);
+    expect(await pauses.endTool('unseen')).toBeUndefined();
+    expect(pauses.askedCallers).toEqual([]);
+    await pauses.sleep(NIGHT_MS);
+
+    expect(await pauses.endTool('unseen')).toBe(
+      'Paused 15m 25s: the Mac was asleep.',
+    );
+  });
+
+  it('counts no agent as running once the row rests', async () => {
+    const pauses = startPauses();
+    pauses.event('turnStarted');
+    pauses.setInfo({ running: false });
+    await pauses.sleep(NIGHT_MS);
+
+    expect(pauses.prefix()).toBeNull();
+    expect(pauses.harness.counts().timers).toBe(0);
+  });
+
   it('leaves out sleep from while no agent ran', async () => {
     const pauses = startPauses();
     pauses.event('turnStarted');
@@ -299,6 +398,11 @@ describe('pausesMainPart on a stopped or refused turn', () => {
       'an expired sign-in',
       (pauses) => pauses.refuse(SIGN_IN),
       'the sign-in had expired',
+    ],
+    [
+      'a full context window',
+      (pauses) => pauses.refuse(CONTEXT_FULL),
+      'the context window was full',
     ],
     [
       'a stopped turn',
@@ -345,6 +449,51 @@ describe('pausesMainPart on a stopped or refused turn', () => {
 
     expect(await pauses.endTool('t1')).toBe(
       'Paused 5m 00s: the user stopped you.',
+    );
+  });
+
+  it('goes on through a slash command the harness runs by itself', () => {
+    const pauses = startPauses();
+    pauses.event('turnStarted');
+    pauses.harness.emit('chat.turnInterrupted', { sessionId: ROW });
+    pauses.event('turnEnded');
+    pauses.pass(20_000);
+    pauses.event('turnStarted');
+    pauses.event('turnEnded');
+    pauses.pass(300_000);
+
+    expect(pauses.prefix()?.text).toBe(
+      note('Paused 5m 20s: the user stopped you.'),
+    );
+  });
+
+  it('ends a limit when the agent works again, though chat still shows it', async () => {
+    const pauses = startPauses();
+    pauses.event('turnStarted');
+    pauses.refuse(LIMIT);
+    pauses.pass(300_000);
+    pauses.event('turnStarted');
+    pauses.startTool('t1');
+    pauses.pass(100_000);
+
+    expect(await pauses.endTool('t1')).toBe(
+      'Paused 5m 00s: a limit was reached ("usage limit reached").',
+    );
+  });
+
+  it('keeps a stop through a replay of the turns before it', () => {
+    const pauses = startPauses();
+    pauses.event('turnStarted');
+    pauses.pass(5_000);
+    pauses.harness.emit('chat.turnInterrupted', { sessionId: ROW });
+    const replayed = { at: START, agentId: MAIN_AGENT_ID, toolUseId: 't1' };
+    pauses.event('turnStarted', replayed, true);
+    pauses.event('toolStarted', replayed, true);
+    pauses.event('turnEnded', { at: START + 5_000 }, true);
+    pauses.pass(300_000);
+
+    expect(pauses.prefix()?.text).toBe(
+      note('Paused 5m 00s: the user stopped you.'),
     );
   });
 

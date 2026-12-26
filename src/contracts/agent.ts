@@ -504,6 +504,8 @@ export type AgentEvent =
   // The main conversation's turn that just ended was refused as `block` says. It comes right after that turn's
   // `turnEnded`; a turn that ended any other way, an error a retry may clear included, has none.
   | { type: 'turnBlocked'; at: number; block: TurnBlock }
+  // The harness's requests began to fail, or the first reply came after they did: one state for the whole process, so
+  // any agent's reply ends it. The next turn's start ends it too, with no event of its own.
   | { type: 'requestsFailing'; at: number; cause: 'network' | 'provider' }
   | { type: 'requestsRecovered'; at: number };
 

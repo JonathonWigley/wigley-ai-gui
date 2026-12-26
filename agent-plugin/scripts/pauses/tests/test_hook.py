@@ -20,7 +20,7 @@ TEXT = "Paused 15m 25s: the Mac was asleep. This command ran for 1s."
 
 def hook_input(**fields):
     return {"session_id": "session-1", "cwd": "/w", "hook_event_name": "PostToolUse", "tool_name": "Bash",
-            "tool_input": {"command": "npm test"}, "tool_use_id": "toolu_1", **fields}
+            "tool_input": {"command": "npm test"}, "tool_use_id": "toolu_1", "duration_ms": 1200, **fields}
 
 
 class MainTests(unittest.TestCase):
@@ -64,7 +64,7 @@ class MainTests(unittest.TestCase):
                 hello, request = app.next_received()
                 self.assertEqual((hello["protocol"], hello["hook"], hello["row_id"], hello["session_id"]),
                                  (2, "pauses.toolEnded", "row-7", "session-1"))
-                self.assertEqual(request, {"toolUseId": "toolu_1", "tool": tool})
+                self.assertEqual(request, {"toolUseId": "toolu_1", "tool": tool, "durationMs": 1200})
 
     def test_asks_nothing(self):
         app = self.start_app("answer", {"ok": True, "reply": {"text": TEXT}})

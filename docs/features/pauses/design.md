@@ -20,19 +20,22 @@ A source calls `begin` with the session, a reason id, the words for why, the sta
 and calls `end` on what comes back. That is all a new reason needs: ids are an open set, and no list names them. Each
 pause that ends is also the event `pauses.ended`, for any plugin to hear (`src/plugins/pauses/contract.ts`).
 
-`pausedMs` is the time held up for that reason alone: sleep inside another pause is told as sleep and taken off it.
+`pausedMs` leaves out sleep that came while the agent was running, which is told as sleep. A pause with no agent
+running keeps the sleep inside it, and two other reasons that overlap are each told in full.
 
 ## Reasons built in
 
 | Reason | Starts | Ends | Holds up |
 |---|---|---|---|
 | `sleep` | the machine went to sleep | it woke | every agent running in any session |
-| `limit` | a turn refused for a usage or spend limit | the block ends | the main agent |
-| `signIn` | a turn refused for an expired sign-in | the block ends | the main agent |
-| `contextFull` | a turn refused for a full context window | the block ends | the main agent |
-| `stopped` | the user stopped the turn or the session | the next turn starts | the main agent |
-| `network` | the harness could not reach its provider | a reply comes, or after giving up the next turn starts | every agent running in the session |
+| `limit` | a turn refused for a usage or spend limit | the block ends, or the main agent works again | the main agent |
+| `signIn` | a turn refused for an expired sign-in | as `limit` | the main agent |
+| `contextFull` | a turn refused for a full context window | as `limit` | the main agent |
+| `stopped` | the user stopped the turn or the session | the next turn the main agent works in starts | the main agent |
+| `network` | the harness could not reach its provider | any agent of the session gets a reply, or the next turn starts | every agent running in the session |
 | `provider` | the provider answered with an error the harness retries | as `network` | every agent running in the session |
+
+A slash command the harness runs by itself, such as `/compact`, is no turn the main agent works in.
 
 A `limit` carries its reset time in `resetsAt`, and the plugin does nothing at that time.
 
@@ -40,7 +43,7 @@ A `limit` carries its reset time in `resetsAt`, and the plugin does nothing at t
 
 - **On the next tool result.** The `auri` plugin's hook asks the app after every tool call of the main agent or a
   subagent, and adds the words to that call's result. When the machine slept during the call, they end with how long
-  the call really ran.
+  the call really ran, unless the call also waited, on a permission card or behind another call.
 - **At the start of the next turn.** The main agent's next turn starts with the pauses it was not told of, as an app
   note.
 
@@ -58,7 +61,8 @@ with no such reading counts the gap itself.
 
 ## Limits
 
-- A pause is held in memory: one not told before the app restarts is lost.
+- A pause is held in memory: one not told before the app or the plugin restarts is lost, and sleep in a turn already
+  running then is not told.
 - A subagent that makes no further tool call after a pause is not told.
 - A session the app did not start is told nothing.
 - A pause that ended while the app was closed is not told, nor how long a call from before then really ran.

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { blockWhy, pauseLine } from './pause-text';
+import { blockWhy, pauseLine, sleepWhy } from './pause-text';
+
+it('calls no other computer a Mac', () => {
+  expect(sleepWhy('windows')).toBe('the computer was asleep');
+});
 
 describe('pauseLine', () => {
   it.each([

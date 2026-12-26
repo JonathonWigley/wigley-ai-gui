@@ -37,7 +37,7 @@ import {
   sleepWhy,
   STOPPED_WHY,
 } from './pause-text';
-import { createRunningAgents } from './running-agents';
+import { createRunningAgents, type ToolCall } from './running-agents';
 import { createSleepWatch } from './sleep-watch';
 
 type PausesApi = MainApi<
@@ -54,16 +54,57 @@ interface SessionPauses {
   refusedAt: number | null;
   stopped: BookedPause | null;
   requests: BookedPause | null;
+  // The start of a turn not yet known to be the agent at work: a slash command
+  // the harness runs by itself starts one too.
+  resumed: { at: number; isPast: boolean } | null;
   wasUserStopped: boolean;
+  wasRunning: boolean;
 }
 
-function toolEndedRequestOf(
-  request: unknown,
-): { toolUseId: string; tool: string } | null {
-  const { toolUseId, tool } = (request ?? {}) as Record<string, unknown>;
+// The hook gives up 3 s after it began to ask, and a pause taken after that is
+// told to no one.
+const LATEST_TAKE_MS = 2_500;
+// How far the harness's run time may lie from the time since the call began
+// before the call must have waited, on a permission card or another call.
+const WAITED_MS = 5_000;
+
+interface ToolEnded {
+  toolUseId: string;
+  tool: string;
+  // The harness's own run time of the call; null when it gives none.
+  durationMs: number | null;
+}
+
+function toolEndedOf(request: unknown): ToolEnded | null {
+  const fields = (request ?? {}) as Record<string, unknown>;
+  const { toolUseId, tool, durationMs } = fields;
   return typeof toolUseId === 'string' && typeof tool === 'string'
-    ? { toolUseId, tool }
+    ? {
+        toolUseId,
+        tool,
+        durationMs: typeof durationMs === 'number' ? durationMs : null,
+      }
     : null;
+}
+
+// How long a call the machine slept through really ran; null when that is not
+// known, a call that waited before it ran included. The harness's run time may
+// hold the sleep or not, by the clock it reads.
+function ranMsOf(
+  call: ToolCall,
+  endedAt: number,
+  durationMs: number | null,
+): number | null {
+  if (call.startedAt === null || call.sleptMs === 0) {
+    return null;
+  }
+  const awakeMs = Math.max(0, endedAt - call.startedAt - call.sleptMs);
+  if (durationMs === null) {
+    return awakeMs;
+  }
+  const isNearAwake = (ms: number) => Math.abs(ms - awakeMs) <= WAITED_MS;
+  const ranMs = [durationMs - call.sleptMs, durationMs].find(isNearAwake);
+  return ranMs === undefined ? null : Math.max(0, ranMs);
 }
 
 function blockStart(
@@ -130,7 +171,9 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
           refusedAt: null,
           stopped: null,
           requests: null,
+          resumed: null,
           wasUserStopped: false,
+          wasRunning: false,
         };
         bySession.set(sessionId, pauses);
       }
@@ -138,7 +181,8 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
     }
 
     // `isPast` for an end read from a replay: the pause was over before the
-    // app attached, so it is told to no one.
+    // app attached, so it is told to no one. A replay also holds events from
+    // before the pause, which end nothing.
     function end(
       pauses: SessionPauses,
       which: 'block' | 'stopped' | 'requests',
@@ -146,22 +190,34 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
       isPast = false,
     ) {
       const pause = pauses[which];
+      if (pause === null || (isPast && at < pause.startedAt)) {
+        return;
+      }
       pauses[which] = null;
       if (isPast) {
-        pause?.discard();
+        pause.discard();
       } else {
-        pause?.end(at);
+        pause.end(at);
       }
     }
 
-    function mainResumes(sessionId: string, at: number, isPast = false) {
-      const pauses = pausesOf(sessionId);
+    function mainResumes(pauses: SessionPauses, at: number, isPast = false) {
+      pauses.resumed = null;
+      end(pauses, 'block', at, isPast);
       end(pauses, 'stopped', at, isPast);
       end(pauses, 'requests', at, isPast);
     }
 
+    // The main agent did something only a turn of its own does.
+    function mainWorked(pauses: SessionPauses) {
+      if (pauses.resumed !== null) {
+        mainResumes(pauses, pauses.resumed.at, pauses.resumed.isPast);
+      }
+    }
+
     function userStopped(sessionId: string) {
       const pauses = pausesOf(sessionId);
+      pauses.resumed = null;
       if (pauses.stopped !== null) {
         return;
       }
@@ -196,15 +252,27 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
       event: AgentEvent,
       isReplayed: boolean,
     ) {
+      const pauses = pausesOf(sessionId);
       switch (event.type) {
         case 'turnStarted':
-          mainResumes(sessionId, event.at, isReplayed);
+          pauses.resumed = { at: event.at, isPast: isReplayed };
+          end(pauses, 'requests', event.at, isReplayed);
+          return;
+        case 'toolStarted':
+          if (event.agentId === MAIN_AGENT_ID) {
+            mainWorked(pauses);
+          }
+          return;
+        case 'replyEnded':
+          mainWorked(pauses);
+          return;
+        case 'turnEnded':
+          pauses.resumed = null;
           return;
         case 'turnBlocked':
-          pausesOf(sessionId).refusedAt = event.at;
+          pauses.refusedAt = event.at;
           return;
-        case 'requestsFailing': {
-          const pauses = pausesOf(sessionId);
+        case 'requestsFailing':
           end(pauses, 'requests', event.at, isReplayed);
           pauses.requests = book.begin({
             sessionId,
@@ -214,9 +282,8 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
             holdsUp: 'running',
           });
           return;
-        }
         case 'requestsRecovered':
-          end(pausesOf(sessionId), 'requests', event.at, isReplayed);
+          end(pauses, 'requests', event.at, isReplayed);
           return;
       }
     }
@@ -238,7 +305,9 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
     }
 
     for (const [sessionId, info] of chatSessions.all()) {
-      pausesOf(sessionId).wasUserStopped = info.userStopped;
+      const pauses = pausesOf(sessionId);
+      pauses.wasUserStopped = info.userStopped;
+      pauses.wasRunning = info.running;
     }
     chatSessions.on((sessionId, info) => {
       if (info === undefined) {
@@ -252,6 +321,11 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
         userStopped(sessionId);
       }
       pauses.wasUserStopped = info.userStopped;
+      // A row can rest with no `processEnded`, its harness gone.
+      if (pauses.wasRunning && !info.running) {
+        processGone({ sessionId });
+      }
+      pauses.wasRunning = info.running;
     });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       watch.look();
@@ -273,7 +347,7 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
 
     chat.addSendPrefix(({ rowId }) => {
       watch.look();
-      mainResumes(rowId, clock.now());
+      mainResumes(pausesOf(rowId), clock.now());
       const taken = book.take(rowId, MAIN_AGENT_ID);
       return taken === null
         ? null
@@ -287,7 +361,7 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
     api
       .dependency(sessionsMainKey)
       .addHookHandler(PAUSES_HOOK_TOOL_ENDED, async (session, request) => {
-        const ended = toolEndedRequestOf(request);
+        const ended = toolEndedOf(request);
         if (ended === null) {
           return {};
         }
@@ -295,22 +369,25 @@ export const pausesMainPart: MainPart<typeof pausesManifest> = {
         const call = running.call(session.id, ended.toolUseId);
         watch.look();
         await new Promise<void>((resolve) => watch.afterReadings(resolve));
+        // Chat waits up to 2 s for a call it does not know.
+        if (!book.owesAny(session.id)) {
+          return {};
+        }
         const agentId =
           call?.agentId ?? (await chat.toolCaller(session.id, ended.toolUseId));
-        const taken = agentId === null ? null : book.take(session.id, agentId);
+        const isTooLate = clock.now() - endedAt > LATEST_TAKE_MS;
+        const taken =
+          agentId === null || isTooLate ? null : book.take(session.id, agentId);
         if (taken === null) {
           return {};
         }
         const lines = linesOf(taken);
-        if (
-          call === undefined ||
-          call.startedAt === null ||
-          call.sleptMs === 0
-        ) {
-          return { text: lines };
-        }
-        const ranMs = endedAt - call.startedAt - call.sleptMs;
-        return { text: `${lines} ${ranLine(ended.tool, ranMs)}` };
+        const ranMs =
+          call === undefined ? null : ranMsOf(call, endedAt, ended.durationMs);
+        return {
+          text:
+            ranMs === null ? lines : `${lines} ${ranLine(ended.tool, ranMs)}`,
+        };
       });
 
     return {

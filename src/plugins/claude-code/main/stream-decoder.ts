@@ -299,7 +299,7 @@ function isMainModelReply(event: Json, message: Json): boolean {
 
 function isProviderReply(event: Json): boolean {
   if (event.type === 'stream_event') {
-    return true;
+    return asJson(event.event).type === 'message_start';
   }
   return (
     event.type === 'assistant' &&
@@ -1096,10 +1096,8 @@ export function createStreamDecoder(
   }
 
   function trackFailedRequests(event: Json, out: DecodedLine) {
-    const isTurnEdge =
-      event.type === 'result' ||
-      (event.type === 'system' && event.subtype === 'init');
-    if (isTurnEdge) {
+    // A turn that gives up leaves the failure on, for a subagent still at work.
+    if (event.type === 'system' && event.subtype === 'init') {
       isFailingRequests = false;
       return;
     }

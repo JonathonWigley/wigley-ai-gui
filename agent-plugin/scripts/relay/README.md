@@ -954,8 +954,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and a call with no command or
     path asks nothing.
 
-  - the pauses hook (`scripts/pauses/hook.py`, hook `pauses.toolEnded`, request `{ "toolUseId": str, "tool": str }`),
-    which runs on `PostToolUse` and `PostToolUseFailure` with no matcher, so after every tool call, and reads the reply
+  - the pauses hook (`scripts/pauses/hook.py`, hook `pauses.toolEnded`, request
+    `{ "toolUseId": str, "tool": str, "durationMs": int | null }`), which runs on `PostToolUse` and `PostToolUseFailure` with no matcher, so after every tool call, and reads the reply
     `{ "text"?: str }`; a non-empty `text` prints `hookSpecificOutput` with the event that fired as `hookEventName` and
     the text as `additionalContext`. It asks only with `WIGLEY_SESSION_ROW` set and a non-empty `tool_use_id`,
     subagents included, and reads no endpoint file otherwise.

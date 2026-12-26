@@ -1550,11 +1550,42 @@ describe('createStreamDecoder', () => {
         madeUpReply({ model: '<synthetic>', isMarked: false }),
         madeUpReply({ model: 'claude-haiku-5-5', isMarked: true }),
         RESULT_LINE,
+        TURN_INIT,
         messageStart('m1'),
       ],
       expected: [
         { type: 'requestsFailing', cause: 'network' },
         { type: 'turnEnded' },
+        { type: 'turnStarted' },
+      ],
+    },
+    {
+      case: 'given up, then a subagent still at work gets a reply',
+      lines: [
+        apiRetry(1, null),
+        madeUpReply({ model: '<synthetic>', isMarked: true }),
+        RESULT_LINE,
+        toolUseLine('t1', 'Read', {}, 'a1'),
+      ],
+      expected: [
+        { type: 'requestsFailing', cause: 'network' },
+        { type: 'turnEnded' },
+        { type: 'requestsRecovered' },
+        expect.objectContaining({ type: 'toolStarted', agentId: 'a1' }),
+      ],
+    },
+    {
+      case: 'the rest of a reply begun before the failure',
+      lines: [
+        messageStart('m1'),
+        apiRetry(1, 529),
+        messageDelta('end_turn'),
+        messageStart('m2'),
+      ],
+      expected: [
+        { type: 'requestsFailing', cause: 'provider' },
+        { type: 'replyEnded' },
+        { type: 'requestsRecovered' },
       ],
     },
     {

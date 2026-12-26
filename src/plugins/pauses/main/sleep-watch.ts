@@ -6,9 +6,9 @@ const LONGEST_AWAKE_GAP_MS = 10_000;
 // The two clocks behind a reading are read one after the other, so a machine
 // that never slept can still show a trace of growth.
 const SHORTEST_SLEEP_MS = 1_000;
-// A reading that takes longer counts as failed: every tool call's hook waits
-// for it, and gives up after 5 s.
-const READING_CAP_MS = 3_000;
+// A reading that takes longer counts as failed: a tool call's hook waits for
+// it, and gives up after 3 s.
+const READING_CAP_MS = 1_500;
 
 // Time the machine slept, between two looks.
 export interface Slept {
@@ -80,18 +80,29 @@ export function createSleepWatch(deps: SleepWatchDeps): SleepWatch {
     due.forEach((run) => run());
   }
 
-  // How much the time asleep grew since the last reading; null when either
-  // reading failed.
-  function readGrowth(): Promise<number | null> {
-    const growth = readings.then(async () => {
-      const before = lastReading;
+  function readFirst() {
+    readings = readings.then(async () => {
       lastReading = isStopped ? null : await readAsleep();
-      return lastReading === null || before === null
-        ? null
-        : lastReading - before;
     });
-    readings = growth;
-    return growth;
+  }
+
+  // The sleep in a gap: how much the time asleep grew, or all of the gap when
+  // it could not be read. Growth past the gap is a later sleep, read already,
+  // so it is left for the next gap.
+  function readSlept(gap: number): Promise<number> {
+    const slept = readings.then(async () => {
+      const before = lastReading;
+      const reading = isStopped ? null : await readAsleep();
+      if (reading === null || before === null) {
+        lastReading = reading;
+        return gap;
+      }
+      const ms = Math.min(reading - before, gap);
+      lastReading = before + ms;
+      return ms;
+    });
+    readings = slept;
+    return slept;
   }
 
   async function giveSleep(
@@ -100,13 +111,11 @@ export function createSleepWatch(deps: SleepWatchDeps): SleepWatch {
     give: (slept: Slept) => void,
   ) {
     underWay++;
-    const growth = await readGrowth();
+    const ms = await readSlept(to - from);
     underWay--;
     if (isStopped) {
       return;
     }
-    const gap = to - from;
-    const ms = growth === null ? gap : Math.min(growth, gap);
     if (ms >= SHORTEST_SLEEP_MS) {
       give({ from, to, ms });
     }
@@ -140,7 +149,7 @@ export function createSleepWatch(deps: SleepWatchDeps): SleepWatch {
       const isRunning = deps.isAnyAgentRunning();
       if (isRunning && lastLook === null) {
         lastLook = clock.now();
-        void readGrowth();
+        readFirst();
         setTick();
       } else if (!isRunning && tick !== null) {
         timers.clear(tick);

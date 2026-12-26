@@ -6,6 +6,7 @@ import type { Slept } from './sleep-watch';
 const SHORTEST_TOLD_MS = 60_000;
 
 export interface BookedPause extends OpenPause {
+  startedAt: number;
   // Ends the pause and tells no one of it.
   discard(): void;
 }
@@ -30,6 +31,8 @@ export interface PauseBook {
   // Takes what the agent is owed for each reason that adds up to a minute;
   // null when none does.
   take(sessionId: string, agentId: string): TakenPauses | null;
+  // Whether any agent of the session is owed a pause, however short.
+  owesAny(sessionId: string): boolean;
   subagentEnded(sessionId: string, agentId: string): void;
   // Drops every pause of the session, open ones included.
   forget(sessionId: string): void;
@@ -109,6 +112,7 @@ export function createPauseBook(deps: PauseBookDeps): PauseBook {
       };
       row.open.add(entry);
       return {
+        startedAt: at,
         end(endedAt) {
           if (!row.open.delete(entry)) {
             return;
@@ -192,6 +196,10 @@ export function createPauseBook(deps: PauseBookDeps): PauseBook {
         },
       };
     },
+    owesAny: (sessionId) =>
+      [...(rows.get(sessionId)?.owed.values() ?? [])].some(
+        (owed) => owed.size > 0,
+      ),
     subagentEnded(sessionId, agentId) {
       rows.get(sessionId)?.owed.delete(agentId);
     },

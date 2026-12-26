@@ -49,5 +49,5 @@ export const pausesMainKey: DependencyKey<PausesMainExports, 'main', 'pauses'> =
   };
 
 // The hook `agent-plugin/scripts/pauses/hook.py` asks after a tool call:
-// `{ "toolUseId": str, "tool": str }`, answered `{ "text"?: str }`.
+// `{ "toolUseId": str, "tool": str, "durationMs": int | null }`, answered `{ "text"?: str }`.
 export const PAUSES_HOOK_TOOL_ENDED = 'pauses.toolEnded';

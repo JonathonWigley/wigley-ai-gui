@@ -39,7 +39,8 @@ def _add_owed_text(raw_input, stdout, env) -> None:
     if channel is None:
         return
     hello = hook_client.session_hello(TOOL_ENDED_HOOK, hook_input, env)
-    request = {"toolUseId": tool_use_id, "tool": hook_input.get("tool_name")}
+    request = {"toolUseId": tool_use_id, "tool": hook_input.get("tool_name"),
+               "durationMs": hook_input.get("duration_ms")}
     reply = hook_client.ask_app_reply(channel, hello, request, deadline)
     text = None if reply is None else reply.get("text")
     if not isinstance(text, str) or not text:
