@@ -33,6 +33,7 @@ function queuedStats(outcomes: readonly ('good' | Error)[]) {
         : Promise.reject(outcome);
     },
     processes: () => Promise.reject(new Error('a process list was read')),
+    asleepMs: async () => null,
   } satisfies SystemStats & { calls: number };
   return stats;
 }

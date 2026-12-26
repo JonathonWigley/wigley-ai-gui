@@ -59,6 +59,29 @@ const assistantEvent = (id: string, content: object[]) => ({
   parent_tool_use_id: null,
 });
 
+const TURN_INIT = line({ type: 'system', subtype: 'init' });
+
+const apiRetry = (attempt: number, errorStatus: number | null | undefined) =>
+  line({
+    type: 'system',
+    subtype: 'api_retry',
+    attempt,
+    max_retries: 10,
+    retry_delay_ms: 500,
+    error_status: errorStatus,
+  });
+
+const madeUpReply = (reply: { model: string; isMarked: boolean }) => {
+  const event = assistantEvent('made-up', [
+    { type: 'text', text: 'API Error: Connection error.' },
+  ]);
+  return line({
+    ...event,
+    message: { ...event.message, model: reply.model },
+    ...(reply.isMarked ? { is_api_error_message: true } : {}),
+  });
+};
+
 // Measured lines, docs/features/agent-chat/claude-stream.md § Usage and § Other events.
 const RATE_LIMIT_LINE =
   '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1793426400,"rateLimitType":"seven_day","utilization":0.95,"overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false,"surpassedThreshold":0.75,"unifiedWindows":{"five_hour":{"utilization":0.12,"resetsAt":1793434200,"status":"allowed"},"seven_day":{"utilization":0.95,"resetsAt":1793426400,"status":"allowed_warning","surpassedThreshold":0.75}},"overageEnabled":false}}';
@@ -1486,6 +1509,75 @@ describe('createStreamDecoder', () => {
     expect(decoded.entries).toMatchObject([
       { kind: 'raw', id: 'turn-events-1' },
     ]);
+  });
+
+  it.each<{ case: string; lines: string[]; expected: object[] }>([
+    {
+      case: 'unreachable, then a streamed reply',
+      lines: [
+        TURN_INIT,
+        apiRetry(1, null),
+        apiRetry(2, 529),
+        messageStart('m1'),
+        messageDelta('end_turn'),
+      ],
+      expected: [
+        { type: 'turnStarted' },
+        { type: 'requestsFailing', cause: 'network' },
+        { type: 'requestsRecovered' },
+        { type: 'replyEnded' },
+      ],
+    },
+    {
+      case: 'provider error, then a subagent reply, then a new failure',
+      lines: [
+        apiRetry(1, 529),
+        toolUseLine('t1', 'Read', {}, 'a1'),
+        apiRetry(1, undefined),
+      ],
+      expected: [
+        { type: 'requestsFailing', cause: 'provider' },
+        { type: 'requestsRecovered' },
+        expect.objectContaining({ type: 'toolStarted', agentId: 'a1' }),
+        { type: 'requestsFailing', cause: 'network' },
+      ],
+    },
+    {
+      case: 'given up, then the next turn replies',
+      lines: [
+        apiRetry(1, null),
+        madeUpReply({ model: '<synthetic>', isMarked: true }),
+        madeUpReply({ model: '<synthetic>', isMarked: false }),
+        madeUpReply({ model: 'claude-haiku-5-5', isMarked: true }),
+        RESULT_LINE,
+        messageStart('m1'),
+      ],
+      expected: [
+        { type: 'requestsFailing', cause: 'network' },
+        { type: 'turnEnded' },
+      ],
+    },
+    {
+      case: 'a new turn starts with no result, then fails',
+      lines: [
+        apiRetry(1, null),
+        TURN_INIT,
+        apiRetry(1, 500),
+        messageStart('m1'),
+      ],
+      expected: [
+        { type: 'requestsFailing', cause: 'network' },
+        { type: 'turnStarted' },
+        { type: 'requestsFailing', cause: 'provider' },
+        { type: 'requestsRecovered' },
+      ],
+    },
+  ])('decode_FailedRequests_$case', ({ lines, expected }) => {
+    const decoder = createStreamDecoder();
+
+    const drafts = lines.flatMap((text) => decoder.decode(text).agentEvents);
+
+    expect(drafts).toEqual(expected);
   });
 
   it('decode_SyntheticAssistant_AddsNotice', () => {

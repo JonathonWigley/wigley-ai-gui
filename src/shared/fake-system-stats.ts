@@ -54,6 +54,7 @@ export function createFakeSystemStats(clock: Clock): SystemStats {
   const sample = () => fakeSystemSample(clock.now() - startedAt);
   return {
     sample: () => Promise.resolve(sample()),
+    asleepMs: () => Promise.resolve(null),
     processes: () =>
       Promise.resolve(
         sample().processes.map(

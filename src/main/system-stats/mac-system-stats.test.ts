@@ -19,6 +19,14 @@ const BLOCK_STORAGE: Command = [
   ['-r', '-d', '1', '-w', '0', '-c', 'IOBlockStorageDriver'],
 ];
 
+const ASLEEP: Command = [
+  'python3',
+  [
+    '-c',
+    'import time;print(time.clock_gettime(time.CLOCK_MONOTONIC_RAW)-time.clock_gettime(time.CLOCK_UPTIME_RAW))',
+  ],
+];
+
 type Command = [program: string, args: string[]];
 
 const ACCELERATOR = [
@@ -153,6 +161,38 @@ describe('createMacSystemStats', () => {
 
     expect(processes.runs.map((run) => [run.command, run.args])).toEqual([PS]);
     expect(list.map(({ pid }) => pid)).toEqual([1, 300]);
+  });
+
+  it('asleepMs_TurnsTheClocksDifferenceIntoMs', async () => {
+    const processes = new FakeProcesses();
+    processes.script(...ASLEEP, exited(0, '925.4567\n'));
+    const stats = createMacSystemStats(processes, () => CPUS);
+
+    expect(await stats.asleepMs()).toBe(925_457);
+  });
+
+  it.each<{ name: string; result: ProcessResult | Error; error: RegExp }>([
+    {
+      name: 'python3 exits 1',
+      result: exited(1, '', 'AttributeError: boom'),
+      error: /python3.*: AttributeError: boom$/,
+    },
+    {
+      name: 'python3 cannot run',
+      result: new Error('Could not run python3: ENOENT'),
+      error: /python3/,
+    },
+    {
+      name: 'python3 prints nothing',
+      result: exited(0, '\n'),
+      error: /python3/,
+    },
+  ])('asleepMs_ReadingFailure ($name rejects)', async ({ result, error }) => {
+    const processes = new FakeProcesses();
+    processes.script(...ASLEEP, result);
+    const stats = createMacSystemStats(processes, () => CPUS);
+
+    await expect(stats.asleepMs()).rejects.toThrow(error);
   });
 
   it('processes_RejectsWhenPsFails', async () => {

@@ -297,6 +297,17 @@ function isMainModelReply(event: Json, message: Json): boolean {
   );
 }
 
+function isProviderReply(event: Json): boolean {
+  if (event.type === 'stream_event') {
+    return true;
+  }
+  return (
+    event.type === 'assistant' &&
+    asJson(event.message).model !== SYNTHETIC_MODEL &&
+    event.is_api_error_message !== true
+  );
+}
+
 // The text of a message's text content, a string or text blocks.
 function messageText(content: unknown): string {
   if (typeof content === 'string') {
@@ -450,6 +461,7 @@ export function createStreamDecoder(
   // the account's requests resets.
   let turnApiError: Json = {};
   let limitResetsAt: number | null = null;
+  let isFailingRequests = false;
   // The model of the main conversation's last reply, whose context window a
   // result reports.
   let lastMainModel: string | null = null;
@@ -1083,6 +1095,31 @@ export function createStreamDecoder(
     }
   }
 
+  function trackFailedRequests(event: Json, out: DecodedLine) {
+    const isTurnEdge =
+      event.type === 'result' ||
+      (event.type === 'system' && event.subtype === 'init');
+    if (isTurnEdge) {
+      isFailingRequests = false;
+      return;
+    }
+    const isRetry = event.type === 'system' && event.subtype === 'api_retry';
+    if (isRetry && !isFailingRequests) {
+      isFailingRequests = true;
+      const hasStatus =
+        event.error_status !== null && event.error_status !== undefined;
+      out.agentEvents.push({
+        type: 'requestsFailing',
+        cause: hasStatus ? 'provider' : 'network',
+      });
+      return;
+    }
+    if (isFailingRequests && isProviderReply(event)) {
+      isFailingRequests = false;
+      out.agentEvents.push({ type: 'requestsRecovered' });
+    }
+  }
+
   function decodeSystem(event: Json, out: DecodedLine) {
     if (event.subtype === 'task_started') {
       startTask(event, out);
@@ -1537,6 +1574,7 @@ export function createStreamDecoder(
       } else if (isTurnContent(event)) {
         releaseHeld(out, true);
       }
+      trackFailedRequests(event, out);
       decoder(event, out);
       return out;
     },

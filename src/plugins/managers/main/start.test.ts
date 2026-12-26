@@ -592,6 +592,7 @@ async function startPart(options: PartOptions = {}) {
       systemStats: {
         sample: () => Promise.reject(new Error('a full sample was taken')),
         processes: async () => [],
+        asleepMs: async () => null,
       },
       appVersion: options.installedVersion ?? options.devVersion ?? '0.0.0',
       appBuild:

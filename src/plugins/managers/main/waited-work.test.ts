@@ -95,6 +95,7 @@ function fixture() {
         : Promise.resolve(fake.found),
     systemStats: {
       sample: () => Promise.reject(new Error('a full sample was taken')),
+      asleepMs: async () => null,
       processes: async () => {
         if (fake.sample === 'rejects') {
           throw new Error('ps gone');

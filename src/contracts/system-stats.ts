@@ -37,4 +37,5 @@ export interface SystemStats {
   sample(): Promise<SystemSample>;
   // One reading of the running processes and nothing else; rejects when it cannot be read.
   processes(): Promise<ProcessReading[]>;
+  asleepMs(): Promise<number | null>;
 }

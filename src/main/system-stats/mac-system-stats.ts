@@ -29,6 +29,9 @@ const SYSCTL_ARGS = [
 ];
 const NETSTAT = '/usr/sbin/netstat';
 const NETSTAT_ARGS = ['-ibn'];
+const PYTHON = 'python3';
+const ASLEEP_SCRIPT =
+  'import time;print(time.clock_gettime(time.CLOCK_MONOTONIC_RAW)-time.clock_gettime(time.CLOCK_UPTIME_RAW))';
 const IOREG = '/usr/sbin/ioreg';
 // `-d 2` reaches the accelerator's GPU clients, and `-l` prints their
 // properties.
@@ -62,6 +65,15 @@ export function createMacSystemStats(
     );
   return {
     processes: readProcesses,
+    async asleepMs() {
+      const stdout = await requiredStdout(
+        processes,
+        PYTHON,
+        ['-c', ASLEEP_SCRIPT],
+        { timeoutMs: RUN_TIMEOUT_MS },
+      );
+      return parseAsleepMs(stdout);
+    },
     async sample(): Promise<SystemSample> {
       const [ps, vmStat, sysctl, gpu, netstat, blockStorage] =
         await Promise.all([
@@ -91,6 +103,15 @@ export function createMacSystemStats(
       };
     },
   };
+}
+
+function parseAsleepMs(stdout: string): number {
+  const text = stdout.trim();
+  const seconds = Number(text);
+  if (text === '' || !Number.isFinite(seconds)) {
+    throw new Error(`${PYTHON} printed no time asleep`);
+  }
+  return Math.round(seconds * 1000);
 }
 
 // `rows` with each process's GPU time from the accelerators' output: 0 for a

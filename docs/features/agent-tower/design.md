@@ -79,6 +79,8 @@ unchanged. Each event carries `at`, epoch milliseconds from the adapter's inject
 | `turnStarted` | —; every turn of the main conversation, a turn the harness runs with no user message included (Claude: each turn's `system/init`) | — (the workflow plugin's busy state) |
 | `replyEnded` | —; a reply of the main agent ended with no tool call (Claude: its `message_delta` with `end_turn`), before any Stop hook runs. A hook that continues the turn gives another before the one `turnEnded`; an interrupted reply gives none | — |
 | `turnEnded` | — | — (the workflow plugin's plan ready) |
+| `requestsFailing` | cause: `network` (no connection was made) or `provider` (the provider answered with an error); once, at the first retry after a reply or a turn's start (Claude: `system/api_retry`) | — (the pauses plugin) |
+| `requestsRecovered` | —; the first reply after `requestsFailing`, ahead of that reply's own events. A turn that gives up after its retries sends none, so its end or the next turn's start closes the failure | — (the pauses plugin) |
 
 Events with no producer yet join this union when one exists: plan created or revised (ordered plan steps, optional
 effort estimate), plan step started and ended, retry (tool, attempt number), and watcher progress (0–100). They wait

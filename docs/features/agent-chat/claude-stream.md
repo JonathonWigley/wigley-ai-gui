@@ -765,7 +765,11 @@ Event types and subtypes seen in the logs that the sections above do not cover:
   this line as a subagent's.
 - **`user` with `isReplay: true`**: the `set_model` acknowledgement (§ Model).
 
-Expected but not observed: `ping` stream events, `system/api_retry`, `system/permission_denied`, any
+**`system/api_retry`** is printed once per retry of a failed request, with `attempt`, `max_retries`, `retry_delay_ms`
+and `error_status`, which is null when no connection was made. Whether a subagent's retry names its parent is unknown.
+When Claude gives up it prints a synthetic `assistant` line marked `is_api_error_message`, then the error `result`.
+
+Expected but not observed: `ping` stream events, `system/permission_denied`, any
 `control_request` sent by Claude to the host (none arrived, even with `--permission-prompt-tool`), and non-JSON
 stdout lines (every stdout line in every probe parsed as JSON).
 

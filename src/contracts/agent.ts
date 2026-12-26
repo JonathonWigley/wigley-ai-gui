@@ -503,7 +503,9 @@ export type AgentEvent =
   | { type: 'turnEnded'; at: number }
   // The main conversation's turn that just ended was refused as `block` says. It comes right after that turn's
   // `turnEnded`; a turn that ended any other way, an error a retry may clear included, has none.
-  | { type: 'turnBlocked'; at: number; block: TurnBlock };
+  | { type: 'turnBlocked'; at: number; block: TurnBlock }
+  | { type: 'requestsFailing'; at: number; cause: 'network' | 'provider' }
+  | { type: 'requestsRecovered'; at: number };
 
 // An event caused by `start` or by a call on the process arrives in a later
 // microtask, never inside that call.

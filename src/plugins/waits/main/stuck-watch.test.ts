@@ -65,6 +65,7 @@ function startWatch() {
   const logs: string[] = [];
   const systemStats = {
     sample: () => Promise.reject(new Error('a full sample was taken')),
+    asleepMs: async () => null,
     processes: vi.fn(async () => [
       processSample(SHELL, 1, 'zsh', 5),
       processSample(CAT, SHELL, 'cat', machine.catCpuMs),

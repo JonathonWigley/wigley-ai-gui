@@ -54,6 +54,7 @@ export function createWindowsSystemStats(
   };
   return {
     sample,
+    asleepMs: () => Promise.resolve(null),
     async processes() {
       const reading = await sample();
       return reading.processes.map(

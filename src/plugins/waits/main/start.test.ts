@@ -44,6 +44,7 @@ function startWaits(
       processInspector,
       systemStats: {
         sample: () => Promise.reject(new Error('a full sample was taken')),
+        asleepMs: async () => null,
         processes: async () => [
           {
             pid: SHELL,

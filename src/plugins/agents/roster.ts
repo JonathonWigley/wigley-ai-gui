@@ -151,6 +151,8 @@ export function foldAgentEvent(roster: Roster, event: AgentEvent): Roster {
     case 'replyEnded':
     case 'turnEnded':
     case 'turnBlocked':
+    case 'requestsFailing':
+    case 'requestsRecovered':
     case 'taskBackgrounded':
       return roster;
   }
