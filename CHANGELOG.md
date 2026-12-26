@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.149.0 — 2026-12-26
+
 ### Added
 
 - An agent is told when its work was held up, for how long and why, on its next tool result or at the start of its next turn: the machine slept, a usage or spend limit, an expired sign-in, a full context window, the network or the provider was out, or the user stopped it.
