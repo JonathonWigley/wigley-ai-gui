@@ -553,8 +553,8 @@ interview on 2026-10-23; this file is the record of both.
   `--permission-mode` (`auto` when the row holds none), whoever set it, since a mode narrows nothing: a `plan` Claude
   entered after the user approved its `EnterPlanMode` card carries over. Every start and attach also passes the row's
   `AgentStart.permissions`, the `permissions` it was launched with (`'default'` when left out), so a permissive row
-  launches in `bypassPermissions` at each start, whatever mode the row holds. The bypass is set at launch only, since
-  Claude refuses to enter it mid-session. It passes `model` as `--model` and
+  launches in `bypassPermissions` at each start, whatever mode the row holds. The bypass is granted at launch only:
+  Claude refuses to enter it mid-session in a process launched without `--dangerously-skip-permissions`. It passes `model` as `--model` and
   `effort` as `--effort` only once the user picked them through `setControl` in the row and a controls report from the
   same process then held the picked value, or typed them as a command Claude took: a pick Claude refused, or one a clear
   or exit cut short before it resolved, is never passed. The adapter names a taken value in its controls report

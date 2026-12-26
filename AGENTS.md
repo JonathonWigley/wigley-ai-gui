@@ -890,7 +890,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 - **A plugin** is a folder in `src/plugins/<id>/`: `manifest.ts` declares its commands (each with a label, a group
   and the process it runs in), key scopes (each with the title help shows over its keys), settings (and
   `settingControls`, which binds a setting to its control kind: A setting), an optional `keys` field (binds and
-  editor `remaps`: A key), an optional `demoSkip` (one sentence on why the plugin has no demo step: Intent) and the plugins it depends on (a built-in plugin's default keys sit in
+  editor `remaps`: A key), an optional `demoSkip` (one sentence on why the plugin has no demo step: Intent), `designDocs` (the repo paths of its design docs, the main one first, `[]` for none) and the plugins it depends on (a built-in plugin's default keys sit in
   `src/plugins/keymap.ts`); `main/`
   and `page/` each export a part, the manifest with a start function that receives that process's plugin API and
   returns the handlers for the manifest's commands that run in that process, plus `exports` and `dispose`.
@@ -1324,7 +1324,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   resume that lists nothing or draws raw entries starts with `transcripts.ts` and a fresh look at a transcript's line
   shapes. A launch's `permissions` (`AgentStart.permissions`, `'default'` or `'auto'`) is a role-based choice that each
   harness maps to its own mode: Claude Code maps `'auto'` to `--dangerously-skip-permissions` with mode
-  `bypassPermissions`, set at launch only, since Claude refuses bypass mid-session. A launch's `role`
+  `bypassPermissions`, granted at launch only: a process launched without that flag refuses bypass. A launch's `role`
   (`AgentStart.role`, null for none) names a role folder; each harness reads its own file from it, Claude Code's
   `claude.settings.json` passed as `--settings` when it exists. Chat adds the role's rules to the instructions itself.
 - **An agent event** — a subagent spawned or finished, a tool call, context usage, a compaction, a user message — is

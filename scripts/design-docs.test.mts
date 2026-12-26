@@ -16,8 +16,11 @@ describe('design docs', () => {
       designDocs === undefined
         ? [`${id} declares no designDocs`]
         : designDocs
-            .filter((doc) => !existsSync(path.join(APP_ROOT, doc)))
-            .map((doc) => `${id} names ${doc}, which does not exist`),
+            .filter(
+              (doc) =>
+                !doc.endsWith('.md') || !existsSync(path.join(APP_ROOT, doc)),
+            )
+            .map((doc) => `${id} names "${doc}", which is no design doc`),
     );
 
     expect(problems).toEqual([]);

@@ -293,6 +293,7 @@ export const formsManifest = definePlugin({
   designDocs: [
     'docs/features/forms-probes/design.md',
     'docs/features/agent-chat/design.md',
+    'docs/features/session-popups/design.md',
   ],
   themeTokens: {
     'origin-caused': { kind: 'color', default: 'var(--wg-status-error)' },
