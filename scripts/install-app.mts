@@ -332,9 +332,15 @@ function askToQuit(
       `Get-Process -Id ${pids} -ErrorAction SilentlyContinue | ForEach-Object { try { [void]$_.CloseMainWindow() } catch {} }; exit 0`,
     ]);
   } else {
+    // Without `ignoring`, AppleScript waits up to 2 minutes for a busy app's
+    // reply, which holds up the wait's own limit and report.
     runStep('Quitting the stable app', 'osascript', [
       '-e',
+      'ignoring application responses',
+      '-e',
       `tell application "${paths.installDir}" to quit`,
+      '-e',
+      'end ignoring',
     ]);
   }
 }

@@ -42,6 +42,9 @@ export const QUIT_LIMIT_MS = 120_000;
 // How long a quit runs before the run says that it is waiting.
 const QUIT_REPORT_MS = 10_000;
 const QUIT_POLL_MS = 500;
+// How long a quit runs before the app is asked again. An app that is still
+// starting misses the first ask: it hears none yet, or has no window to close.
+const QUIT_ASK_AGAIN_MS = 5_000;
 
 export interface QuitDeps {
   // The stable app's processes that this run must see gone.
@@ -53,13 +56,17 @@ export interface QuitDeps {
 }
 
 // Asks the running app to quit and waits until none of it runs: true then, false
-// when some still runs after QUIT_LIMIT_MS. A process that appears during the
-// wait is asked too, since a relay starts the app again when a tool call finds
-// it gone. An `ask` that throws is reported and waited out: an app that ends
-// before it answers, or is too busy to, fails it. Reports once, after QUIT_REPORT_MS, that the app is still quitting.
+// when some still runs after QUIT_LIMIT_MS. Asks again every QUIT_ASK_AGAIN_MS,
+// which an app already quitting ignores, and at once when a process appears
+// during the wait, since a relay starts the app again when a tool call finds it
+// gone. An `ask` that throws is waited out, as when the app ends before the ask
+// reaches it; each different error is reported once. Reports once, after
+// QUIT_REPORT_MS, that the app is still quitting.
 export async function quitAndWait(deps: QuitDeps): Promise<boolean> {
   const startedAt = deps.now();
   const asked = new Set<number>();
+  const askErrors = new Set<string>();
+  let lastAskMs = 0;
   let hasReported = false;
   for (;;) {
     const running = deps.running();
@@ -70,16 +77,19 @@ export async function quitAndWait(deps: QuitDeps): Promise<boolean> {
     if (elapsedMs >= QUIT_LIMIT_MS) {
       return false;
     }
-    const unasked = running.filter(({ pid }) => !asked.has(pid));
-    if (unasked.length > 0) {
+    const hasNewProcess = running.some(({ pid }) => !asked.has(pid));
+    if (hasNewProcess || elapsedMs - lastAskMs >= QUIT_ASK_AGAIN_MS) {
+      lastAskMs = elapsedMs;
       try {
-        deps.ask(unasked);
+        deps.ask(running);
       } catch (error) {
-        deps.report(
-          `${error instanceof Error ? error.message : String(error)}\nStill waiting for the app to quit`,
-        );
+        const message = error instanceof Error ? error.message : String(error);
+        if (!askErrors.has(message)) {
+          askErrors.add(message);
+          deps.report(`${message}\nStill waiting for the app to quit`);
+        }
       }
-      for (const { pid } of unasked) {
+      for (const { pid } of running) {
         asked.add(pid);
       }
     }

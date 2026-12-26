@@ -9,8 +9,9 @@ changes for the user.
 ### Fixed
 
 - App update: an update no longer fails because the app is slow to quit. The installer waits up to 2 minutes, then puts the new version in; an app that has hung gets a message saying to force-quit it.
-- The app quits in well under a second on macOS, where it took 7 to 20 seconds with sessions open.
-- Quitting: a note, a setting, a doc or a message to a manager saved just before the quit always reaches the disk.
+- App update: the button runs the installer of the app's own clone, so a clone that is behind needs a `git pull` before its next update to get this fix.
+- The app usually quits in well under a second on macOS, where it took 7 to 20 seconds with sessions open.
+- Quitting waits for what was saved just before it: a note, a setting, a doc, a label, a message to a manager or a large message to a session.
 
 ## 1.148.1 — 2026-12-26
 

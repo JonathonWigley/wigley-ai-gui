@@ -572,6 +572,8 @@ let hasQuitStarted = false;
 // The ids whose stop is in flight in the main host, which a slow quit logs;
 // at quit the page has gone, so only the main host is still stopping parts.
 let stoppingParts: () => readonly string[] = () => [];
+// Settles once the session host has every message sent to it; its client sets it.
+let hostMessagesSent: () => Promise<void> = () => Promise.resolve();
 // At will-quit every window has closed, so the quit's lines go to stderr in
 // every run mode.
 const quitLog: Log = (source, message) => {
@@ -604,23 +606,28 @@ function startQuitWork() {
 }
 
 // Starts the quit work on the first will-quit and holds the quit until every
-// task settles and every file change has reached the disk, with no cap, so each part's stop keeps its save, a drive
-// `restart` finds the ui-state it left and a recording finishes encoding. A
-// second will-quit during the hold exits a drive run at once (another quit, or
+// task settles and every file change has reached the disk, with no cap, so each
+// part's stop keeps its save, a drive `restart` finds the ui-state it left and
+// a recording finishes encoding. It waits a short, capped time for messages on
+// their way to the session host. A second will-quit during the hold exits a drive run at once (another quit, or
 // the SIGTERM Electron turns into a quit); the live app keeps holding. A quit
-// still running after QUIT_WAIT_LOG_MS logs the parts still stopping to stderr.
+// still running after QUIT_WAIT_LOG_MS logs the parts still stopping and the
+// file changes still being written to stderr.
 function runQuitTasks(event: Event) {
   const step = quitStep(runMode, quitWork !== null);
   if (step === 'exit') {
-    app.exit(0);
+    endQuit();
     return;
   }
   event.preventDefault();
   if (step === 'hold') {
     return;
   }
-  // A save its plugin does not wait for is still being written once the stops settle.
-  const saved = startQuitWork().then(() => pendingFiles.settled());
+  // A save its plugin does not wait for is still being written once the stops
+  // settle, and a large message may still be on its way to the session host.
+  const saved = startQuitWork().then(() =>
+    Promise.all([pendingFiles.settled(), hostMessagesSent()]),
+  );
   logSlowQuit(
     saved,
     () => [...stoppingParts(), ...pendingFiles.changes()],
@@ -630,21 +637,26 @@ function runQuitTasks(event: Event) {
   void saved.then(endQuit);
 }
 
-// Ends the process once the quit's work has settled. On macOS it exits directly:
+// Ends the process, once the quit's work has settled or on a drive run's second
+// quit. On macOS it exits directly:
 // `app.exit`, which Electron's `process.exit` calls too, first closes every file
 // watch still open, about 100 ms each, and `files` left them open for the OS to
 // close. `reallyExit` runs no `exit` listener, so they run here: they release
 // the channel locks. It skips Chromium's shutdown, so the page must keep nothing
-// in Chromium's own storage that a quit has to save.
+// in Chromium's own storage that a quit has to save. The View menu's zoom is
+// kept there, so a zoom step made just before a quit may be lost.
 function endQuit() {
   if (platform.os !== 'macos') {
     app.exit(0);
     return;
   }
   app.releaseSingleInstanceLock();
-  process.emit('exit', 0);
-  // Node's own exit call, which its types leave out.
-  (process as unknown as { reallyExit(code: number): never }).reallyExit(0);
+  try {
+    process.emit('exit', 0);
+  } finally {
+    // Node's own exit call, which its types leave out.
+    (process as unknown as { reallyExit(code: number): never }).reallyExit(0);
+  }
 }
 
 // The self-test gives plugins a fresh temp folder as the home folder. Its
@@ -1021,7 +1033,7 @@ function liveMainWindow(): BrowserWindow | null {
 // Serves the ui-state file at `filePath` to the page. It loads on the page's
 // first read, when the page already hears the log, and is kept, so a reload
 // reads main's copy, the newest. On quit a pending change is written as a
-// quit task, which a drive run waits for and the user's app does not. The
+// quit task, which the quit waits for. The
 // self-test's exit closes the file as a teardown, loading it first if the page
 // never read it: the close writes the pending change, and a page write after
 // it is dropped, so nothing writes into the temp home while it is removed.
@@ -1816,6 +1828,7 @@ function startApp() {
         timers,
         log: pageLog.log,
       });
+      hostMessagesSent = () => sessionHost.messagesSent();
       createWindow(
         inputs,
         catalog,

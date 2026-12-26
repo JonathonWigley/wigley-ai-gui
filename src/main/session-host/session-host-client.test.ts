@@ -45,6 +45,7 @@ import {
   listenOnChannel,
 } from '../../shared/local-channel/local-channel';
 import { FakeProcesses } from '../../shared/fake-processes';
+import { deferred } from '../../shared/plugin-part-harness.test-support';
 import { osPlatform } from '../../shared/os-platform';
 import {
   createSessionHostClient,
@@ -1531,6 +1532,62 @@ describe('createSessionHostClient', () => {
     await client.stopAll();
 
     expect(sentOfType(host, 'stopAll')).toHaveLength(1);
+  });
+
+  it('messagesSent_LargeMessageStillGoingOut_ResolvesOnceTheHostTakesIt', async () => {
+    const dir = tempFolder();
+    const channel = testChannel(dir, '');
+    const host = await startScriptedHost(channel);
+    const rig = clientRig(dir, channel);
+    const client = rig.create();
+    const process = client.spawn(spawnRequest('a'), recordedEvents().events);
+    await vi.waitFor(() => expect(sentOfType(host, 'spawn')).toHaveLength(1));
+    host.sockets[0].pause();
+    let isSent = false;
+
+    process.write('x'.repeat(8 * 1024 * 1024));
+    const sent = client.messagesSent().then(() => {
+      isSent = true;
+    });
+    // A message of its own round trip on another connection: the paused one had as long to finish.
+    await clientRig(dir, channel).create().list();
+    expect(isSent).toBe(false);
+
+    host.sockets[0].resume();
+    await sent;
+    await vi.waitFor(() => expect(sentOfType(host, 'write')).toHaveLength(1));
+  });
+
+  it('messagesSent_StillConnecting_WaitsForTheQueuedMessageToGoOut', async () => {
+    const dir = tempFolder();
+    const channel = testChannel(dir, '');
+    const hello = deferred<void>();
+    const host = await startScriptedHost(channel, { heldHello: hello.promise });
+    const client = clientRig(dir, channel).create();
+    client.spawn(spawnRequest('a'), recordedEvents().events);
+
+    const sent = client.messagesSent();
+    hello.resolve();
+    await sent;
+
+    await vi.waitFor(() => expect(sentOfType(host, 'spawn')).toHaveLength(1));
+  });
+
+  it('messagesSent_HostReadsNothing_ResolvesAtTheLimit', async () => {
+    const dir = tempFolder();
+    const channel = testChannel(dir, '');
+    const host = await startScriptedHost(channel);
+    const rig = clientRig(dir, channel);
+    const client = rig.create();
+    const process = client.spawn(spawnRequest('a'), recordedEvents().events);
+    await vi.waitFor(() => expect(sentOfType(host, 'spawn')).toHaveLength(1));
+    host.sockets[0].pause();
+    process.write('x'.repeat(8 * 1024 * 1024));
+
+    const sent = client.messagesSent();
+    rig.timers.fire(1000);
+
+    await expect(sent).resolves.toBeUndefined();
   });
 
   it('detach_ThenAttach_SendsUnsubscribeAndDeliversToTheNewEventsOnly', async () => {

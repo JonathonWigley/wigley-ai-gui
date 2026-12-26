@@ -214,10 +214,10 @@ export const labelsMainPart: MainPart<typeof labelsManifest> = {
       commands: { refresh: () => main.refresh() },
       dispose: () => {
         isStopped = true;
-        main.dispose();
         readerRegistration.dispose();
         strategiesListener.dispose();
         settingsListener.dispose();
+        return main.dispose();
       },
     };
   },

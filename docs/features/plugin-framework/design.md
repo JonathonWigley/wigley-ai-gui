@@ -292,10 +292,11 @@ landed. The runtime plugin loader (step 3) has its own section below.
 - **Chat switched off works as at quit.** The agent processes go on running in the session host, and their rows close.
   Chat switched on again joins them again, as after a relaunch.
 - **Quit waits for every stop to settle**, in every run mode, however long that takes, and logs
-  `quit is waiting on <ids>` to stderr after 5 seconds, naming each part still stopping. A cap was rejected by the user:
+  `quit is waiting on <names>` to stderr after 5 seconds, naming each part still stopping and each file change still
+  being written. A cap was rejected by the user:
   a hung stop shows in the log, and quitting past it would cut the save the wait is for. Main then waits for every
   file change still being written, so a save its plugin does not wait for reaches the disk too
-  (`src/main/files/pending-files.ts`). On macOS a stop leaves its file watches open and main ends the process without
+  (`src/main/files/pending-files.ts`), and up to 1 second for messages still on their way to the session host. On macOS a stop leaves its file watches open and main ends the process without
   Electron's teardown: each close of a watch holds the main thread for about 100 ms, and the app holds over a hundred.
 - **No reload key yet.** Built-in code does not change while the app runs, so the drive actions `core.stopPlugin`,
   `core.startPlugin` and `core.restartPlugin` stop, start and restart a plugin to prove the host. The loader plan adds

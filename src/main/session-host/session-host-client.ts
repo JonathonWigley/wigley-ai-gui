@@ -44,6 +44,8 @@ import { createOtherHosts } from './other-hosts';
 
 const HOST_POLL_MS = 100;
 const HOST_START_LIMIT_MS = 10_000;
+// How long `messagesSent` waits, so a host that reads nothing cannot hold the quit.
+const MESSAGES_SENT_LIMIT_MS = 1000;
 // The host's own starting value.
 const DEFAULT_KEEP_IDLE_MINUTES = 60;
 // SIGTERM, the grace to SIGKILL, the grace from an exit to destroying held pipes, and a margin for the reply.
@@ -65,6 +67,9 @@ export interface SessionHostClientDeps {
 // The session host client: the hosted processes, and the shells as `terminals`.
 export interface SessionHostClient extends SessionHost {
   readonly terminals: TerminalHost;
+  // Resolves once every message given so far has left this process, those waiting for the connect included, or after
+  // MESSAGES_SENT_LIMIT_MS. The quit waits for it: exiting drops what the socket has not taken yet.
+  messagesSent(): Promise<void>;
 }
 
 // A message the host pushes for one process.
@@ -1002,6 +1007,25 @@ export function createSessionHostClient(
           runStartedListeners.delete(listener);
         },
       };
+    },
+    messagesSent() {
+      if (current === null && waiting.length === 0) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        const limit = timers.set(resolve, MESSAGES_SENT_LIMIT_MS);
+        const sent = () => {
+          timers.clear(limit);
+          resolve();
+        };
+        whenConnected((link) => {
+          if (link === null) {
+            sent();
+          } else {
+            void link.flushed().then(sent);
+          }
+        });
+      });
     },
     onConnected(listener) {
       connectedListeners.add(listener);

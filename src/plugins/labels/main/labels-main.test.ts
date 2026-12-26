@@ -1202,7 +1202,7 @@ describe('createLabelsMain', () => {
       binding: { script: SCRIPT_A },
       take: async (labels: ReturnType<typeof startLabels>) => {
         await labels.ready(reply(TWO));
-        labels.main.dispose();
+        await labels.main.dispose();
       },
       problem: 'Labels has stopped',
     },
@@ -1289,6 +1289,32 @@ describe('createLabelsMain', () => {
     });
   });
 
+  it('ends its dispose once the running answer and the queued read note are written', async () => {
+    const labels = startLabels();
+    await labels.ready(reply(TWO));
+    const answered = labels.handlers.answer('alpha', 'e1', 'yes', '');
+    const noted = labels.handlers.readNote('e2', 'fine', 'clear');
+    await flush();
+    let isStopped = false;
+
+    const stopped = labels.main.dispose().then(() => {
+      isStopped = true;
+    });
+    labels.cli().labels[0].done.resolve();
+    await flush();
+
+    expect(labels.cli().readNotes.map(({ example }) => example)).toEqual([
+      'e2',
+    ]);
+    expect(isStopped).toBe(false);
+
+    labels.cli().readNotes[0].done.resolve();
+    await stopped;
+
+    expect(await answered).toEqual({ ok: true });
+    expect(await noted).toEqual({ ok: true });
+  });
+
   it('publishes and watches nothing after dispose', async () => {
     const labels = startLabels();
     await labels.ready(reply(TWO, { watch: ['/a'] }));
@@ -1296,8 +1322,9 @@ describe('createLabelsMain', () => {
     labels.main.refresh();
     const publishedAtDispose = labels.published.length;
 
-    labels.main.dispose();
+    const stopped = labels.main.dispose();
     await labels.answerRead(reply(TWO, { watch: ['/b'] }));
+    await stopped;
 
     expect(labels.published).toHaveLength(publishedAtDispose);
     expect(labels.watchFiles.live()).toEqual([]);

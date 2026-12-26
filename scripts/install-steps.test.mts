@@ -14,9 +14,10 @@ import {
 
 // Runs quitAndWait on a fake clock over an app whose process ids at each moment
 // `runningAt` names, and records whom it asked to quit and how long it took.
+// `onAsk` gets the moment of each ask.
 async function quitOver(
   runningAt: (ms: number) => number[],
-  onAsk: () => void = () => undefined,
+  onAsk: (ms: number) => void = () => undefined,
 ) {
   let now = 0;
   const asked: number[][] = [];
@@ -26,7 +27,7 @@ async function quitOver(
       runningAt(now).map((pid) => ({ pid, executable: MAC_BINARY })),
     ask: (processes) => {
       asked.push(processes.map(({ pid }) => pid));
-      onAsk();
+      onAsk(now);
     },
     now: () => now,
     wait: async (ms) => {
@@ -42,44 +43,55 @@ describe('quitAndWait', () => {
     name: string;
     runningAt: (ms: number) => number[];
     isGone: boolean;
-    asked: number[][];
   }>([
-    { name: 'not running', runningAt: () => [], isGone: true, asked: [] },
+    { name: 'not running', runningAt: () => [], isGone: true },
     {
       name: 'gone just inside the limit',
       runningAt: (ms) => (ms < QUIT_LIMIT_MS ? [7] : []),
       isGone: true,
-      asked: [[7]],
     },
-    {
-      name: 'started again during the wait',
-      runningAt: (ms) => {
-        if (ms < 20_000) {
-          return [7];
-        }
-        return ms < 40_000 ? [8] : [];
-      },
-      isGone: true,
-      asked: [[7], [8]],
-    },
-    { name: 'hung', runningAt: () => [7], isGone: false, asked: [[7]] },
-  ])('an app $name', async ({ runningAt, isGone, asked }) => {
-    const result = await quitOver(runningAt);
-
-    expect(result.isGone).toBe(isGone);
-    expect(result.asked).toEqual(asked);
+    { name: 'hung', runningAt: () => [7], isGone: false },
+  ])('an app $name', async ({ runningAt, isGone }) => {
+    expect((await quitOver(runningAt)).isGone).toBe(isGone);
   });
 
-  it('waits on when asking fails, as when the app ends before it answers', async () => {
+  it('asks an app started again during the wait as soon as it sees it', async () => {
+    const { isGone, asked } = await quitOver((ms) => {
+      if (ms < 2_000) {
+        return [7];
+      }
+      return ms < 4_000 ? [8] : [];
+    });
+
+    expect(isGone).toBe(true);
+    expect(asked).toEqual([[7], [8]]);
+  });
+
+  it('asks again an app that missed the first ask while it was starting', async () => {
+    let hasHeard = false;
+    const { isGone, tookMs } = await quitOver(
+      () => (hasHeard ? [] : [7]),
+      (ms) => {
+        hasHeard = ms >= 1_000;
+      },
+    );
+
+    expect(isGone).toBe(true);
+    expect(tookMs).toBeLessThan(QUIT_LIMIT_MS / 2);
+  });
+
+  it('waits on when asking fails, and reports the same failure once', async () => {
     const { isGone, reports } = await quitOver(
-      (ms) => (ms < 1_000 ? [7] : []),
+      (ms) => (ms < 9_000 ? [7] : []),
       () => {
         throw new Error('Quitting the stable app exited 1');
       },
     );
 
     expect(isGone).toBe(true);
-    expect(reports.join('\n')).toContain('Quitting the stable app exited 1');
+    expect(reports).toEqual([
+      expect.stringContaining('Quitting the stable app exited 1'),
+    ]);
   });
 
   it('gives up on a hung app at the limit, having said once that it waits', async () => {

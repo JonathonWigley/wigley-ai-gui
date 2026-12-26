@@ -900,7 +900,9 @@ name and prints its file and line.
   `--from <checkout>` to start the dev app from that checkout, such as the worktree holding the change. It quits
   only the process the endpoint file names, waits for it to exit, starts the app and waits for its channel; a hand
   `pkill` misses processes and hits drive runs. A page edit hot reloads with no restart; a main-process edit needs
-  one. The stable app runs the build `npm run install-app` last installed, and that command already restarts it.
+  one. Give the command a timeout of at least 180 s: it waits up to 120 s for the quit and 45 s for the start, and one
+  cut off between them leaves no app running.
+  The stable app runs the build `npm run install-app` last installed, and that command already restarts it.
   The relay README's Restarting the app holds the rules.
 - Node is pinned in `.nvmrc`. A shell that started on another version runs commands as
   `source ~/.nvm/nvm.sh && nvm use && npm run …`.

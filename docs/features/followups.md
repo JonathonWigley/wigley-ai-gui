@@ -1245,9 +1245,6 @@ because the earlier items rewrite many of these tests anyway.
   `[sessions] activated Layout preview` (`src/plugins/primer/main/selftest-script.ts`). That line needs forms' Layout
   preview session, so the script passes only with `--plugin forms,primer` (from eb6f544b8). Either drop the wait, or
   have the script open the session it waits on.
-- **The live quit hold has no cap** — *needs a decision*: a main part whose dispose never settles makes the app
-  quittable only by force-quit, and the `quit is waiting on …` log goes to stderr only. The plan ruled that a second
-  quit holds. Options: a second quit exits in a live run, or a long cap after the log.
 - **Chat's `<C-n>` bind stays served under gallery's scope while gallery is off** — harmless, since the scope is
   unreachable. Drop it with the other binds of an off plugin if the served config ever lists scopes by owner.
 - **Docs editor-landing issues** — when the docs editor lands: an editor key sequence bound only in other scopes is

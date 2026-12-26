@@ -85,8 +85,8 @@ the app still running sets `none` and checks again; this build is still the old 
 finds the update again.
 
 A swap that fails after the quit starts the old build again (`install-app`'s `finally`). A slow
-quit only delays the swap: `install-app` waits up to 120 s for the app to go, and asks again when
-the app was started again meanwhile. An app still there after that is taken as hung: the install
+quit only delays the swap: `install-app` waits up to 120 s for the app to go, asking again every 5 s
+and at once when the app was started again meanwhile. An app still there after that is taken as hung: the install
 gives up with `Nothing was installed` and starts nothing, since only the user may force-quit an app
 that holds their open rounds. In both cases the error is only in
 the exit-code file, so a start reads it, but only when `install-from-commit` names the running

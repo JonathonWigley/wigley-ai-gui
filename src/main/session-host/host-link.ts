@@ -32,6 +32,8 @@ export interface HostLink {
     build: (requestId: number) => ClientMessage,
     limitMs?: number,
   ): Promise<HostMessage | null>;
+  // Resolves once everything sent so far has left this process, or the socket can no longer write.
+  flushed(): Promise<void>;
   // Closes once what was sent has been written.
   end(): void;
   destroy(): void;
@@ -128,6 +130,16 @@ function createHostLink(socket: Socket, deps: HostLinkDeps): HostLink {
           },
         });
         socket.write(jsonLine(build(requestId)));
+      });
+    },
+    flushed() {
+      return new Promise((resolve) => {
+        if (!socket.writable) {
+          resolve();
+          return;
+        }
+        // Called behind every earlier write, or with an error once the socket is destroyed.
+        socket.write('', () => resolve());
       });
     },
     end() {

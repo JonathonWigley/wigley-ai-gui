@@ -34,13 +34,14 @@ export interface LabelsMainDeps {
 // is; each starts over, dropping the read in flight, the watches and both undo
 // stacks. `refresh` reads the criteria again. `dispose` drops every later
 // result, and every later handler call answers that Labels stopped without
-// running doc-trial.
+// running doc-trial; it resolves once each write queued before it has ended, so
+// an answer given just before a quit is kept.
 export interface LabelsMain {
   rebind(): void;
   reload(): void;
   refresh(): void;
   handlers: LabelsChannel['invoke'];
-  dispose(): void;
+  dispose(): Promise<void>;
 }
 
 export const WATCH_DEBOUNCE_MS = 2000;
@@ -96,8 +97,8 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   let unboundProblem = NOT_BOUND_YET_PROBLEM;
   let isDisposed = false;
 
-  // Raised by each start over and the dispose; a read or write that ends
-  // under an older one changes nothing.
+  // Raised by each start over; a read or write that ends under an older one
+  // changes nothing.
   let generation = 0;
   let running: AbortController | null = null;
   let runsAgain = false;
@@ -125,10 +126,10 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     deps.publish(next);
   };
 
-  // Whether no start over or dispose came since a read or write took
-  // `startedGeneration`.
+  // Whether no start over came since a read or write took `startedGeneration`.
+  // A write queued before the dispose still runs after it.
   const isCurrent = (startedGeneration: number) =>
-    !isDisposed && startedGeneration === generation;
+    startedGeneration === generation;
 
   const clearDebounce = () => {
     if (debounceTimer !== null) {
@@ -158,11 +159,16 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   };
 
   // Stops the read in flight and drops any read still to come.
-  const raiseGeneration = () => {
-    generation += 1;
+  const stopReading = () => {
     runsAgain = false;
     running?.abort();
     running = null;
+  };
+
+  const sendChanged = () => {
+    if (!isDisposed) {
+      deps.sendChanged();
+    }
   };
 
   // Reads the criteria, or once more after the read in flight; nothing while
@@ -251,7 +257,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         folders.push(path);
       }
     }
-    if (!isCurrent(runGeneration) || watchSet !== watchSets) {
+    if (isDisposed || !isCurrent(runGeneration) || watchSet !== watchSets) {
       return;
     }
     for (const [path, watch] of watches) {
@@ -289,7 +295,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
     publish({ status: 'ready', problem: null, need, criteria });
     log(`loaded ${criteria.length} criteria`);
     void watchReply(reply.watch, runGeneration);
-    deps.sendChanged();
+    sendChanged();
   };
 
   // A failed read keeps this binding's last ready `need` and `criteria`.
@@ -315,7 +321,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         running = null;
       }
     }
-    if (!isCurrent(runGeneration)) {
+    if (isDisposed || !isCurrent(runGeneration)) {
       return;
     }
     if (outcome.ok) {
@@ -331,7 +337,8 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
 
   const startOver = (binding: LabelsBinding) => {
     bindingJson = JSON.stringify(binding);
-    raiseGeneration();
+    generation += 1;
+    stopReading();
     disposeWatches();
     clearDebounce();
     labelUndoStack = [];
@@ -356,7 +363,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   // A write's shared tail: the page hears `changed` at once, and the counts
   // are read again now unless the watch covers the folders the write touched.
   const afterWrite = () => {
-    deps.sendChanged();
+    sendChanged();
     if (!isWatchWhole) {
       requestRun();
     }
@@ -494,7 +501,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         );
         if (attempt.kind === 'done') {
           readUndoStack.push(example);
-          deps.sendChanged();
+          sendChanged();
         }
         return resultOf(attempt);
       }),
@@ -518,7 +525,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
         if (attempt.value === null) {
           return readUndoFailure(NOTHING_TO_UNDO_PROBLEM);
         }
-        deps.sendChanged();
+        sendChanged();
         return { ok: true, example: attempt.value };
       }),
   };
@@ -546,9 +553,10 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
       isDisposed = true;
       cli = null;
       unboundProblem = STOPPED_PROBLEM;
-      raiseGeneration();
+      stopReading();
       disposeWatches();
       clearDebounce();
+      return writes.settled();
     },
   };
 }
