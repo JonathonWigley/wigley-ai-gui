@@ -254,11 +254,10 @@ export interface SessionTabsView {
   // skips no other drawer. Every draw ends with it; the owner runs it when
   // Sessions mode shows or hides.
   checkDrawers(): void;
-  // Whether `scope` is a drawer's own while `focused` sits in no drawer of
-  // that scope: the drawer's keys outlived its focus.
-  isDrawerScopeStale(scope: ViewScope, focused: Node | null): boolean;
-  // Whether focus sits in the focused pane's session's drawer.
-  holdsDrawerFocus(): boolean;
+  // The drawer holding `node`, in any session's frame; null when none does.
+  drawerHolding(node: Node | null): SessionDrawerView | null;
+  // Whether `scope` is some drawer's own.
+  isDrawerScope(scope: ViewScope): boolean;
   // Moves focus into or out of the focused pane's session's drawer: `down`
   // into a visible drawer not holding focus, `up` out of one holding it.
   // Returns false, moving nothing, for every other case.
@@ -550,9 +549,6 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
     const drawer = frame?.drawer ?? null;
     return frame === undefined || drawer === null ? null : { frame, drawer };
   };
-
-  const holdsDrawerFocus = () =>
-    focusedDrawer()?.frame.drawerHost.contains(document.activeElement) === true;
 
   // Shows the top open popup, every other popup hidden, inert and done
   // entering, and dims the band of the tab body above it.
@@ -1224,23 +1220,18 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
       };
     },
     checkDrawers,
-    isDrawerScopeStale(scope, focused) {
-      const owners = [...frames.values()].filter(
-        (frame) => frame.drawer?.view.scope === scope,
-      );
-      return (
-        owners.length > 0 &&
-        !owners.some((frame) => frame.drawerHost.contains(focused))
-      );
-    },
-    holdsDrawerFocus,
+    drawerHolding: (node) =>
+      [...frames.values()].find((frame) => frame.drawerHost.contains(node))
+        ?.drawer?.view ?? null,
+    isDrawerScope: (scope) =>
+      [...frames.values()].some((frame) => frame.drawer?.view.scope === scope),
     moveDrawerFocus(direction) {
       const focused = focusedDrawer();
       if (focused === null) {
         return false;
       }
       const { frame, drawer } = focused;
-      const holdsFocus = holdsDrawerFocus();
+      const holdsFocus = frame.drawerHost.contains(document.activeElement);
       const canFocusDrawer =
         direction === 'down' && !holdsFocus && isDrawerVisible(frame, drawer);
       if (canFocusDrawer) {
@@ -1254,8 +1245,11 @@ export function mountSessionTabsView(deps: SessionTabsDeps): SessionTabsView {
       return false;
     },
     nudgeDrawer(direction) {
-      const divider = focusedDrawer()?.drawer.divider;
-      return holdsDrawerFocus() && divider?.nudge(direction) === true;
+      const focused = focusedDrawer();
+      const holdsFocus =
+        focused !== null &&
+        focused.frame.drawerHost.contains(document.activeElement);
+      return holdsFocus && focused.drawer.divider.nudge(direction);
     },
   };
 }

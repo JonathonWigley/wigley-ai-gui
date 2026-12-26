@@ -463,14 +463,14 @@ describe('pane-sessions', () => {
       action: 'keep',
     },
     {
-      name: "the drawer's terminal takes the keys back, the Chat tab over it",
+      name: "a focus in the pane's drawer stays, the Chat tab over it",
       facts: {
         isFocusInPane: true,
         isFocusInDrawer: true,
         doesFocusTakeText: true,
         isChatTabShown: true,
       },
-      action: 'toDrawer',
+      action: 'keep',
     },
     {
       name: 'a selection in the pane stays over an open popup',

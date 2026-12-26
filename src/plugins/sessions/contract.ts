@@ -671,11 +671,12 @@ export interface SessionPopupHandle extends Disposable {
 // A strip under a session's tabs, outside its popup layer, that a plugin fills
 // (the terminal); the layout's `drawer` part frames `element`. One per session.
 // `shown` runs each time the drawer becomes visible: opened in a visible
-// frame, or its frame shown. `focus` runs when sessions moves focus into the
-// drawer (Alt+j, or `open({ focus: true })`). `scope` is the qualified scope
-// the drawer's plugin sets while the drawer holds focus; found in force with
-// focus elsewhere, sessions gives the focused pane's visible surface its scope
-// back, moving no focus.
+// frame, or its frame shown. `scope` is the drawer's qualified scope, in force
+// while, and only while, the drawer holds focus. `focus` takes focus and sets
+// that scope: sessions runs it to move focus into the drawer (Alt+j, or
+// `open({ focus: true })`), and again when another view's scope came into force
+// with focus still in the drawer. When focus leaves and no view sets a scope,
+// sessions runs `shown` on the focused pane's visible surface.
 export interface SessionDrawerView {
   id: string;
   scope: ViewScope;

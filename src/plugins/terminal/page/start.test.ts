@@ -376,6 +376,24 @@ describe('terminalPagePart', () => {
     ]).toEqual([1, false, true]);
   });
 
+  // Breaks: a click on Restart leaving focus on the removed button.
+  it.each([
+    { case: 'the header held focus', isInHeader: true, focuses: 1 },
+    { case: 'focus was elsewhere', isInHeader: false, focuses: 0 },
+  ])('restarted_FocusesTheScreen: $case', async ({ isInHeader, focuses }) => {
+    const world = startTerminal();
+    await world.openWith({ ...R, exit: EXIT_0 });
+    if (isInHeader) {
+      const [headerHost] = asFake(world.drawer().view.element).childNodes;
+      (headerHost.childNodes[0] as FocusFakeElement).focus();
+    }
+
+    world.harness.started().commands.restart({ arg: 's1' });
+    await world.answer(RESTARTED);
+
+    expect(world.screen().focuses).toBe(focuses);
+  });
+
   it('reply_WithExit_WritesTheExitLine', async () => {
     const world = startTerminal();
 

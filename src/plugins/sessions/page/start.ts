@@ -260,7 +260,9 @@ function createExports(
 // bar hiding, the mode hiding and a press or a focus in the chat panes, each
 // setting main's scope again. A pane key move, like a key leaving the list,
 // hands the keys to the focused pane's transcript in normal mode; a release
-// into a pane focuses its Chat box. The page registers the session card and
+// into a pane focuses its Chat box, unless the press focused its drawer. A
+// drawer holds the keys while, and only while, it holds focus
+// (`settleDrawerKeys`). The page registers the session card and
 // pane demo steps (`demo-steps.ts`).
 export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
   manifest: sessionsManifest,
@@ -344,7 +346,8 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
             isPressSelection(selectionAtPress, atRelease) &&
             pane.contains(textSelection?.anchorNode ?? null),
           isFocusInPane: pane.contains(focused),
-          isFocusInDrawer: view.tabs.holdsDrawerFocus(),
+          isFocusInDrawer:
+            pane.contains(focused) && view.tabs.drawerHolding(focused) !== null,
           doesFocusTakeText: holdsTextEntry(focused),
           isChatTabShown:
             sessionId !== null &&
@@ -356,10 +359,6 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
           return;
         }
         blurFocusedElement();
-        if (action === 'toDrawer') {
-          view.tabs.moveDrawerFocus('down');
-          return;
-        }
         const canFocusBox =
           action === 'toBox' &&
           sessionId !== null &&
@@ -534,25 +533,37 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
     view.element.addEventListener('pointerdown', endListByMain, true);
     view.element.addEventListener('focusin', endListByMain);
 
-    // A drawer sets its scope as it takes focus, but a click out of it, or a
-    // dialog closing over it, sets none, and the box then clicked would run
-    // none of its keys. Read once the move settled, so a view that set its own
-    // scope keeps it. `movedTo` is where focus is going, null for no element; a
-    // window blur keeps `activeElement`, so the drawer keeps its keys.
-    const endStaleDrawerKeys = (movedTo: Node | null) =>
+    // Keeps a drawer's scope in force while, and only while, the drawer holds
+    // focus: a click out of it may land in a box that sets no scope, and a
+    // popup or tab showing over a focused drawer sets its own. Read once the
+    // event's listeners ran, so a view that sets its scope as it takes focus
+    // keeps it. A window blur keeps `activeElement`, so the drawer keeps its
+    // keys.
+    const settleDrawerKeys = () =>
       queueMicrotask(() => {
-        const focused = movedTo ?? document.activeElement;
-        const isStale =
-          !isStopped && view.tabs.isDrawerScopeStale(api.keys.scope(), focused);
-        if (isStale) {
+        if (isStopped || !model.isModeShown() || view.list.holdsKeys()) {
+          return;
+        }
+        const scope = api.keys.scope();
+        const drawer = view.tabs.drawerHolding(document.activeElement);
+        if (drawer !== null) {
+          if (scope !== drawer.scope) {
+            drawer.focus();
+          }
+        } else if (view.tabs.isDrawerScope(scope)) {
           log('drawer left');
           model.setMainScope();
         }
       });
-    view.element.addEventListener('focusout', (event) =>
-      endStaleDrawerKeys(event.relatedTarget as Node | null),
-    );
-    api.state.read(coreScopeSlot).on(() => endStaleDrawerKeys(null));
+    // A move to another element is read at its `focusin`, once that element's
+    // view heard it.
+    view.element.addEventListener('focusout', (event) => {
+      if (event.relatedTarget === null) {
+        settleDrawerKeys();
+      }
+    });
+    window.addEventListener('focusin', settleDrawerKeys);
+    api.state.read(coreScopeSlot).on(settleDrawerKeys);
 
     registerDemoSteps(api.services, {
       activate: exports.activate,
@@ -967,6 +978,7 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
       dispose() {
         isStopped = true;
         window.removeEventListener('pointerdown', noteSelectionAtPress, true);
+        window.removeEventListener('focusin', settleDrawerKeys);
         view.dispose();
       },
     };

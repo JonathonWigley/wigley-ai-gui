@@ -139,6 +139,11 @@ export const terminalPagePart: PagePart<typeof terminalManifest> = {
     });
 
     function drawHeader(drawer: Drawer): void {
+      // A pressed Restart leaves with the old header, so its focus goes to the
+      // screen, where the user types next.
+      if (drawer.headerHost.contains(document.activeElement)) {
+        drawer.screen.focus();
+      }
       const previous = drawer.header;
       drawer.header = null;
       if (previous !== null) {

@@ -10,6 +10,8 @@ changes for the user.
 
 - With the session's terminal open, every chat key works again once you click out of the terminal: `Enter` sends the message instead of adding a line.
 - Clicking a terminal in another pane types into that terminal, not into the pane's chat box.
+- `Esc` leaves the terminal even after a form or another tab showed while you were in it, or after you opened it from the Sessions list.
+- After you click Restart in the terminal, what you type goes to the new shell.
 
 ## 1.148.0 — 2026-12-26
 

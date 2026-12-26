@@ -1336,14 +1336,13 @@ describe('sessions page part', () => {
     });
     setup.addTab('s2');
     const element = document.createElement('div');
-    const focus = vi.fn(() => element.focus());
     setup.exports
       .addDrawer('s2', {
         id: 'drawer',
         scope: 'drawers.drawer',
         element,
         shown: () => undefined,
-        focus,
+        focus: () => element.focus(),
       })
       .open({ focus: false });
     element.focus();
@@ -1353,7 +1352,7 @@ describe('sessions page part', () => {
 
     expect(setup.exports.shownSessionId()).toBe('s2');
     expect(focusBox).not.toHaveBeenCalled();
-    expect(focus).toHaveBeenCalledTimes(1);
+    expect(document.activeElement === element).toBe(true);
     await setup.harness.stop();
   });
 
@@ -1824,71 +1823,118 @@ describe('the sessions list in the page part', () => {
   });
 
   // Breaks: a click out of the terminal leaving its keys in force, so Enter in
-  // the chat box adds a line.
+  // the chat box adds a line; or a view shown over the focused terminal taking
+  // its keys, so Esc no longer leaves it.
   it.each<{
     case: string;
-    scope?: string;
-    focus: 'drawer' | 'box' | 'none';
-    by?: 'focusout' | 'scope';
-    handsBack: boolean;
+    focus: 'drawer' | 'outside';
+    scope: string;
+    by: 'focusin' | 'focusout' | 'scope';
+    // How the user got here, once the drawer holds focus.
+    after?: (setup: Awaited<ReturnType<typeof startWithList>>) => void;
+    tabShows?: number;
+    drawerFocuses?: number;
   }>([
-    { case: 'a click into the chat box', focus: 'box', handsBack: true },
-    { case: 'a click on no box', focus: 'none', handsBack: true },
+    {
+      case: 'a click into the chat box',
+      focus: 'outside',
+      scope: 'drawers.drawer',
+      by: 'focusin',
+      tabShows: 1,
+    },
+    {
+      case: 'a click on no box',
+      focus: 'outside',
+      scope: 'drawers.drawer',
+      by: 'focusout',
+      tabShows: 1,
+    },
     {
       case: 'a dialog closing with focus outside',
-      focus: 'none',
+      focus: 'outside',
+      scope: 'drawers.drawer',
       by: 'scope',
-      handsBack: true,
+      tabShows: 1,
     },
     {
-      case: 'the window losing focus to another app, or a move inside the drawer',
-      focus: 'drawer',
-      handsBack: false,
-    },
-    {
-      case: 'the drawer taking its scope as it takes focus',
-      focus: 'drawer',
-      by: 'scope',
-      handsBack: false,
-    },
-    {
-      case: 'a view that set its own scope',
+      case: 'a click into a view that set its own scope',
+      focus: 'outside',
       scope: 'other.list',
-      focus: 'none',
-      handsBack: false,
+      by: 'focusin',
+    },
+    {
+      case: 'the window losing focus to another app',
+      focus: 'drawer',
+      scope: 'drawers.drawer',
+      by: 'focusout',
+    },
+    {
+      case: 'a form or tab showing over the focused drawer',
+      focus: 'drawer',
+      scope: 'forms.forms',
+      by: 'scope',
+      drawerFocuses: 1,
+    },
+    {
+      case: 'the Sessions list taking the keys',
+      focus: 'drawer',
+      scope: 'sessions.sidebar',
+      by: 'scope',
+      after: ({ mode }) => mode.focusSideBar?.(),
+    },
+    {
+      case: 'another mode showing',
+      focus: 'outside',
+      scope: 'drawers.drawer',
+      by: 'scope',
+      after: ({ mode }) => mode.hidden(),
     },
   ])(
-    'drawerKeys_EndOnceFocusLeavesTheDrawer: $case',
-    async ({ scope = 'drawers.drawer', focus, by = 'focusout', handsBack }) => {
+    'drawerHoldsTheKeys_OnlyWhileItHoldsFocus: $case',
+    async ({
+      focus,
+      scope,
+      by,
+      after = () => undefined,
+      tabShows = 0,
+      drawerFocuses = 0,
+    }) => {
       const setup = await startWithList(['s1'], 's1');
       const shownTab = setup.addTab('s1');
       const element = document.createElement('div');
+      const focusDrawer = vi.fn(() => element.focus());
       setup.exports
         .addDrawer('s1', {
           id: 'drawer',
           scope: 'drawers.drawer',
           element,
           shown: () => undefined,
-          focus: () => element.focus(),
+          focus: focusDrawer,
         })
         .open({ focus: true });
+      after(setup);
       await settle();
-      const shownBefore = shownTab.mock.calls.length;
+      shownTab.mockClear();
+      focusDrawer.mockClear();
 
-      setup.harness.changeBase(scope);
-      if (focus !== 'drawer') {
-        (document as unknown as FocusFakeDocument).activeElement = null;
+      element.focus();
+      if (focus === 'outside') {
+        element.blur();
       }
+      setup.harness.changeBase(scope);
       if (by === 'scope') {
         setup.harness.state.publish(coreScopeSlot).set(scope);
+      } else if (by === 'focusin') {
+        setup.harness.fireWindow('focusin');
       } else {
-        asFake(setup.mode.element).fire('focusout', {
-          relatedTarget: focus === 'box' ? document.createElement('div') : null,
-        });
+        asFake(setup.mode.element).fire('focusout', { relatedTarget: null });
       }
       await settle();
 
-      expect(shownTab).toHaveBeenCalledTimes(shownBefore + (handsBack ? 1 : 0));
+      expect([
+        shownTab.mock.calls.length,
+        focusDrawer.mock.calls.length,
+      ]).toEqual([tabShows, drawerFocuses]);
       await setup.harness.stop();
     },
   );
